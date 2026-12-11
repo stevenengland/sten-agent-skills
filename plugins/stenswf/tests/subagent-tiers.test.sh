@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+# Structural smoke check for subagent tiers (PRD #71, slice #75): the shared
+# reference holds both axes, the matrix, the rails, the over-the-rails stop,
+# the announce lines and the per-role starting points; it links
+# decision-escalation instead of restating it; vendor model names stay in its
+# one example row; and each listed dispatch point links the reference in its
+# dispatching paragraph.
+#
+# It pins structural tokens and a few load-bearing phrases from the acceptance
+# criteria; rewording one of those fails the suite on purpose. A passing run
+# says nothing about whether callers pick sensible tiers or whether quality
+# holds at lower tiers. Those limits are accepted in
+# docs/stenswf/decisions/2026-12-11-subagent-tiers.md.
+#
+# Run: bash plugins/stenswf/tests/subagent-tiers.test.sh
+set -uo pipefail
+
+HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+ROOT=$(CDPATH= cd -- "$HERE/.." && pwd)
+REPO=$(CDPATH= cd -- "$ROOT/../.." && pwd)
+REFS="$ROOT/references"
+
+PASS=0
+FAIL=0
+fail() { printf 'not ok - %s\n' "$1"; FAIL=$((FAIL + 1)); }
+ok()   { printf 'ok - %s\n'     "$1"; PASS=$((PASS + 1)); }
+assert_eq()      { [ "$2" = "$3" ] && ok "$1" || { fail "$1"; printf '    expected: %s\n    actual:   %s\n' "$3" "$2"; }; }
+# Substring checks without a pipe: under pipefail, "printf | grep -q" can fail
+# when grep exits early and printf takes SIGPIPE on a large haystack.
+assert_match()   { [[ "$2" == *"$3"* ]] && ok "$1" || { fail "$1"; printf '    missing %q\n' "$3"; }; }
+assert_nomatch() { [[ "$2" == *"$3"* ]] && { fail "$1"; printf '    unexpected %q\n' "$3"; } || ok "$1"; }
+assert_file()    { [ -f "$2" ] && ok "$1" || { fail "$1"; printf '    missing file %s\n' "$2"; }; }
+read_file()      { cat "$1" 2>/dev/null || true; }
+# Lines of $2 from the first line matching the regex $1 up to (not including)
+# the next line matching the regex $3. Write a literal "." "*" "[" "]" as
+# "[.]" "[*]" "[[]" "[]]": awk -v rewrites backslash escapes.
+between() { awk -v start="$1" -v stop="$3" '
+  !on && $0 ~ start { on = 1; print; next }
+  on && $0 ~ stop { exit }
+  on { print }' "$2" 2>/dev/null; }
+# Cell $2 (1-based, after the row label) of the table row on stdin whose
+# label is the literal $1.
+cell() { awk -F'|' -v label="$1" -v n="$2" '
+  { l = $2; gsub(/^ +| +$/, "", l) }
+  l == label { c = $(n + 2); gsub(/^ +| +$/, "", c); print c; exit }'; }
+
+TIERS="$REFS/subagent-tiers.md"
+LENSES="$REFS/interview-lenses.md"
+ADR="$REPO/docs/stenswf/decisions/2026-12-11-subagent-tiers.md"
+TT=$(read_file "$TIERS")
+LT=$(read_file "$LENSES")
+
+# --- 1. Both axes (AC2) ------------------------------------------------------
+assert_file "the tier reference exists" "$TIERS"
+CLASS=$(between '^## Model class' "$TIERS" '^## ')
+for c in fast standard strong; do
+  assert_match "model class $c is defined" "$CLASS" "- \`$c\` —"
+done
+assert_match "class follows the severity of the decision the result feeds" "$CLASS" "heavy or uncertain decision per"
+assert_match "severity is read from decision-escalation" "$CLASS" "[decision-escalation.md](decision-escalation.md)"
+assert_match "class follows the cost of verifying the result" "$CLASS" "costly to verify"
+assert_match "class follows whether the work takes diagnosis" "$CLASS" "diagnosis or design judgment"
+assert_match "authority does not set the class" "$CLASS" "Authority does not set the class"
+EFFORT=$(between '^## Effort' "$TIERS" '^## ')
+for e in low medium high; do
+  assert_match "effort $e is defined" "$EFFORT" "- \`$e\` —"
+done
+assert_match "the axes are chosen independently" "$TT" "independently"
+
+# --- 2. The matrix (AC2) -----------------------------------------------------
+MATRIX=$(between '^## Matrix' "$TIERS" '^## ')
+for c in fast standard strong; do
+  for i in 1 2 3; do
+    [ "$c/$i" = strong/3 ] && continue
+    v=$(cell "\`$c\`" "$i" <<<"$MATRIX")
+    [ -n "$v" ] && [ "$v" != "not allowed" ] && ok "matrix cell $c/$i has a worked example" \
+      || fail "matrix cell $c/$i has a worked example"
+  done
+done
+assert_eq "strong/high is not allowed" "$(cell '`strong`' 3 <<<"$MATRIX")" "not allowed"
+assert_match "the matrix columns are the three efforts" "$MATRIX" "| | \`low\` | \`medium\` | \`high\` |"
+
+# --- 3. Rails, the stop and the announce lines (AC3) -------------------------
+RAILS=$(between '^## Rails' "$TIERS" '^## ')
+assert_match "rail: never above the caller" "$RAILS" "Never above the caller's model or effort."
+assert_match "rail: never above strong/medium" "$RAILS" "Never above \`strong/medium\`."
+assert_match "rail: inherit when the harness cannot choose" "$RAILS" \
+  "Inherit the caller's settings when the harness cannot choose."
+OVER=$(between '^## Over the rails' "$TIERS" '^## ')
+assert_match "over the rails: the caller works in its own session when it may" "$OVER" "its own session"
+assert_match "over the rails: the work may be split" "$OVER" "split"
+assert_match "over the rails: the exact BLOCKED outcome" "$OVER" \
+  "BLOCKED: tier — <role> needs <class>/<effort>; caller runs <class>/<effort>"
+assert_match "over the rails: never dispatch below the need" "$OVER" "Never dispatch below the need."
+ANNOUNCE=$(between '^## Announce' "$TIERS" '^## ')
+assert_match "the requested announce line" "$ANNOUNCE" "Tier: <class>/<effort> — <one-clause reason>"
+assert_match "the fallback announce line" "$ANNOUNCE" \
+  "Tier: <requested> → <effective> (harness fallback) — <reason>"
+
+# --- 4. Per-role starting points (AC3) ---------------------------------------
+START=$(between '^## Starting points' "$TIERS" '^## ')
+while IFS='=' read -r role tier; do
+  assert_match "starting point: $role at $tier" "$START" "| $role | \`$tier\` |"
+done <<'EOF'
+Retrieval Explore (orientation, paths, conventions, targeted follow-ups)=fast/medium
+Retrieval Explore, single lookup=fast/low
+Triage reproduction=standard/medium
+Triage root cause=strong/medium
+Architecture friction scan=strong/medium
+Precedent lens=standard/medium
+Design and Strategy lenses=strong/medium
+Thermo and deepening reviewers=strong/medium
+Design-it-twice sub-agents=strong/medium
+Ship per-task implementers and `slice-e2e` workers=standard/medium
+EOF
+assert_match "a lens's cell follows its hardest question" "$START" "hardest question routed to it"
+assert_match "a moved starting point states why" "$START" "stated reason"
+
+# --- 5. decision-escalation is linked, not restated (AC4) --------------------
+assert_match "the reference links decision-escalation" "$TT" "(decision-escalation.md)"
+for rule in "Reversible —" "A tiebreaker exists" "BOTH hold" "two-way door"; do
+  assert_nomatch "the reference does not restate \"$rule\"" "$TT" "$rule"
+done
+
+# --- 6. Vendor names only in the example row (AC5) ---------------------------
+VENDOR='\b(haiku|sonnet|opus)\b'
+assert_eq "vendor model names sit on one line of the reference" \
+  "$(grep -ciE "$VENDOR" "$TIERS" 2>/dev/null)" "1"
+assert_match "that line is the example row" "$(grep -iE "$VENDOR" "$TIERS" 2>/dev/null)" "| Claude Code |"
+assert_eq "the lens contract names no vendor model" "$(grep -ciE "$VENDOR" "$LENSES" 2>/dev/null)" "0"
+
+# --- 7. Dispatch points link the reference (AC1) -----------------------------
+# Hand-kept: <file>|<regex of the dispatching paragraph's first line>. Each
+# paragraph runs to the next blank line and must link the reference.
+while IFS='|' read -r f start; do
+  para=$(between "$start" "$ROOT/$f" '^$')
+  assert_match "dispatch point links the tiers: $f" "$para" "subagent-tiers.md)"
+done <<'EOF'
+references/interview-lenses.md|^Dispatch the lenses for the run's depth
+EOF
+assert_nomatch "the lens contract no longer pins the caller's model" "$LT" "Do not override the model"
+assert_match "lens consensus is one model family" \
+  "$(between '^## 4[.] Classify and ask' "$LENSES" '^## ')" "one model family"
+
+# --- 8. Registration, decision record and links (AC6) ------------------------
+RDT=$(read_file "$ROOT/README.md")
+assert_match "the README routing section points subagents at the reference" \
+  "$(between '^### Recommended model routing' "$ROOT/README.md" '^### ')" "(references/subagent-tiers.md)"
+TRD=$(read_file "$HERE/README.md")
+assert_match "tests/README describes this suite" "$TRD" "[\`subagent-tiers.test.sh\`](subagent-tiers.test.sh)"
+assert_match "tests/README runs this suite" "$TRD" "bash plugins/stenswf/tests/subagent-tiers.test.sh"
+assert_file "the decision record exists" "$ADR"
+ADRT=$(read_file "$ADR")
+for h in "## Decision" "## Consequences" "## Rejected alternatives" "## Carved invariants"; do
+  assert_match "the decision record has $h" "$ADRT" "$h"
+done
+assert_match "the record cites the commit that added the model line" "$ADRT" "9ea8764"
+for f in "$TIERS" "$LENSES" "$ROOT/README.md" "$ADR"; do
+  d=$(dirname "$f"); bad=""
+  while IFS= read -r link; do
+    [ -e "$d/$link" ] || bad="$bad $link"
+  done < <(grep -oE '\]\([^)#:]+\)' "$f" 2>/dev/null | sed 's/^](//; s/)$//' | sort -u)
+  assert_eq "links resolve: ${f#"$REPO"/}" "$bad" ""
+done
+
+# --- footer (append new sections above this line) --------------------------
+printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ]
