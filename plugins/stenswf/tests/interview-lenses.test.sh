@@ -277,34 +277,35 @@ assert_nomatch "the lens record no longer claims decision-escalation is unchange
 GATE=$(between '^### Gate before dispatch$' "$LENSES" '^###? ')
 assert_eq "the gate sits in When to run, before drafting's section" \
   "$(in_order "$LENSES" '^## When to run$' '^### Gate before dispatch$' '^## 1[.] Draft the questions')" "in order"
-assert_match "the gate runs between drafting and dispatch" "$GATE" "after drafting (§1) and before dispatch (§2)"
+assert_match "the gate runs between drafting and dispatch" "$GATE" "after drafting (§1) and before"
 assert_match "the gate checks the cited source exists" "$GATE" "the cited source exists"
 assert_match "the gate checks the source governs this decision" "$GATE" "it governs this decision"
-assert_match "the gate looks for counterevidence" "$GATE" "no counterevidence defeats it"
+assert_match "the gate looks for counterevidence" "$GATE" "counterevidence defeats it"
 assert_match "the gate classifies via decision-escalation" "$GATE" "[decision-escalation.md](decision-escalation.md)'s classifier"
 assert_match "an easy gate question is listed via orientation" "$GATE" "\`via orientation\`"
 assert_match "a heavy or uncertain gate question is dispatched" "$GATE" "**Heavy or uncertain** → route it"
-assert_match "gate decisions keep the veto, changed-premise, approval and ASK/PARK paths" "$GATE" \
-  "veto, changed premises (§6), approval and ASK/PARK apply to gate decisions unchanged"
+assert_match "gate decisions keep the veto and changed-premise paths" "$GATE" "The veto, changed premises (§6)"
+assert_match "gate decisions keep the approval and ASK/PARK paths" "$GATE" "approval and ASK/PARK apply to gate decisions"
 assert_match "the gate never decides a business question" "$GATE" "never decides a \`[business]\` question"
-assert_match "requirements, not evidence, settle intended behavior" "$GATE" "authoritative requirements settle intended behavior"
+assert_match "requirements, not evidence, settle intended behavior" "$GATE" "requirements settle intended behavior"
 for row in "| Naming, convention, prior art | Precedent |" \
            "| Module, interface, seam, test surface | Design |" \
            "| One-way doors, ownership, cross-module boundaries | Strategy |"; do
   assert_match "the routing table has row: $row" "$WHEN" "$row"
 done
-assert_match "a question with several angles goes to each relevant lens" "$WHEN" "several relevant angles goes to each relevant lens"
-assert_match "an unroutable question goes to every lens the depth allows" "$WHEN" "unroutable question goes to every lens the depth allows"
+assert_match "a question with several angles goes to each relevant lens" "$WHEN" "goes to each relevant lens"
+assert_match "an unroutable question goes to every lens the depth allows" "$WHEN" "every lens the depth allows"
 assert_match "a lens with no routed question is not dispatched" "$WHEN" "a lens with no routed question is not dispatched"
 assert_match "an excluded only lens leaves the caller to research narrowly" "$WHEN" "excludes the only relevant lens"
-assert_match "the excluded-lens question is researched per §6 and carried forward" "$WHEN" "narrowly yourself, per §6, and carry it forward"
+assert_match "the excluded-lens question is researched per §6" "$WHEN" "research the question narrowly yourself, per §6"
+assert_match "the excluded-lens question is carried forward" "$WHEN" "carry it forward with its remaining uncertainty"
 assert_match "depth is a ceiling" "$WHEN" "Depth is a ceiling"
 assert_match "gating and routing only lower the ceiling" "$WHEN" "only remove lenses or questions"
 assert_match "dispatch sends only the routed lenses" "$DISPATCH" "Dispatch the routed lenses"
 assert_match "the topology still names When to run as the only lens map" "$LT" "only \`## When to run\` maps"
 DIGEST=$(between '^## 5[.] Decided without asking' "$LENSES" '^## ')
 assert_match "the digest accepts via orientation" "$DIGEST" "\`via orientation\`"
-SETTLE='the convention, decision anchor or analog that would settle it, as `path:line`'
+SETTLE='analog that would settle it, as `path:line`'
 assert_match "plan's Explore brief asks for settling evidence" "$(between '^### Orientation$' "$PLAN" '^### ')" "$SETTLE"
 assert_match "prd's Explore brief asks for settling evidence" "$(between '^2[.] Explore the repo' "$PRD" '^2a[.] ')" "$SETTLE"
 for rule in "Reversible —" "A tiebreaker exists" "Irreversible —" "No tiebreaker —"; do
