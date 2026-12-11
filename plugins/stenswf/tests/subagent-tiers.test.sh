@@ -88,7 +88,9 @@ assert_match "the matrix columns are the three efforts" "$MATRIX" "| | \`low\` |
 # --- 3. Rails, the stop and the announce lines (AC3) -------------------------
 RAILS=$(between '^## Rails' "$TIERS" '^## ')
 assert_match "rail: never above the caller" "$RAILS" "Never above the caller's model or effort."
-assert_match "rail: never above strong/medium" "$RAILS" "Never above \`strong/medium\`."
+assert_match "rail: never strong/high" "$RAILS" \
+  "Never \`strong/high\`: a \`strong\` worker runs at most \`medium\` effort."
+assert_nomatch "rail: no part-wise cap that bans standard/high" "$RAILS" "Never above \`strong/medium\`"
 assert_match "rail: inherit when the harness cannot choose" "$RAILS" \
   "Inherit the caller's settings when the harness cannot choose."
 OVER=$(between '^## Over the rails' "$TIERS" '^## ')

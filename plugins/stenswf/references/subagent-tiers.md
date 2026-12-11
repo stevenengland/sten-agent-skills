@@ -73,7 +73,7 @@ cause, friction — is not.
 ## Rails
 
 1. Never above the caller's model or effort.
-2. Never above `strong/medium`.
+2. Never `strong/high`: a `strong` worker runs at most `medium` effort.
 3. Inherit the caller's settings when the harness cannot choose.
 
 ## Over the rails
