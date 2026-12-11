@@ -1,0 +1,106 @@
+# Subagent tiers — model class and effort per dispatch
+
+Shared by every stenswf skill that dispatches a subagent. Before each dispatch
+the caller picks a model class and an effort, independently, and gives the
+subagent the smallest tier that still produces a reliable result. A dispatch
+point links this file with one line naming its starting tier; the rules live
+only here. Why:
+[2026-12-11-subagent-tiers.md](../../../docs/stenswf/decisions/2026-12-11-subagent-tiers.md).
+
+A tier is written `<class>/<effort>`, e.g. `standard/medium`.
+
+## Model class
+
+The class follows how reliable the result must be and how hard it is to
+produce.
+
+- `fast` — pure retrieval: find, list, summarize, cite. The caller can check
+  the result cheaply.
+- `standard` — judgment whose result the caller can verify cheaply and that
+  feeds only easy decisions.
+- `strong` — the result feeds a heavy or uncertain decision per
+  [decision-escalation.md](decision-escalation.md), is costly to verify, or takes diagnosis or design judgment.
+
+Authority does not set the class: a worker that approves nothing can still
+need `strong`, as a root-cause trace does.
+
+## Effort
+
+Effort follows the depth of reasoning the task needs.
+
+- `low` — a lookup or a mechanical edit.
+- `medium` — a task with several reasoning steps.
+- `high` — a long reasoning chain.
+
+## Matrix
+
+Judge a new dispatch by the nearest example.
+
+| | `low` | `medium` | `high` |
+|---|---|---|---|
+| `fast` | locate a symbol; list callers; one issue search | Explore orientation; summarize a long log or CI run; collect candidate tiebreakers as `path:line` | wide inventory across files and history (e.g. every dispatch site) |
+| `standard` | mechanical edit from an exact plan | planned TDD task (heavy decisions bubble up per decision-escalation); Precedent lens checking an analog applies; triage reproduction | multi-file implementation with tricky tests; chasing a CI failure whose fix CI will verify |
+| `strong` | one heavy call on small context ("is this interface change a one-way door?") | cap — Design/Strategy lens on gate-surviving questions; thermo or deepening review; triage root cause; architecture friction scan; design-it-twice sub-agent | not allowed |
+
+## Starting points
+
+Start from the role's tier. Move it when the work warrants, with a
+stated reason in the announce line. A lens's cell follows the
+hardest question routed to it.
+
+| Role | Tier |
+|---|---|
+| Retrieval Explore (orientation, paths, conventions, targeted follow-ups) | `fast/medium` |
+| Retrieval Explore, single lookup | `fast/low` |
+| Triage reproduction | `standard/medium` |
+| Triage root cause | `strong/medium` |
+| Architecture friction scan | `strong/medium` |
+| Precedent lens | `standard/medium` |
+| Design and Strategy lenses | `strong/medium` |
+| Thermo and deepening reviewers | `strong/medium` |
+| Design-it-twice sub-agents | `strong/medium` |
+| Ship per-task implementers and `slice-e2e` workers | `standard/medium` |
+
+Explore that retrieves is `fast`; Explore that diagnoses — reproduction, root
+cause, friction — is not.
+
+## Rails
+
+1. Never above the caller's model or effort.
+2. Never above `strong/medium`.
+3. Inherit the caller's settings when the harness cannot choose.
+
+## Over the rails
+
+When the work needs a tier the rails do not allow, the caller does it in
+its own session when its role permits, or splits it into parts that fit.
+Otherwise it stops with:
+
+```
+BLOCKED: tier — <role> needs <class>/<effort>; caller runs <class>/<effort>
+```
+
+Never dispatch below the need.
+
+## Announce
+
+Before each dispatch, state the requested tier:
+
+```
+Tier: <class>/<effort> — <one-clause reason>
+```
+
+When the harness falls back to other settings, state what actually runs:
+
+```
+Tier: <requested> → <effective> (harness fallback) — <reason>
+```
+
+## Harness example
+
+Skill text names only classes and efforts. This is the one place a vendor
+model name appears; update it when models change.
+
+| Harness | `fast` | `standard` | `strong` | Set via |
+|---|---|---|---|---|
+| Claude Code | `haiku` | `sonnet` | `opus` | Agent tool `model` and `effort` parameters |
