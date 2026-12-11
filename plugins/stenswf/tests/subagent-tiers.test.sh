@@ -62,6 +62,10 @@ assert_match "severity is read from decision-escalation" "$CLASS" "[decision-esc
 assert_match "class follows the cost of verifying the result" "$CLASS" "costly to verify"
 assert_match "class follows whether the work takes diagnosis" "$CLASS" "diagnosis or design judgment"
 assert_match "authority does not set the class" "$CLASS" "Authority does not set the class"
+assert_match "cheap verification offsets the severity of the decision fed" "$CLASS" \
+  "cheap verification offsets the severity of the decision it feeds"
+assert_match "the offset names the lens contract's re-verification" "$CLASS" "(interview-lenses.md) §3"
+assert_match "nothing offsets diagnosis or design judgment" "$CLASS" "Nothing offsets diagnosis or design judgment"
 EFFORT=$(between '^## Effort' "$TIERS" '^## ')
 for e in low medium high; do
   assert_match "effort $e is defined" "$EFFORT" "- \`$e\` —"

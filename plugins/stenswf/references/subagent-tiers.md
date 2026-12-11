@@ -17,9 +17,15 @@ produce.
 - `fast` — pure retrieval: find, list, summarize, cite. The caller can check
   the result cheaply.
 - `standard` — judgment whose result the caller can verify cheaply and that
-  feeds only easy decisions.
+  feeds only easy decisions, or evidence the offset below allows.
 - `strong` — the result feeds a heavy or uncertain decision per
   [decision-escalation.md](decision-escalation.md), is costly to verify, or takes diagnosis or design judgment.
+
+For evidence-gathering whose output the caller re-verifies cheaply at the
+cited source, as [interview-lenses.md](interview-lenses.md) §3 does,
+cheap verification offsets the severity of the decision it feeds, so it can
+stay `standard`. Nothing offsets diagnosis or design judgment, which stays
+`strong`.
 
 Authority does not set the class: a worker that approves nothing can still
 need `strong`, as a root-cause trace does.
