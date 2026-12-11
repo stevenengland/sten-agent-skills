@@ -79,8 +79,9 @@ this record keeps only why it has that shape.
 
 ## Carved invariants
 
-- `decision-escalation.md` is unchanged and remains the only easy/heavy
-  definition.
+- `decision-escalation.md` remains the only easy/heavy definition. Issue #44
+  added its PRD-stage reading there
+  ([2026-12-11-prd-stage-escalation.md](2026-12-11-prd-stage-escalation.md)).
 - No unilateral heavy decision.
 - PARK halts, and nothing is published around a parked question.
 - Final approval stays a separate checkpoint; an unattended run parks it
