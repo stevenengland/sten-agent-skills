@@ -140,7 +140,9 @@ for rule in "**Reversible** —" "A tiebreaker exists" "BOTH hold" "two-way door
 done
 
 # --- 6. Vendor names only in the example row (AC5) ---------------------------
-VENDOR='\b(haiku|sonnet|opus)\b'
+# POSIX word edges: \b is a GNU extension.
+B='(^|[^[:alnum:]_])' E='([^[:alnum:]_]|$)'
+VENDOR="${B}(haiku|sonnet|opus)${E}"
 assert_eq "vendor model names sit on one line of the reference" \
   "$(grep -ciE "$VENDOR" "$TIERS" 2>/dev/null)" "1"
 assert_match "that line is the example row" "$(grep -iE "$VENDOR" "$TIERS" 2>/dev/null)" "| Claude Code |"
@@ -182,7 +184,7 @@ while IFS='|' read -r f start tier stop; do
   para=$(between "$start" "$ROOT/$f" "${stop:-^\$}")
   point="$f: ${start#^}"
   [ -n "$para" ] || { fail "dispatch point found: $point"; continue; }
-  links=$(grep -o 'subagent-tiers[.]md)' <<<"$para" | wc -l)
+  links=$(grep -o 'subagent-tiers[.]md)' <<<"$para" | wc -l | tr -d ' ')
   assert_eq "dispatch point links the tiers once: $point" "$links" "1"
   assert_match "dispatch point starts at $tier: $point" "$para" "\`$tier\`"
 done <<<"$POINTS"
@@ -210,7 +212,7 @@ assert_nomatch "the README no longer routes slice-e2e to any model" \
 # Prints, for review, lines of the *.md files under $1 that read like a
 # subagent dispatch and sit outside every paragraph pinned in the list $2.
 # Line-based, so phrasing wrapped across lines slips through. Never fails.
-DISPATCH_RE='\b(dispatch(es|ed|ing)?|spawn(s|ed|ing)?|delegat(e|es|ed|ing))\b.{0,60}\b(sub-?agents?|explore)\b'
+DISPATCH_RE="${B}(dispatch(es|ed|ing)?|spawn(s|ed|ing)?|delegat(e|es|ed|ing))[^[:alnum:]_](.{0,59}[^[:alnum:]_])?(sub-?agents?|explore)${E}"
 # "<first> <last>" line numbers of the paragraph between() would print.
 span() { awk -v start="$1" -v stop="$3" '
   !on && $0 ~ start { on = 1; s = NR; next }
