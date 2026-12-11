@@ -131,7 +131,11 @@ assert_match "a moved starting point states why" "$START" "stated reason"
 
 # --- 5. decision-escalation is linked, not restated (AC4) --------------------
 assert_match "the reference links decision-escalation" "$TT" "(decision-escalation.md)"
-for rule in "Reversible —" "A tiebreaker exists" "BOTH hold" "two-way door"; do
+# Each pinned rule must occur in decision-escalation, or the pin can never fail.
+ET=$(read_file "$REFS/decision-escalation.md")
+for rule in "**Reversible** —" "A tiebreaker exists" "BOTH hold" "two-way door" \
+  "Default to heavy on any uncertainty"; do
+  assert_match "decision-escalation still holds \"$rule\"" "$ET" "$rule"
   assert_nomatch "the reference does not restate \"$rule\"" "$TT" "$rule"
 done
 

@@ -308,7 +308,10 @@ assert_match "the digest accepts via orientation" "$DIGEST" "\`via orientation\`
 SETTLE='analog that would settle it, as `path:line`'
 assert_match "plan's Explore brief asks for settling evidence" "$(between '^### Orientation$' "$PLAN" '^### ')" "$SETTLE"
 assert_match "prd's Explore brief asks for settling evidence" "$(between '^2[.] Explore the repo' "$PRD" '^2a[.] ')" "$SETTLE"
-for rule in "Reversible —" "A tiebreaker exists" "Irreversible —" "No tiebreaker —"; do
+# Each pinned rule must occur in decision-escalation, or the pin can never fail.
+for rule in "**Reversible** —" "A tiebreaker exists" "**Irreversible** —" "**No tiebreaker** —" \
+  "Default to heavy on any uncertainty"; do
+  assert_match "decision-escalation still holds the rule: $rule" "$ET" "$rule"
   assert_nomatch "the lens contract restates no classifier rule: $rule" "$LT" "$rule"
 done
 
