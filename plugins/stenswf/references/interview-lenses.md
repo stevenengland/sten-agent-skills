@@ -35,18 +35,50 @@ its depth; everything else lives here.
 ## When to run
 
 Run once per caller run, after the caller's Explore orientation and before its
-first question to the user.
+first question to the user. Depth is a ceiling: it names the lenses allowed,
+and the gate and routing below only remove lenses or questions.
 
-| Depth | Lenses dispatched |
+| Depth | Lenses allowed |
 |---|---|
-| Any, no open question after drafting | none — no dispatch |
+| Any, no open question after drafting or the gate | none — no dispatch |
 | `abbreviated` | Precedent only |
 | `full` | Design, Strategy, Precedent |
+
+| Angle of the question | Lens |
+|---|---|
+| Naming, convention, prior art | Precedent |
+| Module, interface, seam, test surface | Design |
+| One-way doors, ownership, cross-module boundaries | Strategy |
+
+Route each question the gate passes by its angle. A question with several
+relevant angles goes to each relevant lens; an unroutable question goes to
+every lens the depth allows; a lens with no routed question is not dispatched.
+When the depth excludes the only relevant lens (an `abbreviated` run and a
+Design-only question), research the question narrowly yourself, per §6, and
+carry it forward with its remaining uncertainty.
 
 On a resumed run (`plan --resume`, or a parked run re-invoked), pin only the
 resolved entries in `.stenswf/<N>/decisions.md` — active (not struck through)
 and without `Status: parked`. Each parked entry is an unanswered question:
 draft it as a question and handle it first. Lens verdicts are never persisted.
+
+### Gate before dispatch
+
+Decide what orientation already settles, after drafting (§1) and before
+dispatch (§2). Verify the orientation evidence for each question as §3 verifies
+a verdict: the cited source exists, it governs this decision, and no
+counterevidence defeats it. Then hand the question to
+[decision-escalation.md](decision-escalation.md)'s classifier with the inputs
+§4 names:
+
+- **Easy** → decide it, log it, and list it in the digest (§5)
+  `via orientation`.
+- **Heavy or uncertain** → route it by angle (above) and dispatch.
+
+The veto, changed premises (§6), approval and ASK/PARK apply to gate decisions
+unchanged. The gate never decides a `[business]` question: authoritative
+requirements settle intended behavior; verified evidence may settle technical
+choices only within that authority.
 
 ## 1. Draft the questions
 
@@ -74,8 +106,8 @@ authority for what the change should do.
 
 ## 2. Dispatch the lenses
 
-Dispatch the lenses for the run's depth in parallel, in one message, as
-read-only subagents. Each lens is dispatched at most once per run; a lens that
+Dispatch the routed lenses (`## When to run`) in parallel, in one message, as
+read-only subagents; each lens gets only its routed questions. Each lens is dispatched at most once per run; a lens that
 fails or returns nothing is not retried — its questions stay open (§3). Pick
 each lens's tier per [subagent-tiers.md](subagent-tiers.md): Precedent starts
 at `standard/medium`, Design and Strategy at `strong/medium`.
@@ -264,7 +296,8 @@ heading `Decided without asking`, one line each:
     - Q<n> <decision> — tiebreaker: <kind> (<evidence>) — via <lens>
 
 A question settled by an earlier answer shows `tiebreaker: answer (Q<n>)`; one
-researched under §6 shows `via follow-up` in place of a lens name. A vetoed
+researched under §6 shows `via follow-up` in place of a lens name, and one
+the gate decided shows `via orientation`. A vetoed
 line becomes a heavy question and is asked per §4. The digest is not the
 approval — the caller's approval checkpoint still follows it.
 

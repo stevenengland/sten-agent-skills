@@ -136,7 +136,7 @@ while IFS='|' read -r f start; do
   para=$(between "$start" "$ROOT/$f" '^$')
   assert_match "dispatch point links the tiers: $f" "$para" "subagent-tiers.md)"
 done <<'EOF'
-references/interview-lenses.md|^Dispatch the lenses for the run's depth
+references/interview-lenses.md|^Dispatch the routed lenses
 EOF
 assert_nomatch "the lens contract no longer pins the caller's model" "$LT" "Do not override the model"
 assert_match "lens consensus is one model family" \
