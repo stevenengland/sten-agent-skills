@@ -238,7 +238,7 @@ your harness (or manually invoke) accordingly.
 | `/stenswf:plan-light` | Any (Sonnet or Opus) | Bounded planning, single artifact, no interview |
 | `/stenswf:ship-light` | Any (Sonnet or Opus) | Single-session lite path; preflight-gated |
 | `/stenswf:visual-pr` | Sonnet | Standalone PR description; ship, ship-light and apply PRD-mode load it in body-only mode |
-| `/stenswf:slice-e2e` | Any (cheapest orchestrator OK) | Thin facade; dispatches subagents; zero judgment calls |
+| `/stenswf:slice-e2e` | Cheapest at or above its workers' tier | Thin facade; dispatches subagents; zero judgment calls |
 | `/stenswf:review` | Opus | Capstone synthesis; 5-axis architectural critique |
 | `/stenswf:apply` | Sonnet | Execution against a structured findings list |
 | `/stenswf:improve-codebase-architecture` | Opus | Hot-spot exploration, deletion-test judgment and before/after design synthesis |
