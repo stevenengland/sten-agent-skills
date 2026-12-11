@@ -94,7 +94,13 @@ assert_nomatch "rail: no part-wise cap that bans standard/high" "$RAILS" "Never 
 assert_match "rail: inherit when the harness cannot choose" "$RAILS" \
   "Inherit the caller's settings when the harness cannot choose."
 OVER=$(between '^## Over the rails' "$TIERS" '^## ')
-assert_match "over the rails: the caller works in its own session when it may" "$OVER" "its own session"
+assert_match "over the rails: a judgment caller works in its own session" "$OVER" \
+  "whose role includes judgment"
+assert_match "over the rails: the in-session result is marked below its tier" "$OVER" "below its needed tier"
+assert_match "over the rails: a below-tier lens answer is classified heavy" "$OVER" \
+  "(interview-lenses.md) §4 classifies it heavy"
+assert_match "over the rails: a caller with no judgment role stops" "$OVER" "no judgment role"
+assert_nomatch "over the rails: no undefined role test" "$OVER" "when its role permits"
 assert_match "over the rails: the work may be split" "$OVER" "split"
 assert_match "over the rails: the exact BLOCKED outcome" "$OVER" \
   "BLOCKED: tier — <role> needs <class>/<effort>; caller runs <class>/<effort>"

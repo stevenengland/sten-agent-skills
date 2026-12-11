@@ -78,9 +78,13 @@ cause, friction — is not.
 
 ## Over the rails
 
-When the work needs a tier the rails do not allow, the caller does it in
-its own session when its role permits, or splits it into parts that fit.
-Otherwise it stops with:
+When the work needs a tier the rails do not allow, split it into parts that
+fit. Failing that, a caller whose role includes judgment (e.g. `plan`,
+`prd-from-grill-me`, `triage-issue`, `review`) does the work in its own
+session and marks the result as below its needed tier. That result counts as
+uncertain: for a lens question,
+[interview-lenses.md](interview-lenses.md) §4 classifies it heavy. A caller
+with no judgment role, a facade such as `slice-e2e`, stops with:
 
 ```
 BLOCKED: tier — <role> needs <class>/<effort>; caller runs <class>/<effort>
