@@ -64,8 +64,8 @@ Dev-only. Not packaged for end users.
 - [`visual-pr.test.sh`](visual-pr.test.sh) —
   `skills/visual-pr/scripts/pr-body.sh` (compose with byte-exact evidence,
   in-place refresh with the saved body published, legacy migration, refusal
-  on malformed markers, idempotence, coexistence with `## Decisions`), the
-  `workflow-issue.sh` guard, and all show-me / visual-pr wiring.
+  on malformed markers, idempotence, coexistence with `## Decisions`), that
+  standalone mode accepts any branch, and all show-me / visual-pr wiring.
 - [`strategic-programming.test.sh`](strategic-programming.test.sh) — presence
   tests for the strategic-over-tactical rule
   (`references/decision-weighting.md`): the verbatim question on one line, the
