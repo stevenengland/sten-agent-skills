@@ -106,7 +106,9 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
    > Explore the codebase to verify these claims and map the current
    > state for a PRD on <topic>. Focus on: <user's assertions> and
    > <affected modules>. Return a report ≤300 words: what exists,
-   > what's missing, risks. Thoroughness: medium.
+   > what's missing, risks, and, for each likely open decision, the
+   > convention, decision anchor or analog that would settle it, as `path:line`.
+   > Thoroughness: medium.
 
 2a. **Lens pass.** Before asking anything, run the lens pass per
     [../../references/interview-lenses.md](../../references/interview-lenses.md)

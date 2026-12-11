@@ -190,6 +190,8 @@ Dispatch `Explore` subagent (don't read files directly):
 > 4. `CLAUDE.md` / `AGENTS.md` hard lines.
 > 5. `README.md` + `docs/*` files likely needing updates.
 > 6. Naming conventions (class names, module layout, error handling).
+> 7. For each likely open decision, the convention, decision anchor or
+>    analog that would settle it, as `path:line`.
 >
 > No file contents. Symbol paths + 1-sentence descriptions only.
 
