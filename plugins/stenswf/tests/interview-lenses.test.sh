@@ -5,7 +5,9 @@
 # prd-from-grill-me are wired to it and no longer confirm settled decisions
 # unconditionally, decision-weighting carries the business-logic question, the
 # files the PRD keeps out of scope stay off the lens pass, and
-# decision-escalation carries its PRD-stage reading.
+# decision-escalation carries its PRD-stage reading. Since #76 it also pins the
+# gate that decides settled questions before dispatch, the angle-to-lens
+# routing table, depth as a ceiling, and the Explore briefs' settling evidence.
 #
 # It anchors on structural tokens — headings, slots, field names, table rows,
 # link targets, ordering — plus a few load-bearing phrases taken from the
@@ -270,6 +272,44 @@ for h in "## Decision" "## Consequences" "## Rejected alternatives" "## Carved i
   assert_match "the PRD-stage record has $h" "$ADR44T" "$h"
 done
 assert_nomatch "the lens record no longer claims decision-escalation is unchanged" "$ADRT" "is unchanged and remains"
+
+# --- 14. Gate, routing and depth ceiling (#76) -------------------------------
+GATE=$(between '^### Gate before dispatch$' "$LENSES" '^###? ')
+assert_eq "the gate sits in When to run, before drafting's section" \
+  "$(in_order "$LENSES" '^## When to run$' '^### Gate before dispatch$' '^## 1[.] Draft the questions')" "in order"
+assert_match "the gate runs between drafting and dispatch" "$GATE" "after drafting (§1) and before dispatch (§2)"
+assert_match "the gate checks the cited source exists" "$GATE" "the cited source exists"
+assert_match "the gate checks the source governs this decision" "$GATE" "it governs this decision"
+assert_match "the gate looks for counterevidence" "$GATE" "no counterevidence defeats it"
+assert_match "the gate classifies via decision-escalation" "$GATE" "[decision-escalation.md](decision-escalation.md)'s classifier"
+assert_match "an easy gate question is listed via orientation" "$GATE" "\`via orientation\`"
+assert_match "a heavy or uncertain gate question is dispatched" "$GATE" "**Heavy or uncertain** → route it"
+assert_match "gate decisions keep the veto, changed-premise, approval and ASK/PARK paths" "$GATE" \
+  "veto, changed premises (§6), approval and ASK/PARK apply to gate decisions unchanged"
+assert_match "the gate never decides a business question" "$GATE" "never decides a \`[business]\` question"
+assert_match "requirements, not evidence, settle intended behavior" "$GATE" "authoritative requirements settle intended behavior"
+for row in "| Naming, convention, prior art | Precedent |" \
+           "| Module, interface, seam, test surface | Design |" \
+           "| One-way doors, ownership, cross-module boundaries | Strategy |"; do
+  assert_match "the routing table has row: $row" "$WHEN" "$row"
+done
+assert_match "a question with several angles goes to each relevant lens" "$WHEN" "several relevant angles goes to each relevant lens"
+assert_match "an unroutable question goes to every lens the depth allows" "$WHEN" "unroutable question goes to every lens the depth allows"
+assert_match "a lens with no routed question is not dispatched" "$WHEN" "a lens with no routed question is not dispatched"
+assert_match "an excluded only lens leaves the caller to research narrowly" "$WHEN" "excludes the only relevant lens"
+assert_match "the excluded-lens question is researched per §6 and carried forward" "$WHEN" "narrowly yourself, per §6, and carry it forward"
+assert_match "depth is a ceiling" "$WHEN" "Depth is a ceiling"
+assert_match "gating and routing only lower the ceiling" "$WHEN" "only remove lenses or questions"
+assert_match "dispatch sends only the routed lenses" "$DISPATCH" "Dispatch the routed lenses"
+assert_match "the topology still names When to run as the only lens map" "$LT" "only \`## When to run\` maps"
+DIGEST=$(between '^## 5[.] Decided without asking' "$LENSES" '^## ')
+assert_match "the digest accepts via orientation" "$DIGEST" "\`via orientation\`"
+SETTLE='the convention, decision anchor or analog that would settle it, as `path:line`'
+assert_match "plan's Explore brief asks for settling evidence" "$(between '^### Orientation$' "$PLAN" '^### ')" "$SETTLE"
+assert_match "prd's Explore brief asks for settling evidence" "$(between '^2[.] Explore the repo' "$PRD" '^2a[.] ')" "$SETTLE"
+for rule in "Reversible —" "A tiebreaker exists" "Irreversible —" "No tiebreaker —"; do
+  assert_nomatch "the lens contract restates no classifier rule: $rule" "$LT" "$rule"
+done
 
 # --- footer (append new sections above this line) --------------------------
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
