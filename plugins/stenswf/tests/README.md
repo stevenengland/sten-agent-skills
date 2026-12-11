@@ -113,7 +113,8 @@ Dev-only. Not packaged for end users.
   with an example in every allowed cell, the rails, the `BLOCKED: tier` stop,
   the announce lines and the per-role starting points; it links
   `decision-escalation` without restating it; vendor model names stay in its
-  one example row; and each listed dispatch point links it.
+  one example row; and each listed dispatch point links it once and names its
+  starting tier.
 
   **Not covered — by design:** whether callers pick sensible tiers and whether
   quality holds at lower tiers. A green run says the tiers are wired up,

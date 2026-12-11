@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Structural smoke check for subagent tiers (PRD #71, slice #75): the shared
-# reference holds both axes, the matrix, the rails, the over-the-rails stop,
-# the announce lines and the per-role starting points; it links
+# Structural smoke check for subagent tiers (PRD #71, slices #75 and #77): the
+# shared reference holds both axes, the matrix, the rails, the over-the-rails
+# stop, the announce lines and the per-role starting points; it links
 # decision-escalation instead of restating it; vendor model names stay in its
-# one example row; and each listed dispatch point links the reference in its
-# dispatching paragraph.
+# one example row; and each listed dispatch point links the reference once in
+# its dispatching paragraph and names its starting tier.
 #
 # It pins structural tokens and a few load-bearing phrases from the acceptance
 # criteria; rewording one of those fails the suite on purpose. A passing run
@@ -130,13 +130,30 @@ assert_match "that line is the example row" "$(grep -iE "$VENDOR" "$TIERS" 2>/de
 assert_eq "the lens contract names no vendor model" "$(grep -ciE "$VENDOR" "$LENSES" 2>/dev/null)" "0"
 
 # --- 7. Dispatch points link the reference (AC1) -----------------------------
-# Hand-kept: <file>|<regex of the dispatching paragraph's first line>. Each
-# paragraph runs to the next blank line and must link the reference.
-while IFS='|' read -r f start; do
-  para=$(between "$start" "$ROOT/$f" '^$')
-  assert_match "dispatch point links the tiers: $f" "$para" "subagent-tiers.md)"
+# Hand-kept: <file>|<regex of the dispatching paragraph's first line>|<starting
+# tier>[|<regex that ends the paragraph; default a blank line>]. Each paragraph
+# links the reference exactly once and names its starting tier; the matrix
+# stays in the reference.
+while IFS='|' read -r f start tier stop; do
+  para=$(between "$start" "$ROOT/$f" "${stop:-^\$}")
+  point="$f: ${start#^}"
+  [ -n "$para" ] || { fail "dispatch point found: $point"; continue; }
+  links=$(grep -o 'subagent-tiers[.]md)' <<<"$para" | wc -l)
+  assert_eq "dispatch point links the tiers once: $point" "$links" "1"
+  assert_match "dispatch point starts at $tier: $point" "$para" "\`$tier\`"
 done <<'EOF'
-references/interview-lenses.md|^Dispatch the routed lenses
+references/interview-lenses.md|^Dispatch the routed lenses|standard/medium
+references/interview-lenses.md|^The lens budget [(]at most once per run[)]|fast/medium
+skills/plan/SKILL.md|^Dispatch .Explore. subagent [(]don't read files directly[)]|fast/medium
+skills/plan/SKILL.md|^- Codebase questions → targeted Explore|fast/medium|^- 
+skills/prd-from-grill-me/SKILL.md|^2[.] Explore the repo via an Explore subagent|fast/medium
+skills/prd-from-grill-me/SKILL.md|^   - Delegate codebase questions to targeted Explore|fast/medium|^   - 
+skills/triage-issue/SKILL.md|^Dispatch ONE .Explore. subagent [(]thoroughness: medium|standard/medium
+skills/triage-issue/SKILL.md|^Dispatch ONE .Explore. subagent [(]thoroughness: thorough|strong/medium
+skills/improve-codebase-architecture/SKILL.md|^Then dispatch an .Explore. subagent to walk the codebase|strong/medium
+skills/plan-light/SKILL.md|^Otherwise dispatch ONE .Explore. subagent|fast/medium
+skills/wayfinder/SKILL.md|^- [*][*]Research[*][*] [(]AFK[)]|fast/medium|^- 
+skills/prd-to-issues/SKILL.md|^Otherwise dispatch an Explore subagent|fast/medium
 EOF
 assert_nomatch "the lens contract no longer pins the caller's model" "$LT" "Do not override the model"
 assert_match "lens consensus is one model family" \
