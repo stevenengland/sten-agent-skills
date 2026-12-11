@@ -76,7 +76,9 @@ authority for what the change should do.
 
 Dispatch the lenses for the run's depth in parallel, in one message, as
 read-only subagents. Each lens is dispatched at most once per run; a lens that
-fails or returns nothing is not retried — its questions stay open (§3). Do not override the model.
+fails or returns nothing is not retried — its questions stay open (§3). Pick
+each lens's tier per [subagent-tiers.md](subagent-tiers.md): Precedent starts
+at `standard/medium`, Design and Strategy at `strong/medium`.
 
 Each dispatch message is three parts pasted verbatim in order — the lens block,
 the shared context block, the return format — with the `<…>` slots
@@ -230,8 +232,8 @@ its evidence, the reversibility, the contradictions, the remaining uncertainty,
 whether the choice changes observable behavior that nothing pinned settles (an
 AC, a recorded decision, an answer given earlier in this run), which module
 boundaries and owners it touches, and the caller's stage (`prd-from-grill-me`
-runs at PRD stage). Lens consensus is never a tiebreaker — the lenses are one
-model, so their agreement is weak evidence.
+runs at PRD stage). Lens consensus is never a tiebreaker — the lenses are
+one model family, so their agreement is weak evidence.
 
 - **Easy** → decide it, log it with its source lens as provenance, and list it
   in the digest (§5).
