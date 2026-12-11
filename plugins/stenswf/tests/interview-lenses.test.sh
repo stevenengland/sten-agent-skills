@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Structural smoke check for the interview lens pass (PRD #40, slice #41): the
-# shared reference exists and holds its dispatch templates, the result and
-# summary tokens the caller parses are present, plan and prd-from-grill-me are
-# wired to it and no longer confirm settled decisions unconditionally,
-# decision-weighting carries the business-logic question, and the files the PRD
-# keeps out of scope stay off the lens pass.
+# Structural smoke check for the interview lens pass (PRD #40, slice #41,
+# issue #44): the shared reference exists and holds its dispatch templates, the
+# result and summary tokens the caller parses are present, plan and
+# prd-from-grill-me are wired to it and no longer confirm settled decisions
+# unconditionally, decision-weighting carries the business-logic question, the
+# files the PRD keeps out of scope stay off the lens pass, and
+# decision-escalation carries its PRD-stage reading.
 #
 # It anchors on structural tokens — headings, slots, field names, table rows,
 # link targets, ordering — plus a few load-bearing phrases taken from the
@@ -232,7 +233,8 @@ for h in "## Decision" "## Consequences" "## Rejected alternatives" "## Carved i
   assert_match "the decision record has $h" "$ADRT" "$h"
 done
 assert_match "the record names the topology hypothesis" "$ADRT" "hypothesis"
-for f in "$LENSES" "$PLAN" "$PRD" "$WEIGHTING" "$ROOT/README.md" "$ADR"; do
+for f in "$LENSES" "$PLAN" "$PRD" "$WEIGHTING" "$ROOT/README.md" "$ADR" \
+         "$REPO/docs/stenswf/decisions/2026-12-11-prd-stage-escalation.md"; do
   d=$(dirname "$f"); bad=""
   while IFS= read -r link; do
     [ -e "$d/$link" ] || bad="$bad $link"
@@ -246,6 +248,28 @@ for f in "$SKILLS/plan-light/SKILL.md" "$REFS/decision-escalation.md"; do
 done
 assert_match "prd Step 3 keeps its practice-citation rule" \
   "$(between '^3[.] Interview' "$PRD" '^4[.] Sketch')" "Cite winning practices"
+
+# --- 13. PRD-stage calibration (#44) -----------------------------------------
+ESC="$REFS/decision-escalation.md"
+ET=$(read_file "$ESC")
+assert_eq "decision-escalation has an At PRD stage subsection" \
+  "$(grep -cx '### At PRD stage' "$ESC" 2>/dev/null)" "1"
+assert_match "decision-escalation counts earlier answers as pins" "$ET" "an answer the user gave earlier in this run"
+assert_match "decision-escalation tests whether a decision follows from an answer" "$ET" "follows from"
+assert_match "at PRD stage cross-module means a new boundary" \
+  "$(between '^### At PRD stage$' "$ESC" '^---')" "new module boundary"
+assert_match "the lens pass hands the classifier the caller's stage" "$CLASSIFY" "PRD stage"
+assert_match "a premise-changing answer is pinned" "$CHANGED" "pinned"
+assert_match "prd Step 2a points at the PRD-stage reading" "$STEP2A" "At PRD stage"
+assert_match "prd Step 3 decides what follows from an answer" \
+  "$(between '^3[.] Interview' "$PRD" '^4[.] Sketch')" "follows from"
+ADR44="$REPO/docs/stenswf/decisions/2026-12-11-prd-stage-escalation.md"
+assert_file "the PRD-stage decision record exists" "$ADR44"
+ADR44T=$(read_file "$ADR44")
+for h in "## Decision" "## Consequences" "## Rejected alternatives" "## Carved invariants"; do
+  assert_match "the PRD-stage record has $h" "$ADR44T" "$h"
+done
+assert_nomatch "the lens record no longer claims decision-escalation is unchanged" "$ADRT" "is unchanged and remains"
 
 # --- footer (append new sections above this line) --------------------------
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"

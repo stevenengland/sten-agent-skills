@@ -110,7 +110,9 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
 
 2a. **Lens pass.** Before asking anything, run the lens pass per
     [../../references/interview-lenses.md](../../references/interview-lenses.md)
-    at `full` depth. Draft every substantive decision as a question —
+    at `full` depth. The classifier reads its triggers at PRD stage, per
+    [../../references/decision-escalation.md](../../references/decision-escalation.md)
+    `### At PRD stage`. Draft every substantive decision as a question —
     the design branches for Step 3, the module and test choices for Step 4,
     the bikesheds for Step 4a. With an inline brief, every decision the brief
     records is pinned.
@@ -135,8 +137,10 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
    digest line. Walk each remaining branch of the design tree. Resolve
    dependencies one-by-one. Easy questions are already decided — do not
    re-ask them unless an answer changes their premise; then reopen them per
-   the lens pass's changed-premises rule. With an inline brief, cover only
-   what it leaves open.
+   the lens pass's changed-premises rule. Each answer is a recorded decision
+   for the rest of the run: a question that follows from it is decided and
+   listed under `Decided without asking`, not asked. With an inline brief,
+   cover only what it leaves open.
 
    - Provide a recommended answer and reasoning for each question.
    - Delegate codebase questions to targeted Explore subagents.
