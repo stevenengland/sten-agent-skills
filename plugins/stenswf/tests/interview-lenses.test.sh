@@ -283,11 +283,14 @@ assert_match "the gate checks the source governs this decision" "$GATE" "it gove
 assert_match "the gate looks for counterevidence" "$GATE" "counterevidence defeats it"
 assert_match "the gate classifies via decision-escalation" "$GATE" "[decision-escalation.md](decision-escalation.md)'s classifier"
 assert_match "an easy gate question is listed via orientation" "$GATE" "\`via orientation\`"
-assert_match "a heavy or uncertain gate question is dispatched" "$GATE" "**Heavy or uncertain** → route it"
+assert_match "a heavy gate question is dispatched" "$GATE" "**Heavy** → route it"
+assert_nomatch "the gate names no third, uncertain outcome" "$GATE" "Heavy or uncertain"
 assert_match "gate decisions keep the veto and changed-premise paths" "$GATE" "The veto, changed premises (§6)"
 assert_match "gate decisions keep the approval and ASK/PARK paths" "$GATE" "approval and ASK/PARK apply to gate decisions"
 assert_match "the gate never decides a business question" "$GATE" "never decides a \`[business]\` question"
-assert_match "requirements, not evidence, settle intended behavior" "$GATE" "requirements settle intended behavior"
+assert_match "a business question passes the gate as heavy" "$GATE" "it passes as heavy"
+assert_match "a business question is settled per §3-§4" "$GATE" "§3–§4 settle it"
+assert_nomatch "the gate offers no partial technical settlement" "$GATE" "settle technical"
 for row in "| Naming, convention, prior art | Precedent |" \
            "| Module, interface, seam, test surface | Design |" \
            "| One-way doors, ownership, cross-module boundaries | Strategy |"; do

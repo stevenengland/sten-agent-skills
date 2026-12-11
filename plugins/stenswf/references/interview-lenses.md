@@ -73,12 +73,11 @@ counterevidence defeats it. Then hand the question to
 
 - **Easy** → decide it, log it, and list it in the digest (§5)
   `via orientation`.
-- **Heavy or uncertain** → route it by angle (above) and dispatch.
+- **Heavy** → route it by angle (above) and dispatch.
 
 The veto, changed premises (§6), approval and ASK/PARK apply to gate decisions
-unchanged. The gate never decides a `[business]` question: authoritative
-requirements settle intended behavior; verified evidence may settle technical
-choices only within that authority.
+unchanged. The gate never decides a `[business]` question: it passes as heavy,
+is routed by angle like any other, and §3–§4 settle it.
 
 ## 1. Draft the questions
 
