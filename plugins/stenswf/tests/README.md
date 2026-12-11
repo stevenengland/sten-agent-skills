@@ -113,8 +113,10 @@ Dev-only. Not packaged for end users.
   with an example in every allowed cell, the rails, the `BLOCKED: tier` stop,
   the announce lines and the per-role starting points; it links
   `decision-escalation` without restating it; vendor model names stay in its
-  one example row; and each listed dispatch point links it once and names its
-  starting tier.
+  one example row; each listed dispatch point links it once and names its
+  starting tier; and the `slice-e2e` facade runs at or above its workers'
+  tier or stops `BLOCKED`. A grep pass prints candidate dispatch phrasing
+  outside the list for review and never fails the suite.
 
   **Not covered — by design:** whether callers pick sensible tiers and whether
   quality holds at lower tiers. A green run says the tiers are wired up,
