@@ -16,7 +16,7 @@ This skill is a **facade**. All actual work happens in two dispatched
 subagents. The orchestrator parses one-line envelopes and passes
 control through. Zero judgment calls — run on the
 cheapest model at or above its workers' tier (`standard/medium`). On a
-cheaper model, stop on the first dispatch with
+lower tier (class or effort), stop at intake, before Phase 0, with
 `BLOCKED: tier — <role> needs <class>/<effort>; caller runs <class>/<effort>`
 per [subagent-tiers.md](../../references/subagent-tiers.md#over-the-rails).
 
@@ -31,6 +31,7 @@ slice-e2e makes no technical calls itself; the dispatched `plan-light` /
 
 Pipeline for slice issue $ARGUMENTS:
 
+0. Below `standard/medium`: print the `BLOCKED: tier` line and exit.
 1. Dispatch subagent → `plan-light` → writes artifact, returns envelope.
 2. On `READY`: dispatch subagent → `ship-light` → implements, opens PR,
    watches CI, returns terminal state.

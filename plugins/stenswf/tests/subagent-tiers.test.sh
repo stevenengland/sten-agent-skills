@@ -192,7 +192,11 @@ assert_match "the facade runs at or above its workers' tier" "$FACADE" \
   "cheapest model at or above its workers' tier"
 assert_match "the facade stops with the exact BLOCKED line" "$FACADE" \
   "BLOCKED: tier — <role> needs <class>/<effort>; caller runs <class>/<effort>"
-assert_match "the facade stops on its first dispatch" "$FACADE" "first dispatch"
+assert_match "the facade checks class and effort" "$FACADE" "lower tier (class or effort)"
+assert_match "the facade stops at intake, before preflight" "$FACADE" "before Phase 0"
+assert_match "the pipeline lists the tier stop first" \
+  "$(between '^Pipeline for slice issue' "$ROOT/skills/slice-e2e/SKILL.md" '^---')" \
+  "0. Below \`standard/medium\`: print the \`BLOCKED: tier\` line and exit."
 assert_nomatch "the bare cheapest-model instruction is gone" \
   "$(read_file "$ROOT/skills/slice-e2e/SKILL.md")" "cheapest available model"
 assert_nomatch "the README no longer routes slice-e2e to any model" \
