@@ -14,7 +14,8 @@ branching growth, types, duplicated helpers — belongs to the thermo pass
 ([thermo-subagent.md](thermo-subagent.md)). No correctness, security or
 critical-severity scope. It never interviews the user: grilling a candidate belongs to `/stenswf:improve-codebase-architecture`.
 
-Each review dispatches it at most once.
+Each review dispatches it at most once. It starts at `strong/medium` per
+[subagent-tiers.md](subagent-tiers.md).
 
 ## Dispatch message template
 

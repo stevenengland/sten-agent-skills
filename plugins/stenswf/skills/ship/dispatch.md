@@ -15,7 +15,9 @@ current-task tracker are the orchestrator's state.
 ## 1a. Delegate to a subagent
 
 Each dispatch pastes `stable-prefix.md` **verbatim** as the prompt head
-(prompt caching hits on dispatches 2..N), then task-specific tail. The
+(prompt caching hits on dispatches 2..N), then task-specific tail, and
+starts at `standard/medium` per
+[subagent-tiers.md](../../references/subagent-tiers.md). The
 tail carries the per-task BEHAVIOR FLAGS block — derived from the
 manifest's `tasks[].acs[].behavior_change` mirror per
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).

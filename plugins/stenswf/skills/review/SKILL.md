@@ -30,7 +30,9 @@ No other writes; no `git add/commit/push/reset/rebase/merge`, no
 `gh issue comment`.
 
 `review` MAY dispatch a **read-only** maintainability subagent (per
-[../../references/thermo-subagent.md](../../references/thermo-subagent.md));
+[../../references/thermo-subagent.md](../../references/thermo-subagent.md),
+and its deepening sibling), starting at `strong/medium` per
+[subagent-tiers.md](../../references/subagent-tiers.md);
 this does not relax the plan-only invariant — the subagent makes no edits and
 the orchestrator's only writes remain those listed above.
 
