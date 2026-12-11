@@ -167,7 +167,7 @@ skills/improve-codebase-architecture/SKILL.md|^Then dispatch an .Explore. subage
 skills/plan-light/SKILL.md|^Otherwise dispatch ONE .Explore. subagent|fast/medium
 skills/wayfinder/SKILL.md|^- [*][*]Research[*][*] [(]AFK[)]|fast/medium|^- 
 skills/prd-to-issues/SKILL.md|^Otherwise dispatch an Explore subagent|fast/medium
-skills/review/SKILL.md|^.review. MAY dispatch a [*][*]read-only[*][*] maintainability|strong/medium
+skills/review/SKILL.md|^.review. MAY dispatch [*][*]read-only[*][*] maintainability|strong/medium
 skills/review/prd.md|^[*][*]Thermo subagent pass[.][*][*]|strong/medium
 skills/review/prd.md|^[*][*]Deepening subagent pass[.][*][*]|strong/medium
 skills/review/slice.md|^After the five perspectives, dispatch|strong/medium
@@ -187,7 +187,10 @@ while IFS='|' read -r f start tier stop; do
   links=$(grep -o 'subagent-tiers[.]md)' <<<"$para" | wc -l | tr -d ' ')
   assert_eq "dispatch point links the tiers once: $point" "$links" "1"
   assert_match "dispatch point starts at $tier: $point" "$para" "\`$tier\`"
+  assert_eq "dispatch point names no vendor model: $point" "$(grep -ciE "$VENDOR" <<<"$para")" "0"
 done <<<"$POINTS"
+assert_match "the lens dispatch starts Design and Strategy at strong/medium" \
+  "$(between '^Dispatch the routed lenses' "$LENSES" '^$')" "Design and Strategy at \`strong/medium\`"
 assert_nomatch "the lens contract no longer pins the caller's model" "$LT" "Do not override the model"
 assert_match "lens consensus is one model family" \
   "$(between '^## 4[.] Classify and ask' "$LENSES" '^## ')" "one model family"

@@ -40,7 +40,7 @@ and the gate and routing below only remove lenses or questions.
 
 | Depth | Lenses allowed |
 |---|---|
-| Any, no open question after drafting or the gate | none — no dispatch |
+| Any, no open question after drafting or the gate | none — no dispatch; still show the §5 digest |
 | `abbreviated` | Precedent only |
 | `full` | Design, Strategy, Precedent |
 
@@ -306,7 +306,8 @@ The lens budget (at most once per run) is separate from ongoing decision
 handling. When an answer, a veto or new evidence changes a premise, reopen
 every conclusion that depended on it — easy decisions already in the digest
 included. Research new or affected questions narrowly — targeted reads or a
-targeted Explore at `fast/medium` per [subagent-tiers.md](subagent-tiers.md),
+targeted Explore, starting at `fast/medium` (`fast/low` for a single lookup)
+per [subagent-tiers.md](subagent-tiers.md),
 never a second lens dispatch — then verify them per §3 and
 classify them per §4. The answer that changed the premise is pinned from then
 on: a consequence that follows from it, per decision-escalation's test, takes
