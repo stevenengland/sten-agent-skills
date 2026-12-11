@@ -243,6 +243,9 @@ your harness (or manually invoke) accordingly.
 | `/stenswf:apply` | Sonnet | Execution against a structured findings list |
 | `/stenswf:improve-codebase-architecture` | Opus | Hot-spot exploration, deletion-test judgment and before/after design synthesis |
 
+Subagents a skill dispatches pick their own model class and effort per
+[references/subagent-tiers.md](references/subagent-tiers.md).
+
 Craft skills (`tdd`, `clean-code`, `lint-escape`, etc.) run in whatever
 parent session invokes them — no separate routing.
 
