@@ -365,9 +365,13 @@ answer each, and the user sees only what stays heavy, plus final approval.
   questions and the final approval, then halt; a PRD
   session parks on an `Intake: <topic>` issue and resumes from it, never
   publishing a PRD around a parked question.
+- **PRD stage.** Answers given earlier in the run pin their consequences, and
+  the cross-module trigger fires only for a new boundary or an ownership
+  change (decision-escalation `### At PRD stage`).
 
 Contract: [references/interview-lenses.md](references/interview-lenses.md).
-Rationale: [docs/stenswf/decisions/2026-10-16-interview-lenses.md](../../docs/stenswf/decisions/2026-10-16-interview-lenses.md).
+Rationale: [docs/stenswf/decisions/2026-10-16-interview-lenses.md](../../docs/stenswf/decisions/2026-10-16-interview-lenses.md),
+[docs/stenswf/decisions/2026-12-11-prd-stage-escalation.md](../../docs/stenswf/decisions/2026-12-11-prd-stage-escalation.md).
 
 ---
 

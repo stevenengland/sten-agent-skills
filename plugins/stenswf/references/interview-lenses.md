@@ -60,7 +60,9 @@ Pin only resolved, applicable decisions, and leave them out of the questions:
   `## Conventions`;
 - `## Resolved judgment calls`;
 - active entries in `.stenswf/<N>/decisions.md`;
-- decisions an inline brief records.
+- decisions an inline brief records;
+- answers the user gave earlier in this run (for example `prd-from-grill-me`'s
+  class confirmation, or any answer before a §6 re-draft).
 
 Pinned items still go to every lens as `<PINNED>` context — a lens must respect
 them and flag any option that contradicts one.
@@ -205,8 +207,9 @@ tests, and mark it `confirmed`, `rejected` or `inconclusive`.
   applicable tiebreaker decides the question, the lenses only weighted
   different priorities and the question is settled. Only a conflict
   investigation cannot resolve leaves the question without a tiebreaker.
-- A `[business]` question has no precedent tiebreaker: only the issue, the PRD
-  or a recorded decision can settle it.
+- A `[business]` question has no precedent tiebreaker: only the issue, the
+  PRD, a recorded decision or an answer the user gave earlier in this run can
+  settle it.
 - Drop a lens-added question whose answer would not change the plan; keep the
   rest as ordinary questions.
 
@@ -224,8 +227,10 @@ Hand each verified question to
 [decision-escalation.md](decision-escalation.md)'s classifier. It alone defines
 easy and heavy; this file restates no rule. Hand it the verified tiebreaker and
 its evidence, the reversibility, the contradictions, the remaining uncertainty,
-and whether the choice changes observable behavior not pinned by an AC or
-crosses modules. Lens consensus is never a tiebreaker — the lenses are one
+whether the choice changes observable behavior that nothing pinned settles (an
+AC, a recorded decision, an answer given earlier in this run), which module
+boundaries and owners it touches, and the caller's stage (`prd-from-grill-me`
+runs at PRD stage). Lens consensus is never a tiebreaker — the lenses are one
 model, so their agreement is weak evidence.
 
 - **Easy** → decide it, log it with its source lens as provenance, and list it
@@ -256,8 +261,10 @@ heading `Decided without asking`, one line each:
 
     - Q<n> <decision> — tiebreaker: <kind> (<evidence>) — via <lens>
 
-A vetoed line becomes a heavy question and is asked per §4. The digest is not
-the approval — the caller's approval checkpoint still follows it.
+A question settled by an earlier answer shows `tiebreaker: answer (Q<n>)`; one
+researched under §6 shows `via follow-up` in place of a lens name. A vetoed
+line becomes a heavy question and is asked per §4. The digest is not the
+approval — the caller's approval checkpoint still follows it.
 
 ## 6. Changed premises
 
@@ -266,9 +273,12 @@ handling. When an answer, a veto or new evidence changes a premise, reopen
 every conclusion that depended on it — easy decisions already in the digest
 included. Research new or affected questions narrowly — targeted reads or a
 targeted Explore, never a second lens dispatch — then verify them per §3 and
-classify them per §4. Refresh the digest; if the design the user already
-approved changed, ask for approval again. Decisions that surface late, after an
-approval checkpoint, go through the same rule.
+classify them per §4. The answer that changed the premise is pinned from then
+on: a consequence that follows from it, per decision-escalation's test, takes
+it as its tiebreaker and is decided and listed in the digest, not asked again
+just because it changes behavior. Refresh the digest; if the design the user
+already approved changed, ask for approval again. Decisions that surface late,
+after an approval checkpoint, go through the same rule.
 
 ## Unattended runs
 

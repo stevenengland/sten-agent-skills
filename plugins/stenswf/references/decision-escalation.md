@@ -17,7 +17,8 @@ re-tag that is a genuine fork, a "two materially different paths" tie are all
 Loaded lazily by `plan`, `plan-light`, `ship` (orchestrator + dispatch),
 `ship-light`, and `apply`; referenced by `review` and `tdd` for definitions.
 `slice-e2e` does not run the classifier itself; it sets the run mode (below)
-and relays the `PARKED` envelope.
+and relays the `PARKED` envelope. `prd-from-grill-me` reaches this file
+through its lens pass and reads the triggers per `### At PRD stage`.
 
 ---
 
@@ -31,7 +32,12 @@ irreversible ("two-way door" / "one-way door") framing.
 - **Reversible** — undoing it later is a cheap code change. No data migration,
   no published artifact, no external contract already shipped.
 - **A tiebreaker exists** — a `conventions.md` line, an active `decisions.md`
-  anchor, or a clear codebase analog picks the answer.
+  anchor, an answer the user gave earlier in this run, or a clear codebase
+  analog picks the answer.
+
+An earlier answer is the tiebreaker only for a decision that follows from it:
+read with the active anchors, it leaves exactly one option that contradicts
+neither. An answer that only narrows the field is not a tiebreaker.
 
 Easy decisions are made autonomously. Record a `decision` anchor **only if the
 choice rejected a concrete alternative** (per
@@ -47,7 +53,8 @@ shape) are easy and need no record.
 - **No tiebreaker** — two materially different paths and neither conventions
   nor the codebase picks a winner.
 - **Changes a public contract or observable behavior** in a way not already
-  pinned by an AC or a recorded decision.
+  pinned by an AC, a recorded decision, or an answer the user gave earlier in
+  this run.
 - **Architectural / cross-module** — touches a chosen pattern or spans module
   boundaries.
 
@@ -58,6 +65,27 @@ shape) are easy and need no record.
 not heavier than a cheap, shallow one. Severity is reversibility + impact, not
 expense. (How to *weigh* the options once classified is a separate concern:
 see [decision-weighting.md](decision-weighting.md).)
+
+### At PRD stage
+
+`prd-from-grill-me` decides before any AC exists, and nearly every PRD
+decision changes behavior and touches several modules. Read literally, two
+triggers would make every PRD question heavy even when a tiebreaker exists.
+At PRD stage, read them this way:
+
+- **Pinned** means settled by the intake issue or inline brief, an active
+  anchor, or an answer the user gave earlier in this run. A decision that
+  follows from one of these (the test above) is not heavy just because it
+  changes behavior.
+- **Architectural / cross-module** fires only when the choice opens a
+  new module boundary or moves a responsibility to a different owner, not
+  because it touches modules that already exist.
+
+The other triggers are unchanged: an irreversible choice, no tiebreaker, a
+business rule that no source states, and a contradiction with a recorded
+decision or invariant all stay heavy. "Default to heavy on any uncertainty"
+still covers real doubt (an inconclusive tiebreaker, an open `uncertain`), but
+not the bare fact that a PRD decision changes behavior or spans modules.
 
 ---
 
