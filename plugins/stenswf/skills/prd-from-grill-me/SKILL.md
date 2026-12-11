@@ -101,7 +101,8 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
    creating nothing.
 
 2. Explore the repo via an Explore subagent (≤300 words, thoroughness: medium).
-   Do NOT read files directly.
+   Do NOT read files directly. Start it at `fast/medium` per
+   [subagent-tiers.md](../../references/subagent-tiers.md).
 
    > Explore the codebase to verify these claims and map the current
    > state for a PRD on <topic>. Focus on: <user's assertions> and
@@ -145,7 +146,9 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
    cover only what it leaves open.
 
    - Provide a recommended answer and reasoning for each question.
-   - Delegate codebase questions to targeted Explore subagents.
+   - Delegate codebase questions to targeted Explore subagents, starting at
+     `fast/medium` (`fast/low` for a single lookup) per
+     [subagent-tiers.md](../../references/subagent-tiers.md).
    - When a question is structural (flow, layout, ownership, interface), Load `show-me` and present the options as views next to your recommendation.
    - Propose 2–3 approaches with trade-offs. Lead with recommendation.
      Weigh them per

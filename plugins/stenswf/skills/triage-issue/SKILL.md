@@ -211,7 +211,9 @@ Skip if Phase 1 already proposed REJECT (`duplicate`) and the user is
 likely to accept — but if uncertain, still run Phase 2 so REJECT
 candidates are not based on title-noun overlap alone.
 
-Dispatch ONE `Explore` subagent (thoroughness: medium, ≤300 words):
+Dispatch ONE `Explore` subagent (thoroughness: medium, ≤300 words), starting
+at `standard/medium` per [subagent-tiers.md](../../references/subagent-tiers.md) —
+reproduction is diagnosis, not retrieval:
 
 > Read GitHub issue #$ARGUMENTS body and comments at
 > `/tmp/triage-$ARGUMENTS.json` and `/tmp/triage-$ARGUMENTS-comments.md`. Attempt to identify the failing code
@@ -244,7 +246,9 @@ Per
 > The Phase 5 CONVERT path requires a root cause stated as a
 > falsifiable claim with a cited origin and symptom site.
 
-Dispatch ONE `Explore` subagent (thoroughness: thorough, ≤500 words):
+Dispatch ONE `Explore` subagent (thoroughness: thorough, ≤500 words), starting
+at `strong/medium` per [subagent-tiers.md](../../references/subagent-tiers.md) — the
+root cause gates every fix:
 
 > Backward trace from the symptom in #$ARGUMENTS to its origin.
 > Cite `file:line` for both the origin and the symptom site.

@@ -108,7 +108,8 @@ resolves through that live exchange; the agent never stands in for the human's
 side of it (a grilling agent that answers its own questions has broken this).
 
 - **Research** (AFK): Reading documentation, third-party APIs, or local
-  knowledge. Dispatch an **Explore subagent**; save its report as a markdown
+  knowledge. Dispatch an **Explore subagent**, starting at `fast/medium` per
+  [subagent-tiers.md](../../references/subagent-tiers.md); save its report as a markdown
   asset under `.stenswf/<map#>/assets/` and link it from the ticket. Use when
   knowledge outside the working directory is required.
 - **Prototype** (HITL): Raise the fidelity of the discussion by making a cheap,
