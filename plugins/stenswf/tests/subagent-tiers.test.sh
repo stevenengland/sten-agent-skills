@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Structural smoke check for subagent tiers (PRD #71, slices #75 and #77): the
+# Structural smoke check for subagent tiers (PRD #71, slices #75, #77, #78): the
 # shared reference holds both axes, the matrix, the rails, the over-the-rails
 # stop, the announce lines and the per-role starting points; it links
 # decision-escalation instead of restating it; vendor model names stay in its
 # one example row; and each listed dispatch point links the reference once in
-# its dispatching paragraph and names its starting tier.
+# its dispatching paragraph and names its starting tier. A grep pass prints
+# candidate dispatch phrasing outside that list for review; it never fails.
 #
 # It pins structural tokens and a few load-bearing phrases from the acceptance
 # criteria; rewording one of those fails the suite on purpose. A passing run
@@ -133,15 +134,9 @@ assert_eq "the lens contract names no vendor model" "$(grep -ciE "$VENDOR" "$LEN
 # Hand-kept: <file>|<regex of the dispatching paragraph's first line>|<starting
 # tier>[|<regex that ends the paragraph; default a blank line>]. Each paragraph
 # links the reference exactly once and names its starting tier; the matrix
-# stays in the reference.
-while IFS='|' read -r f start tier stop; do
-  para=$(between "$start" "$ROOT/$f" "${stop:-^\$}")
-  point="$f: ${start#^}"
-  [ -n "$para" ] || { fail "dispatch point found: $point"; continue; }
-  links=$(grep -o 'subagent-tiers[.]md)' <<<"$para" | wc -l)
-  assert_eq "dispatch point links the tiers once: $point" "$links" "1"
-  assert_match "dispatch point starts at $tier: $point" "$para" "\`$tier\`"
-done <<'EOF'
+# stays in the reference. Not dispatch points: ship-light works in its own
+# session; review-loop runs the review engine's passes, pinned at the engine.
+POINTS=$(cat <<'EOF'
 references/interview-lenses.md|^Dispatch the routed lenses|standard/medium
 references/interview-lenses.md|^The lens budget [(]at most once per run[)]|fast/medium
 skills/plan/SKILL.md|^Dispatch .Explore. subagent [(]don't read files directly[)]|fast/medium
@@ -154,12 +149,77 @@ skills/improve-codebase-architecture/SKILL.md|^Then dispatch an .Explore. subage
 skills/plan-light/SKILL.md|^Otherwise dispatch ONE .Explore. subagent|fast/medium
 skills/wayfinder/SKILL.md|^- [*][*]Research[*][*] [(]AFK[)]|fast/medium|^- 
 skills/prd-to-issues/SKILL.md|^Otherwise dispatch an Explore subagent|fast/medium
+skills/review/SKILL.md|^.review. MAY dispatch a [*][*]read-only[*][*] maintainability|strong/medium
+skills/review/prd.md|^[*][*]Thermo subagent pass[.][*][*]|strong/medium
+skills/review/prd.md|^[*][*]Deepening subagent pass[.][*][*]|strong/medium
+skills/review/slice.md|^After the five perspectives, dispatch|strong/medium
+skills/review/slice.md|^[*]Only if .DEEPEN_HIT. is set[.][*]|strong/medium
+references/thermo-subagent.md|^Each review dispatches it at most once|strong/medium
+references/deepening-subagent.md|^Each review dispatches it at most once|strong/medium
+skills/ship/dispatch.md|^Each dispatch pastes .stable-prefix[.]md.|standard/medium
+skills/codebase-design/design-it-twice.md|^Spawn 3[+] sub-agents in parallel|strong/medium
+skills/slice-e2e/SKILL.md|^Dispatch the .plan-light. worker|standard/medium
+skills/slice-e2e/SKILL.md|^Dispatch the .ship-light. worker|standard/medium
 EOF
+)
+while IFS='|' read -r f start tier stop; do
+  para=$(between "$start" "$ROOT/$f" "${stop:-^\$}")
+  point="$f: ${start#^}"
+  [ -n "$para" ] || { fail "dispatch point found: $point"; continue; }
+  links=$(grep -o 'subagent-tiers[.]md)' <<<"$para" | wc -l)
+  assert_eq "dispatch point links the tiers once: $point" "$links" "1"
+  assert_match "dispatch point starts at $tier: $point" "$para" "\`$tier\`"
+done <<<"$POINTS"
 assert_nomatch "the lens contract no longer pins the caller's model" "$LT" "Do not override the model"
 assert_match "lens consensus is one model family" \
   "$(between '^## 4[.] Classify and ask' "$LENSES" '^## ')" "one model family"
 
-# --- 8. Registration, decision record and links (AC6) ------------------------
+# --- 8. The slice-e2e facade stays at or above its workers (AC2) -------------
+FACADE=$(between '^This skill is a [*][*]facade' "$ROOT/skills/slice-e2e/SKILL.md" '^$')
+assert_match "the facade runs at or above its workers' tier" "$FACADE" \
+  "cheapest model at or above its workers' tier"
+assert_match "the facade stops with the exact BLOCKED line" "$FACADE" \
+  "BLOCKED: tier — <role> needs <class>/<effort>; caller runs <class>/<effort>"
+assert_match "the facade stops on its first dispatch" "$FACADE" "first dispatch"
+assert_nomatch "the bare cheapest-model instruction is gone" \
+  "$(read_file "$ROOT/skills/slice-e2e/SKILL.md")" "cheapest available model"
+assert_nomatch "the README no longer routes slice-e2e to any model" \
+  "$(read_file "$ROOT/README.md")" "cheapest orchestrator OK"
+
+# --- 9. Grep pass: candidate dispatch points outside the list (AC3) ---------
+# Prints, for review, lines of the *.md files under $1 that read like a
+# subagent dispatch and sit outside every paragraph pinned in the list $2.
+# Line-based, so phrasing wrapped across lines slips through. Never fails.
+DISPATCH_RE='\b(dispatch(es|ed|ing)?|spawn(s|ed|ing)?|delegat(e|es|ed|ing))\b.{0,60}\b(sub-?agents?|explore)\b'
+# "<first> <last>" line numbers of the paragraph between() would print.
+span() { awk -v start="$1" -v stop="$3" '
+  !on && $0 ~ start { on = 1; s = NR; next }
+  on && $0 ~ stop { e = NR - 1; exit }
+  END { if (on) print s, (e ? e : NR) }' "$2" 2>/dev/null; }
+candidates() {
+  local root=$1 list=$2 f n text pf start stop s e pinned
+  while IFS=: read -r f n text; do
+    pinned=
+    while IFS='|' read -r pf start _ stop; do
+      [ "$root/$pf" = "$f" ] || continue
+      read -r s e < <(span "$start" "$f" "${stop:-^\$}")
+      [ -n "$s" ] && [ "$n" -ge "$s" ] && [ "$n" -le "$e" ] && { pinned=1; break; }
+    done <<<"$list"
+    [ -n "$pinned" ] || printf '%s:%s: %s\n' "${f#"$root"/}" "$n" "$text"
+  done < <(grep -rnEi --include='*.md' --exclude-dir=tests "$DISPATCH_RE" "$root" 2>/dev/null | sort -t: -k1,1 -k2,2n)
+}
+FIX=$(mktemp -d)
+trap 'rm -rf "$FIX"' EXIT
+mkdir -p "$FIX/skills/a" "$FIX/skills/b"
+printf 'Intro.\n\nDispatch an Explore subagent to map it.\n' >"$FIX/skills/a/SKILL.md"
+printf 'Then spawn two sub-agents in parallel.\n' >"$FIX/skills/b/SKILL.md"
+FOUND=$(candidates "$FIX" 'skills/a/SKILL.md|^Dispatch an Explore|fast/medium')
+assert_match "the grep pass names a planted candidate" "$FOUND" "skills/b/SKILL.md:1:"
+assert_nomatch "the grep pass skips a pinned paragraph" "$FOUND" "skills/a/SKILL.md"
+printf '# candidate dispatch points outside the list, for review:\n'
+candidates "$ROOT" "$POINTS" | sed 's/^/#   /'
+
+# --- 10. Registration, decision record and links (AC6) ------------------------
 RDT=$(read_file "$ROOT/README.md")
 assert_match "the README routing section points subagents at the reference" \
   "$(between '^### Recommended model routing' "$ROOT/README.md" '^### ')" "(references/subagent-tiers.md)"
