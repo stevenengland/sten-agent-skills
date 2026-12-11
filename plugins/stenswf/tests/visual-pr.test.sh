@@ -6,8 +6,8 @@
 #      the validation evidence, or the `## Decisions` block — silently.
 #      Exact preservation is checked on files with cmp: `$(...)` would strip
 #      trailing newlines and hide exactly the bytes that matter.
-#   2. workflow-issue.sh keeps standalone visual-pr from creating PRs on
-#      branches that ship, ship-light or apply own.
+#   2. Standalone visual-pr creates a PR on any branch; the suite guards
+#      that the removed branch-ownership refusal does not come back (#45).
 #   3. Wiring: shippers, templates and planning skills must actually
 #      reference the skills; a correct skill wired nowhere does nothing.
 #
@@ -358,45 +358,14 @@ assert_eq "pr mode with a marker in the region exits 1" "$RC" "1"
 assert_eq "pr mode with a marker in the region never calls gh pr edit" "$([ -e "$EDITS" ] && echo edited || echo untouched)" "untouched"
 assert_eq "pr mode with a marker in the region writes no description" "$([ -e "$MARKER_DESC" ] && echo written || echo none)" "none"
 
-# --- 2. Standalone guard: workflow-issue.sh ---------------------------------
-GUARD="$ROOT/skills/visual-pr/scripts/workflow-issue.sh"
-GREPO="$WORK/guard-repo"
-git init -q -b master "$GREPO"
-gitc()  { git -C "$GREPO" -c user.name=t -c user.email=t@example.com "$@"; }
-guard() { ( cd "$GREPO" && bash "$GUARD" ); }
-art()   { mkdir -p "$GREPO/.stenswf/$1" && printf '%s\n' "$3" > "$GREPO/.stenswf/$1/$2"; }   # art <N> <file> <json>
-gitc commit -q --allow-empty -m "chore: base"
-
-art 42 manifest.json '{"kind":"slice","branch":"feature/custom"}'
-gitc checkout -q -b feature/custom master
-assert_eq "a branch recorded in a heavy manifest belongs to ship" "$(guard)" "ship 42"
-
-art 43 plan-light.json '{"issue":43}'
-gitc checkout -q -b impl/43-lite-thing master
-assert_eq "a Lite impl branch with plan-light.json belongs to ship-light" "$(guard)" "ship-light 43"
-
-gitc checkout -q -b impl/44-direct master
-assert_eq "a direct ship-light run (no artifacts yet) belongs to ship-light" "$(guard)" "ship-light 44"
-
-art 45 manifest.json '{"kind":"slice","branch":null}'
-gitc checkout -q -b impl/45-heavy master
-assert_eq "an impl branch with a heavy manifest belongs to ship" "$(guard)" "ship 45"
-
-gitc checkout -q -b prd/50-cleanup master
-assert_eq "a PRD cleanup branch belongs to apply" "$(guard)" "apply 50"
-
-art 46 anchor.json '{"issue":46}'
-gitc checkout -q -b feature/notes master
-gitc commit -q --allow-empty -m "feat(stenswf): add thing" -m "Refs: #46 T10"
-assert_eq "a Refs trailer on an unrelated branch is not ownership" "$(guard)" ""
-
-art 28 manifest.json '{"kind":"prd"}'
-gitc checkout -q -b feature/prd-followup master
-gitc commit -q --allow-empty -m "docs: follow-up for #28"
-assert_eq "a mention of a PRD is not ownership (no route to apply)" "$(guard)" ""
-
-gitc checkout -q -b impl/notanumber master
-assert_eq "a non-numeric impl branch is not a workflow branch" "$(guard)" ""
+# --- 2. Standalone mode accepts any branch (#45) ---------------------------------
+# The removed ownership script stays out, and SKILL.md neither stops nor
+# redirects a standalone run.
+assert_eq "the branch-ownership script stays removed" \
+  "$([ -e "$ROOT/skills/visual-pr/scripts/workflow-issue.sh" ] && echo present || echo absent)" "absent"
+assert_nomatch "SKILL.md does not consult a branch-ownership script" "$(cat "$ROOT/skills/visual-pr/SKILL.md")" "workflow-issue"
+assert_nomatch "SKILL.md does not refuse to create a PR" "$(cat "$ROOT/skills/visual-pr/SKILL.md")" "Do not commit, push, or create a PR"
+assert_nomatch "SKILL.md does not send standalone users to a shipper" "$(cat "$ROOT/skills/visual-pr/SKILL.md")" 'ships through `/stenswf:'
 
 # --- 3. Skill files: tokens, descriptions, fidelity, contract -------------------
 SHOWME="$ROOT/skills/show-me/SKILL.md"
@@ -436,7 +405,6 @@ assert_match "the template opens the visual-pr region" "$TEMPLATE" "$START"
 assert_match "the template closes the visual-pr region" "$TEMPLATE" "$END"
 assert_match "the template keeps the closing line" "$TEMPLATE" "Closes #{N}"
 assert_match "the template appends evidence byte for byte" "$TEMPLATE" "byte for byte"
-assert_match "standalone guards workflow branches" "$(vpr)" "bash scripts/workflow-issue.sh"
 assert_match "standalone ensures local state first" "$(vpr)" "bash ../../scripts/ensure-stenswf-dir.sh"
 assert_match "standalone refreshes through pr-body.sh pr" "$(vpr)" "bash scripts/pr-body.sh pr {number} {region-path} {description-path}"
 assert_match "a PR outline describes the delivered change" "$(vpr)" "Describe the change actually delivered."
@@ -506,14 +474,7 @@ assert_match "apply PRD-mode hands over skipped findings" "$AP" '## Findings ski
 assert_match "apply PRD-mode names the decisions excerpt" "$AP" 'docs/stenswf/decisions/prd-$ARGUMENTS.md'
 assert_match "apply PRD-mode keeps its PR title" "$AP" '**PR title:** `fix(PRD): #$ARGUMENTS cleanup — capstone findings`.'
 
-# --- 5. Branch names the standalone guard depends on ------------------------------
-# workflow-issue.sh recognises a workflow branch by name alone; if a shipper
-# renamed its branches, standalone visual-pr could open a PR around it.
-assert_match "ship creates impl/<N>-<slug> branches" "$(cat "$ROOT/skills/ship/SKILL.md")" 'BR="impl/$ARGUMENTS-$SLUG"'
-assert_match "ship-light creates impl/<N>-<slug> branches" "$(cat "$ROOT/skills/ship-light/SKILL.md")" 'BR="impl/$ARGUMENTS-$SLUG"'
-assert_match "apply PRD-mode creates prd/<N>-cleanup branches" "$AP" 'git checkout -b "prd/$ARGUMENTS-cleanup"'
-
-# --- 6. Slice template: optional Change outline + extractors -----------------------
+# --- 5. Slice template: optional Change outline + extractors -----------------------
 source "$ROOT/scripts/extractors.sh"
 export ARGUMENTS=0
 FIX="$HERE/fixtures/issue-slice-change-outline.md"
@@ -536,7 +497,7 @@ P2I=$(cat "$ROOT/skills/prd-to-issues/SKILL.md")
 assert_match "prd-to-issues adds an outline when it clarifies" "$P2I" "When it clarifies a slice's shape, give the slice body a \`## Change outline\`"
 assert_match "prd-to-issues trims it from the PRD outline" "$P2I" "extract_section 'Change outline'"
 
-# --- 7. PRD template and PRD-authoring skills -------------------------------------
+# --- 6. PRD template and PRD-authoring skills -------------------------------------
 PT="$ROOT/references/prd-template.md"
 assert_eq "the PRD template's Change outline follows Implementation Decisions" \
   "$(grep -E '^## (Implementation Decisions|Change outline|Conventions)$' "$PT" | tr '\n' '|')" \
@@ -556,7 +517,7 @@ assert_match "prd-to-issues quiz uses a view when it helps" "$P2I" "When a view 
 assert_match "prd-to-issues names the dependency graph as an example" "$P2I" "a Mermaid dependency graph (slices as nodes, blocked-by edges)"
 assert_match "prd-to-issues makes no diagram mandatory" "$P2I" "No diagram is mandatory."
 
-# --- 8. Live wiring, AFK path, and the show-me wiring set -----------------------------
+# --- 7. Live wiring, AFK path, and the show-me wiring set -----------------------------
 assert_match "grill-me presents structural branches with show-me" \
   "$(cat "$ROOT/skills/grill-me/SKILL.md")" "When a branch is structural (flow, layout, ownership, interface), Load \`show-me\`"
 PLAN="$ROOT/skills/plan/SKILL.md"
