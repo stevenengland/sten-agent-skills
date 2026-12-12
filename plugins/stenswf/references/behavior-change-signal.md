@@ -85,7 +85,7 @@ One question decides the tag:
   **fallback**: `(behavior)`, or what `migration_mode` sets on
   migration slices
   ([override](#migration-mode-override-class-migration-only)). The
-  [final-candidate gate](#final-candidate-gate) ignores
+  [delivery checkpoint](pr-ci-merge.md#delivery-checkpoint) ignores
   `migration_mode` and always falls back to `(behavior)`: defense in
   depth over intent classification.
 
@@ -112,13 +112,24 @@ contradicts the guarantee, the guarantee wins (an AC that starts
 | Scenario AC | Expected tag | Evidence |
 |---|---|---|
 | Reword the README's install section | `(structural)` (no guarantee changed) | Suite green; the repo's link check passes if it has one |
+| Rename an internal class | `(structural)` (no caller outside the module sees the name) | Suite green |
+| Rename a public API | `(behavior)` (consumers depend on the name) | Test through the new name fails, then passes; the old name is gone or rejected |
+| Refactor a CI workflow without changing what it runs or when | `(structural)` (delivery guarantees kept) | Suite green plus the repo's workflow linter |
 | The release workflow's publish job runs only on a version tag | `(behavior)` (delivery guarantee of one job) | Failing-then-passing static test over that job's trigger |
 | Nothing in the repo publishes without a version tag | `(behavior)` (repo-wide delivery guarantee) | Failing-then-passing static test over every job and workflow that can publish, so an alternate publish path fails it |
 | Change the default of a runtime config setting | `(behavior)` (product guarantee) | Test through the public interface that observes the new default |
-| Every workflow pins third-party actions by SHA | `(behavior)` (enforced policy) | Guard test over all workflows, including a fixture that violates the policy and fails |
+| Every workflow pins third-party actions by SHA | `(behavior)` (enforced policy) | Guard test over all workflows, RED per the policy-guard sequence below |
 
-When the repo already meets a policy the guard now enforces, RED is
-the guard failing on a fixture that violates the policy.
+**Policy-guard RED.** When the repo already meets the policy:
+
+1. Write a test asserting that a violating fixture is rejected.
+2. Run it: it fails because enforcement is absent or too weak.
+3. Implement the enforcement.
+4. Run it: it passes because the fixture is now rejected.
+5. Confirm a compliant fixture is accepted.
+
+A guard written before step 2 has no RED; recover per
+[Missed-RED recovery](#missed-red-recovery).
 
 The classifier runs at every detection checkpoint. Producers (PRD →
 issue) tag from intent; planners re-tag against the classifier;
@@ -150,7 +161,7 @@ changed artifacts, the green suite is the whole evidence. If an
 applicable check runs only in CI and cannot run locally, do not
 install it and never report it as passed: name it as deferred on the
 report's existing tests line (`tests: 42 passed; deferred: actionlint
-(CI)`). The [final-candidate gate](#final-candidate-gate) settles it.
+(CI)`). The [CI loop](pr-ci-merge.md#ci-loop) settles it.
 The [coverage invariant](#coverage-invariant) holds.
 
 Every gate links here. None restates this policy.
@@ -190,39 +201,17 @@ test first.
 
 ---
 
-## Final-candidate gate
+## Verification checkpoints
 
-Each shipping path runs this once at its end, after cuts, refactors,
-the bad-test audit and any recovered test, and before the last commit
-and push. It checks the change that will actually ship:
+Every shipping path verifies at three points. Evidence covers only the
+content it checked: any later change invalidates it, and the
+checkpoint runs again.
 
-1. Stage every intended change by explicit path, new files included
-   (a recovered test is often a new untracked file). Never stage
-   unrelated files; never `git commit -am`, which skips untracked
-   files.
-2. Inspect the staged candidate against the slice base:
-   `git diff --cached "$BASE_SHA"`.
-3. **Semantic backstop.** Review that whole diff against the
-   [classifier](#classifier). A change that adds, changes or removes a
-   guarantee without a test proving it fails the gate, whatever its AC
-   tag; an undecidable change counts as `(behavior)`. Recover per
-   [Missed-RED recovery](#missed-red-recovery). Grepping for new
-   symbols, error exits, endpoints, flags, config keys and persisted
-   shapes finds candidates but is not the boundary: a removed guard,
-   a `>` → `>=` or a changed release trigger may match no token.
-4. Run the suite, lint and every applicable check, structural
-   validators included ([Structural completion](#structural-completion)),
-   on the staged candidate.
-5. After any fix, stage it and repeat from step 2.
-6. Commit, then verify the commit: `git diff "$BASE_SHA" HEAD` is the
-   candidate you checked and `git status` shows no intended change
-   left out.
-
-A deferred CI-only check counts only when the final caller sees that
-specific job run green on the delivered commit. A generic green status
-or a skipped job is not proof. No CI run for the candidate (e.g.
-slice-mode `apply` without a PR) → report the check as outstanding;
-do not declare the work complete.
+| Checkpoint | What it requires |
+|---|---|
+| Before implementation | Classify each AC or finding ([classifier](#classifier)), resolve any uncertainty, and write the failing test first for each `(behavior)` one. |
+| Before each implementation commit | Tests of the affected behavior pass, the relevant existing checks pass ([Structural completion](#structural-completion) for `(structural)` work), and only intended files are staged, by explicit path. No repo-wide cycle per TDD step. |
+| Before delivery (push, or reporting work complete) | The [delivery checkpoint](pr-ci-merge.md#delivery-checkpoint): the whole candidate against the branch base, coverage, and the full applicable suite on the staged candidate. Then each deferred CI job confirmed on the delivered commit, per the [CI loop](pr-ci-merge.md#ci-loop). |
 
 ---
 

@@ -87,8 +87,9 @@ RE-VALIDATE: Before any test or implementation edit, re-evaluate AC
         BEHAVIOR_CHANGE_OVERRIDE: <ac> <old>→<new> <one-sentence reason>
       line per disagreement at the END of the success report (after
       `tests:`), where <old> and <new> are each `behavior` or
-      `structural`. The orchestrator merges each override into the
-      manifest. Omit entirely when no overrides fire.
+      `structural`; a downgrade stops first, per the LIVE TAG RULE.
+      The orchestrator merges each override into the manifest. Omit
+      entirely when no overrides fire.
 
 LIVE TAG RULE: The live per-AC tag always governs execution,
       regardless of where it changed (the orchestrator's re-tag before
@@ -100,9 +101,12 @@ LIVE TAG RULE: The live per-AC tag always governs execution,
       write). The commit type describes the actual change, not the tag
       (a behavioral CI change stays `ci:`); where the `commit`
       attribute no longer fits, your adapted subject overrides it.
-      Trailers stay as given. Your own downgrade (behavior →
-      structural) does not skip RED: follow RED-first and report the
-      override. Only the orchestrator's re-tag before dispatch drops RED.
+      Trailers stay as given. Your own re-tag: structural → behavior,
+      upgrade at once, go RED-first and report the override. Never
+      downgrade silently: for behavior → structural, edit nothing for
+      that AC; stop with DECISION_NEEDED whose Decision is the
+      BEHAVIOR_CHANGE_OVERRIDE line, so the orchestrator reclassifies
+      before you edit. Only its re-tag drops RED.
 
 FETCH YOUR TASK FRAGMENT (do this first):
 
@@ -210,6 +214,11 @@ when an eligible worker now exists.
   → PARK: write the `DECISION_NEEDED` block to the PR body (or an issue comment
   if no PR exists yet) + a pending
   `parked` anchor in `decisions.md`, and stop with `PARKED: <decision>`.
+  A Decision that is a `BEHAVIOR_CHANGE_OVERRIDE` downgrade is a tag
+  question, not a user question: the orchestrator settles it with the
+  [classifier](../../references/behavior-change-signal.md#classifier),
+  unclear tags included, applies any change per the override check
+  below, then re-dispatches.
 - [ ] **Behavior-change override.** Scan the report tail for
   `BEHAVIOR_CHANGE_OVERRIDE: <ac> <old>→<new> <reason>` lines, where
   `<old>` and `<new>` are each `behavior` or `structural`. For each:

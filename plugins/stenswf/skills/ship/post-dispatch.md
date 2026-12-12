@@ -63,9 +63,11 @@ whichever of code or test is wrong; **implementation-coupled** →
 rewrite to the public interface or delete, with a one-line
 justification appended to `decisions.md`. **No green-by-deletion.**
 
-**Final candidate.** Stage, check and commit per the
-[final-candidate gate](../../references/behavior-change-signal.md#final-candidate-gate).
-Apply `lint-escape` if needed.
+**Refactor commit.** Stage and commit per the
+[before-commit checkpoint](../../references/behavior-change-signal.md#verification-checkpoints).
+Apply `lint-escape` if needed. Phase 4's
+[delivery checkpoint](../../references/pr-ci-merge.md#delivery-checkpoint)
+checks the whole candidate before the push.
 
 ```bash
 git add <every intended path, new files included>
@@ -138,8 +140,6 @@ jq --arg sha "$(git rev-parse HEAD)" \
 Run the shared PR+CI+merge procedure with `CI_MAX_CYCLES=3` and
 `WAIT_FOR_MERGE=yes`. Full recipe:
 [../../references/pr-ci-merge.md](../../references/pr-ci-merge.md).
-Once CI is green, confirm each deferred CI-only check per the
-[final-candidate gate](../../references/behavior-change-signal.md#final-candidate-gate).
 
 **PR body — built by `visual-pr`.** Write the evidence sections to
 `.stenswf/$ARGUMENTS/pr-evidence.md`, omitting any that would be empty

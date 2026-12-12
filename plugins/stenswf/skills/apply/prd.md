@@ -96,7 +96,6 @@ those needs its own approval per the shared contract, in YOLO too.
 DEFAULT=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)
 git fetch origin "$DEFAULT"
 git checkout -b "prd/$ARGUMENTS-cleanup" "origin/$DEFAULT"
-BASE_SHA=$(git rev-parse HEAD)
 ```
 
 For each approved axis group (severity order: critical → low):
@@ -116,8 +115,8 @@ For each approved axis group (severity order: critical → low):
    in YOLO too, unless that
    specific contract change was already explicitly approved.
    `lint-escape` as required.
-2. Run tests. All must pass. Then pass the
-   [final-candidate gate](../../references/behavior-change-signal.md#final-candidate-gate)
+2. Pass the
+   [before-commit checkpoint](../../references/behavior-change-signal.md#verification-checkpoints)
    before committing.
 3. Commit:
 
@@ -167,8 +166,6 @@ For each approved axis group (severity order: critical → low):
      "$STATE" > /tmp/as.json && mv /tmp/as.json "$STATE"
    ```
 
-5. Update `BASE_SHA = HEAD_SHA`.
-
 If any group cannot complete, post `FINDING_BLOCKER` on the PRD and
 stop. Log `tool_failure`.
 
@@ -181,6 +178,8 @@ persist).
 Then run the shared PR+CI+merge procedure with `CI_MAX_CYCLES=3` and
 `WAIT_FOR_MERGE=yes`:
 [../../references/pr-ci-merge.md](../../references/pr-ci-merge.md).
+Its delivery checkpoint runs after the excerpt commit, so it covers that
+commit too; it also confirms the deferred CI-only checks.
 
 With these substitutions:
 

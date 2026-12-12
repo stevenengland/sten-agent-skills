@@ -229,9 +229,9 @@ records. The extractor itself hard-errors and logs
 in that case. Re-evaluate every parsed tag against the classifier
 in
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md#heuristic-ladder).
-Disagreement with the issue body → re-tag silently for this run
-and log `behavior_change_override` with `<ac> <old>→<new>
-<reason>` as evidence.
+Disagreement with the issue body → re-tag for this run before any
+edit for that AC, and log `behavior_change_override` with
+`<ac> <old>→<new> <reason>` as evidence.
 
 **Planner-vs-shipper cross-check (when plan-light is current).** If
 `PLAN_BEHAVIOR_ACS` was populated in Phase 0.5, compare it
@@ -250,6 +250,8 @@ Per-AC gate based on the tag:
   [Structural completion](../../references/behavior-change-signal.md#structural-completion).
   Commit.
 
+Every per-AC commit passes the
+[before-commit checkpoint](../../references/behavior-change-signal.md#verification-checkpoints).
 For each AC in order, follow the gate above. Names, shapes, layouts
 match `## Conventions (from PRD)` verbatim — on conflict, stop and
 hand off to `/stenswf:plan` + `/stenswf:ship`. Log
@@ -322,11 +324,13 @@ Same session, no subagent. Orthogonal to `clean-code`:
 - **Leftover smell.** Grep diff for
   `TODO|FIXME|print(|console\.log|debugger` and commented-out blocks.
 
-**Final candidate.** After all of the above, stage, check and commit
-per the
-[final-candidate gate](../../references/behavior-change-signal.md#final-candidate-gate);
-its semantic backstop overrides the per-AC gate. Commit only when
-something is staged:
+**Self-critique commit.** After all of the above, stage and commit per
+the
+[before-commit checkpoint](../../references/behavior-change-signal.md#verification-checkpoints).
+Phase 4's
+[delivery checkpoint](../../references/pr-ci-merge.md#delivery-checkpoint)
+then checks the whole candidate; its semantic backstop overrides the
+per-AC gate. Commit only when something is staged:
 
 ```bash
 git add <every intended path, new files included>
@@ -359,7 +363,8 @@ fi
 
 ## Phase 4 — Push and PR
 
-Final test + lint must pass (or `lint-escape`-justified).
+The shared procedure below passes the delivery checkpoint before it
+pushes: full suite and lint (or `lint-escape`-justified).
 
 **Drift anchor for direct path.** When `ship-light` was invoked
 directly (no prior `plan-light` run), seed a minimal anchor so later
@@ -426,11 +431,9 @@ Then run the shared PR+CI procedure with `CI_MAX_CYCLES=2` and
 
 ## Phase 5 — CI (via shared procedure)
 
-`gh pr checks --watch`. Green → confirm each deferred CI-only check per
-the
-[final-candidate gate](../../references/behavior-change-signal.md#final-candidate-gate),
-then done. Red → up to 2 fix cycles per
-[pr-ci-merge.md](../../references/pr-ci-merge.md). On cap reached,
+`gh pr checks --watch`. Green, with each deferred CI-only check
+confirmed per the [CI loop](../../references/pr-ci-merge.md#ci-loop) →
+done. Red → up to 2 fix cycles there. On cap reached,
 post `CI_BLOCKER (ship-light cap reached)` and log `tool_failure`.
 
 `ship-light` does NOT wait for merge — user handles async.

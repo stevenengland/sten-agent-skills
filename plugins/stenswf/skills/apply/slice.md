@@ -164,7 +164,8 @@ strikethrough the old header per
   review-fix delivery (does NOT squash prior `ship`/`ship-light`
   commits — this is one additional commit on top). Stage, check and
   commit per the
-  [final-candidate gate](../../references/behavior-change-signal.md#final-candidate-gate):
+  [delivery checkpoint](../../references/pr-ci-merge.md#delivery-checkpoint),
+  which establishes its own base, so a fresh session works too:
 
   ```bash
   git add <every intended path, new files included>
@@ -204,8 +205,8 @@ strikethrough the old header per
   standing next to its replacement. No PR (slice shipped without one) →
   the comment is the only surface.
 - Push the branch and close the issue, unless a deferred CI-only check
-  is still unconfirmed: then leave the issue open. No labels applied.
-  A deferred CI-only check with no CI run to confirm it is reported as
-  outstanding, per the gate, not as passed.
+  is still unconfirmed per the
+  [CI loop](../../references/pr-ci-merge.md#ci-loop): then leave the
+  issue open and report the check as outstanding. No labels applied.
 
 Emit the feedback-log boundary ping.

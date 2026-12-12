@@ -1,7 +1,9 @@
-# PR + CI loop + merge wait (shared sub-procedure)
+# Delivery checkpoint, PR, CI loop and merge wait (shared sub-procedure)
 
 Reused by `ship` Phase 4, `ship-light` Phase 4-5, and `apply` PRD-mode
-Phase 3.
+Phase 3. Slice-mode `apply` runs the
+[delivery checkpoint](#delivery-checkpoint) and the deferred-check rule
+of the [CI loop](#ci-loop) only.
 
 ## Parameters
 
@@ -29,7 +31,55 @@ Empty anchor → nothing appended. Refreshes after the PR exists go
 through `publish-decisions.sh pr <issue> <pr>`, which upserts in place.
 Rules: [decision-anchor-link.md](decision-anchor-link.md).
 
+## Delivery checkpoint
+
+The before-delivery checkpoint of
+[behavior-change-signal.md](behavior-change-signal.md#verification-checkpoints).
+Run it before every push, CI repairs included, and before reporting
+work complete, in whatever session does that. It checks the change
+that will actually ship:
+
+1. Establish the base. This holds in a fresh session and in every
+   caller:
+
+   ```bash
+   DEFAULT=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)
+   git fetch origin "$DEFAULT"
+   BASE_SHA=$(git merge-base HEAD "origin/$DEFAULT")
+   ```
+
+2. Stage every intended change by explicit path, new files included
+   (a recovered test is often a new untracked file). Never stage
+   unrelated files; never `git commit -am`, which skips untracked
+   files.
+3. Make the working tree the candidate, so checks test what ships:
+   `git diff --quiet` passes (no unstaged edits) and
+   `git ls-files --others --exclude-standard` names nothing the change
+   or its checks use. Otherwise stage what is intended, set the rest
+   aside, and repeat from step 2.
+4. **Semantic backstop.** Review the whole candidate,
+   `git diff --cached "$BASE_SHA"`, against the
+   [classifier](behavior-change-signal.md#classifier). A change that
+   adds, changes or removes a guarantee without a test proving it
+   fails the checkpoint, whatever its AC tag; an undecidable change
+   counts as `(behavior)`. Recover per
+   [Missed-RED recovery](behavior-change-signal.md#missed-red-recovery);
+   the [coverage invariant](behavior-change-signal.md#coverage-invariant)
+   holds. Grepping for new symbols, error exits, endpoints, flags,
+   config keys and persisted shapes finds candidates but is not the
+   boundary: a removed guard, a `>` → `>=` or a changed release
+   trigger may match no token.
+5. Run the full suite, lint and every applicable check, structural
+   validators included
+   ([Structural completion](behavior-change-signal.md#structural-completion)).
+6. After any fix, repeat from step 2.
+7. Commit anything staged with the caller's message and trailers, then
+   verify: `git diff "$BASE_SHA" HEAD` is the candidate you checked
+   and `git status` shows no intended change left out.
+
 ## Push and open PR
+
+Pass the [delivery checkpoint](#delivery-checkpoint) first.
 
 ```bash
 set -euo pipefail
@@ -75,8 +125,14 @@ jq --arg u "$PR_URL" '.pr.status="open" | .pr.url=$u' \
 
 ## CI loop
 
-Monitor `gh pr checks --watch`. On red, run up to `$CI_MAX_CYCLES`
-cycles. Each cycle:
+Monitor `gh pr checks --watch`. On green, confirm each deferred
+CI-only check named on a `tests:` line: it counts only when that
+specific job ran green on the delivered commit. A generic green status
+or a skipped job is not proof, and the work stays incomplete until it
+is. With no CI run for the candidate (e.g. slice-mode `apply` without a
+PR), report the check as outstanding; do not declare the work complete.
+
+On red, run up to `$CI_MAX_CYCLES` cycles. Each cycle:
 
 1. Fetch failing log to a scratch file — **never `cat` CI logs**:
 
@@ -93,11 +149,18 @@ cycles. Each cycle:
      /tmp/ci-fail-$ARGUMENTS-cycle$N.log | tail -60
    ```
 
-3. Fix (apply `clean-code` / `lint-escape` as needed), commit, push,
+3. Classify the fix with the
+   [classifier](behavior-change-signal.md#classifier) before editing: a
+   behavioral fix (e.g. a changed workflow trigger) goes RED-first, and
+   one that alters a guarantee outside the approved scope is a heavy
+   decision per [decision-escalation.md](decision-escalation.md). Fix
+   (apply `clean-code` / `lint-escape` as needed), pass the
+   [delivery checkpoint](#delivery-checkpoint) again, then push and
    re-watch.
 
 Cycle 2+ runs in a fresh session where possible — reload only the log,
-`git diff $BASE_SHA..HEAD`, and `CLAUDE.md` hard lines.
+`git diff $BASE_SHA..HEAD` (base from checkpoint step 1), and
+`CLAUDE.md` hard lines.
 
 ## CI cap reached
 
