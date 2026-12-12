@@ -53,20 +53,18 @@ assert_match "the axes are chosen independently" "$TT" "independently"
 MATRIX=$(between '^## Matrix' "$TIERS" '^## ')
 for c in fast standard strong; do
   for i in 1 2 3; do
-    [ "$c/$i" = strong/3 ] && continue
     v=$(cell "\`$c\`" "$i" <<<"$MATRIX")
     [ -n "$v" ] && [ "$v" != "not allowed" ] && ok "matrix cell $c/$i has a worked example" \
       || fail "matrix cell $c/$i has a worked example"
   done
 done
-assert_eq "strong/high is not allowed" "$(cell '`strong`' 3 <<<"$MATRIX")" "not allowed"
+assert_nomatch "no tier is marked not allowed" "$TT" "not allowed"
 assert_match "the matrix columns are the three efforts" "$MATRIX" "| | \`low\` | \`medium\` | \`high\` |"
 
 # --- 3. Rails, the stop and the announce lines (AC3) -------------------------
 RAILS=$(between '^## Rails' "$TIERS" '^## ')
 assert_match "rail: never above the caller" "$RAILS" "Never above the caller's model or effort."
-assert_match "rail: never strong/high" "$RAILS" \
-  "Never \`strong/high\`: a \`strong\` worker runs at most \`medium\` effort."
+assert_nomatch "rail: no absolute strong/high ban" "$TT" "Never \`strong/high\`"
 assert_nomatch "rail: no part-wise cap that bans standard/high" "$RAILS" "Never above \`strong/medium\`"
 assert_nomatch "rail: no blanket inherit that breaks the caps" "$TT" \
   "Inherit the caller's settings when the harness cannot choose."
@@ -121,6 +119,9 @@ assert_match "a batch takes class and effort per question" "$START" \
 assert_match "a batch runs at the max of each axis" "$START" "the highest of each"
 assert_match "an unpermitted batch pair routes the outlier elsewhere" "$START" "route the outlying"
 assert_match "a moved starting point states why" "$START" "stated reason"
+assert_nomatch "no starting point uses high effort" "$START" "/high\` |"
+assert_match "high only when the task minimum needs it" "$START" \
+  "\`high\` is chosen only when the task minimum needs it"
 
 # --- 5. decision-escalation is linked, not restated (AC4) --------------------
 assert_match "the reference links decision-escalation" "$TT" "(decision-escalation.md)"

@@ -54,17 +54,19 @@ Judge a new dispatch by the nearest example.
 |---|---|---|---|
 | `fast` | locate a symbol; list callers; one issue search | Explore orientation; summarize a long log or CI run; collect candidate tiebreakers as `path:line` | wide inventory across files and history (e.g. every dispatch site) |
 | `standard` | mechanical edit from an exact plan | planned TDD task (heavy decisions bubble up per decision-escalation); Precedent lens checking an analog applies; bounded triage reproduction | multi-file implementation with tricky tests; chasing a CI failure whose fix CI will verify |
-| `strong` | one heavy call on small context ("is this interface change a one-way door?") | cap — Design/Strategy lens on gate-surviving questions; thermo or deepening review; triage root cause; architecture friction scan; design-it-twice sub-agent | not allowed |
+| `strong` | one heavy call on small context ("is this interface change a one-way door?") | Design/Strategy lens on gate-surviving questions; thermo or deepening review; triage root cause; architecture friction scan; design-it-twice sub-agent | deep research across many subsystems or conflicting sources; thermo or deepening review of a large diff with subtle cross-module effects; root-cause trace whose first hypotheses keep failing |
 
 ## Starting points
 
 Start from the role's tier. Move it when the work warrants, with a
-stated reason in the announce line.
+stated reason in the announce line. Every starting point is at `medium` or
+below: `high` is chosen only when the task minimum needs it, and the announce
+line gives the reason.
 
 For a worker that takes a batch, such as a lens, find each routed question's
 minimum class and minimum effort separately;
-the worker runs at the highest of each. When that pair is not allowed
-(`strong/low` with `standard/high` makes `strong/high`), route the outlying
+the worker runs at the highest of each, so `strong/low` with `standard/high`
+makes `strong/high`. When the caller runs below that pair, route the outlying
 question through the caller or another path that has an eligible pair.
 
 | Role | Tier |
@@ -85,8 +87,7 @@ root cause, friction — is not.
 
 ## Rails
 
-1. Never above the caller's model or effort.
-2. Never `strong/high`: a `strong` worker runs at most `medium` effort.
+Never above the caller's model or effort. This rail is the cost control.
 
 ## Effective tier
 
@@ -103,7 +104,8 @@ go over the rails.
 
 ## Over the rails
 
-When no eligible pair exists, split the work into parts that have one.
+When no eligible pair exists — the needed pair is above the caller, or the
+harness cannot reach it — split the work into parts that have one.
 Failing that, a caller whose role includes judgment (e.g. `plan`,
 `prd-from-grill-me`, `triage-issue`, `review`, `ship`) does the work in its own
 session. It marks the result as below its needed tier

@@ -13,7 +13,7 @@ mechanical edit at that tier. The line came in with 9ea8764 without a recorded
 rationale, and a prior run logged its conflict with a user's cap on subagent
 model and effort.
 
-**The fix.** One shared reference owns model class, effort, the caps, the
+**The fix.** One shared reference owns model class, effort, the rail, the
 effective-tier check and the over-the-rails path:
 [subagent-tiers.md](../../../plugins/stenswf/references/subagent-tiers.md).
 Escalation stays in
@@ -32,8 +32,12 @@ This record keeps only why.
   keep their own tier — the current symptom.
 - **Model class keyed to authority alone.** Under-provisions diagnosis: a
   root-cause trace decides nothing yet needs strong judgment.
-- **A per-user tier ceiling override now.** The defaults already meet the
-  logged cap; one may be added later as a lower-only setting outside the repo.
+- **An absolute `strong/medium` cap.** Dropped: it came from one user's
+  session preference, not a plugin need, and starved deep research, hard
+  review and failing diagnosis. Never above the caller remains the cost
+  control.
+- **A per-user tier ceiling override now.** The starting points already meet
+  the logged cap; one may be added later as a lower-only setting outside the repo.
 
 ## Open question
 
