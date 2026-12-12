@@ -27,24 +27,7 @@ REPO=$(CDPATH= cd -- "$ROOT/../.." && pwd)
 SKILLS="$ROOT/skills"
 REFS="$ROOT/references"
 
-PASS=0
-FAIL=0
-fail() { printf 'not ok - %s\n' "$1"; FAIL=$((FAIL + 1)); }
-ok()   { printf 'ok - %s\n'     "$1"; PASS=$((PASS + 1)); }
-assert_eq()      { [ "$2" = "$3" ] && ok "$1" || { fail "$1"; printf '    expected: %s\n    actual:   %s\n' "$3" "$2"; }; }
-# Substring checks without a pipe: under pipefail, "printf | grep -q" can fail
-# when grep exits early and printf takes SIGPIPE on a large haystack.
-assert_match()   { [[ "$2" == *"$3"* ]] && ok "$1" || { fail "$1"; printf '    missing %q\n' "$3"; }; }
-assert_nomatch() { [[ "$2" == *"$3"* ]] && { fail "$1"; printf '    unexpected %q\n' "$3"; } || ok "$1"; }
-assert_file()    { [ -f "$2" ] && ok "$1" || { fail "$1"; printf '    missing file %s\n' "$2"; }; }
-read_file()      { cat "$1" 2>/dev/null || true; }
-# Lines of $2 from the first line matching the regex $1 up to (not including)
-# the next line matching the regex $3. Write a literal "." "*" "[" "]" as
-# "[.]" "[*]" "[[]" "[]]": awk -v rewrites backslash escapes.
-between() { awk -v start="$1" -v stop="$3" '
-  !on && $0 ~ start { on = 1; print; next }
-  on && $0 ~ stop { exit }
-  on { print }' "$2" 2>/dev/null; }
+source "$HERE/lib/assert.sh"
 # "in order" when the regexes after $1 first match file $1 in ascending lines.
 in_order() { local f=$1; shift; local IFS=$'\t'; awk -v pats="$*" '
   BEGIN { n = split(pats, p, "\t") }
