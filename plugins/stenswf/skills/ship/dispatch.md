@@ -17,8 +17,10 @@ current-task tracker are the orchestrator's state.
 Each dispatch pastes `stable-prefix.md` **verbatim** as the prompt head
 (prompt caching hits on dispatches 2..N), then task-specific tail, and
 starts at `standard/medium` per
-[subagent-tiers.md](../../references/subagent-tiers.md). The
-tail carries the per-task BEHAVIOR FLAGS block — derived from the
+[subagent-tiers.md](../../references/subagent-tiers.md). Over that reference's
+rails, the orchestrator is a judgment role — it resolves the decisions task
+subagents bubble up per decision-escalation — so it works the task in its own
+session. The tail carries the per-task BEHAVIOR FLAGS block — derived from the
 manifest's `tasks[].acs[].behavior_change` mirror per
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
 The flags are per-task (NOT in `stable-prefix.md`) so the cached prefix

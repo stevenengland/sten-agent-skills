@@ -197,6 +197,9 @@ while IFS='|' read -r f start tier stop; do
 done <<<"$POINTS"
 assert_match "the lens dispatch starts Design and Strategy at strong/medium" \
   "$(between '^Dispatch the routed lenses' "$LENSES" '^$')" "Design and Strategy at \`strong/medium\`"
+assert_match "ship's orchestrator works over the rails in-session as a judgment role" \
+  "$(between '^Each dispatch pastes .stable-prefix[.]md.' "$ROOT/skills/ship/dispatch.md" '^$')" \
+  "the orchestrator is a judgment role"
 TRIAGE="$ROOT/skills/triage-issue/SKILL.md"
 assert_match "triage starts an unanchored reproduction at strong/medium" \
   "$(between '^Dispatch ONE .Explore. subagent [(]thoroughness: medium' "$TRIAGE" '^$')" \

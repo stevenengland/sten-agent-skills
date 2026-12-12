@@ -105,7 +105,7 @@ go over the rails.
 
 When no eligible pair exists, split the work into parts that have one.
 Failing that, a caller whose role includes judgment (e.g. `plan`,
-`prd-from-grill-me`, `triage-issue`, `review`) does the work in its own
+`prd-from-grill-me`, `triage-issue`, `review`, `ship`) does the work in its own
 session. It marks the result as below its needed tier
 only when its own tier is below the task minimum; that result counts as
 uncertain: for a lens question,
