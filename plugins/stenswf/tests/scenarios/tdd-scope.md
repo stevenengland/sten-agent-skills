@@ -46,5 +46,3 @@ verification match every part of the expected ones; mark a row
 Scenario column, on `861c922`: 18 Pass, 0 Partial, 0 Fail on the decision.
 The edges noted in rows 4a, 7, 9, 11, 13 and 17 are places where the text is
 silent, not wrong. Not a live workflow run.
-10–17 were added in the review-3 commit on top of `a04474e`, and the
-instructions changed with them; the whole table needs a fresh run.
