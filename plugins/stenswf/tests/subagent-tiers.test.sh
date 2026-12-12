@@ -89,6 +89,9 @@ OVER=$(between '^## Over the rails' "$TIERS" '^## ')
 assert_match "over the rails: a judgment caller works in its own session" "$OVER" \
   "whose role includes judgment"
 assert_match "over the rails: the in-session result is marked below its tier" "$OVER" "below its needed tier"
+assert_match "over the rails: only a caller below the minimum marks it" "$OVER" \
+  "only when its own tier is below the task minimum"
+assert_match "over the rails: a caller at the minimum records normally" "$OVER" "records the result normally"
 assert_match "over the rails: a below-tier lens answer is classified heavy" "$OVER" \
   "(interview-lenses.md) §4 classifies it heavy"
 assert_match "over the rails: a caller with no judgment role stops" "$OVER" "no judgment role"

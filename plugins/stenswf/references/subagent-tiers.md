@@ -93,9 +93,11 @@ go over the rails.
 When no eligible pair exists, split the work into parts that have one.
 Failing that, a caller whose role includes judgment (e.g. `plan`,
 `prd-from-grill-me`, `triage-issue`, `review`) does the work in its own
-session and marks the result as below its needed tier. That result counts as
+session. It marks the result as below its needed tier
+only when its own tier is below the task minimum; that result counts as
 uncertain: for a lens question,
-[interview-lenses.md](interview-lenses.md) §4 classifies it heavy. A caller
+[interview-lenses.md](interview-lenses.md) §4 classifies it heavy. A caller at
+or above the minimum records the result normally. A caller
 with no judgment role, a facade such as `slice-e2e`, stops with:
 
 ```
