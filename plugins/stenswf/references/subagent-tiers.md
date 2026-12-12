@@ -74,12 +74,24 @@ cause, friction — is not.
 
 1. Never above the caller's model or effort.
 2. Never `strong/high`: a `strong` worker runs at most `medium` effort.
-3. Inherit the caller's settings when the harness cannot choose.
+
+## Effective tier
+
+Before each dispatch, resolve what will run, one axis at a time: the value you
+set where the harness lets you set that axis, otherwise
+the harness's own default or override for it (see the harness examples below).
+Resolve the caller's own model and effort the same way; when the caller still
+cannot tell its effort,
+take it as `medium` and say so in the announce line.
+Dispatch only when the resolved pair
+meets the task minimum and stays within the rails.
+When no choice the harness allows gives such a pair, no eligible pair exists:
+go over the rails.
 
 ## Over the rails
 
-When the work needs a tier the rails do not allow, split it into parts that
-fit. Failing that, a caller whose role includes judgment (e.g. `plan`,
+When no eligible pair exists, split the work into parts that have one.
+Failing that, a caller whose role includes judgment (e.g. `plan`,
 `prd-from-grill-me`, `triage-issue`, `review`) does the work in its own
 session and marks the result as below its needed tier. That result counts as
 uncertain: for a lens question,
@@ -100,17 +112,18 @@ Before each dispatch, state the requested tier:
 Tier: <class>/<effort> — <one-clause reason>
 ```
 
-When the harness falls back to other settings, state what actually runs:
+When the resolved tier differs from the requested one, state what runs:
 
 ```
 Tier: <requested> → <effective> (harness fallback) — <reason>
 ```
 
-## Harness example
+## Harness examples
 
-Skill text names only classes and efforts. This is the one place a vendor
-model name appears; update it when models change.
+Skill text names only classes and efforts. These rows are the only place
+vendor model names appear; update them when models change.
 
-| Harness | `fast` | `standard` | `strong` | Set via |
-|---|---|---|---|---|
-| Claude Code | `haiku` | `sonnet` | `opus` | Agent tool `model` and `effort` parameters |
+| Harness | `fast` | `standard` | `strong` | Set via | When unset or not honored |
+|---|---|---|---|---|---|
+| Claude Code | `haiku` | `sonnet` | `opus` | Agent tool `model` and `effort` parameters | model: the agent definition's, else the configured default subagent model, else the caller's; effort: the agent definition's, else the harness's usual effort |
+| Copilot CLI | `claude-haiku-5.5` | `claude-sonnet-5.5` | `claude-opus-5.5` | custom-agent frontmatter `model` (or `models`) and `reasoningEffort`; an explicit per-call value wins | the `subagents` override in `~/.copilot/settings.json`, else the frontmatter, else the parent session; a value it cannot honor falls back to the session's (`modelPolicy: "required"` refuses instead); an `Auto` session model always passes to subagents |

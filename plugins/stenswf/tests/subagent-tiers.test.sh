@@ -74,8 +74,17 @@ assert_match "rail: never above the caller" "$RAILS" "Never above the caller's m
 assert_match "rail: never strong/high" "$RAILS" \
   "Never \`strong/high\`: a \`strong\` worker runs at most \`medium\` effort."
 assert_nomatch "rail: no part-wise cap that bans standard/high" "$RAILS" "Never above \`strong/medium\`"
-assert_match "rail: inherit when the harness cannot choose" "$RAILS" \
+assert_nomatch "rail: no blanket inherit that breaks the caps" "$TT" \
   "Inherit the caller's settings when the harness cannot choose."
+EFF=$(between '^## Effective tier' "$TIERS" '^## ')
+assert_match "effective tier: resolve each axis on its own" "$EFF" "one axis at a time"
+assert_match "effective tier: unset axes take the harness's defaults" "$EFF" \
+  "the harness's own default or override"
+assert_match "effective tier: the pair is checked before dispatch" "$EFF" \
+  "meets the task minimum and stays within the rails"
+assert_match "effective tier: an unknown caller effort counts as medium" "$EFF" \
+  "take it as \`medium\` and say so in the announce line"
+assert_match "effective tier: no eligible pair goes over the rails" "$EFF" "no eligible pair"
 OVER=$(between '^## Over the rails' "$TIERS" '^## ')
 assert_match "over the rails: a judgment caller works in its own session" "$OVER" \
   "whose role includes judgment"
@@ -126,9 +135,13 @@ done
 # POSIX word edges: \b is a GNU extension.
 B='(^|[^[:alnum:]_])' E='([^[:alnum:]_]|$)'
 VENDOR="${B}(haiku|sonnet|opus)${E}"
-assert_eq "vendor model names sit on one line of the reference" \
-  "$(grep -ciE "$VENDOR" "$TIERS" 2>/dev/null)" "1"
-assert_match "that line is the example row" "$(grep -iE "$VENDOR" "$TIERS" 2>/dev/null)" "| Claude Code |"
+VLINES=$(grep -iE "$VENDOR" "$TIERS" 2>/dev/null)
+assert_eq "vendor model names sit on two lines of the reference" "$(grep -c . <<<"$VLINES")" "2"
+assert_eq "those lines are the example rows" \
+  "$(grep -cE '^[|] (Claude Code|Copilot CLI) [|]' <<<"$VLINES")" "2"
+HARNESS=$(between '^## Harness examples' "$TIERS" '^## ')
+assert_match "the Copilot CLI row sets effort per agent" "$HARNESS" "\`reasoningEffort\`"
+assert_match "the Copilot CLI row names its session fallback" "$HARNESS" "parent session"
 assert_eq "the lens contract names no vendor model" "$(grep -ciE "$VENDOR" "$LENSES" 2>/dev/null)" "0"
 
 # --- 7. Dispatch points link the reference (AC1) -----------------------------
