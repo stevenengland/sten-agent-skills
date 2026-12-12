@@ -209,6 +209,14 @@ assert_match "the lens dispatch starts Design and Strategy at strong/medium" \
 assert_match "ship's orchestrator works over the rails in-session as a judgment role" \
   "$(between '^Each dispatch pastes .stable-prefix[.]md.' "$ROOT/skills/ship/dispatch.md" '^$')" \
   "the orchestrator is a judgment role"
+SHIP="$ROOT/skills/ship/dispatch.md"
+INLINE=$(between '^## Inline execution' "$SHIP" '^## ')
+for step in "BEHAVIOR FLAGS" "COMMIT TRAILERS" "\`TASK_REPORT\`" "1b" "1c"; do
+  assert_match "inline ship execution keeps $step" "$INLINE" "$step"
+done
+assert_match "inline ship execution resumes inline after ASK" "$INLINE" "resumes inline"
+assert_match "an answered decision resumes inline when no worker is eligible" \
+  "$(between '^- [[] []] On .DECISION_NEEDED.' "$SHIP" '^- [[] []] [*][*]Behavior')" "resume inline"
 TRIAGE="$ROOT/skills/triage-issue/SKILL.md"
 assert_match "triage starts an unanchored reproduction at strong/medium" \
   "$(between '^Dispatch ONE .Explore. subagent [(]thoroughness: medium' "$TRIAGE" '^$')" \
