@@ -116,7 +116,7 @@ Dev-only. Not packaged for end users.
   (`references/behavior-change-signal.md`) and the tdd `## Scope` and
   `## Anti-Pattern: Ceremony tests` sections change agent decisions, so
   they are checked by [`scenarios/tdd-scope.md`](scenarios/tdd-scope.md):
-  ten scenarios with the expected tag and verification, answered by a
+  eighteen scenarios with the expected tag and verification, answered by a
   read-only model reading of the instructions.
 
   **Not covered:** a live workflow run. Pinning the wording in a shell test
