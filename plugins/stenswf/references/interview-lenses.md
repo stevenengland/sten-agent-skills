@@ -71,8 +71,10 @@ counterevidence defeats it. Then hand the question to
 [decision-escalation.md](decision-escalation.md)'s classifier with the inputs
 §4 names:
 
-- **Easy** → decide it, log it, and list it in the digest (§5)
-  `via orientation`.
+- **Easy** → run the §3 pre-mortem on it, as on a verified verdict. If it
+  holds, decide it, log it, and list it in the digest (§5)
+  `via orientation`; if it favours another option, the question is not
+  settled: treat it as heavy.
 - **Heavy** → route it by angle (above) and dispatch.
 
 The veto, changed premises (§6), approval and ASK/PARK apply to gate decisions

@@ -267,6 +267,8 @@ assert_match "the gate looks for counterevidence" "$GATE" "counterevidence defea
 assert_match "the gate classifies via decision-escalation" "$GATE" "[decision-escalation.md](decision-escalation.md)'s classifier"
 assert_match "an easy gate question is listed via orientation" "$GATE" "\`via orientation\`"
 assert_match "a heavy gate question is dispatched" "$GATE" "**Heavy** → route it"
+assert_match "an easy gate decision gets the §3 pre-mortem before it is logged" "$GATE" \
+  "run the §3 pre-mortem on it"
 assert_nomatch "the gate names no third, uncertain outcome" "$GATE" "Heavy or uncertain"
 assert_match "gate decisions keep the veto and changed-premise paths" "$GATE" "The veto, changed premises (§6)"
 assert_match "gate decisions keep the approval and ASK/PARK paths" "$GATE" "approval and ASK/PARK apply to gate decisions"

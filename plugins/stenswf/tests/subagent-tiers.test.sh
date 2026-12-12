@@ -124,7 +124,11 @@ Thermo and deepening reviewers=strong/medium
 Design-it-twice sub-agents=strong/medium
 Ship per-task implementers and `slice-e2e` workers=standard/medium
 EOF
-assert_match "a lens's cell follows its hardest question" "$START" "hardest question routed to it"
+assert_nomatch "no single hardest-question rule for a lens" "$START" "hardest question routed to it"
+assert_match "a batch takes class and effort per question" "$START" \
+  "minimum class and minimum effort separately"
+assert_match "a batch runs at the max of each axis" "$START" "the highest of each"
+assert_match "an unpermitted batch pair routes the outlier elsewhere" "$START" "route the outlying"
 assert_match "a moved starting point states why" "$START" "stated reason"
 
 # --- 5. decision-escalation is linked, not restated (AC4) --------------------

@@ -59,8 +59,13 @@ Judge a new dispatch by the nearest example.
 ## Starting points
 
 Start from the role's tier. Move it when the work warrants, with a
-stated reason in the announce line. A lens's cell follows the
-hardest question routed to it.
+stated reason in the announce line.
+
+For a worker that takes a batch, such as a lens, find each routed question's
+minimum class and minimum effort separately;
+the worker runs at the highest of each. When that pair is not allowed
+(`strong/low` with `standard/high` makes `strong/high`), route the outlying
+question through the caller or another path that has an eligible pair.
 
 | Role | Tier |
 |---|---|
