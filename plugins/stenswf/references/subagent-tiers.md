@@ -91,12 +91,13 @@ Never above the caller's model or effort. This rail is the cost control.
 
 ## Effective tier
 
-Before each dispatch, resolve what will run, one axis at a time: the value you
-set where the harness lets you set that axis, otherwise
-the harness's own default or override for it (see the harness examples below).
-Resolve the caller's own model and effort the same way; when the caller still
-cannot tell its effort,
-take it as `medium` and say so in the announce line.
+Before each dispatch, resolve what will run, one axis at a time, by
+the harness's precedence: an override that forces the axis wins over the value you
+set, and an unset axis takes the harness's own default or override for it (see
+the harness examples below). Resolve the caller's own model and effort the
+same way. A value that stays unknown is never assumed. An axis the worker
+inherits from the caller stays within the ceiling even when unknown, but
+meets the task minimum only if the inherited value is known to.
 Dispatch only when the resolved pair
 meets the task minimum and stays within the rails.
 When no choice the harness allows gives such a pair, no eligible pair exists:
@@ -109,10 +110,10 @@ harness cannot reach it — split the work into parts that have one.
 Failing that, a caller whose role includes judgment (e.g. `plan`,
 `prd-from-grill-me`, `triage-issue`, `review`, `ship`) does the work in its own
 session. It marks the result as below its needed tier
-only when its own tier is below the task minimum; that result counts as
+unless its own tier is known to meet the task minimum; that result counts as
 uncertain: for a lens question,
-[interview-lenses.md](interview-lenses.md) §4 classifies it heavy. A caller at
-or above the minimum records the result normally. A caller
+[interview-lenses.md](interview-lenses.md) §4 classifies it heavy. A caller
+known at or above the minimum records the result normally. A caller
 with no judgment role, a facade such as `slice-e2e`, stops with:
 
 ```
@@ -143,7 +144,7 @@ knob sets model and effort and how fallback works.
 
 | Harness | `fast` | `standard` | `strong` | Set via | When unset or not honored |
 |---|---|---|---|---|---|
-| Claude Code | `haiku` | `sonnet` | `opus` | Agent tool `model` and `effort` parameters | model: the agent definition's, else the configured default subagent model, else the caller's; effort: the agent definition's, else the harness's usual effort |
+| Claude Code | `haiku` | `sonnet` | `opus` | Agent tool `model` and `effort` parameters | model: `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` on runs every non-fork subagent on `CLAUDE_CODE_SUBAGENT_MODEL` (or, when that is unset, the main conversation's model, Explore excepted) and ignores the parameter and definition; otherwise a mod's `agent.spawn` model, else the `model` parameter, else the definition's `model`, else `CLAUDE_CODE_SUBAGENT_MODEL`, else the caller's; a fork always runs on the caller's. effort: `CLAUDE_CODE_EFFORT_LEVEL` wins; else the `effort` parameter, else the definition's `effort`, else the spawning subagent's or the current turn's effort, else `CLAUDE_CODE_SUBAGENT_EFFORT`, else the session's level on the main conversation's model; on another model, unknown |
 | Copilot CLI | current Haiku-class model id | current Sonnet-class model id | current Opus-class model id | custom-agent frontmatter `model` (or `models`) and `reasoningEffort`; an explicit per-call value wins | the `subagents` override in `~/.copilot/settings.json`, else the frontmatter, else the parent session; a value it cannot honor falls back to the session's (`modelPolicy: "required"` refuses instead); an `Auto` session model always passes to subagents |
 
 Take the exact Copilot CLI model id from the Copilot CLI docs or `copilot help`.

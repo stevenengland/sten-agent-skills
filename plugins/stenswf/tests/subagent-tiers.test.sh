@@ -74,15 +74,20 @@ assert_match "effective tier: unset axes take the harness's defaults" "$EFF" \
   "the harness's own default or override"
 assert_match "effective tier: the pair is checked before dispatch" "$EFF" \
   "meets the task minimum and stays within the rails"
-assert_match "effective tier: an unknown caller effort counts as medium" "$EFF" \
-  "take it as \`medium\` and say so in the announce line"
+assert_nomatch "effective tier: an unknown effort is not assumed medium" "$EFF" "take it as \`medium\`"
+assert_match "effective tier: an unknown value stays unknown" "$EFF" "A value that stays unknown is never assumed."
+assert_match "effective tier: an inherited unknown stays within the ceiling" "$EFF" \
+  "stays within the ceiling even when unknown"
+assert_match "effective tier: an inherited unknown meets a minimum only when known to" "$EFF" \
+  "meets the task minimum only if the inherited value is known to"
+assert_match "effective tier: axes follow the harness's precedence" "$EFF" "the harness's precedence"
 assert_match "effective tier: no eligible pair goes over the rails" "$EFF" "no eligible pair"
 OVER=$(between '^## Over the rails' "$TIERS" '^## ')
 assert_match "over the rails: a judgment caller works in its own session" "$OVER" \
   "whose role includes judgment"
 assert_match "over the rails: the in-session result is marked below its tier" "$OVER" "below its needed tier"
-assert_match "over the rails: only a caller below the minimum marks it" "$OVER" \
-  "only when its own tier is below the task minimum"
+assert_match "over the rails: a caller not known to meet the minimum marks it" "$OVER" \
+  "unless its own tier is known to meet the task minimum"
 assert_match "over the rails: a caller at the minimum records normally" "$OVER" "records the result normally"
 assert_match "over the rails: a below-tier lens answer is classified heavy" "$OVER" \
   "(interview-lenses.md) §4 classifies it heavy"
@@ -149,6 +154,12 @@ assert_match "the Claude Code row uses version-free aliases" "$HARNESS" \
 assert_match "the Copilot CLI row names model classes, not ids" "$HARNESS" \
   "| Copilot CLI | current Haiku-class model id | current Sonnet-class model id | current Opus-class model id |"
 assert_match "the exact Copilot id comes from its docs or copilot help" "$HARNESS" "\`copilot help\`"
+CCROW=$(grep '^| Claude Code |' <<<"$HARNESS")
+for v in CLAUDE_CODE_SUBAGENT_MODEL_FORCE CLAUDE_CODE_SUBAGENT_MODEL CLAUDE_CODE_EFFORT_LEVEL \
+  CLAUDE_CODE_SUBAGENT_EFFORT "agent.spawn"; do
+  assert_match "the Claude Code row names the $v override" "$CCROW" "\`$v"
+done
+assert_match "the Claude Code row leaves effort on another model unknown" "$CCROW" "on another model, unknown"
 assert_eq "no versioned model id in the reference" "$(grep -cE '[0-9][.][0-9]' "$TIERS")" "0"
 assert_eq "the lens contract names no vendor model" "$(grep -ciE "$VENDOR" "$LENSES" 2>/dev/null)" "0"
 
