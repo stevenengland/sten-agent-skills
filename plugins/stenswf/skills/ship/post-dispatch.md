@@ -4,7 +4,9 @@
 instruct skipping tests for ACs annotated `(behavior)`, (b) remove
 `tdd` from any SKILLS TO LOAD list, (c) accept `manual check` or
 "rely on existing suite" as completion evidence for a `(behavior)`
-AC, or (d) emit guidance that contradicts `tdd/SKILL.md`. Detection
+AC, unless an explicitly approved verification decision records
+what was verified, how, and what uncertainty remains, or (d) emit
+guidance that contradicts `tdd/SKILL.md`. Detection
 of behavior change is the gate; loading `tdd` is the lens; whether
 to write a test follows from the AC tag, not from this skill. See
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
@@ -109,7 +111,7 @@ if [ ! -s "$RS" ]; then
       | sed -n 's/^- \[.\] /- /p'
     echo
     echo "## Self-report Checklist"
-    echo "- [ ] Every \`(behavior)\` AC has a passing test (no manual-check substitutes)."
+    echo "- [ ] Every \`(behavior)\` AC has a passing test (no manual-check substitutes unless approved per behavior-change-signal.md#no-meaningful-automated-test)."
     echo "- [ ] Every \`(structural)\` AC meets Structural completion (behavior-change-signal.md)."
     echo "- [ ] No new invariants introduced without a test."
   } > "$RS"

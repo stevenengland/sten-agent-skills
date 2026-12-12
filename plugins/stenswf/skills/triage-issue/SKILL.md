@@ -18,7 +18,9 @@ untagged ACs on bug-brief or slice ACs (every AC carries
 `(behavior)` or `(structural)`), (b) instruct skipping tests for
 ACs annotated `(behavior)`, (c) remove `tdd` from any SKILLS TO
 LOAD list, (d) accept `manual check` or "rely on existing suite"
-as completion evidence for a `(behavior)` AC, or (e) emit guidance
+as completion evidence for a `(behavior)` AC, unless an explicitly
+approved verification decision records what was verified, how, and
+what uncertainty remains, or (e) emit guidance
 that contradicts `tdd/SKILL.md`. See
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
 

@@ -135,6 +135,18 @@ The classifier runs at every detection checkpoint. Producers (PRD →
 issue) tag from intent; planners re-tag against the classifier;
 shippers re-tag once more against the diff.
 
+### No meaningful automated test
+
+A `(behavior)` AC is verified RED-first through the cheapest reliable
+boundary. When no meaningful automated test is feasible, escalate the
+verification decision as a heavy decision per
+[decision-escalation.md](decision-escalation.md): ASK when available,
+PARK when unattended. Never manufacture a test that merely restates the
+implementation. An explicitly approved alternative is recorded as a
+`decision` anchor and in the PR body, stating what was verified, how,
+and what uncertainty remains. Without that approval the AC is not
+complete.
+
 ---
 
 ## Structural completion
@@ -265,8 +277,9 @@ classifier, not a substitute for tags.
 > **Ceremony invariant.** This skill MUST NOT (a) instruct skipping
 > tests for ACs annotated `(behavior)`, (b) remove `tdd` from any
 > SKILLS TO LOAD list, (c) accept `manual check` or "rely on
-> existing suite" as completion evidence for a `(behavior)` AC, or
-> (d) emit guidance that contradicts `tdd/SKILL.md`. Detection of
+> existing suite" as completion evidence for a `(behavior)` AC,
+> unless an explicitly approved verification decision records what
+> was verified, how, and what uncertainty remains, or (d) emit guidance that contradicts `tdd/SKILL.md`. Detection of
 > behavior change is the gate; loading `tdd` is the lens; whether
 > to write a test follows from the AC tag, not from this skill.
 

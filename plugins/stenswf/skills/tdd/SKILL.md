@@ -41,6 +41,9 @@ and pick the cheapest test that reliably proves it at the right boundary:
   over that one job's trigger. "Nothing publishes without a version tag"
   is a repo-wide guarantee: check every job and workflow that can publish.
 
+When no meaningful automated test is feasible, do not invent one: follow
+[No meaningful automated test](../../references/behavior-change-signal.md#no-meaningful-automated-test).
+
 ## Anti-Pattern: Horizontal Slices
 
 **DO NOT write all tests first, then all implementation.** This is "horizontal slicing" - treating RED as "write all tests" and GREEN as "write all code."

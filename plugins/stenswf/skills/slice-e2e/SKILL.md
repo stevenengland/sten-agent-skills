@@ -56,8 +56,9 @@ Pipeline for slice issue $ARGUMENTS:
 instruct skipping tests for ACs annotated `(behavior)`, (b) remove
 `tdd` from any SKILLS TO LOAD list (it appears in every dispatched
 subagent's SKILLS list), (c) accept `manual check` or "rely on
-existing suite" as completion evidence for a `(behavior)` AC, or
-(d) emit guidance that contradicts `tdd/SKILL.md`. Detection of
+existing suite" as completion evidence for a `(behavior)` AC,
+unless an explicitly approved verification decision records what
+was verified, how, and what uncertainty remains, or (d) emit guidance that contradicts `tdd/SKILL.md`. Detection of
 behavior change is the gate; loading `tdd` is the lens; whether to
 write a test follows from the AC tag, not from this skill. See
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
