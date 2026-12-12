@@ -215,6 +215,16 @@ assert_match "triage starts an unanchored reproduction at strong/medium" \
   "without one, reproduction is diagnosis and starts at \`strong/medium\`"
 assert_match "triage confirms cannot-locate at strong before skipping root cause" \
   "$(between '^If .repro_status: cannot-locate.' "$TRIAGE" '^$')" "re-dispatch it once at \`strong/medium\`"
+REPRO=$(between '^Dispatch ONE .Explore. subagent [(]thoroughness: medium' "$TRIAGE" '^If .repro_status: cannot-locate.')
+assert_match "triage reproduction cites file:line on a positive result" "$REPRO" \
+  "evidence: <file:line on the failing path; required when confirmed or likely>"
+NEG=$(between '^If .repro_status: cannot-locate.' "$TRIAGE" '^---')
+assert_match "triage: an unrunnable strong retry is inconclusive" "$NEG" "\`repro_status: inconclusive\`"
+assert_match "triage: an inconclusive negative stops with BLOCKED: tier" "$NEG" "BLOCKED: tier"
+assert_match "triage: an inconclusive negative never defaults to needs-info" "$NEG" \
+  "never falls through to REJECT(\`needs-info\`)"
+assert_match "tiers: a negative whose strong check cannot run stays inconclusive" "$CLASS" \
+  "When that check cannot run, the negative is inconclusive"
 assert_nomatch "the lens contract no longer pins the caller's model" "$LT" "Do not override the model"
 assert_match "lens consensus is one model family" \
   "$(between '^## 4[.] Classify and ask' "$LENSES" '^## ')" "one model family"

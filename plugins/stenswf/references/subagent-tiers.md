@@ -34,6 +34,8 @@ code path the caller checks cheaply at the cited `file:line`, so it can run at
 A tentative negative from a `standard` worker gets a `strong` check before it
 ends the investigation: a worker that could not locate or reproduce the
 failure may have missed it.
+When that check cannot run, the negative is inconclusive and never ends the
+investigation.
 
 Authority does not set the class: a worker that approves nothing can still
 need `strong`, as a root-cause trace does.
