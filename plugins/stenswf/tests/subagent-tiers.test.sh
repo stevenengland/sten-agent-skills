@@ -49,6 +49,9 @@ assert_match "cheap verification offsets the severity of the decision fed" "$CLA
   "cheap verification offsets the severity of the decision it feeds"
 assert_match "the offset names the lens contract's re-verification" "$CLASS" "(interview-lenses.md) §3"
 assert_match "nothing offsets diagnosis or design judgment" "$CLASS" "Nothing offsets diagnosis or design judgment"
+assert_match "a bounded reproduction is defined" "$CLASS" "A bounded reproduction follows a directly observable anchor"
+assert_match "a tentative negative gets a strong check" "$CLASS" \
+  "A tentative negative from a \`standard\` worker gets a \`strong\` check"
 EFFORT=$(between '^## Effort' "$TIERS" '^## ')
 for e in low medium high; do
   assert_match "effort $e is defined" "$EFFORT" "- \`$e\` —"
@@ -112,7 +115,7 @@ while IFS='=' read -r role tier; do
 done <<'EOF'
 Retrieval Explore (orientation, paths, conventions, targeted follow-ups)=fast/medium
 Retrieval Explore, single lookup=fast/low
-Triage reproduction=standard/medium
+Triage reproduction, bounded=standard/medium
 Triage root cause=strong/medium
 Architecture friction scan=strong/medium
 Precedent lens=standard/medium
@@ -190,6 +193,12 @@ while IFS='|' read -r f start tier stop; do
 done <<<"$POINTS"
 assert_match "the lens dispatch starts Design and Strategy at strong/medium" \
   "$(between '^Dispatch the routed lenses' "$LENSES" '^$')" "Design and Strategy at \`strong/medium\`"
+TRIAGE="$ROOT/skills/triage-issue/SKILL.md"
+assert_match "triage starts an unanchored reproduction at strong/medium" \
+  "$(between '^Dispatch ONE .Explore. subagent [(]thoroughness: medium' "$TRIAGE" '^$')" \
+  "without one, reproduction is diagnosis and starts at \`strong/medium\`"
+assert_match "triage confirms cannot-locate at strong before skipping root cause" \
+  "$(between '^If .repro_status: cannot-locate.' "$TRIAGE" '^$')" "re-dispatch it once at \`strong/medium\`"
 assert_nomatch "the lens contract no longer pins the caller's model" "$LT" "Do not override the model"
 assert_match "lens consensus is one model family" \
   "$(between '^## 4[.] Classify and ask' "$LENSES" '^## ')" "one model family"

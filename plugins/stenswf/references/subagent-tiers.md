@@ -27,6 +27,14 @@ cheap verification offsets the severity of the decision it feeds, so it can
 stay `standard`. Nothing offsets diagnosis or design judgment, which stays
 `strong`.
 
+A bounded reproduction follows a directly observable anchor the report gives
+— repro steps, a failing command, an error message or a stack trace — to a
+code path the caller checks cheaply at the cited `file:line`, so it can run at
+`standard`. Reproduction with no such anchor is diagnosis.
+A tentative negative from a `standard` worker gets a `strong` check before it
+ends the investigation: a worker that could not locate or reproduce the
+failure may have missed it.
+
 Authority does not set the class: a worker that approves nothing can still
 need `strong`, as a root-cause trace does.
 
@@ -45,7 +53,7 @@ Judge a new dispatch by the nearest example.
 | | `low` | `medium` | `high` |
 |---|---|---|---|
 | `fast` | locate a symbol; list callers; one issue search | Explore orientation; summarize a long log or CI run; collect candidate tiebreakers as `path:line` | wide inventory across files and history (e.g. every dispatch site) |
-| `standard` | mechanical edit from an exact plan | planned TDD task (heavy decisions bubble up per decision-escalation); Precedent lens checking an analog applies; triage reproduction | multi-file implementation with tricky tests; chasing a CI failure whose fix CI will verify |
+| `standard` | mechanical edit from an exact plan | planned TDD task (heavy decisions bubble up per decision-escalation); Precedent lens checking an analog applies; bounded triage reproduction | multi-file implementation with tricky tests; chasing a CI failure whose fix CI will verify |
 | `strong` | one heavy call on small context ("is this interface change a one-way door?") | cap — Design/Strategy lens on gate-surviving questions; thermo or deepening review; triage root cause; architecture friction scan; design-it-twice sub-agent | not allowed |
 
 ## Starting points
@@ -58,7 +66,7 @@ hardest question routed to it.
 |---|---|
 | Retrieval Explore (orientation, paths, conventions, targeted follow-ups) | `fast/medium` |
 | Retrieval Explore, single lookup | `fast/low` |
-| Triage reproduction | `standard/medium` |
+| Triage reproduction, bounded | `standard/medium` |
 | Triage root cause | `strong/medium` |
 | Architecture friction scan | `strong/medium` |
 | Precedent lens | `standard/medium` |
@@ -67,8 +75,8 @@ hardest question routed to it.
 | Design-it-twice sub-agents | `strong/medium` |
 | Ship per-task implementers and `slice-e2e` workers | `standard/medium` |
 
-Explore that retrieves is `fast`; Explore that diagnoses — reproduction, root
-cause, friction — is not.
+Explore that retrieves is `fast`; Explore that diagnoses — unbounded reproduction,
+root cause, friction — is not.
 
 ## Rails
 

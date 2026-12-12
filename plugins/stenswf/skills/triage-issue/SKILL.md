@@ -212,8 +212,10 @@ likely to accept — but if uncertain, still run Phase 2 so REJECT
 candidates are not based on title-noun overlap alone.
 
 Dispatch ONE `Explore` subagent (thoroughness: medium, ≤300 words), starting
-at `standard/medium` per [subagent-tiers.md](../../references/subagent-tiers.md) —
-reproduction is diagnosis, not retrieval:
+at `standard/medium` per [subagent-tiers.md](../../references/subagent-tiers.md)
+when the report gives a directly observable anchor (repro steps, a failing
+command, an error message or a stack trace);
+without one, reproduction is diagnosis and starts at `strong/medium`:
 
 > Read GitHub issue #$ARGUMENTS body and comments at
 > `/tmp/triage-$ARGUMENTS.json` and `/tmp/triage-$ARGUMENTS-comments.md`. Attempt to identify the failing code
@@ -228,7 +230,9 @@ reproduction is diagnosis, not retrieval:
 > Do not paste file contents. Symbol paths only. Do not run tests.
 > Thoroughness: medium.
 
-If `repro_status: cannot-locate`, **skip Phase 3** and proceed to
+If `repro_status: cannot-locate` came from a `standard` dispatch, the negative
+is tentative: re-dispatch it once at `strong/medium` before trusting it.
+If `repro_status: cannot-locate` still holds, **skip Phase 3** and proceed to
 Phase 4 with REJECT(`needs-info`) as the only available CONVERT
 alternative.
 
