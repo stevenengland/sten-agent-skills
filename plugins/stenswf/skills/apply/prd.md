@@ -108,14 +108,17 @@ For each approved axis group (severity order: critical → low):
    independent of the original AC tags. Behavioral → follow `tdd`
    RED-first; otherwise meet
    [Structural completion](../../references/behavior-change-signal.md#structural-completion).
-   A fix restoring an already-intended guarantee proceeds RED-first;
+   A fix restoring an already-intended guarantee (one the PRD, a slice
+   AC or a recorded decision states) proceeds RED-first;
    one adding or altering a guarantee outside the approved scope is a
    heavy decision per
    [../../references/decision-escalation.md](../../references/decision-escalation.md),
    in YOLO too, unless that
    specific contract change was already explicitly approved.
    `lint-escape` as required.
-2. Run tests. All must pass.
+2. Run tests. All must pass. Then pass the
+   [final-candidate gate](../../references/behavior-change-signal.md#final-candidate-gate)
+   before committing.
 3. Commit:
 
    ```bash

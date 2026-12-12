@@ -100,7 +100,9 @@ LIVE TAG RULE: The live per-AC tag always governs execution,
       write). The commit type describes the actual change, not the tag
       (a behavioral CI change stays `ci:`); where the `commit`
       attribute no longer fits, your adapted subject overrides it.
-      Trailers stay as given.
+      Trailers stay as given. Your own downgrade (behavior →
+      structural) does not skip RED: follow RED-first and report the
+      override. Only the orchestrator's re-tag before dispatch drops RED.
 
 FETCH YOUR TASK FRAGMENT (do this first):
 

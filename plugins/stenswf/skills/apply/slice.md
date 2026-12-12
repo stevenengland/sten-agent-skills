@@ -119,7 +119,8 @@ Implement all approved suggestions in a single pass.
 - Otherwise meet
   [Structural completion](../../references/behavior-change-signal.md#structural-completion).
 - Authorization, not the tag, decides escalation. A fix that restores
-  an already-intended guarantee proceeds RED-first even when no AC
+  an already-intended guarantee (one the issue, its PRD, an AC or a
+  recorded decision states) proceeds RED-first even when no AC
   names it. One that adds or alters a guarantee outside the approved
   scope is a heavy decision per
   [../../references/decision-escalation.md](../../references/decision-escalation.md),
@@ -202,8 +203,9 @@ strikethrough the old header per
   entry disappears from the PR body and the issue comment rather than
   standing next to its replacement. No PR (slice shipped without one) →
   the comment is the only surface.
-- Push the branch and close the issue. No labels applied. A deferred
-  CI-only check with no CI run to confirm it is reported as
+- Push the branch and close the issue, unless a deferred CI-only check
+  is still unconfirmed: then leave the issue open. No labels applied.
+  A deferred CI-only check with no CI run to confirm it is reported as
   outstanding, per the gate, not as passed.
 
 Emit the feedback-log boundary ping.

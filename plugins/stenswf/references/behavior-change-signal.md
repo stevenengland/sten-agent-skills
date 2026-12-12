@@ -117,6 +117,9 @@ contradicts the guarantee, the guarantee wins (an AC that starts
 | Change the default of a runtime config setting | `(behavior)` (product guarantee) | Test through the public interface that observes the new default |
 | Every workflow pins third-party actions by SHA | `(behavior)` (enforced policy) | Guard test over all workflows, including a fixture that violates the policy and fails |
 
+When the repo already meets a policy the guard now enforces, RED is
+the guard failing on a fixture that violates the policy.
+
 The classifier runs at every detection checkpoint. Producers (PRD →
 issue) tag from intent; planners re-tag against the classifier;
 shippers re-tag once more against the diff.
