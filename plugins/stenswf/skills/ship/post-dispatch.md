@@ -55,39 +55,20 @@ Any test that breaks from a cut feeds the bad-test audit below — never
 green-by-deletion. The reference owns the safe/contentious test and the
 never-override precedence rule.
 
-**Bad-test audit (refactor-time diagnostic).** A test that breaks
-during refactor of code with no observable behavior change is the
-single strongest signal that the test is implementation-coupled. For
-each test that failed during this refactor cycle, classify:
+**Bad-test audit.** Classify each test that failed during this
+refactor cycle per the
+[bad-test audit](../../references/behavior-change-signal.md#bad-test-audit-refactor-time-diagnostic):
+**legitimate** (the refactor changed observable behavior) → fix
+whichever of code or test is wrong; **implementation-coupled** →
+rewrite to the public interface or delete, with a one-line
+justification appended to `decisions.md`. **No green-by-deletion.**
 
-- [ ] **Legitimate** — the refactor changed observable behavior. Fix
-      the production code or the test (whichever is wrong).
-- [ ] **Implementation-coupled** — mocked an internal collaborator
-      not named in any AC, asserted on private state, queried internal
-      storage instead of the public interface, or re-implemented
-      production logic in fixture form. Rewrite to use the public
-      interface, or delete with a one-line justification appended to
-      `decisions.md`.
-
-Re-run the suite after the audit. **No green-by-deletion** — the
-[coverage invariant](../../references/behavior-change-signal.md#coverage-invariant)
-holds.
-
-**Untested behavior change (backstop).** Review the entire combined
-diff (`$BASE_SHA..HEAD`) semantically against the
-[classifier](../../references/behavior-change-signal.md#heuristic-ladder).
-Any change that adds, changes or removes a guarantee without a test
-proving it fails this pass, whatever its AC tag; an undecidable change
-falls back to `(behavior)`. Recover per
-[Missed-RED recovery](../../references/behavior-change-signal.md#missed-red-recovery).
-Grepping for new symbols, error exits, endpoints, flags, config keys
-and persisted shapes helps find candidates; it is not the boundary of
-the review.
-
-Run lint + tests. Apply `lint-escape` if needed.
+**Final candidate.** Stage, check and commit per the
+[final-candidate gate](../../references/behavior-change-signal.md#final-candidate-gate).
+Apply `lint-escape` if needed.
 
 ```bash
-git add <changed paths>
+git add <every intended path, new files included>
 DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ARGUMENTS")
 git commit -m "refactor(<scope>): post-implementation refactor for #$ARGUMENTS" \
            -m "$(printf 'Refs: #%s\n%s' "$ARGUMENTS" "$DEC")"
@@ -157,6 +138,8 @@ jq --arg sha "$(git rev-parse HEAD)" \
 Run the shared PR+CI+merge procedure with `CI_MAX_CYCLES=3` and
 `WAIT_FOR_MERGE=yes`. Full recipe:
 [../../references/pr-ci-merge.md](../../references/pr-ci-merge.md).
+Once CI is green, confirm each deferred CI-only check per the
+[final-candidate gate](../../references/behavior-change-signal.md#final-candidate-gate).
 
 **PR body — built by `visual-pr`.** Write the evidence sections to
 `.stenswf/$ARGUMENTS/pr-evidence.md`, omitting any that would be empty

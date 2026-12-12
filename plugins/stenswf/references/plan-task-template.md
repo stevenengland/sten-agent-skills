@@ -65,7 +65,7 @@ After all steps are done:
       `Refs: #$ARGUMENTS T<id>` trailer:
   ```bash
   git add <paths>
-  git commit -m "<commit attribute verbatim>" -m "Refs: #$ARGUMENTS T<id>"
+  git commit -m "<commit attribute, or its live-tag adaptation>" -m "Refs: #$ARGUMENTS T<id>"
   ```
       If your prompt carried a `COMMIT TRAILERS` section, append those
       lines to the same paragraph as `Refs:` — verbatim, no blank line.

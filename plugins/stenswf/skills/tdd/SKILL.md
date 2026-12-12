@@ -19,8 +19,10 @@ See [tests.md](tests.md) for examples and [mocking.md](mocking.md) for mocking g
 
 The
 [classifier](../../references/behavior-change-signal.md#heuristic-ladder)
-decides which ACs get TDD: an AC that adds, changes or removes a guarantee
-gets it. A genuinely unclear AC is clarified first, then falls back to TDD.
+decides which ACs get TDD, unclear ones included: an AC that adds, changes
+or removes a guarantee gets it. A `(structural)` AC skips the whole
+RED–GREEN loop below and meets
+[Structural completion](../../references/behavior-change-signal.md#structural-completion).
 
 When a check is worth writing, check the underlying guarantee, not its
 literal form. Match the test's strength to the guarantee the AC states,
@@ -36,11 +38,8 @@ and pick the cheapest test that reliably proves it at the right boundary:
   `hashFiles` expression. If the AC is that a dependency change really
   invalidates the cache, exercise that in the delivery pipeline.
 - "The publish job triggers only on a version tag" is a static contract
-  over one job. If the AC is "nothing publishes without a version tag",
-  also check that no other job or workflow publishes.
-
-A guarantee check survives a rewrite that keeps the guarantee. A literal pin
-fails on that rewrite and passes when the guarantee breaks elsewhere.
+  over that one job's trigger. "Nothing publishes without a version tag"
+  is a repo-wide guarantee: check every job and workflow that can publish.
 
 ## Anti-Pattern: Horizontal Slices
 
@@ -86,13 +85,15 @@ to delete it, or to rewrite it as a check of the guarantee behind it (see
 
 ## Workflow
 
-### 1. Before the first test (interface-design lens)
+### 1. Before the first test (contract-boundary lens)
 
-Before writing the failing test for a `(behavior)` AC, name the public
-interface in your own working memory — do NOT ask the user, do NOT
+Before writing the failing test for a `(behavior)` AC, name its
+observable contract boundary (public runtime interface or policy
+boundary) in your own working memory — do NOT ask the user, do NOT
 write a planning document. This is a thinking step, not a ceremony.
 
-Apply [interface-design.md](interface-design.md) and
+Only when the AC poses an actual interface design problem, apply
+[interface-design.md](interface-design.md) and
 [codebase-design](../codebase-design/SKILL.md):
 
 - Function/method signature: inputs as parameters (accept dependencies,
@@ -112,9 +113,6 @@ the caller's decision-escalation rules (ASK when available, PARK when
 unattended; `ROUTE_HEAVY` only for a full re-plan) per
 [../../references/decision-escalation.md](../../references/decision-escalation.md).
 Do not silently pick.
-
-For `(structural)` ACs, skip this step — there is no new behavior to
-design an interface for.
 
 ### 2. Tracer Bullet
 
@@ -161,7 +159,7 @@ After all tests pass, look for [refactor candidates](refactoring.md):
 ```
 [ ] Test describes behavior, not implementation
 [ ] Test shaped Given/When/Then — one action (When), one logical outcome (Then)
-[ ] Test uses public interface only
+[ ] Test uses the observable contract boundary only (public runtime interface or policy boundary)
 [ ] Test would survive internal refactor
 [ ] Code is minimal for this test
 [ ] No speculative features added

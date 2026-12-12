@@ -118,8 +118,13 @@ Implement all approved suggestions in a single pass.
 - Behavioral finding → follow `tdd` RED-first.
 - Otherwise meet
   [Structural completion](../../references/behavior-change-signal.md#structural-completion).
-- A finding that needs a scope or design call escalates per the
-  existing decision rules; classifying it does not widen scope.
+- Authorization, not the tag, decides escalation. A fix that restores
+  an already-intended guarantee proceeds RED-first even when no AC
+  names it. One that adds or alters a guarantee outside the approved
+  scope is a heavy decision per
+  [../../references/decision-escalation.md](../../references/decision-escalation.md),
+  in YOLO too, unless the user already explicitly approved that
+  specific contract change.
 - Apply `clean-code`.
 - Keep changes focused.
 - **Ponytail guard (anti-balloon).** Before applying a suggestion,
@@ -156,9 +161,12 @@ strikethrough the old header per
 - Ask the user to confirm the final review is complete.
 - After confirmation: craft a **single conventional commit** for the
   review-fix delivery (does NOT squash prior `ship`/`ship-light`
-  commits — this is one additional commit on top):
+  commits — this is one additional commit on top). Stage, check and
+  commit per the
+  [final-candidate gate](../../references/behavior-change-signal.md#final-candidate-gate):
 
   ```bash
+  git add <every intended path, new files included>
   DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ARGUMENTS")
   git commit -m "<type>(<scope>): <imperative summary, ≤72 chars>" \
              -m "$(printf 'Refs: #%s\n%s' "$ARGUMENTS" "$DEC")"
@@ -194,6 +202,8 @@ strikethrough the old header per
   entry disappears from the PR body and the issue comment rather than
   standing next to its replacement. No PR (slice shipped without one) →
   the comment is the only surface.
-- Push the branch and close the issue. No labels applied.
+- Push the branch and close the issue. No labels applied. A deferred
+  CI-only check with no CI run to confirm it is reported as
+  outstanding, per the gate, not as passed.
 
 Emit the feedback-log boundary ping.

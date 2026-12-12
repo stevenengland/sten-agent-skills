@@ -124,7 +124,7 @@ If it says `None — slice-local decisions only.`, write that single line.
 - Follow `clean-code`.
 - Follow `conventions.md` verbatim — no alternative names/shapes/layouts. Escalate on conflict.
 - DRY, YAGNI. No speculative abstractions. No error handling for impossible cases.
-- Use the pre-written commit message at the end of each task verbatim.
+- Use each task's pre-written commit message; adapt it only when the live tag changed what the commit delivers. Trailers stay as given.
 - If a task conflicts with the codebase, pause and report — do not re-plan silently.
 - One task at a time. No read-ahead.
 ```

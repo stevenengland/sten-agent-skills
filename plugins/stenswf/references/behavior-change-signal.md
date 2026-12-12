@@ -77,17 +77,25 @@ One question decides the tag:
   product, its tooling or its delivery process, or an automatically
   enforced policy → `(behavior)`.
 - The AC **preserves** all of them → `(structural)`.
-- **Genuinely unknown** → clarify first (ASK or PARK per the
-  caller's escalation rules). Still unknown → the **fallback**:
-  `(behavior)`.
+- **Genuinely unknown** → clarify first. If what is open is a material
+  product or design decision (what the guarantee should be), it is a
+  heavy decision: ASK or PARK per the caller's escalation rules and
+  implement nothing it affects until it is resolved. A park is not
+  permission to proceed. If only the tag is unclear, use the
+  **fallback**: `(behavior)`, or what `migration_mode` sets on
+  migration slices
+  ([override](#migration-mode-override-class-migration-only)). The
+  [final-candidate gate](#final-candidate-gate) ignores
+  `migration_mode` and always falls back to `(behavior)`: defense in
+  depth over intent classification.
 
-On `class: migration` slices, `migration_mode` sets the fallback; see
-[Migration-mode override](#migration-mode-override-class-migration-only).
+Callers link here; none restates the fallback.
 
 ### Evidence signals
 
 These inform the classifier. None decides a tag alone; when a signal
-contradicts the guarantee, the guarantee wins.
+contradicts the guarantee, the guarantee wins (an AC that starts
+"Update docs" but adds an enforced rule is `(behavior)`).
 
 - Done-when uses observable verbs (`returns | rejects | persists |
   emits | displays | restores | handles`) → points to `(behavior)`.
@@ -99,16 +107,13 @@ contradicts the guarantee, the guarantee wins.
 - AC is invariant-preservation only ("after refactor, all existing
   tests still pass") → points to `(structural)`.
 
-An AC that starts "Update docs" but introduces a rule the repo will
-enforce is `(behavior)`: the wording points one way, the guarantee
-decides.
-
 ### Worked examples
 
 | Scenario AC | Expected tag | Evidence |
 |---|---|---|
 | Reword the README's install section | `(structural)` (no guarantee changed) | Suite green; the repo's link check passes if it has one |
-| Release workflow publishes only on a version tag | `(behavior)` (delivery guarantee) | Failing-then-passing test that asserts the publish job's trigger and that no other job publishes |
+| The release workflow's publish job runs only on a version tag | `(behavior)` (delivery guarantee of one job) | Failing-then-passing static test over that job's trigger |
+| Nothing in the repo publishes without a version tag | `(behavior)` (repo-wide delivery guarantee) | Failing-then-passing static test over every job and workflow that can publish, so an alternate publish path fails it |
 | Change the default of a runtime config setting | `(behavior)` (product guarantee) | Test through the public interface that observes the new default |
 | Every workflow pins third-party actions by SHA | `(behavior)` (enforced policy) | Guard test over all workflows, including a fixture that violates the policy and fails |
 
@@ -140,8 +145,10 @@ Find the applicable checks from the actual change:
 No new validator is ever required. If the repo runs no check for the
 changed artifacts, the green suite is the whole evidence. If an
 applicable check runs only in CI and cannot run locally, do not
-install it: name it in the report and let the PR's CI run be its
-evidence. The [coverage invariant](#coverage-invariant) holds.
+install it and never report it as passed: name it as deferred on the
+report's existing tests line (`tests: 42 passed; deferred: actionlint
+(CI)`). The [final-candidate gate](#final-candidate-gate) settles it.
+The [coverage invariant](#coverage-invariant) holds.
 
 Every gate links here. None restates this policy.
 
@@ -149,15 +156,19 @@ Every gate links here. None restates this policy.
 
 ## Coverage invariant
 
-> Behavioral coverage MUST NOT decrease. Redundant or
-> implementation-coupled tests may be removed or replaced with
-> justification when equivalent coverage remains.
+> Coverage of retained guarantees MUST NOT decrease. Structural work
+> retains every guarantee. When an explicitly authorized change
+> removes or alters a guarantee, tests of the old contract may be
+> removed or replaced, with a meaningful test of the new contract
+> (e.g. the removed call is now rejected). Redundant or
+> implementation-coupled tests may be removed or replaced when
+> equivalent coverage remains.
 
 A ceremony test (one that pins prose or a literal no guarantee
 depends on) covers no behavior, so removing or rewriting it keeps
-coverage. Put the one-line justification in the body of the commit
-that removes or replaces the test; a skill may also log it in its own
-notes.
+coverage. Justify each removed or replaced test in one line in the
+commit body: an extra `-m` paragraph before the trailer paragraph.
+A skill may also log it in its own notes.
 
 Every gate that touches tests links here instead of restating it.
 
@@ -173,6 +184,42 @@ implementation**. A merely green test is not evidence.
 
 This recovers from a missed RED step. It never replaces writing the
 test first.
+
+---
+
+## Final-candidate gate
+
+Each shipping path runs this once at its end, after cuts, refactors,
+the bad-test audit and any recovered test, and before the last commit
+and push. It checks the change that will actually ship:
+
+1. Stage every intended change by explicit path, new files included
+   (a recovered test is often a new untracked file). Never stage
+   unrelated files; never `git commit -am`, which skips untracked
+   files.
+2. Inspect the staged candidate against the slice base:
+   `git diff --cached "$BASE_SHA"`.
+3. **Semantic backstop.** Review that whole diff against the
+   [classifier](#classifier). A change that adds, changes or removes a
+   guarantee without a test proving it fails the gate, whatever its AC
+   tag; an undecidable change counts as `(behavior)`. Recover per
+   [Missed-RED recovery](#missed-red-recovery). Grepping for new
+   symbols, error exits, endpoints, flags, config keys and persisted
+   shapes finds candidates but is not the boundary: a removed guard,
+   a `>` → `>=` or a changed release trigger may match no token.
+4. Run the suite, lint and every applicable check, structural
+   validators included ([Structural completion](#structural-completion)),
+   on the staged candidate.
+5. After any fix, stage it and repeat from step 2.
+6. Commit, then verify the commit: `git diff "$BASE_SHA" HEAD` is the
+   candidate you checked and `git status` shows no intended change
+   left out.
+
+A deferred CI-only check counts only when the final caller sees that
+specific job run green on the delivered commit. A generic green status
+or a skipped job is not proof. No CI run for the candidate (e.g.
+slice-mode `apply` without a PR) → report the check as outstanding;
+do not declare the work complete.
 
 ---
 

@@ -213,18 +213,9 @@ does that). Mirror tagged-`behavior` AC ids into `plan-light.json`
 `behavior_change_acs` per [artifacts.md](artifacts.md).
 
 **Migration-mode bias.** If the slice front-matter carries
-`migration_mode` (only present when the parent PRD is
-`class: migration`; see
-[../../references/front-matter-schema.md](../../references/front-matter-schema.md)),
-apply the bias when the classifier still cannot tell after
-clarifying (its fallback):
-
-- `behavior-preserving` → fall back to `(structural)`.
-- `contract-changing` → fall back to `(behavior)`.
-- absent → fall back to `(behavior)` (the plain fallback).
-
-Producer tags still win where they are unambiguous; the bias only
-shifts the fallback.
+`migration_mode`, re-evaluate with the fallback the
+[classifier](../../references/behavior-change-signal.md#classifier)
+sets for it.
 
 **Disposition (applies to every tier below and the checklist).** Weigh
 competing options per

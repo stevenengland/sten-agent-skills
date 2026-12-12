@@ -79,8 +79,8 @@ LOCAL-ID RULE: Never write AC<n>/F<n>/D<n> codes into source, comments,
 --- COMMIT TRAILERS ---
 <the $DEC block computed above, verbatim; omit this whole section when empty>
 
-RE-VALIDATE: Before writing any test, re-evaluate AC tags against
-      the Done-when text and the files you have read. The current
+RE-VALIDATE: Before any test or implementation edit, re-evaluate AC
+      tags against the Done-when text and the files you have read. The current
       tag for each AC is derivable from the lists above
       (BEHAVIOR_CHANGE_ACS → `behavior`, STRUCTURAL_ACS →
       `structural`). If you disagree with the manifest, emit one
@@ -95,9 +95,12 @@ LIVE TAG RULE: The live per-AC tag always governs execution,
       this dispatch, or your RE-VALIDATE). Adapt stale fragments:
       behavior → RED–GREEN–REFACTOR; structural → implement directly
       and meet STRUCTURAL COMPLETION. Supply missing steps and checks
-      before editing. Adapt the fragment's Files list, `git add` paths
-      and commit type to the live tag too (drop a test path you no
-      longer write; add one you now write).
+      before editing. Adapt the fragment's Files list and `git add`
+      paths too (drop a test path you no longer write; add one you now
+      write). The commit type describes the actual change, not the tag
+      (a behavioral CI change stays `ci:`); where the `commit`
+      attribute no longer fits, your adapted subject overrides it.
+      Trailers stay as given.
 
 FETCH YOUR TASK FRAGMENT (do this first):
 
@@ -113,7 +116,7 @@ commit-message spec at
 [../../references/conventional-commits.md](../../references/conventional-commits.md)):
 
   git add <paths from Files>
-  git commit -m "<commit attribute verbatim>" -m "Refs: #$ARGUMENTS T<id>"
+  git commit -m "<commit attribute, or its LIVE TAG RULE adaptation>" -m "Refs: #$ARGUMENTS T<id>"
 
 If your prompt carried a COMMIT TRAILERS section, append those lines to
 the SAME paragraph as `Refs:` — no blank line between them, or `Refs:`
@@ -127,12 +130,13 @@ output):
 
   TASK_REPORT T<id> DONE <sha>
   files: <space-separated list>
-  tests: <N passed>
+  tests: <N passed>[; deferred: <CI-only check> ...]
   BEHAVIOR_CHANGE_OVERRIDE: <ac> <old>→<new> <one-sentence reason>
   BEHAVIOR_CHANGE_OVERRIDE: <ac> <old>→<new> <one-sentence reason>
 
-Emit one `BEHAVIOR_CHANGE_OVERRIDE` line per AC where re-evaluation
-disagreed with the manifest's tag. Omit entirely when no overrides
+Name an applicable check that runs only in CI as `deferred:` on the
+tests line, never as passed. Emit one `BEHAVIOR_CHANGE_OVERRIDE` line
+per AC where re-evaluation disagreed with the manifest's tag. Omit entirely when no overrides
 fire — the 3 fixed lines remain the silent-success default.
 
 On failure (BLOCKED) use the verbose form:

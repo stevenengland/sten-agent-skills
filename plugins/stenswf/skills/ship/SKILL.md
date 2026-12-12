@@ -148,18 +148,10 @@ Ship wins on conflict. Untagged ACs at this checkpoint are a
 `contract_violation` — stop and surface to the user; do not silently
 default.
 
-**Migration-mode bias (fallback only).** If the slice
-front-matter carries `migration_mode` (only present when the parent
-PRD is `class: migration`; see
-[../../references/front-matter-schema.md](../../references/front-matter-schema.md)),
-shift the classifier's fallback before re-evaluating:
-
-- `behavior-preserving` → an unknown AC falls back to `(structural)`.
-- `contract-changing` → an unknown AC falls back to `(behavior)`.
-- absent → fall back to `(behavior)` (the plain fallback).
-
-Producer tags still win where unambiguous; the bias only changes
-the fallback for ACs the classifier cannot otherwise decide.
+**Migration-mode bias.** If the slice front-matter carries
+`migration_mode`, re-evaluate with the fallback the
+[classifier](../../references/behavior-change-signal.md#classifier)
+sets for it.
 
 Full dispatch loop, subagent prompt, verify steps, manifest update,
 and Task Blocker template: [dispatch.md](dispatch.md).

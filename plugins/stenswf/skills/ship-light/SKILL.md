@@ -313,41 +313,25 @@ Same session, no subagent. Orthogonal to `clean-code`:
   [../../references/decision-escalation.md](../../references/decision-escalation.md).
   Broken tests feed the bad-test audit below. The reference owns the
   safe/contentious test and the never-override rule.
-- **Untested behavior change (backstop).** Review the entire final
-  diff (`git diff $BASE_SHA..HEAD`) semantically against the
-  [classifier](../../references/behavior-change-signal.md#heuristic-ladder).
-  Any change that adds, changes or removes a guarantee without a test
-  proving it → fail rubberduck; recover per
-  [Missed-RED recovery](../../references/behavior-change-signal.md#missed-red-recovery).
-  A change the classifier cannot decide falls back to `(behavior)`, so
-  an unclear uncovered change fails too. To find candidates, grep for
-  new/changed exported symbols, signatures, error exits
-  (`raise|throw|return Err|return nil|panic(`), public endpoints,
-  CLI flags, config keys, persisted shapes. The grep is a discovery
-  aid, not the boundary: a removed guard, a `>` → `>=`, a changed
-  release trigger or cache-key input may match no token. This check
-  overrides the per-AC gate: a `(structural)` AC tag does NOT exempt a
-  changed guarantee from coverage.
-- **Bad-test audit (refactor-time diagnostic).** For any test that
-  broke during the rubberduck refactor, classify as **legitimate**
-  (refactor changed observable behavior) or
-  **implementation-coupled** (mocked an internal collaborator,
-  asserted on private state, queried internal storage instead of
-  the public interface, or re-implemented production logic in
-  fixture form). Implementation-coupled: rewrite to the public
-  interface or delete with one-line justification appended to
-  `lite-notes.md`'s `## Assumptions (ship-light)` section. **No
-  green-by-deletion** — the
-  [coverage invariant](../../references/behavior-change-signal.md#coverage-invariant)
-  holds.
+- **Bad-test audit.** Classify any test that broke during the
+  rubberduck refactor per the
+  [bad-test audit](../../references/behavior-change-signal.md#bad-test-audit-refactor-time-diagnostic).
+  Implementation-coupled: rewrite to the public interface or delete,
+  with a one-line justification appended to `lite-notes.md`'s
+  `## Assumptions (ship-light)` section. **No green-by-deletion.**
 - **Leftover smell.** Grep diff for
   `TODO|FIXME|print(|console\.log|debugger` and commented-out blocks.
 
-If anything was fixed, re-run tests+lint, then commit:
+**Final candidate.** After all of the above, stage, check and commit
+per the
+[final-candidate gate](../../references/behavior-change-signal.md#final-candidate-gate);
+its semantic backstop overrides the per-AC gate. Commit only when
+something is staged:
 
 ```bash
+git add <every intended path, new files included>
 DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ARGUMENTS")
-git commit -am "refactor(<scope>): self-critique pass" \
+git commit -m "refactor(<scope>): self-critique pass" \
            -m "$(printf 'Refs: #%s\n%s' "$ARGUMENTS" "$DEC")"
 ```
 
@@ -442,7 +426,10 @@ Then run the shared PR+CI procedure with `CI_MAX_CYCLES=2` and
 
 ## Phase 5 — CI (via shared procedure)
 
-`gh pr checks --watch`. Green → done. Red → up to 2 fix cycles per
+`gh pr checks --watch`. Green → confirm each deferred CI-only check per
+the
+[final-candidate gate](../../references/behavior-change-signal.md#final-candidate-gate),
+then done. Red → up to 2 fix cycles per
 [pr-ci-merge.md](../../references/pr-ci-merge.md). On cap reached,
 post `CI_BLOCKER (ship-light cap reached)` and log `tool_failure`.
 
