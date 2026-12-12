@@ -112,14 +112,15 @@ Dev-only. Not packaged for end users.
   check for subagent tiers: the shared reference's rules and the tier link at
   each dispatch point. Whether callers pick sensible tiers, and whether
   quality holds at lower tiers, needs a live run.
-- Behavior-change ladder and tdd scope — no test file. Ladder rule 0
+- Behavior-change classifier and tdd scope — no shell test. The classifier
   (`references/behavior-change-signal.md`) and the tdd `## Scope` and
-  `## Anti-Pattern: Ceremony tests` sections are instructions only.
+  `## Anti-Pattern: Ceremony tests` sections change agent decisions, so
+  they are checked by [`scenarios/tdd-scope.md`](scenarios/tdd-scope.md):
+  seven scenarios with the expected tag and verification, answered by a
+  read-only model reading of the instructions.
 
-  **Not covered — prose only:** whether ACs are tagged by the contract they
-  change, and whether tests check a guarantee rather than its literal form.
-  Pinning that wording would be the ceremony test the section warns against;
-  judging it needs a live run.
+  **Not covered:** a live workflow run. Pinning the wording in a shell test
+  would be the ceremony test the section warns against.
 - [`review-scenarios/`](review-scenarios/README.md) — sample diffs with the
   verdict a good reviewer should reach. Not part of the bash suite: run them
   by hand, per their README, whenever the reviewer instructions change.
