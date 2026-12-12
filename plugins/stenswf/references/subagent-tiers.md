@@ -138,9 +138,12 @@ Tier: <requested> → <effective> (harness fallback) — <reason>
 ## Harness examples
 
 Skill text names only classes and efforts. These rows are the only place
-vendor model names appear; update them when models change.
+vendor model names appear, by family and never by version; they record which
+knob sets model and effort and how fallback works.
 
 | Harness | `fast` | `standard` | `strong` | Set via | When unset or not honored |
 |---|---|---|---|---|---|
 | Claude Code | `haiku` | `sonnet` | `opus` | Agent tool `model` and `effort` parameters | model: the agent definition's, else the configured default subagent model, else the caller's; effort: the agent definition's, else the harness's usual effort |
-| Copilot CLI | `claude-haiku-5.5` | `claude-sonnet-5.5` | `claude-opus-5.5` | custom-agent frontmatter `model` (or `models`) and `reasoningEffort`; an explicit per-call value wins | the `subagents` override in `~/.copilot/settings.json`, else the frontmatter, else the parent session; a value it cannot honor falls back to the session's (`modelPolicy: "required"` refuses instead); an `Auto` session model always passes to subagents |
+| Copilot CLI | current Haiku-class model id | current Sonnet-class model id | current Opus-class model id | custom-agent frontmatter `model` (or `models`) and `reasoningEffort`; an explicit per-call value wins | the `subagents` override in `~/.copilot/settings.json`, else the frontmatter, else the parent session; a value it cannot honor falls back to the session's (`modelPolicy: "required"` refuses instead); an `Auto` session model always passes to subagents |
+
+Take the exact Copilot CLI model id from the Copilot CLI docs or `copilot help`.

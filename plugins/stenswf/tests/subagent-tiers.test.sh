@@ -144,6 +144,12 @@ assert_eq "those lines are the example rows" \
 HARNESS=$(between '^## Harness examples' "$TIERS" '^## ')
 assert_match "the Copilot CLI row sets effort per agent" "$HARNESS" "\`reasoningEffort\`"
 assert_match "the Copilot CLI row names its session fallback" "$HARNESS" "parent session"
+assert_match "the Claude Code row uses version-free aliases" "$HARNESS" \
+  "| Claude Code | \`haiku\` | \`sonnet\` | \`opus\` |"
+assert_match "the Copilot CLI row names model classes, not ids" "$HARNESS" \
+  "| Copilot CLI | current Haiku-class model id | current Sonnet-class model id | current Opus-class model id |"
+assert_match "the exact Copilot id comes from its docs or copilot help" "$HARNESS" "\`copilot help\`"
+assert_eq "no versioned model id in the reference" "$(grep -cE '[0-9][.][0-9]' "$TIERS")" "0"
 assert_eq "the lens contract names no vendor model" "$(grep -ciE "$VENDOR" "$LENSES" 2>/dev/null)" "0"
 
 # --- 7. Dispatch points link the reference (AC1) -----------------------------
