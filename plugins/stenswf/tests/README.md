@@ -109,18 +109,9 @@ Dev-only. Not packaged for end users.
   is free. A green run says the lens pass is wired up, never that
   its verdicts are right.
 - [`subagent-tiers.test.sh`](subagent-tiers.test.sh) — structural smoke
-  check for subagent tiers: the shared reference holds both axes, the matrix
-  with an example in every allowed cell, the rails, the `BLOCKED: tier` stop,
-  the announce lines and the per-role starting points; it links
-  `decision-escalation` without restating it; vendor model names stay in its
-  one example row; each listed dispatch point links it once and names its
-  starting tier; and the `slice-e2e` facade runs at or above its workers'
-  tier or stops `BLOCKED`. A grep pass prints candidate dispatch phrasing
-  outside the list for review and never fails the suite.
-
-  **Not covered — by design:** whether callers pick sensible tiers and whether
-  quality holds at lower tiers. A green run says the tiers are wired up,
-  never that a dispatch ran at the right one.
+  check for subagent tiers: the shared reference's rules and the tier link at
+  each dispatch point. Whether callers pick sensible tiers, and whether
+  quality holds at lower tiers, needs a live run.
 - [`review-scenarios/`](review-scenarios/README.md) — sample diffs with the
   verdict a good reviewer should reach. Not part of the bash suite: run them
   by hand, per their README, whenever the reviewer instructions change.

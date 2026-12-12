@@ -1,17 +1,8 @@
 #!/usr/bin/env bash
-# Structural smoke check for subagent tiers (PRD #71, slices #75, #77, #78): the
-# shared reference holds both axes, the matrix, the rails, the over-the-rails
-# stop, the announce lines and the per-role starting points; it links
-# decision-escalation instead of restating it; vendor model names stay in its
-# one example row; and each listed dispatch point links the reference once in
-# its dispatching paragraph and names its starting tier. A grep pass prints
-# candidate dispatch phrasing outside that list for review; it never fails.
-#
-# It pins structural tokens and a few load-bearing phrases from the acceptance
-# criteria; rewording one of those fails the suite on purpose. A passing run
-# says nothing about whether callers pick sensible tiers or whether quality
-# holds at lower tiers. Those limits are accepted in
-# docs/stenswf/decisions/2026-12-11-subagent-tiers.md.
+# Structural smoke check for subagent tiers (PRD #71): the shared reference's
+# rules, its vendor-free skill text, and the tier link at each dispatch point.
+# It cannot show that callers pick sensible tiers or that quality holds at
+# lower tiers; that needs a live run.
 #
 # Run: bash plugins/stenswf/tests/subagent-tiers.test.sh
 set -uo pipefail
@@ -268,7 +259,7 @@ assert_match "tests/README describes this suite" "$TRD" "[\`subagent-tiers.test.
 assert_match "tests/README runs this suite" "$TRD" "bash plugins/stenswf/tests/subagent-tiers.test.sh"
 assert_file "the decision record exists" "$ADR"
 ADRT=$(read_file "$ADR")
-for h in "## Decision" "## Consequences" "## Rejected alternatives" "## Carved invariants"; do
+for h in "## Decision" "## Rejected alternatives" "## Open question"; do
   assert_match "the decision record has $h" "$ADRT" "$h"
 done
 assert_match "the record cites the commit that added the model line" "$ADRT" "9ea8764"
