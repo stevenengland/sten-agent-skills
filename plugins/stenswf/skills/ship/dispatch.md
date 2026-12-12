@@ -42,6 +42,14 @@ Recompute per dispatch — task N+1 must not repeat what task N's commit
 already recorded, and the script derives that from the log the previous
 subagent just wrote to.
 
+For the same reason, paste
+[Structural completion](../../references/behavior-change-signal.md#structural-completion)
+into every tail, since a subagent may re-tag an AC `(structural)`:
+
+```bash
+SC=$(source ../../scripts/extractors.sh && extract_section 'Structural completion' ../../references/behavior-change-signal.md)
+```
+
 ```
 $(cat .stenswf/$ARGUMENTS/stable-prefix.md)
 
@@ -53,13 +61,14 @@ TASK_FILE: .stenswf/$ARGUMENTS/tasks/T<id>.md
 BEHAVIOR_CHANGE_ACS: <space-separated AC ids whose tag is (behavior)>
 STRUCTURAL_ACS:      <space-separated AC ids whose tag is (structural)>
 RULE: For each (behavior) AC, load tdd and follow RED-first.
-      For each (structural) AC, skip RED; meet
-      [Structural completion](../../references/behavior-change-signal.md#structural-completion);
-      MUST NOT delete tests covering behavior.
+      For each (structural) AC, skip RED; meet STRUCTURAL
+      COMPLETION below; MUST NOT delete tests covering behavior.
 LOCAL-ID RULE: Never write AC<n>/F<n>/D<n> codes into source, comments,
       test names, or the commit subject — they are local-only and
       unresolvable to a later reader. Describe the behavior in plain
       language. Codes are allowed only in commit trailers (Refs:, etc.).
+--- STRUCTURAL COMPLETION ---
+<the $SC block computed above, verbatim>
 --- COMMIT TRAILERS ---
 <the $DEC block computed above, verbatim; omit this whole section when empty>
 

@@ -116,7 +116,7 @@ if [ ! -s "$RS" ]; then
     echo
     echo "## Self-report Checklist"
     echo "- [ ] Every \`(behavior)\` AC has a passing test (no manual-check substitutes)."
-    echo "- [ ] Every \`(structural)\` AC verified via existing suite remaining green."
+    echo "- [ ] Every \`(structural)\` AC meets Structural completion (behavior-change-signal.md)."
     echo "- [ ] No new invariants introduced without a test."
   } > "$RS"
   bash ../../scripts/log-issue.sh missing_artifact \

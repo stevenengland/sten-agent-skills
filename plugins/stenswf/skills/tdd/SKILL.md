@@ -17,9 +17,10 @@ See [tests.md](tests.md) for examples and [mocking.md](mocking.md) for mocking g
 
 ## Scope
 
-Rule 0 of the
+The
 [heuristic ladder](../../references/behavior-change-signal.md#heuristic-ladder)
-decides which ACs get TDD. Do not restate it here; follow the link.
+decides which ACs get TDD. Its rule 0 decides the clear cases; an
+unclear AC continues down the ladder.
 
 When a check is worth writing, check the underlying guarantee, not its
 literal form:

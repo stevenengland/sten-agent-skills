@@ -314,8 +314,10 @@ Same session, no subagent. Orthogonal to `clean-code`:
   CLI flags, config keys, persisted shapes. Judge each hit by ladder
   rule 0 in
   [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md#heuristic-ladder):
-  an uncovered hit that changes an observable guarantee → fail
-  rubberduck; a hit that changes none passes. This check overrides
+  an uncovered hit that changes an observable guarantee or introduces
+  an enforced policy → fail rubberduck; a hit that clearly changes
+  none passes. An unclear hit continues down the ladder, whose default
+  is `(behavior)`, so an unclear uncovered hit fails. This check overrides
   the per-AC gate: a `(structural)` AC tag does NOT exempt a changed
   guarantee from coverage.
 - **Bad-test audit (refactor-time diagnostic).** For any test that

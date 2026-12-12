@@ -103,8 +103,9 @@ For each approved axis group (severity order: critical → low):
 
 1. Implement all findings. Load `tdd`, `clean-code`, `lint-escape`
    first. For every change touching a `(behavior)` AC, follow `tdd`
-   RED-first; for `(structural)` ACs, run the existing suite and MUST
-   NOT delete tests covering behavior. `lint-escape` as required.
+   RED-first; for `(structural)` ACs, meet
+   [Structural completion](../../references/behavior-change-signal.md#structural-completion)
+   and MUST NOT delete tests covering behavior. `lint-escape` as required.
 2. Run tests. All must pass.
 3. Commit:
 
