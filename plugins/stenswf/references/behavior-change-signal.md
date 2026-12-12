@@ -1,7 +1,7 @@
 # Behavior-change signal — TDD-as-lens
 
-Single source of truth for the AC-tag syntax, the heuristic ladder
-that detects behavior change, and the canonical ceremony-invariant
+Single source of truth for the AC-tag syntax, the classifier that
+detects behavior change, and the canonical ceremony-invariant
 clause that protects `tdd` against silent skip.
 
 Loaded lazily by `prd-to-issues`, `triage-issue`, `plan`,
@@ -63,42 +63,58 @@ bug-brief slice ACs. `plan` / `plan-light` re-validate. `ship` /
 
 ## Heuristic ladder
 
-> An AC is a **behavior change** iff a black-box public-interface
-> test could be written that fails before the change and passes
-> after.
+> An AC is a **behavior change** iff it adds, changes or removes an
+> observable guarantee: one a test at the right boundary could check,
+> failing before the change and passing after. That boundary may be
+> the public interface at runtime, or a static check over config,
+> workflows or code when the guarantee is an enforced policy.
 
-Apply rules in order; first match wins:
+### Classifier
 
-0. Does the AC change an observable guarantee of the product, its
-   tooling or its delivery process, or introduce a policy the repo
-   intends to enforce automatically? Yes → `true`. Clearly no →
-   `false`. Unclear → continue with rule 1.
-1. Done-when uses observable verbs (`returns | rejects | persists |
-   emits | displays | restores | handles`) → `true`.
-2. Done-when starts only with `Update docs | Rename | Remove unused
-   | Reformat` → `false`.
-3. AC introduces or modifies a public symbol / endpoint / CLI flag
-   / config key / event payload / persisted shape → `true`.
-4. AC is invariant-preservation only ("after refactor, all existing
-   tests still pass") → `false`.
-5. **Default `true`** when ambiguous.
+One question decides the tag:
 
-Rule 0 runs first so that wording never decides a case the contract
-can decide. An AC that starts "Update docs" but introduces a rule the
-repo will enforce is `true` by rule 0; rule 2 never sees it.
+- The AC **adds, changes or removes** an observable guarantee of the
+  product, its tooling or its delivery process, or an automatically
+  enforced policy → `(behavior)`.
+- The AC **preserves** all of them → `(structural)`.
+- **Genuinely unknown** → clarify first (ASK or PARK per the
+  caller's escalation rules). Still unknown → the **fallback**:
+  `(behavior)`.
+
+On `class: migration` slices, `migration_mode` sets the fallback; see
+[Migration-mode override](#migration-mode-override-class-migration-only).
+
+### Evidence signals
+
+These inform the classifier. None decides a tag alone; when a signal
+contradicts the guarantee, the guarantee wins.
+
+- Done-when uses observable verbs (`returns | rejects | persists |
+  emits | displays | restores | handles`) → points to `(behavior)`.
+- Done-when starts only with `Update docs | Rename | Remove unused
+  | Reformat` → points to `(structural)`.
+- AC introduces or modifies a public symbol / endpoint / CLI flag
+  / config key / event payload / persisted shape → points to
+  `(behavior)`.
+- AC is invariant-preservation only ("after refactor, all existing
+  tests still pass") → points to `(structural)`.
+
+An AC that starts "Update docs" but introduces a rule the repo will
+enforce is `(behavior)`: the wording points one way, the guarantee
+decides.
 
 ### Worked examples
 
 | Scenario AC | Expected tag | Evidence |
 |---|---|---|
-| Reword the README's install section | `(structural)` via rule 0 (no guarantee changed) | Suite green; the repo's link check passes if it has one |
-| Release workflow publishes only on a version tag | `(behavior)` via rule 0 (delivery guarantee) | Failing-then-passing test that parses the workflow and asserts the trigger |
-| Change the default of a runtime config setting | `(behavior)` via rule 0 (product guarantee) | Test through the public interface that observes the new default |
-| Every workflow pins third-party actions by SHA | `(behavior)` via rule 0 (enforced policy) | Guard test over all workflows, including a fixture that violates the policy and fails |
+| Reword the README's install section | `(structural)` (no guarantee changed) | Suite green; the repo's link check passes if it has one |
+| Release workflow publishes only on a version tag | `(behavior)` (delivery guarantee) | Failing-then-passing test that asserts the publish job's trigger and that no other job publishes |
+| Change the default of a runtime config setting | `(behavior)` (product guarantee) | Test through the public interface that observes the new default |
+| Every workflow pins third-party actions by SHA | `(behavior)` (enforced policy) | Guard test over all workflows, including a fixture that violates the policy and fails |
 
-The ladder runs at every detection checkpoint. Producers (PRD →
-issue) tag from intent; planners re-tag against the ladder; shippers
-re-tag once more against the diff.
+The classifier runs at every detection checkpoint. Producers (PRD →
+issue) tag from intent; planners re-tag against the classifier;
+shippers re-tag once more against the diff.
 
 ---
 
@@ -108,20 +124,47 @@ A `(structural)` AC is complete when **the existing suite stays green
 and every applicable validator the repo already runs for the changed
 artifacts passes**. No RED step applies.
 
-"Applicable" comes from the first source that exists:
+Find the applicable checks from the actual change:
 
-1. A current plan's named checks — the `Verify:` line of a heavy task,
-   or the commands a `plan-light` task entry names.
-2. Otherwise the shipper derives them from the changed files and the
-   repo's conventions: CI workflow steps, task runner targets, and
-   `CLAUDE.md` / `AGENTS.md`. This covers direct `ship-light` or
-   `apply` runs and an absent or stale plan.
+- A current plan's named checks (the `Verify:` line of a heavy task,
+  or the commands a `plan-light` task entry names) are a starting
+  point, not the whole set.
+- Supplement them from the final diff and the repo's conventions:
+  CI workflow steps, task runner targets, and `CLAUDE.md` /
+  `AGENTS.md`. A workflow file in the diff brings in the repo's
+  workflow linter even when the plan names only the unit tests.
+- Run every applicable existing check. This covers direct
+  `ship-light` or `apply` runs, an absent or stale plan, re-tagged
+  ACs and mixed tasks.
 
 No new validator is ever required. If the repo runs no check for the
-changed artifacts, the green suite is the whole evidence. Tests
-covering behavior MUST NOT be deleted.
+changed artifacts, the green suite is the whole evidence. The
+[coverage invariant](#coverage-invariant) holds.
 
 Every gate links here. None restates this policy.
+
+---
+
+## Coverage invariant
+
+> Behavioral coverage MUST NOT decrease. Redundant or
+> implementation-coupled tests may be removed or replaced with
+> justification when equivalent coverage remains.
+
+Every gate that touches tests links here instead of restating it.
+
+---
+
+## Missed-RED recovery
+
+A test added after the implementation counts as evidence for a
+`(behavior)` AC only when it is shown to **fail for the intended
+reason on the relevant pre-change state** (an isolated worktree at
+the base commit, or the change stashed) **and pass on the
+implementation**. A merely green test is not evidence.
+
+This recovers from a missed RED step. It never replaces writing the
+test first.
 
 ---
 
@@ -156,15 +199,17 @@ per-slice is `any(tasks.behavior_change)`.
 Front-matter `migration_mode: behavior-preserving |
 contract-changing` is REQUIRED on slices whose parent PRD has
 `class: migration`, and absent everywhere else. Plan / plan-light /
-ship read it and bias the heuristic:
+ship read it and bias the classifier:
 
-- `behavior-preserving` → heuristic rule 4 fires more eagerly;
-  every AC starts as a `(structural)` candidate.
-- `contract-changing` → heuristic rule 3 fires more eagerly; every
-  AC starts as a `(behavior)` candidate.
+- `behavior-preserving` → every AC starts as a `(structural)`
+  candidate; the invariant-preservation signal weighs more; the
+  fallback for a genuinely unknown AC is `(structural)`.
+- `contract-changing` → every AC starts as a `(behavior)` candidate;
+  the public-symbol signal weighs more; the fallback is `(behavior)`.
 
-Producers still tag explicitly; the override is advisory bias for
-the heuristic ladder, not a substitute for tags.
+A clear guarantee change or preservation still decides. Producers
+still tag explicitly; the override is advisory bias for the
+classifier, not a substitute for tags.
 
 ---
 
@@ -187,7 +232,8 @@ when any of those skills changes — drift here is a hard regression.
 
 A test that breaks during refactor of code with no observable
 behavior change is implementation-coupled and MUST be rewritten to
-the public interface or deleted with one-line justification.
+the public interface or deleted with one-line justification, under
+the [coverage invariant](#coverage-invariant).
 Implementation-coupled symptoms:
 
 - Mocks an internal collaborator the AC does not name.
@@ -197,4 +243,4 @@ Implementation-coupled symptoms:
 
 `ship` Phase 2 + `ship-light` Phase 3 run this audit inline.
 `review/slice.md` carries it as a capstone Test-quality
-perspective. Behavior coverage MUST NOT drop.
+perspective.

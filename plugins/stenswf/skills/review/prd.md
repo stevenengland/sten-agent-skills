@@ -125,7 +125,8 @@ Dedup its findings against this axis's native and thermo findings per that refer
 Coverage matches PRD risk surface? Critical stories without E2E? Gaps?
 Implementation-coupled tests across the delivered slices (per
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md)
-bad-test audit) — list as findings; behavior coverage MUST NOT drop.
+bad-test audit) — list as findings, under the
+[coverage invariant](../../references/behavior-change-signal.md#coverage-invariant).
 
 ### Axis 5 — Ops readiness
 

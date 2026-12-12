@@ -120,7 +120,7 @@ you keep become the slice's ACs.
 
 Every AC checkbox emitted into a slice body MUST carry the canonical
 tag as its first parenthesised token: `(behavior)` or `(structural)`.
-Apply the heuristic ladder (rules 0–5) in
+Apply the classifier (with its evidence signals and fallback) in
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md#heuristic-ladder).
 
 **Untagged ACs are a hard error.** Refuse to write the issue body and
@@ -131,7 +131,7 @@ log `contract_violation` with `untagged AC: <quote>` as evidence.
 Every slice MUST emit a `migration_mode: behavior-preserving |
 contract-changing` front-matter field (per
 [../../references/front-matter-schema.md](../../references/front-matter-schema.md)).
-The mode biases the heuristic ladder; tags are still emitted
+The mode biases the classifier's fallback; tags are still emitted
 explicitly. **Omit `migration_mode` entirely on slices whose parent
 is not `class: migration`** — the field is rejected anywhere else.
 

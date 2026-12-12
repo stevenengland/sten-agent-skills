@@ -219,8 +219,8 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
     `## Out of Scope` MAY optionally list invariants-to-preserve as
     `(structural)` candidates that downstream slices should tag
     accordingly. Advisory only — `prd-to-issues` re-tags every AC
-    against the heuristic ladder per
-    [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
+    against the classifier per
+    [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md#heuristic-ladder).
 
     Any decision this reflection surfaces or changes goes through the lens
     pass's changed-premises rule; if the design approved in Step 4a changes,

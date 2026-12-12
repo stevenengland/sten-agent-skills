@@ -18,18 +18,26 @@ See [tests.md](tests.md) for examples and [mocking.md](mocking.md) for mocking g
 ## Scope
 
 The
-[heuristic ladder](../../references/behavior-change-signal.md#heuristic-ladder)
-decides which ACs get TDD. Its rule 0 decides the clear cases; an
-unclear AC continues down the ladder.
+[classifier](../../references/behavior-change-signal.md#heuristic-ladder)
+decides which ACs get TDD: an AC that adds, changes or removes a guarantee
+gets it. A genuinely unclear AC is clarified first, then falls back to TDD.
 
 When a check is worth writing, check the underlying guarantee, not its
-literal form:
+literal form. Match the test's strength to the guarantee the AC states,
+and pick the cheapest test that reliably proves it at the right boundary:
 
-- A CI cache must be invalidated when either dependency file changes. Assert
-  that each dependency file feeds the cache key. Do not pin the exact
-  `hashFiles` expression.
-- The Dockerfile must build with the project's Node version. Compare the
-  Dockerfile's Node version with `.nvmrc`. Do not pin a version number.
+- A static check proves a static contract. "The Dockerfile's configured
+  Node version equals `.nvmrc`" is a config-consistency guarantee: compare
+  the two values, do not pin a version number. It does not prove the
+  built image runs that version. If the AC is the image's runtime
+  version, build the image and check `node --version` inside it.
+- "Each dependency file feeds the CI cache key" is a static contract:
+  assert each file appears in the key's inputs, do not pin the exact
+  `hashFiles` expression. If the AC is that a dependency change really
+  invalidates the cache, exercise that in the delivery pipeline.
+- "The publish job triggers only on a version tag" is a static contract
+  over one job. If the AC is "nothing publishes without a version tag",
+  also check that no other job or workflow publishes.
 
 A guarantee check survives a rewrite that keeps the guarantee. A literal pin
 fails on that rewrite and passes when the guarantee breaks elsewhere.

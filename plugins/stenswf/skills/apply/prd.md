@@ -102,10 +102,14 @@ BASE_SHA=$(git rev-parse HEAD)
 For each approved axis group (severity order: critical → low):
 
 1. Implement all findings. Load `tdd`, `clean-code`, `lint-escape`
-   first. For every change touching a `(behavior)` AC, follow `tdd`
-   RED-first; for `(structural)` ACs, meet
-   [Structural completion](../../references/behavior-change-signal.md#structural-completion)
-   and MUST NOT delete tests covering behavior. `lint-escape` as required.
+   first. Before editing, classify each finding by the contract it
+   affects, using the
+   [classifier](../../references/behavior-change-signal.md#heuristic-ladder),
+   independent of the original AC tags. Behavioral → follow `tdd`
+   RED-first; otherwise meet
+   [Structural completion](../../references/behavior-change-signal.md#structural-completion).
+   Scope and design calls still escalate per the existing decision
+   rules. `lint-escape` as required.
 2. Run tests. All must pass.
 3. Commit:
 

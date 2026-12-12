@@ -289,7 +289,7 @@ of two tags as its first parenthesised token:
 ```
 
 `prd-to-issues` and `triage-issue` emit tags from intent. `plan` /
-`plan-light` re-validate against the heuristic ladder. `ship` /
+`plan-light` re-validate against the classifier. `ship` /
 `ship-light` re-validate at three checkpoints (pre-dispatch,
 pre-test, pre-push rubberduck) — **ship wins on conflict.** Untagged
 ACs are a hard `contract_violation`; no safe-default.
@@ -297,11 +297,11 @@ ACs are a hard `contract_violation`; no safe-default.
 **Refactor-time bad-test audit.** A test that breaks during refactor
 of code with no observable behavior change is implementation-coupled
 and MUST be rewritten to the public interface or deleted with
-justification. Behavior coverage MUST NOT drop. `ship` Phase 2 +
+justification. Behavioral coverage MUST NOT decrease. `ship` Phase 2 +
 `ship-light` Phase 3 run this audit inline; `review/slice.md`
 carries it as a capstone Test-quality perspective.
 
-Full contract — heuristic ladder, manifest schema, ceremony
+Full contract — classifier, manifest schema, ceremony
 invariant — at
 [references/behavior-change-signal.md](references/behavior-change-signal.md).
 

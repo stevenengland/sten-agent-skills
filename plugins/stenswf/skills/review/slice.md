@@ -170,9 +170,8 @@ tests that mock internal collaborators, assert on private state,
 re-implement production logic in fixture form, or would break under
 hypothetical refactor of code with no observable behavior change?
 List each as a candidate for `apply` to rewrite to the public
-interface or remove with justification. Behavior coverage MUST NOT
-drop. Per
-[../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
+interface or remove with justification, under the
+[coverage invariant](../../references/behavior-change-signal.md#coverage-invariant).
 Severity: implementation-coupled tests → **Medium** by default,
 **High** when the AC they purportedly cover is `(behavior)`.
 

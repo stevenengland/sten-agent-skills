@@ -205,8 +205,8 @@ parse the AC section into `AC<n>\t<tag>\t<text>` records (IDs are
 positional). The extractor itself hard-errors and logs
 `contract_violation` on any untagged AC — abort with
 `ROUTE_HEAVY: untagged AC — re-run prd-to-issues / triage-issue`.
-Re-evaluate each parsed tag against the heuristic ladder in
-[../../references/behavior-change-signal.md](../../references/behavior-change-signal.md);
+Re-evaluate each parsed tag against the classifier in
+[../../references/behavior-change-signal.md](../../references/behavior-change-signal.md#heuristic-ladder);
 disagreement with the issue body → re-tag silently for the
 manifest mirror only (do NOT rewrite the issue body — heavy `plan`
 does that). Mirror tagged-`behavior` AC ids into `plan-light.json`
@@ -216,15 +216,15 @@ does that). Mirror tagged-`behavior` AC ids into `plan-light.json`
 `migration_mode` (only present when the parent PRD is
 `class: migration`; see
 [../../references/front-matter-schema.md](../../references/front-matter-schema.md)),
-apply the bias when the heuristic ladder falls through to rule 5
-("default on ambiguity"):
+apply the bias when the classifier still cannot tell after
+clarifying (its fallback):
 
-- `behavior-preserving` → default to `(structural)`.
-- `contract-changing` → default to `(behavior)`.
-- absent → default to `(behavior)` (the bare rule 5).
+- `behavior-preserving` → fall back to `(structural)`.
+- `contract-changing` → fall back to `(behavior)`.
+- absent → fall back to `(behavior)` (the plain fallback).
 
 Producer tags still win where they are unambiguous; the bias only
-shifts the rule-5 fallback.
+shifts the fallback.
 
 **Disposition (applies to every tier below and the checklist).** Weigh
 competing options per
@@ -282,7 +282,7 @@ Per slice:
 - [ ] Confirm the implied interface satisfies
       [../tdd/interface-design.md](../tdd/interface-design.md) (deps
       as params, return-don't-mutate, small surface). Lens violations
-      are caught by ladder rule 6 above.
+      are caught by ambiguity rule 6 above.
 
 Resolutions go in `## Assumptions` (non-decisions) per the link rule below; a
 fork that genuinely needs a user escalates per the disposition above.

@@ -226,9 +226,9 @@ parse `/tmp/slice-$ARGUMENTS.md` into `AC<n>\t<tag>\t<text>`
 records. The extractor itself hard-errors and logs
 `contract_violation` on any untagged AC — abort with
 `ROUTE_HEAVY: untagged AC — re-run prd-to-issues / triage-issue`
-in that case. Re-evaluate every parsed tag against the heuristic
-ladder in
-[../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
+in that case. Re-evaluate every parsed tag against the classifier
+in
+[../../references/behavior-change-signal.md](../../references/behavior-change-signal.md#heuristic-ladder).
 Disagreement with the issue body → re-tag silently for this run
 and log `behavior_change_override` with `<ac> <old>→<new>
 <reason>` as evidence.
@@ -248,7 +248,7 @@ Per-AC gate based on the tag:
   refactor (`clean-code`) → commit. RED-first is mandatory.
 - **`(structural)` AC** — skip RED. Meet
   [Structural completion](../../references/behavior-change-signal.md#structural-completion).
-  MUST NOT delete tests covering behavior. Commit.
+  Commit.
 
 For each AC in order, follow the gate above. Names, shapes, layouts
 match `## Conventions (from PRD)` verbatim — on conflict, stop and
@@ -293,9 +293,14 @@ captures rejected alternatives.
 Same session, no subagent. Orthogonal to `clean-code`:
 
 - **AC → test mapping.** Each `(behavior)` AC has a test proving it.
-  Missing → add. Each `(structural)` AC meets
-  [Structural completion](../../references/behavior-change-signal.md#structural-completion);
-  MUST NOT have deleted any test covering behavior.
+  Missing → recover per
+  [Missed-RED recovery](../../references/behavior-change-signal.md#missed-red-recovery):
+  the added test must fail for the intended reason on the pre-change
+  state and pass on the implementation. Each `(structural)` AC meets
+  [Structural completion](../../references/behavior-change-signal.md#structural-completion).
+  The
+  [coverage invariant](../../references/behavior-change-signal.md#coverage-invariant)
+  holds.
 - **Convention drift.** Grep diff for new symbols; confirm every new
   module path, function name, class name, and field set matches
   `## Conventions (from PRD)` verbatim. Drift → fix or hand off.
@@ -308,18 +313,21 @@ Same session, no subagent. Orthogonal to `clean-code`:
   [../../references/decision-escalation.md](../../references/decision-escalation.md).
   Broken tests feed the bad-test audit below. The reference owns the
   safe/contentious test and the never-override rule.
-- **Untested behavior change (irrefutable backstop).** Diff-grep for
+- **Untested behavior change (backstop).** Review the entire final
+  diff (`git diff $BASE_SHA..HEAD`) semantically against the
+  [classifier](../../references/behavior-change-signal.md#heuristic-ladder).
+  Any change that adds, changes or removes a guarantee without a test
+  proving it → fail rubberduck; recover per
+  [Missed-RED recovery](../../references/behavior-change-signal.md#missed-red-recovery).
+  A change the classifier cannot decide falls back to `(behavior)`, so
+  an unclear uncovered change fails too. To find candidates, grep for
   new/changed exported symbols, signatures, error exits
   (`raise|throw|return Err|return nil|panic(`), public endpoints,
-  CLI flags, config keys, persisted shapes. Judge each hit by ladder
-  rule 0 in
-  [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md#heuristic-ladder):
-  an uncovered hit that changes an observable guarantee or introduces
-  an enforced policy → fail rubberduck; a hit that clearly changes
-  none passes. An unclear hit continues down the ladder, whose default
-  is `(behavior)`, so an unclear uncovered hit fails. This check overrides
-  the per-AC gate: a `(structural)` AC tag does NOT exempt a changed
-  guarantee from coverage.
+  CLI flags, config keys, persisted shapes. The grep is a discovery
+  aid, not the boundary: a removed guard, a `>` → `>=`, a changed
+  release trigger or cache-key input may match no token. This check
+  overrides the per-AC gate: a `(structural)` AC tag does NOT exempt a
+  changed guarantee from coverage.
 - **Bad-test audit (refactor-time diagnostic).** For any test that
   broke during the rubberduck refactor, classify as **legitimate**
   (refactor changed observable behavior) or
@@ -329,8 +337,9 @@ Same session, no subagent. Orthogonal to `clean-code`:
   fixture form). Implementation-coupled: rewrite to the public
   interface or delete with one-line justification appended to
   `lite-notes.md`'s `## Assumptions (ship-light)` section. **No
-  green-by-deletion of a behavior test** — behavior coverage MUST
-  NOT drop.
+  green-by-deletion** — the
+  [coverage invariant](../../references/behavior-change-signal.md#coverage-invariant)
+  holds.
 - **Leftover smell.** Grep diff for
   `TODO|FIXME|print(|console\.log|debugger` and commented-out blocks.
 

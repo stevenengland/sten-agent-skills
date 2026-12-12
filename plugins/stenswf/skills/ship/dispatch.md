@@ -42,12 +42,18 @@ Recompute per dispatch — task N+1 must not repeat what task N's commit
 already recorded, and the script derives that from the log the previous
 subagent just wrote to.
 
-For the same reason, paste
 [Structural completion](../../references/behavior-change-signal.md#structural-completion)
-into every tail, since a subagent may re-tag an AC `(structural)`:
+is static, so it lives in `stable-prefix.md` (see
+[plan-artifact-schemas.md](../../references/plan-artifact-schemas.md#stable-prefixmd)).
+A prefix generated before that change lacks the `STRUCTURAL COMPLETION`
+block. For such a plan only, compute the block once, before the first
+dispatch, and paste the same text into every tail:
 
 ```bash
-SC=$(source ../../scripts/extractors.sh && extract_section 'Structural completion' ../../references/behavior-change-signal.md)
+grep -q '^STRUCTURAL COMPLETION' "$D/stable-prefix.md" || SC=$(
+  source ../../scripts/extractors.sh
+  extract_section 'Structural completion' ../../references/behavior-change-signal.md
+  extract_section 'Coverage invariant'    ../../references/behavior-change-signal.md)
 ```
 
 ```
@@ -62,13 +68,14 @@ BEHAVIOR_CHANGE_ACS: <space-separated AC ids whose tag is (behavior)>
 STRUCTURAL_ACS:      <space-separated AC ids whose tag is (structural)>
 RULE: For each (behavior) AC, load tdd and follow RED-first.
       For each (structural) AC, skip RED; meet STRUCTURAL
-      COMPLETION below; MUST NOT delete tests covering behavior.
+      COMPLETION.
 LOCAL-ID RULE: Never write AC<n>/F<n>/D<n> codes into source, comments,
       test names, or the commit subject — they are local-only and
       unresolvable to a later reader. Describe the behavior in plain
       language. Codes are allowed only in commit trailers (Refs:, etc.).
 --- STRUCTURAL COMPLETION ---
-<the $SC block computed above, verbatim>
+<the $SC block computed above, verbatim; omit this whole section when
+ the prefix already carries it>
 --- COMMIT TRAILERS ---
 <the $DEC block computed above, verbatim; omit this whole section when empty>
 
@@ -82,18 +89,22 @@ RE-VALIDATE: Before writing any test, re-evaluate AC tags against
       `tests:`), where <old> and <new> are each `behavior` or
       `structural`. The orchestrator merges each override into the
       manifest. Omit entirely when no overrides fire.
-      On a re-tag, the live tag governs, not the task fragment. An AC
-      re-tagged to `structural` skips the fragment's RED steps. An AC
-      re-tagged to `behavior` gets RED-first even when the fragment
-      has no test steps.
+
+LIVE TAG RULE: The live per-AC tag always governs execution,
+      regardless of where it changed (the orchestrator's re-tag before
+      this dispatch, or your RE-VALIDATE). Adapt stale fragments:
+      behavior → RED–GREEN–REFACTOR; structural → implement directly
+      and meet STRUCTURAL COMPLETION. Supply missing steps and checks
+      before editing.
 
 FETCH YOUR TASK FRAGMENT (do this first):
 
   cat .stenswf/$ARGUMENTS/tasks/T<id>.md
 
-Execute the extracted task block exactly as written, except where a
-re-tag under RE-VALIDATE changes an AC's tag. It is fully
-self-contained: test code, paths, commands, Done-when, commit message.
+Execute the extracted task block as written, adapted per the LIVE TAG
+RULE wherever a fragment's steps disagree with the live tag. It is
+fully self-contained: test code, paths, commands, Done-when, commit
+message.
 
 At the end, commit with a `Refs: #$ARGUMENTS T<id>` trailer (full
 commit-message spec at
@@ -161,7 +172,7 @@ above is the only way it should touch the plan.
 
 When the orchestrator works a task in its own session, it takes the tail it
 would have dispatched as its own instructions: the BEHAVIOR FLAGS,
-RE-VALIDATE, the task fragment, and the commit with `Refs:` and the
+RE-VALIDATE, the LIVE TAG RULE, the task fragment, and the commit with `Refs:` and the
 COMMIT TRAILERS. It writes the same `TASK_REPORT` for itself — including any
 `DECISION_NEEDED` stop — and runs 1b and 1c on it unchanged. After an ASK is
 answered, it resumes inline with the chosen alternative; it re-dispatches only

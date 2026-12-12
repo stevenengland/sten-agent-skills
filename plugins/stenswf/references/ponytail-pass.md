@@ -140,7 +140,8 @@ recorded decision.
 2. Apply safe cuts.
 3. Re-run the suite. Any test that breaks was implementation-coupled → route
    to the bad-test audit (`behavior-change-signal.md`). **No
-   green-by-deletion of a behavior test** — behavior coverage MUST NOT drop.
+   green-by-deletion** — the
+   [coverage invariant](behavior-change-signal.md#coverage-invariant) holds.
 4. Lint (apply `lint-escape` if blocked).
 5. Surface output (below).
 

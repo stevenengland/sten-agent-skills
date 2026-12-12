@@ -69,9 +69,20 @@ each test that failed during this refactor cycle, classify:
       interface, or delete with a one-line justification appended to
       `decisions.md`.
 
-Re-run the suite after the audit. **No green-by-deletion of a
-behavior test** — behavior coverage MUST NOT drop. See
-[../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
+Re-run the suite after the audit. **No green-by-deletion** — the
+[coverage invariant](../../references/behavior-change-signal.md#coverage-invariant)
+holds.
+
+**Untested behavior change (backstop).** Review the entire combined
+diff (`$BASE_SHA..HEAD`) semantically against the
+[classifier](../../references/behavior-change-signal.md#heuristic-ladder).
+Any change that adds, changes or removes a guarantee without a test
+proving it fails this pass, whatever its AC tag; an undecidable change
+falls back to `(behavior)`. Recover per
+[Missed-RED recovery](../../references/behavior-change-signal.md#missed-red-recovery).
+Grepping for new symbols, error exits, endpoints, flags, config keys
+and persisted shapes helps find candidates; it is not the boundary of
+the review.
 
 Run lint + tests. Apply `lint-escape` if needed.
 

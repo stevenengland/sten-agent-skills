@@ -20,17 +20,17 @@ Commit subjects follow the canonical Conventional Commits spec at
 ```
 <task id="T10" name="<slice name>" commit="<type>(<scope>): <subject>">
 
-**Goal:** <one sentence, behavior-level>
+**Goal:** <one sentence, outcome-level>
 **Files:**
 - Create: `exact/path/to/new_file.py` — <responsibility>
 - Modify: `exact/path/to/existing.py` — <what changes>
-- Test:   `tests/exact/path/to/test_file.py`
+- Test:   `tests/exact/path/to/test_file.py`   ← only with a (behavior) AC
 **Pre-reading (read before editing):**
 - `path/to/analogous_code.py::symbol` — existing pattern to mirror
 - `tdd` skill — for every `(behavior)` AC
 **Done when:** <crisp criterion — must match one AC>
 
-Per test in this slice, repeat steps 1–4:
+For the (behavior) ACs, per test, repeat steps 1–4:
 
 - [ ] Step 1 — Write failing test `test_<name>` in `<test file>`:
   ```python
@@ -51,10 +51,15 @@ Per test in this slice, repeat steps 1–4:
   Run: `<same command>`
   Expected: PASS
 
-After all tests in the slice are green:
+For the (structural) ACs, implement directly — no RED step:
+
+- [ ] Implement the change in `<file>`.
+      Approach: <1–3 sentences; reference analogous file by path>.
+
+After all steps are done:
 
 - [ ] Refactor within the slice. Tests stay green.
-- [ ] Verify: `<exact command>` — all PASS.
+- [ ] Verify: `<suite command>` and `<each applicable validator>` — all PASS.
       If user-visible, also run: `<manual check>`.
 - [ ] Commit using the task's `commit` attribute with a
       `Refs: #$ARGUMENTS T<id>` trailer:
@@ -74,37 +79,24 @@ After all tests in the slice are green:
 The opening `<task id="..." name="..." commit="...">` tag is required —
 extractors may parse it.
 
-## Structural task
+## Conditional steps
 
-Use this shape when every AC a task covers is `(structural)`. The task
-keeps its AC mapping: `acs` is non-empty and `behavior_change` is
-`false` in the manifest. It has one implementation step, then refactor
-and `Verify:`. It has no `Test:` line and no steps 1–4. `Verify:` names
-the checks that prove
+Keep only the blocks the task's AC tags call for:
+
+- **All `(behavior)`** — steps 1–4 per test; drop the structural
+  block.
+- **All `(structural)`** — the task keeps its AC mapping: `acs` is
+  non-empty and `behavior_change` is `false` in the manifest. Drop the
+  `Test:` line and steps 1–4; keep the one implementation step,
+  refactor and `Verify:`.
+- **Mixed** — keep both blocks. The full RED cycle covers only the
+  `(behavior)` ACs; the `(structural)` parts are implemented directly.
+
+Whenever the task covers a `(structural)` AC, `Verify:` names the
+checks that prove
 [Structural completion](behavior-change-signal.md#structural-completion).
-
-```
-<task id="T20" name="<slice name>" commit="<type>(<scope>): <subject>">
-
-**Goal:** <one sentence, outcome-level>
-**Files:**
-- Modify: `exact/path/to/existing.md` — <what changes>
-**Pre-reading (read before editing):**
-- `path/to/analogous_file.md` — existing pattern to mirror
-**Done when:** <crisp criterion — must match one AC>
-
-- [ ] Implement the change in `<file>`.
-      Approach: <1–3 sentences; reference analogous file by path>.
-- [ ] Refactor within the slice. The suite stays green.
-- [ ] Verify: `<suite command>` and `<each applicable validator>` — all PASS.
-- [ ] Commit using the task's `commit` attribute with a
-      `Refs: #$ARGUMENTS T<id>` trailer, as in the body template above.
-
-</task>
-```
-
-A task that mixes `(behavior)` and `(structural)` ACs uses the full
-body template above.
+They are a starting point; ship adds any other applicable check the
+final diff calls for.
 
 ## Documentation task (always last)
 
@@ -127,6 +119,9 @@ updated or explicitly noted "no update needed".
 
 - [ ] Review each file from the orientation summary's doc list.
 - [ ] Update or note "no update needed" inline.
+- [ ] If any doc changed, Verify: `<suite command>` and
+      `<each applicable validator for the changed docs>` — all PASS.
+      Doc changes meet Structural completion.
 - [ ] Commit with a `Refs: #$ARGUMENTS T<last>` trailer.
 
 </task>
@@ -135,7 +130,7 @@ updated or explicitly noted "no update needed".
 ## Prescriptiveness rules
 
 - Test steps in `(behavior)` tasks: write the full test code. Be
-  prescriptive. Structural tasks have no test steps.
+  prescriptive. `(structural)` ACs get no test steps.
 - Implementation steps: describe approach, point at analogous symbols.
   Do not pre-write the full implementation unless no analog exists.
 - Exact file paths and commands everywhere.

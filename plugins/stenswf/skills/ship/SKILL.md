@@ -129,8 +129,8 @@ abort and let the user recover.
 
 **Pre-dispatch behavior-change re-validation (per task).** Before
 dispatching each task, re-fetch the issue body and re-evaluate the
-AC tags against the heuristic ladder in
-[../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
+AC tags against the classifier in
+[../../references/behavior-change-signal.md](../../references/behavior-change-signal.md#heuristic-ladder).
 On disagreement with the manifest's `tasks[].acs[].behavior_change`:
 
 - Update the manifest in place.
@@ -148,18 +148,18 @@ Ship wins on conflict. Untagged ACs at this checkpoint are a
 `contract_violation` — stop and surface to the user; do not silently
 default.
 
-**Migration-mode bias (rule-5 fallback only).** If the slice
+**Migration-mode bias (fallback only).** If the slice
 front-matter carries `migration_mode` (only present when the parent
 PRD is `class: migration`; see
 [../../references/front-matter-schema.md](../../references/front-matter-schema.md)),
-shift the heuristic's rule-5 default before re-evaluating:
+shift the classifier's fallback before re-evaluating:
 
-- `behavior-preserving` → ambiguous AC defaults to `(structural)`.
-- `contract-changing` → ambiguous AC defaults to `(behavior)`.
-- absent → default to `(behavior)` (the bare rule 5).
+- `behavior-preserving` → an unknown AC falls back to `(structural)`.
+- `contract-changing` → an unknown AC falls back to `(behavior)`.
+- absent → fall back to `(behavior)` (the plain fallback).
 
 Producer tags still win where unambiguous; the bias only changes
-the fallback for ACs the ladder cannot otherwise classify.
+the fallback for ACs the classifier cannot otherwise decide.
 
 Full dispatch loop, subagent prompt, verify steps, manifest update,
 and Task Blocker template: [dispatch.md](dispatch.md).

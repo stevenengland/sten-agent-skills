@@ -220,7 +220,7 @@ A plan-light artifact is on disk at .stenswf/$ARGUMENTS/plan-light.md
 Consume it as advisory implementation guidance per ship-light's
 Phase 0.5 detection block. Issue body acceptance criteria remain
 authoritative for "done." Re-validate every AC tag against the
-heuristic ladder; untagged ACs are a hard contract_violation.
+classifier; untagged ACs are a hard contract_violation.
 
 Your FINAL line of output must be exactly one of:
   PR_OPENED <pr-url>

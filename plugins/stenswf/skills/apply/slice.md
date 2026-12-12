@@ -110,10 +110,16 @@ Load `tdd`, `clean-code`, `lint-escape` before any edits.
 
 Implement all approved suggestions in a single pass.
 
-- For every change touching a `(behavior)` AC, follow `tdd` RED-first.
-- For `(structural)` changes, meet
-  [Structural completion](../../references/behavior-change-signal.md#structural-completion)
-  and MUST NOT delete tests covering behavior.
+- Before editing, classify each approved finding by the contract it
+  affects, using the
+  [classifier](../../references/behavior-change-signal.md#heuristic-ladder),
+  independent of the original AC tags. A finding can change a
+  guarantee no AC names.
+- Behavioral finding → follow `tdd` RED-first.
+- Otherwise meet
+  [Structural completion](../../references/behavior-change-signal.md#structural-completion).
+- A finding that needs a scope or design call escalates per the
+  existing decision rules; classifying it does not widen scope.
 - Apply `clean-code`.
 - Keep changes focused.
 - **Ponytail guard (anti-balloon).** Before applying a suggestion,
