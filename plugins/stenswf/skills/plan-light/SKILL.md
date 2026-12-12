@@ -315,6 +315,11 @@ Write the three artifacts per
    and `behavior_change_acs`.
 3. `lite-notes.md` — soft-constraint handoff to slice review.
 
+A task that covers `(structural)` ACs names, in its `plan-light.md`
+entry, the applicable validator commands that prove
+[Structural completion](../../references/behavior-change-signal.md#structural-completion).
+Write them as prose in the entry; `plan-light.json` gains no field.
+
 **Each artifact MUST be created with a real file-write tool call** — the
 `Write` tool for `plan-light.md`, the `cat <<EOF` heredocs shown in
 [artifacts.md](artifacts.md) for `plan-light.json` and `lite-notes.md`.

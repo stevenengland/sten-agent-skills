@@ -69,6 +69,10 @@ bug-brief slice ACs. `plan` / `plan-light` re-validate. `ship` /
 
 Apply rules in order; first match wins:
 
+0. Does the AC change an observable guarantee of the product, its
+   tooling or its delivery process, or introduce a policy the repo
+   intends to enforce automatically? Yes → `true`. Clearly no →
+   `false`. Unclear → continue with rule 1.
 1. Done-when uses observable verbs (`returns | rejects | persists |
    emits | displays | restores | handles`) → `true`.
 2. Done-when starts only with `Update docs | Rename | Remove unused
@@ -79,9 +83,45 @@ Apply rules in order; first match wins:
    tests still pass") → `false`.
 5. **Default `true`** when ambiguous.
 
+Rule 0 runs first so that wording never decides a case the contract
+can decide. An AC that starts "Update docs" but introduces a rule the
+repo will enforce is `true` by rule 0; rule 2 never sees it.
+
+### Worked examples
+
+| Scenario AC | Expected tag | Evidence |
+|---|---|---|
+| Reword the README's install section | `(structural)` via rule 0 (no guarantee changed) | Suite green; the repo's link check passes if it has one |
+| Release workflow publishes only on a version tag | `(behavior)` via rule 0 (delivery guarantee) | Failing-then-passing test that parses the workflow and asserts the trigger |
+| Change the default of a runtime config setting | `(behavior)` via rule 0 (product guarantee) | Test through the public interface that observes the new default |
+| Every workflow pins third-party actions by SHA | `(behavior)` via rule 0 (enforced policy) | Guard test over all workflows, including a fixture that violates the policy and fails |
+
 The ladder runs at every detection checkpoint. Producers (PRD →
 issue) tag from intent; planners re-tag against the ladder; shippers
 re-tag once more against the diff.
+
+---
+
+## Structural completion
+
+A `(structural)` AC is complete when **the existing suite stays green
+and every applicable validator the repo already runs for the changed
+artifacts passes**. No RED step applies.
+
+"Applicable" comes from the first source that exists:
+
+1. A current plan's named checks — the `Verify:` line of a heavy task,
+   or the commands a `plan-light` task entry names.
+2. Otherwise the shipper derives them from the changed files and the
+   repo's conventions: CI workflow steps, task runner targets, and
+   `CLAUDE.md` / `AGENTS.md`. This covers direct `ship-light` or
+   `apply` runs and an absent or stale plan.
+
+No new validator is ever required. If the repo runs no check for the
+changed artifacts, the green suite is the whole evidence. Tests
+covering behavior MUST NOT be deleted.
+
+Every gate links here. None restates this policy.
 
 ---
 

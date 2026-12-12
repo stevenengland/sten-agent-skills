@@ -74,6 +74,38 @@ After all tests in the slice are green:
 The opening `<task id="..." name="..." commit="...">` tag is required —
 extractors may parse it.
 
+## Structural task
+
+Use this shape when every AC a task covers is `(structural)`. The task
+keeps its AC mapping: `acs` is non-empty and `behavior_change` is
+`false` in the manifest. It has one implementation step, then refactor
+and `Verify:`. It has no `Test:` line and no steps 1–4. `Verify:` names
+the checks that prove
+[Structural completion](behavior-change-signal.md#structural-completion).
+
+```
+<task id="T20" name="<slice name>" commit="<type>(<scope>): <subject>">
+
+**Goal:** <one sentence, outcome-level>
+**Files:**
+- Modify: `exact/path/to/existing.md` — <what changes>
+**Pre-reading (read before editing):**
+- `path/to/analogous_file.md` — existing pattern to mirror
+**Done when:** <crisp criterion — must match one AC>
+
+- [ ] Implement the change in `<file>`.
+      Approach: <1–3 sentences; reference analogous file by path>.
+- [ ] Refactor within the slice. The suite stays green.
+- [ ] Verify: `<suite command>` and `<each applicable validator>` — all PASS.
+- [ ] Commit using the task's `commit` attribute with a
+      `Refs: #$ARGUMENTS T<id>` trailer, as in the body template above.
+
+</task>
+```
+
+A task that mixes `(behavior)` and `(structural)` ACs uses the full
+body template above.
+
 ## Documentation task (always last)
 
 The documentation task is hardcoded `behavior_change: false` in the
@@ -102,7 +134,8 @@ updated or explicitly noted "no update needed".
 
 ## Prescriptiveness rules
 
-- Test steps: write the full test code. Be prescriptive.
+- Test steps in `(behavior)` tasks: write the full test code. Be
+  prescriptive. Structural tasks have no test steps.
 - Implementation steps: describe approach, point at analogous symbols.
   Do not pre-write the full implementation unless no analog exists.
 - Exact file paths and commands everywhere.

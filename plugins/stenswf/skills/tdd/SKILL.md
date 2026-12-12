@@ -15,6 +15,24 @@ description: Test-driven development with a red-green-refactor loop for features
 
 See [tests.md](tests.md) for examples and [mocking.md](mocking.md) for mocking guidelines.
 
+## Scope
+
+Rule 0 of the
+[heuristic ladder](../../references/behavior-change-signal.md#heuristic-ladder)
+decides which ACs get TDD. Do not restate it here; follow the link.
+
+When a check is worth writing, check the underlying guarantee, not its
+literal form:
+
+- A CI cache must be invalidated when either dependency file changes. Assert
+  that each dependency file feeds the cache key. Do not pin the exact
+  `hashFiles` expression.
+- The Dockerfile must build with the project's Node version. Compare the
+  Dockerfile's Node version with `.nvmrc`. Do not pin a version number.
+
+A guarantee check survives a rewrite that keeps the guarantee. A literal pin
+fails on that rewrite and passes when the guarantee breaks elsewhere.
+
 ## Anti-Pattern: Horizontal Slices
 
 **DO NOT write all tests first, then all implementation.** This is "horizontal slicing" - treating RED as "write all tests" and GREEN as "write all code."
@@ -39,6 +57,23 @@ RIGHT (vertical):
   RED→GREEN: test3→impl3
   ...
 ```
+
+## Anti-Pattern: Ceremony tests
+
+**DO NOT write tests that guard nothing.** A ceremony test passes or fails
+without telling you whether anything works.
+
+Common forms:
+
+- Pins of prose — a test that asserts a README or docs sentence word for word
+- Pins of one literal nothing depends on — a value no other file, script or
+  user reads
+- Budget gates raised every time they trip — a line or size limit that each
+  change bumps instead of meeting
+
+Each one fails on harmless edits and never catches a real break. The fix is
+to delete it, or to rewrite it as a check of the guarantee behind it (see
+[Scope](#scope)).
 
 ## Workflow
 
