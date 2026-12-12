@@ -95,7 +95,9 @@ LIVE TAG RULE: The live per-AC tag always governs execution,
       this dispatch, or your RE-VALIDATE). Adapt stale fragments:
       behavior → RED–GREEN–REFACTOR; structural → implement directly
       and meet STRUCTURAL COMPLETION. Supply missing steps and checks
-      before editing.
+      before editing. Adapt the fragment's Files list, `git add` paths
+      and commit type to the live tag too (drop a test path you no
+      longer write; add one you now write).
 
 FETCH YOUR TASK FRAGMENT (do this first):
 

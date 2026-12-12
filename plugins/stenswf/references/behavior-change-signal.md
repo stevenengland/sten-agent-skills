@@ -138,8 +138,10 @@ Find the applicable checks from the actual change:
   ACs and mixed tasks.
 
 No new validator is ever required. If the repo runs no check for the
-changed artifacts, the green suite is the whole evidence. The
-[coverage invariant](#coverage-invariant) holds.
+changed artifacts, the green suite is the whole evidence. If an
+applicable check runs only in CI and cannot run locally, do not
+install it: name it in the report and let the PR's CI run be its
+evidence. The [coverage invariant](#coverage-invariant) holds.
 
 Every gate links here. None restates this policy.
 
@@ -150,6 +152,12 @@ Every gate links here. None restates this policy.
 > Behavioral coverage MUST NOT decrease. Redundant or
 > implementation-coupled tests may be removed or replaced with
 > justification when equivalent coverage remains.
+
+A ceremony test (one that pins prose or a literal no guarantee
+depends on) covers no behavior, so removing or rewriting it keeps
+coverage. Put the one-line justification in the body of the commit
+that removes or replaces the test; a skill may also log it in its own
+notes.
 
 Every gate that touches tests links here instead of restating it.
 
