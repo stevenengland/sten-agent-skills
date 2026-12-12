@@ -173,14 +173,14 @@ POINTS=$(cat <<'EOF'
 references/interview-lenses.md|^Dispatch the routed lenses|standard/medium
 references/interview-lenses.md|^The lens budget [(]at most once per run[)]|fast/medium
 skills/plan/SKILL.md|^Dispatch .Explore. subagent [(]don't read files directly[)]|fast/medium
-skills/plan/SKILL.md|^- Codebase questions → targeted Explore|fast/medium|^- 
+skills/plan/SKILL.md|^- Codebase questions → targeted Explore|fast/medium|^-[ ]
 skills/prd-from-grill-me/SKILL.md|^2[.] Explore the repo via an Explore subagent|fast/medium
-skills/prd-from-grill-me/SKILL.md|^   - Delegate codebase questions to targeted Explore|fast/medium|^   - 
+skills/prd-from-grill-me/SKILL.md|^   - Delegate codebase questions to targeted Explore|fast/medium|^   -[ ]
 skills/triage-issue/SKILL.md|^Dispatch ONE .Explore. subagent [(]thoroughness: medium|standard/medium
 skills/triage-issue/SKILL.md|^Dispatch ONE .Explore. subagent [(]thoroughness: thorough|strong/medium
 skills/improve-codebase-architecture/SKILL.md|^Then dispatch an .Explore. subagent to walk the codebase|strong/medium
 skills/plan-light/SKILL.md|^Otherwise dispatch ONE .Explore. subagent|fast/medium
-skills/wayfinder/SKILL.md|^- [*][*]Research[*][*] [(]AFK[)]|fast/medium|^- 
+skills/wayfinder/SKILL.md|^- [*][*]Research[*][*] [(]AFK[)]|fast/medium|^-[ ]
 skills/prd-to-issues/SKILL.md|^Otherwise dispatch an Explore subagent|fast/medium
 skills/review/SKILL.md|^.review. MAY dispatch [*][*]read-only[*][*] maintainability|strong/medium
 skills/review/prd.md|^[*][*]Thermo subagent pass[.][*][*]|strong/medium
