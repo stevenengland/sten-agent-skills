@@ -15,8 +15,12 @@ current-task tracker are the orchestrator's state.
 ## 1a. Delegate to a subagent
 
 Each dispatch pastes `stable-prefix.md` **verbatim** as the prompt head
-(prompt caching hits on dispatches 2..N), then task-specific tail. The
-tail carries the per-task BEHAVIOR FLAGS block — derived from the
+(prompt caching hits on dispatches 2..N), then task-specific tail, and
+starts at `standard/medium` per
+[subagent-tiers.md](../../references/subagent-tiers.md). Over that reference's
+rails, the orchestrator is a judgment role — it resolves the decisions task
+subagents bubble up per decision-escalation — so it works the task in its own
+session per [Inline execution](#inline-execution). The tail carries the per-task BEHAVIOR FLAGS block — derived from the
 manifest's `tasks[].acs[].behavior_change` mirror per
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
 The flags are per-task (NOT in `stable-prefix.md`) so the cached prefix
@@ -138,6 +142,16 @@ fork the orchestrator must resolve with the user.
 Never tell the subagent to "read the plan" in prose. The explicit `cat`
 above is the only way it should touch the plan.
 
+## Inline execution
+
+When the orchestrator works a task in its own session, it takes the tail it
+would have dispatched as its own instructions: the BEHAVIOR FLAGS,
+RE-VALIDATE, the task fragment, and the commit with `Refs:` and the
+COMMIT TRAILERS. It writes the same `TASK_REPORT` for itself — including any
+`DECISION_NEEDED` stop — and runs 1b and 1c on it unchanged. After an ASK is
+answered, it resumes inline with the chosen alternative; it re-dispatches only
+when an eligible worker now exists.
+
 ## 1b. Verify the subagent report
 
 - [ ] First line is one of `TASK_REPORT T<id> DONE <sha>`,
@@ -155,7 +169,9 @@ above is the only way it should touch the plan.
   expected). Route per
   [../../references/decision-escalation.md](../../references/decision-escalation.md):
   **available** → ASK the user with the reported alternatives + recommendation,
-  then re-dispatch the task with the chosen alternative appended to the tail,
+  then re-dispatch the task with the chosen alternative appended to the tail
+  (or resume inline when no worker is eligible, per
+  [Inline execution](#inline-execution)),
   and record the choice as a `decision` anchor (source `ship`). **unattended**
   → PARK: write the `DECISION_NEEDED` block to the PR body (or an issue comment
   if no PR exists yet) + a pending

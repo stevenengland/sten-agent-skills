@@ -14,8 +14,11 @@ prose.
 
 This skill is a **facade**. All actual work happens in two dispatched
 subagents. The orchestrator parses one-line envelopes and passes
-control through. Zero judgment calls — run on the cheapest available
-model.
+control through. Zero judgment calls — run on the
+cheapest model at or above its workers' tier (`standard/medium`). On a
+lower tier (class or effort), stop at intake, before Phase 0, with
+`BLOCKED: tier — <role> needs <class>/<effort>; caller runs <class>/<effort>`
+per [subagent-tiers.md](../../references/subagent-tiers.md#over-the-rails).
 
 slice-e2e is the **unattended batch entry**: it runs both phases unattended
 (each dispatch prompt tells the subagent it cannot prompt), so a heavy decision
@@ -28,6 +31,7 @@ slice-e2e makes no technical calls itself; the dispatched `plan-light` /
 
 Pipeline for slice issue $ARGUMENTS:
 
+0. Below `standard/medium`: print the `BLOCKED: tier` line and exit.
 1. Dispatch subagent → `plan-light` → writes artifact, returns envelope.
 2. On `READY`: dispatch subagent → `ship-light` → implements, opens PR,
    watches CI, returns terminal state.
@@ -84,7 +88,9 @@ TYPE=$(get_fm type /tmp/slice-$ARGUMENTS.md)
 
 ## Phase 1 — Dispatch `plan-light` subagent
 
-Message template (paste verbatim):
+Dispatch the `plan-light` worker at `standard/medium` per
+[subagent-tiers.md](../../references/subagent-tiers.md). Message template
+(paste verbatim):
 
 ```
 SKILLS TO LOAD: plan-light, brevity
@@ -198,7 +204,9 @@ list. AC tags from the issue body (`(behavior)` / `(structural)`) are
 the gate; the subagent re-validates per
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
 
-Message template (paste verbatim):
+Dispatch the `ship-light` worker at `standard/medium` per
+[subagent-tiers.md](../../references/subagent-tiers.md). Message template
+(paste verbatim):
 
 ```
 SKILLS TO LOAD: ship-light, visual-pr, tdd, clean-code, lint-escape, brevity

@@ -183,7 +183,8 @@ esac
 If `## Files (hint)` exists and lists ≤4 concrete paths, skip orientation —
 the hint IS the orientation. Proceed to Phase 2.
 
-Otherwise dispatch ONE `Explore` subagent (thoroughness: quick, ≤300 words):
+Otherwise dispatch ONE `Explore` subagent (thoroughness: quick, ≤300 words),
+starting at `fast/medium` per [subagent-tiers.md](../../references/subagent-tiers.md):
 
 > For issue #$ARGUMENTS, return a ≤300-word orientation:
 >

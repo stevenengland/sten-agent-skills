@@ -108,6 +108,10 @@ Dev-only. Not packaged for end users.
   acceptance-criteria phrases are pinned on purpose; the rest of the wording
   is free. A green run says the lens pass is wired up, never that
   its verdicts are right.
+- [`subagent-tiers.test.sh`](subagent-tiers.test.sh) — structural smoke
+  check for subagent tiers: the shared reference's rules and the tier link at
+  each dispatch point. Whether callers pick sensible tiers, and whether
+  quality holds at lower tiers, needs a live run.
 - [`review-scenarios/`](review-scenarios/README.md) — sample diffs with the
   verdict a good reviewer should reach. Not part of the bash suite: run them
   by hand, per their README, whenever the reviewer instructions change.
@@ -132,6 +136,7 @@ bash plugins/stenswf/tests/issue-comments.test.sh
 bash plugins/stenswf/tests/deepening-trigger.test.sh
 bash plugins/stenswf/tests/codebase-design.test.sh
 bash plugins/stenswf/tests/interview-lenses.test.sh
+bash plugins/stenswf/tests/subagent-tiers.test.sh
 ```
 
 The GitHub-facing suites inject a fake `gh` on `PATH` rather than calling

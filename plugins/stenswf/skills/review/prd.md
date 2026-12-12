@@ -110,13 +110,14 @@ paradigms, dead code?
 delivered diff per
 [../../references/thermo-subagent.md](../../references/thermo-subagent.md),
 with `DIFF_PATH=/tmp/prd-$ARGUMENTS-diff.patch` (the delta patch on idempotent
-re-review) and `<N>=$ARGUMENTS`. Dedup its findings against this axis's native
+re-review) and `<N>=$ARGUMENTS`, starting at `strong/medium` per
+[subagent-tiers.md](../../references/subagent-tiers.md). Dedup its findings against this axis's native
 findings per that reference; survivors are emitted into this axis's
 `<finding>` list at Step 5 (continuing the `F`-number sequence). Thermo is
 code-quality only — no `critical`.
 
 **Deepening subagent pass.** On every PRD review (no gate), dispatch a **read-only** deepening subagent on the delivered diff per
-[../../references/deepening-subagent.md](../../references/deepening-subagent.md), with `DIFF_PATH=/tmp/prd-$ARGUMENTS-diff.patch` (the delta patch on idempotent re-review), `<N>=$ARGUMENTS` and `<MODE>=prd`.
+[../../references/deepening-subagent.md](../../references/deepening-subagent.md), with `DIFF_PATH=/tmp/prd-$ARGUMENTS-diff.patch` (the delta patch on idempotent re-review), `<N>=$ARGUMENTS` and `<MODE>=prd`, starting at `strong/medium` per [subagent-tiers.md](../../references/subagent-tiers.md).
 Dedup its findings against this axis's native and thermo findings per that reference; survivors are emitted into this axis's `<finding>` list at Step 5 (continuing the `F`-number sequence) with the severity the subagent assigned. Deepening contributes no `critical`.
 
 ### Axis 4 — Test strategy

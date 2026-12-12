@@ -211,7 +211,11 @@ Skip if Phase 1 already proposed REJECT (`duplicate`) and the user is
 likely to accept — but if uncertain, still run Phase 2 so REJECT
 candidates are not based on title-noun overlap alone.
 
-Dispatch ONE `Explore` subagent (thoroughness: medium, ≤300 words):
+Dispatch ONE `Explore` subagent (thoroughness: medium, ≤300 words), starting
+at `standard/medium` per [subagent-tiers.md](../../references/subagent-tiers.md)
+when the report gives a directly observable anchor (repro steps, a failing
+command, an error message or a stack trace);
+without one, reproduction is diagnosis and starts at `strong/medium`:
 
 > Read GitHub issue #$ARGUMENTS body and comments at
 > `/tmp/triage-$ARGUMENTS.json` and `/tmp/triage-$ARGUMENTS-comments.md`. Attempt to identify the failing code
@@ -220,13 +224,27 @@ Dispatch ONE `Explore` subagent (thoroughness: medium, ≤300 words):
 > Return a ≤300-word report with these fields verbatim:
 >
 >   repro_status: confirmed | likely | cannot-locate
+>   evidence: <file:line on the failing path; required when confirmed or likely>
 >   suspected_root_cause: <≤2 sentences>
 >   affected_modules: <comma-separated top-level dirs>
 >
-> Do not paste file contents. Symbol paths only. Do not run tests.
+> Do not paste file contents. Symbol paths and the `evidence` citation
+> only. Do not run tests.
 > Thoroughness: medium.
 
-If `repro_status: cannot-locate`, **skip Phase 3** and proceed to
+Check a positive result's `evidence` at the cited source. A positive with no
+citation, or one that does not hold there, counts as `cannot-locate`.
+
+If `repro_status: cannot-locate` came from a `standard` dispatch, the negative
+is tentative: re-dispatch it once at `strong/medium` before trusting it.
+If that retry cannot launch — the caller runs below `strong`, or no eligible
+pair exists — set `repro_status: inconclusive` and print
+`BLOCKED: tier — triage reproduction needs strong/medium; caller runs <class>/<effort>`.
+A check the caller runs itself can still find a cited positive, which
+continues as `likely`; its negative stays inconclusive. An inconclusive result
+skips Phase 3 and never falls through to REJECT(`needs-info`): Phase 4 offers
+only `R-dup` or `R-oos` when Phase 1 found one; otherwise triage stops there.
+If `repro_status: cannot-locate` holds at `strong`, **skip Phase 3** and proceed to
 Phase 4 with REJECT(`needs-info`) as the only available CONVERT
 alternative.
 
@@ -244,7 +262,9 @@ Per
 > The Phase 5 CONVERT path requires a root cause stated as a
 > falsifiable claim with a cited origin and symptom site.
 
-Dispatch ONE `Explore` subagent (thoroughness: thorough, ≤500 words):
+Dispatch ONE `Explore` subagent (thoroughness: thorough, ≤500 words), starting
+at `strong/medium` per [subagent-tiers.md](../../references/subagent-tiers.md) — the
+root cause gates every fix:
 
 > Backward trace from the symptom in #$ARGUMENTS to its origin.
 > Cite `file:line` for both the origin and the symptom site.
@@ -319,7 +339,7 @@ Triage panel — issue #<N>: <title>
 
 Class:                <bug | other from Phase 0.4>
 Dedup:                <duplicate of #X | out-of-scope match | clean>
-Repro status:         <confirmed | likely | cannot-locate>
+Repro status:         <confirmed | likely | cannot-locate | inconclusive>
 Root cause:           <one-line summary | n/a>
 Root-cause view:      <shown below the panel | n/a>
 Affected modules:     <comma list>
@@ -340,7 +360,8 @@ Pick one. Default: <C-1 if Phase 3 ran cleanly, else R-info>.
 ```
 
 Hide outcomes that are not available (e.g. `R-dup` only when Phase 1
-found one; `C-1`/`C-N` only when `repro_status != cannot-locate`).
+found one; `C-1`/`C-N` only when `repro_status` is `confirmed` or `likely`;
+`R-info` only when it is `cannot-locate`).
 
 When a view clarifies the root cause, Load `show-me` and show it directly under the panel
 as one view — a call tree, or a control-flow `diff` marking where the bad

@@ -27,7 +27,7 @@ This command is _informed_ by the project's domain model and built on a shared d
 
 Read the project's domain glossary and any ADRs in the area you're touching first, when they exist.
 
-Then dispatch an `Explore` subagent to walk the codebase, with `codebase-design` in its SKILLS TO LOAD. Don't follow rigid heuristics; explore organically and note where you experience friction:
+Then dispatch an `Explore` subagent to walk the codebase, with `codebase-design` in its SKILLS TO LOAD, starting at `strong/medium` per [subagent-tiers.md](../../references/subagent-tiers.md) — finding friction is diagnosis. Don't follow rigid heuristics; explore organically and note where you experience friction:
 
 - Where does understanding one concept require bouncing between many small modules?
 - Where are modules **shallow**, with an interface nearly as complex as the implementation?

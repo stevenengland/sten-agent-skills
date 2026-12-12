@@ -41,7 +41,8 @@ skill. See *§ Bug-brief mode* below — it changes Steps 4–5 behavior.
 
 Otherwise dispatch an Explore subagent on ONLY the modules named in
 the PRD's **Implementation Decisions** — primary source + most-relevant
-test file per module. ≤300-word report. No wandering.
+test file per module. ≤300-word report. No wandering. Start it at
+`fast/medium` per [subagent-tiers.md](../../references/subagent-tiers.md).
 
 ### 3. HITL triage
 

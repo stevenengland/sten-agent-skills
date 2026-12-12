@@ -5,7 +5,9 @@
 # prd-from-grill-me are wired to it and no longer confirm settled decisions
 # unconditionally, decision-weighting carries the business-logic question, the
 # files the PRD keeps out of scope stay off the lens pass, and
-# decision-escalation carries its PRD-stage reading.
+# decision-escalation carries its PRD-stage reading. Since #76 it also pins the
+# gate that decides settled questions before dispatch, the angle-to-lens
+# routing table, depth as a ceiling, and the Explore briefs' settling evidence.
 #
 # It anchors on structural tokens — headings, slots, field names, table rows,
 # link targets, ordering — plus a few load-bearing phrases taken from the
@@ -25,24 +27,7 @@ REPO=$(CDPATH= cd -- "$ROOT/../.." && pwd)
 SKILLS="$ROOT/skills"
 REFS="$ROOT/references"
 
-PASS=0
-FAIL=0
-fail() { printf 'not ok - %s\n' "$1"; FAIL=$((FAIL + 1)); }
-ok()   { printf 'ok - %s\n'     "$1"; PASS=$((PASS + 1)); }
-assert_eq()      { [ "$2" = "$3" ] && ok "$1" || { fail "$1"; printf '    expected: %s\n    actual:   %s\n' "$3" "$2"; }; }
-# Substring checks without a pipe: under pipefail, "printf | grep -q" can fail
-# when grep exits early and printf takes SIGPIPE on a large haystack.
-assert_match()   { [[ "$2" == *"$3"* ]] && ok "$1" || { fail "$1"; printf '    missing %q\n' "$3"; }; }
-assert_nomatch() { [[ "$2" == *"$3"* ]] && { fail "$1"; printf '    unexpected %q\n' "$3"; } || ok "$1"; }
-assert_file()    { [ -f "$2" ] && ok "$1" || { fail "$1"; printf '    missing file %s\n' "$2"; }; }
-read_file()      { cat "$1" 2>/dev/null || true; }
-# Lines of $2 from the first line matching the regex $1 up to (not including)
-# the next line matching the regex $3. Write a literal "." "*" "[" "]" as
-# "[.]" "[*]" "[[]" "[]]": awk -v rewrites backslash escapes.
-between() { awk -v start="$1" -v stop="$3" '
-  !on && $0 ~ start { on = 1; print; next }
-  on && $0 ~ stop { exit }
-  on { print }' "$2" 2>/dev/null; }
+source "$HERE/lib/assert.sh"
 # "in order" when the regexes after $1 first match file $1 in ascending lines.
 in_order() { local f=$1; shift; local IFS=$'\t'; awk -v pats="$*" '
   BEGIN { n = split(pats, p, "\t") }
@@ -270,6 +255,53 @@ for h in "## Decision" "## Consequences" "## Rejected alternatives" "## Carved i
   assert_match "the PRD-stage record has $h" "$ADR44T" "$h"
 done
 assert_nomatch "the lens record no longer claims decision-escalation is unchanged" "$ADRT" "is unchanged and remains"
+
+# --- 14. Gate, routing and depth ceiling (#76) -------------------------------
+GATE=$(between '^### Gate before dispatch$' "$LENSES" '^###? ')
+assert_eq "the gate sits in When to run, before drafting's section" \
+  "$(in_order "$LENSES" '^## When to run$' '^### Gate before dispatch$' '^## 1[.] Draft the questions')" "in order"
+assert_match "the gate runs between drafting and dispatch" "$GATE" "after drafting (§1) and before"
+assert_match "the gate checks the cited source exists" "$GATE" "the cited source exists"
+assert_match "the gate checks the source governs this decision" "$GATE" "it governs this decision"
+assert_match "the gate looks for counterevidence" "$GATE" "counterevidence defeats it"
+assert_match "the gate classifies via decision-escalation" "$GATE" "[decision-escalation.md](decision-escalation.md)'s classifier"
+assert_match "an easy gate question is listed via orientation" "$GATE" "\`via orientation\`"
+assert_match "a heavy gate question is dispatched" "$GATE" "**Heavy** → route it"
+assert_match "an easy gate decision gets the §3 pre-mortem before it is logged" "$GATE" \
+  "run the §3 pre-mortem on it"
+assert_nomatch "the gate names no third, uncertain outcome" "$GATE" "Heavy or uncertain"
+assert_match "gate decisions keep the veto and changed-premise paths" "$GATE" "The veto, changed premises (§6)"
+assert_match "gate decisions keep the approval and ASK/PARK paths" "$GATE" "approval and ASK/PARK apply to gate decisions"
+assert_match "the gate never decides a business question" "$GATE" "never decides a \`[business]\` question"
+assert_match "a business question passes the gate as heavy" "$GATE" "it passes as heavy"
+assert_match "a business question is settled per §3-§4" "$GATE" "§3–§4 settle it"
+assert_nomatch "the gate offers no partial technical settlement" "$GATE" "settle technical"
+for row in "| Naming, convention, prior art | Precedent |" \
+           "| Module, interface, seam, test surface | Design |" \
+           "| One-way doors, ownership, cross-module boundaries | Strategy |"; do
+  assert_match "the routing table has row: $row" "$WHEN" "$row"
+done
+assert_match "a question with several angles goes to each relevant lens" "$WHEN" "goes to each relevant lens"
+assert_match "an unroutable question goes to every lens the depth allows" "$WHEN" "every lens the depth allows"
+assert_match "a lens with no routed question is not dispatched" "$WHEN" "a lens with no routed question is not dispatched"
+assert_match "an excluded only lens leaves the caller to research narrowly" "$WHEN" "excludes the only relevant lens"
+assert_match "the excluded-lens question is researched per §6" "$WHEN" "research the question narrowly yourself, per §6"
+assert_match "the excluded-lens question is carried forward" "$WHEN" "carry it forward with its remaining uncertainty"
+assert_match "depth is a ceiling" "$WHEN" "Depth is a ceiling"
+assert_match "gating and routing only lower the ceiling" "$WHEN" "only remove lenses or questions"
+assert_match "dispatch sends only the routed lenses" "$DISPATCH" "Dispatch the routed lenses"
+assert_match "the topology still names When to run as the only lens map" "$LT" "only \`## When to run\` maps"
+DIGEST=$(between '^## 5[.] Decided without asking' "$LENSES" '^## ')
+assert_match "the digest accepts via orientation" "$DIGEST" "\`via orientation\`"
+SETTLE='analog that would settle it, as `path:line`'
+assert_match "plan's Explore brief asks for settling evidence" "$(between '^### Orientation$' "$PLAN" '^### ')" "$SETTLE"
+assert_match "prd's Explore brief asks for settling evidence" "$(between '^2[.] Explore the repo' "$PRD" '^2a[.] ')" "$SETTLE"
+# Each pinned rule must occur in decision-escalation, or the pin can never fail.
+for rule in "**Reversible** —" "A tiebreaker exists" "**Irreversible** —" "**No tiebreaker** —" \
+  "Default to heavy on any uncertainty"; do
+  assert_match "decision-escalation still holds the rule: $rule" "$ET" "$rule"
+  assert_nomatch "the lens contract restates no classifier rule: $rule" "$LT" "$rule"
+done
 
 # --- footer (append new sections above this line) --------------------------
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"

@@ -178,7 +178,8 @@ Record:
 
 ### Orientation
 
-Dispatch `Explore` subagent (don't read files directly):
+Dispatch `Explore` subagent (don't read files directly), starting at
+`fast/medium` per [subagent-tiers.md](../../references/subagent-tiers.md):
 
 > For issue #$ARGUMENTS, return a concise orientation (≤300 words):
 >
@@ -190,6 +191,8 @@ Dispatch `Explore` subagent (don't read files directly):
 > 4. `CLAUDE.md` / `AGENTS.md` hard lines.
 > 5. `README.md` + `docs/*` files likely needing updates.
 > 6. Naming conventions (class names, module layout, error handling).
+> 7. For each likely open decision, the convention, decision anchor or
+>    analog that would settle it, as `path:line`.
 >
 > No file contents. Symbol paths + 1-sentence descriptions only.
 
@@ -211,7 +214,8 @@ do not re-ask them unless an answer changes their premise; then reopen them
 per the lens pass's changed-premises rule:
 
 - Recommended answer + reasoning per question.
-- Codebase questions → targeted Explore subagents.
+- Codebase questions → targeted Explore subagents, starting at `fast/medium`
+  (`fast/low` for a single lookup) per [subagent-tiers.md](../../references/subagent-tiers.md).
 - Propose 2–3 approaches with trade-offs. Lead with recommendation. Weigh
   them per [../../references/decision-weighting.md](../../references/decision-weighting.md)
   — quality, simplicity, robustness, scalability, and maintainability over
