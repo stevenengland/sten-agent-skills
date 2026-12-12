@@ -246,8 +246,9 @@ Per-AC gate based on the tag:
 
 - **`(behavior)` AC** — failing test → minimal code → green →
   refactor (`clean-code`) → commit. RED-first is mandatory.
-- **`(structural)` AC** — skip RED. Run the existing suite; it MUST
-  stay green. MUST NOT delete tests covering behavior. Commit.
+- **`(structural)` AC** — skip RED. Meet
+  [Structural completion](../../references/behavior-change-signal.md#structural-completion).
+  MUST NOT delete tests covering behavior. Commit.
 
 For each AC in order, follow the gate above. Names, shapes, layouts
 match `## Conventions (from PRD)` verbatim — on conflict, stop and
@@ -292,8 +293,9 @@ captures rejected alternatives.
 Same session, no subagent. Orthogonal to `clean-code`:
 
 - **AC → test mapping.** Each `(behavior)` AC has a test proving it.
-  Missing → add. Each `(structural)` AC has the existing suite still
-  green; MUST NOT have deleted any test covering behavior.
+  Missing → add. Each `(structural)` AC meets
+  [Structural completion](../../references/behavior-change-signal.md#structural-completion);
+  MUST NOT have deleted any test covering behavior.
 - **Convention drift.** Grep diff for new symbols; confirm every new
   module path, function name, class name, and field set matches
   `## Conventions (from PRD)` verbatim. Drift → fix or hand off.

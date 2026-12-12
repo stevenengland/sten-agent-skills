@@ -111,8 +111,9 @@ Load `tdd`, `clean-code`, `lint-escape` before any edits.
 Implement all approved suggestions in a single pass.
 
 - For every change touching a `(behavior)` AC, follow `tdd` RED-first.
-- For `(structural)` changes, run the existing suite and MUST NOT
-  delete tests covering behavior.
+- For `(structural)` changes, meet
+  [Structural completion](../../references/behavior-change-signal.md#structural-completion)
+  and MUST NOT delete tests covering behavior.
 - Apply `clean-code`.
 - Keep changes focused.
 - **Ponytail guard (anti-balloon).** Before applying a suggestion,

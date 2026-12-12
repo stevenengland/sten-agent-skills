@@ -53,7 +53,8 @@ TASK_FILE: .stenswf/$ARGUMENTS/tasks/T<id>.md
 BEHAVIOR_CHANGE_ACS: <space-separated AC ids whose tag is (behavior)>
 STRUCTURAL_ACS:      <space-separated AC ids whose tag is (structural)>
 RULE: For each (behavior) AC, load tdd and follow RED-first.
-      For each (structural) AC, skip RED; run existing tests;
+      For each (structural) AC, skip RED; meet
+      [Structural completion](../../references/behavior-change-signal.md#structural-completion);
       MUST NOT delete tests covering behavior.
 LOCAL-ID RULE: Never write AC<n>/F<n>/D<n> codes into source, comments,
       test names, or the commit subject — they are local-only and
@@ -72,12 +73,17 @@ RE-VALIDATE: Before writing any test, re-evaluate AC tags against
       `tests:`), where <old> and <new> are each `behavior` or
       `structural`. The orchestrator merges each override into the
       manifest. Omit entirely when no overrides fire.
+      On a re-tag, the live tag governs, not the task fragment. An AC
+      re-tagged to `structural` skips the fragment's RED steps. An AC
+      re-tagged to `behavior` gets RED-first even when the fragment
+      has no test steps.
 
 FETCH YOUR TASK FRAGMENT (do this first):
 
   cat .stenswf/$ARGUMENTS/tasks/T<id>.md
 
-Execute the extracted task block exactly as written. It is fully
+Execute the extracted task block exactly as written, except where a
+re-tag under RE-VALIDATE changes an AC's tag. It is fully
 self-contained: test code, paths, commands, Done-when, commit message.
 
 At the end, commit with a `Refs: #$ARGUMENTS T<id>` trailer (full

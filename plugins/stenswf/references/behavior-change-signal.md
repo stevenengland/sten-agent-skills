@@ -102,6 +102,29 @@ re-tag once more against the diff.
 
 ---
 
+## Structural completion
+
+A `(structural)` AC is complete when **the existing suite stays green
+and every applicable validator the repo already runs for the changed
+artifacts passes**. No RED step applies.
+
+"Applicable" comes from the first source that exists:
+
+1. A current plan's named checks — the `Verify:` line of a heavy task,
+   or the commands a `plan-light` task entry names.
+2. Otherwise the shipper derives them from the changed files and the
+   repo's conventions: CI workflow steps, task runner targets, and
+   `CLAUDE.md` / `AGENTS.md`. This covers direct `ship-light` or
+   `apply` runs and an absent or stale plan.
+
+No new validator is ever required. If the repo runs no check for the
+changed artifacts, the green suite is the whole evidence. Tests
+covering behavior MUST NOT be deleted.
+
+Every gate links here. None restates this policy.
+
+---
+
 ## Manifest mirror (heavy path)
 
 `.stenswf/<n>/manifest.json` mirrors AC tags as machine-readable
