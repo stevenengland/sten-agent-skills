@@ -309,10 +309,13 @@ Same session, no subagent. Orthogonal to `clean-code`:
 - **Untested behavior change (irrefutable backstop).** Diff-grep for
   new/changed exported symbols, signatures, error exits
   (`raise|throw|return Err|return nil|panic(`), public endpoints,
-  CLI flags, config keys, persisted shapes. Any uncovered → fail
-  rubberduck. This check overrides the per-AC gate: a `(structural)`
-  AC tag does NOT exempt new exported behavior from coverage. Per
-  [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
+  CLI flags, config keys, persisted shapes. Judge each hit by ladder
+  rule 0 in
+  [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md#heuristic-ladder):
+  an uncovered hit that changes an observable guarantee → fail
+  rubberduck; a hit that changes none passes. This check overrides
+  the per-AC gate: a `(structural)` AC tag does NOT exempt a changed
+  guarantee from coverage.
 - **Bad-test audit (refactor-time diagnostic).** For any test that
   broke during the rubberduck refactor, classify as **legitimate**
   (refactor changed observable behavior) or

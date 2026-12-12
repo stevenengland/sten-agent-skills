@@ -120,18 +120,8 @@ you keep become the slice's ACs.
 
 Every AC checkbox emitted into a slice body MUST carry the canonical
 tag as its first parenthesised token: `(behavior)` or `(structural)`.
-Apply the heuristic ladder in
-[../../references/behavior-change-signal.md](../../references/behavior-change-signal.md):
-
-1. Done-when uses observable verbs (`returns | rejects | persists |
-   emits | displays | restores | handles`) → `(behavior)`.
-2. Done-when starts only with `Update docs | Rename | Remove unused
-   | Reformat` → `(structural)`.
-3. AC introduces or modifies a public symbol / endpoint / CLI flag /
-   config key / event payload / persisted shape → `(behavior)`.
-4. Invariant-preservation only ("after refactor, all existing tests
-   pass") → `(structural)`.
-5. Default `(behavior)` on ambiguity.
+Apply the heuristic ladder (rules 0–5) in
+[../../references/behavior-change-signal.md](../../references/behavior-change-signal.md#heuristic-ladder).
 
 **Untagged ACs are a hard error.** Refuse to write the issue body and
 log `contract_violation` with `untagged AC: <quote>` as evidence.
