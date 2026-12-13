@@ -60,6 +60,7 @@ Contains three coordinated workflows plus always-on craft skills.
 | Lite slice, one-shot | `/stenswf:slice-e2e N` | chains both above | — | lite-eligible, walk away |
 | Slice corrective loop | `/stenswf:review N` | — | `/stenswf:apply N` | per-slice suggestions on staged diff |
 | PRD capstone | `/stenswf:review P` (PRD) | — | `/stenswf:apply P` (PRD) | post-delivery cleanup PR |
+| Coordinated run | `/stenswf:coordinate` | another session dispatches the skills above by SKILL.md path | — | a coordinator drives the workers |
 
 ---
 
@@ -432,6 +433,7 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       ├── scripts/                     ← Shared executables
 │       │   ├── config.sh
 │       │   ├── run-record.sh
+│       │   ├── repo-root.sh
 │       │   ├── log-issue.sh
 │       │   ├── inherit-decisions.sh
 │       │   ├── extractors.sh
@@ -471,6 +473,7 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   ├── codebase-design/
 │       │   ├── show-me/
 │       │   ├── visual-pr/
+│       │   ├── coordinate/
 │       │   └── brevity/
 │       └── README.md                    ← This file
 │
@@ -685,6 +688,9 @@ skills (triage, PRD, planning) never switch branches or write git state.
 Their Explore, lens, thermo and deepening passes come back as one
 `SUBAGENT_REQUEST` of prompt and output files in a temporary directory
 ([scripts/dispatch.sh](scripts/dispatch.sh)) for the coordinator to run.
+A coordinator session loads [`/stenswf:coordinate`](skills/coordinate/SKILL.md)
+to learn the brief: workers read each SKILL.md by absolute path, and scripts
+act on the working directory's repo.
 
 Contract: [references/coordination.md](references/coordination.md); tiers:
 [decision-escalation](references/decision-escalation.md#checkpoint-tiers-coordinated-runs).

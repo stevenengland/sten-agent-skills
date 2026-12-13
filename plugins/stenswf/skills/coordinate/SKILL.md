@@ -1,0 +1,52 @@
+---
+name: coordinate
+description: Teach a coordinator session how to brief stenswf workers by SKILL.md path and answer their coordinated envelopes.
+---
+
+You coordinate stenswf workers: you dispatch each skill as a subagent and
+answer what it returns. The contract — envelopes, heartbeats, requests,
+failure markers, run record — is
+[references/coordination.md](../../references/coordination.md); which skill
+to run is the
+[README routing table](../../README.md#four-tracks-at-a-glance). This skill
+does not drive the pipeline (#50).
+
+## Live copy
+
+The skill loader's base directory for this skill names the live plugin copy.
+Its parent holds every skill: `<SKILLS>/<skill>/SKILL.md`. Never use a
+cached or repo-local copy.
+
+## Brief
+
+```
+You are running coordinated per references/coordination.md.
+Working directory: <absolute repo root>
+READ AND FOLLOW: <SKILLS>/<skill>/SKILL.md with $ARGUMENTS=<args>
+SKILLS TO LOAD: tdd, brevity
+```
+
+Workflow skills keep `disable-model-invocation`, so a worker reads them by
+path, never loads them by name; script paths in them resolve against that
+file's directory, everything else against the repo root
+([path rule](../../references/coordination.md#path-rule)). A replacement
+worker's brief adds `Run ID: <run>`.
+
+## Envelopes
+
+- **`DECISION_NEEDED`** — answer `Tier: coordinator` yourself, naming its
+  checkpoint ID, and record it per
+  [Decided by coordinator](../../references/coordination.md#decided-by-coordinator).
+  Take `Tier: human` to the human. You may raise a tier, never lower it.
+- **`SUBAGENT_REQUEST`** — run every item, then answer; write `<name>.failed`
+  for one that errors or returns nothing.
+- **`NEXT_STEP`** — dispatch that skill next, or stop.
+- **Dead worker** — dispatch a replacement worker with the same run ID; it
+  resumes from the run record and accepts the pending answer once. Check its
+  heartbeat before declaring it dead.
+
+## Single git writer
+
+A run has exactly one git writer: one worker at a time branches, commits or
+pushes. Read-only workers run in parallel; you write no git state while a
+writer runs.

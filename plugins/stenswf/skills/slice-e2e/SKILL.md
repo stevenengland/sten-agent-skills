@@ -91,10 +91,12 @@ TYPE=$(get_fm type /tmp/slice-$ARGUMENTS.md)
 
 Dispatch the `plan-light` worker at `standard/medium` per
 [subagent-tiers.md](../../references/subagent-tiers.md). Message template
-(paste verbatim):
+(paste verbatim; `<SKILLS>` is the absolute parent of this skill's base
+directory, per the [path rule](../../references/coordination.md#path-rule)):
 
 ```
-SKILLS TO LOAD: plan-light, brevity
+READ AND FOLLOW: <SKILLS>/plan-light/SKILL.md
+SKILLS TO LOAD: tdd, brevity
 
 Run the plan-light skill for issue #$ARGUMENTS in unattended mode. You are a
 subagent and cannot prompt the user: a heavy decision must PARK, never block
@@ -207,10 +209,11 @@ the gate; the subagent re-validates per
 
 Dispatch the `ship-light` worker at `standard/medium` per
 [subagent-tiers.md](../../references/subagent-tiers.md). Message template
-(paste verbatim):
+(paste verbatim; `<SKILLS>` as in Phase 1):
 
 ```
-SKILLS TO LOAD: ship-light, visual-pr, tdd, clean-code, lint-escape, brevity
+READ AND FOLLOW: <SKILLS>/ship-light/SKILL.md
+SKILLS TO LOAD: visual-pr, tdd, clean-code, lint-escape, brevity
 
 Run the ship-light skill for issue #$ARGUMENTS in unattended mode. You are a
 subagent and cannot prompt the user: a heavy decision must PARK, never block

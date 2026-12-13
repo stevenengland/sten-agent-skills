@@ -202,6 +202,40 @@ assert_eq "every script a snippet names exists" "$bad" ""
 assert_eq "no snippet uses STENSWF_ROOT or CLAUDE_PLUGIN_ROOT" \
   "$(grep -rlE 'STENSWF_ROOT|CLAUDE_PLUGIN_ROOT' --include='*.md' "$ROOT" | sed "s|^$ROOT/||" | tr '\n' ' ')" ""
 
+# A flagged skill is read by path, never loaded by name.
+FLAGGED=$(grep -l '^disable-model-invocation: true' "$SK"/*/SKILL.md | xargs -n1 dirname | xargs -n1 basename)
+E2E="$SK/slice-e2e/SKILL.md"
+while IFS= read -r line; do
+  for s in $FLAGGED; do
+    assert_nomatch "no dispatch loads the flagged $s by name: ${line#*SKILLS TO LOAD: }" ", ${line#*SKILLS TO LOAD: },"  ", $s,"
+  done
+done < <(grep -rh 'SKILLS TO LOAD:' --include='*.md' "$ROOT")
+while IFS= read -r line; do
+  for s in tdd brevity; do assert_match "slice-e2e keeps $s in: $line" "$line" "$s"; done
+done < <(grep 'SKILLS TO LOAD:' "$E2E")
+for s in plan-light ship-light; do
+  assert_match "slice-e2e has its worker read $s by absolute path" "$(read_file "$E2E")" "READ AND FOLLOW: <SKILLS>/$s/SKILL.md"
+done
+assert_match "slice-e2e says where <SKILLS> comes from" "$(read_file "$E2E")" "(../../references/coordination.md#path-rule)"
+for s in plan plan-light ship ship-light slice-e2e triage-issue review apply; do
+  assert_match "workflow skill $s keeps disable-model-invocation" "$FLAGGED" "$s"
+done
+
+# The coordinate entry skill.
+CS="$SK/coordinate/SKILL.md"
+assert_file "the coordinate skill exists" "$CS"
+CB=$(read_file "$CS")
+assert_nomatch "coordinate is model-invocable" "$(sed -n '2,/^---$/p' "$CS")" "disable-model-invocation"
+for t in "name: coordinate" "You are running coordinated per references/coordination.md." \
+         "Working directory: <absolute repo root>" "READ AND FOLLOW: <SKILLS>/<skill>/SKILL.md" "Tier:" "run ID" "replacement worker" \
+         "one git writer" "base directory" "(../../references/coordination.md)" \
+         "(../../README.md#four-tracks-at-a-glance)" "#50"; do
+  assert_match "coordinate carries: $t" "$CB" "$t"
+done
+RM=$(read_file "$ROOT/README.md")
+assert_match "README lists the coordinate skill" "$RM" "/stenswf:coordinate"
+assert_match "README routes coordinated runs to coordinate" "$RM" '| Coordinated run | `/stenswf:coordinate`'
+
 # --- decision record and registration --------------------------------------------
 assert_file "the decision record exists" "$ADR"
 AT=$(read_file "$ADR")
@@ -216,7 +250,7 @@ for s in coordination run-record; do
 done
 assert_match "README links the coordination reference" "$(read_file "$ROOT/README.md")" "(references/coordination.md)"
 for f in "$COORD" "$ESC" "$LENSES" "$PRD" "$ADR" "$ROOT/README.md" "$HH" "$ROOT/references/drift-check.md" \
-         "$SK"/{triage-issue,plan,plan-light,prd-to-issues,ship-light,apply-loop,review}/SKILL.md "$SK"/apply/*.md; do
+         "$CS" "$E2E" "$SK"/{triage-issue,plan,plan-light,prd-to-issues,ship-light,apply-loop,review}/SKILL.md "$SK"/apply/*.md; do
   d=$(dirname "$f"); bad=""
   while IFS= read -r link; do
     [ -e "$d/$link" ] || bad="$bad $link"
