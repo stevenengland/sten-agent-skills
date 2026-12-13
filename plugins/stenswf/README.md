@@ -433,6 +433,7 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       ├── scripts/                     ← Shared executables
 │       │   ├── config.sh
 │       │   ├── run-record.sh
+│       │   ├── heartbeat.sh
 │       │   ├── base-ref.sh
 │       │   ├── repo-root.sh
 │       │   ├── log-issue.sh
@@ -692,7 +693,9 @@ Their Explore, lens, thermo and deepening passes come back as one
 A coordinator session loads [`/stenswf:coordinate`](skills/coordinate/SKILL.md)
 to learn the brief: workers read each SKILL.md by absolute path, and scripts
 act on the working directory's repo. A coordinated `ship` works every task inline
-as the run's one git writer.
+as the run's one git writer. Each worker beats a per-role
+[heartbeat](references/coordination.md#heartbeat) so the coordinator can tell
+overdue progress from an ended command.
 
 Contract: [references/coordination.md](references/coordination.md); tiers:
 [decision-escalation](references/decision-escalation.md#checkpoint-tiers-coordinated-runs).

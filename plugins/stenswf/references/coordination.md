@@ -58,6 +58,39 @@ an issue exists (for example an inline brief in Phase 0).
   through decision-escalation's PARK. Without an issue, it first creates the
   plain intake issue that the skill's unattended inline-brief path uses.
 
+## Heartbeat
+
+[scripts/heartbeat.sh](../scripts/heartbeat.sh) gives a coordinator one
+progress signal per run and role. At each phase boundary, and immediately
+before each long wait, a skill runs
+`heartbeat <N> <role> <run> <skill> <phase> [pid]`; `<run>` is `-` outside a
+coordinated run, and a wait on a backgrounded command passes its pid. It
+replaces `.stenswf/<N>/heartbeat/<role>` with one line:
+
+```
+<iso8601-utc> <run> <skill> <phase> <pid|->
+```
+
+Roles: `planner`, `shipper`, `applier`, `reviewer`, `driver` (`slice-e2e`).
+Each role has its own file, so a reviewer and an applier on one issue never
+overwrite each other.
+
+- **Line older than the phase's cap** — progress overdue.
+- **Recorded pid gone** (`kill -0 <pid>` fails) — command ended: the
+  waited-on command finished; the worker should beat again soon.
+- **Neither signal** shows death: only the harness's agent status shows that a
+  worker died. Check it before dispatching a replacement.
+
+Caps are the coordinator's policy. Guidance:
+
+| Phase | Guidance cap |
+|---|---|
+| Phase boundary to the next one (interview, planning, one TDD step) | 30 min |
+| Explore, lens or task subagent | 20 min |
+| The suite | twice its usual run time |
+| `gh pr checks --watch` | CI's usual run time plus 15 min |
+| A loop's wait for the other side's next pass | that loop's cadence plus 15 min |
+
 ## Decided by coordinator
 
 Every answer the coordinator gives is recorded as an anchor per

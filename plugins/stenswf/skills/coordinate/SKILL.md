@@ -42,8 +42,9 @@ worker's brief adds `Run ID: <run>`.
   for one that errors or returns nothing.
 - **`NEXT_STEP`** — dispatch that skill next, or stop.
 - **Dead worker** — dispatch a replacement worker with the same run ID; it
-  resumes from the run record and accepts the pending answer once. Check its
-  heartbeat before declaring it dead.
+  resumes from the run record and accepts the pending answer once. Read its
+  [heartbeat](../../references/coordination.md#heartbeat) and the harness's
+  agent status before declaring it dead.
 
 ## Single git writer
 

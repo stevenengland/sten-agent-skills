@@ -298,6 +298,13 @@ for t in "gh pr checks --watch" "the suite"; do
 done
 assert_match "plan beats while waiting on lenses" "$(between "^$HBL" "$SK/plan/SKILL.md" '^$')" "lens"
 
+HS=$(between '^## Heartbeat$' "$COORD" '^## ')
+for t in "scripts/heartbeat.sh" ".stenswf/<N>/heartbeat/<role>" "<iso8601-utc> <run> <skill> <phase> <pid|->" \
+         "progress overdue" "command ended" "| Phase | Guidance cap |" "only the harness's agent status"; do
+  assert_match "coordination.md heartbeat: $t" "$HS" "$t"
+done
+assert_match "coordinate points to the heartbeat reading" "$CB" "(../../references/coordination.md#heartbeat)"
+
 # --- decision record and registration --------------------------------------------
 assert_file "the decision record exists" "$ADR"
 AT=$(read_file "$ADR")
