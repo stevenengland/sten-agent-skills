@@ -1,14 +1,9 @@
 # Coordination — the coordinated-run contract
 
-What a skill and its coordinator exchange when the run is **coordinated**.
-When a run is coordinated, and which tier a checkpoint carries, belong to
-[decision-escalation.md](decision-escalation.md) (`## Availability` and
-`### Checkpoint tiers (coordinated runs)`). This file owns the envelope
-tokens below; skills link here and never restate them.
-
-The dispatch prompt says: "You are running coordinated per
-references/coordination.md." A replacement worker's prompt also names the
-run ID.
+What a skill and its coordinator exchange in a **coordinated** run; when a run
+is coordinated and which tier a checkpoint carries belong to
+[decision-escalation.md](decision-escalation.md#availability--the-single-switch). This file owns
+the envelope tokens below; skills link here and never restate them.
 
 ## DECISION_NEEDED in a coordinated run
 
@@ -26,11 +21,6 @@ Decision:       <one sentence>
 Side effects:   <what answering sets in motion>   (optional)
 ─────────────────────────────────────────────
 ```
-
-- `Kind:` — `decision` for a fork, `confirm` for an inferred fact, `approval`
-  for an artifact.
-- `Tier:` — from decision-escalation's tier table; human-tier content
-  outranks the kind.
 
 ## Run record and resume
 
@@ -195,7 +185,6 @@ SUBAGENT_REQUEST
   dispatch that failed; a failed lens is not retried. After reading the
   outputs the skill runs `rm -rf "$DIR"` and `run_dispatch "$RUN" -`:
   verdicts are never under `.stenswf/` or the work tree.
-- Top-level runs dispatch inline, unchanged.
 
 ## Path rule
 
