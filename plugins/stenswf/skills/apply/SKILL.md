@@ -14,17 +14,9 @@ When a suggestion offers competing ways to apply it, weigh them per
 [../../references/decision-weighting.md](../../references/decision-weighting.md)
 — quality and maintainability over build cost.
 
-**Coordinated runs** (per [coordination](../../references/coordination.md)):
-open the run record at intake (`run_start`); each checkpoint below emits
-`DECISION_NEEDED` with a checkpoint ID and ends the turn; `Tier: human` whenever
-its answer would settle a human-tier item; the final report carries the
-`Decided by coordinator` digest.
+**Coordinated runs**: per [coordination](../../references/coordination.md#run-record-and-resume).
 
-**Heartbeat** (per [coordination](../../references/coordination.md#heartbeat)):
-at each phase boundary and immediately before each long wait
-(the suite, `gh pr checks --watch`), run
-`bash ../../scripts/heartbeat.sh heartbeat $ARGUMENTS applier "${RUN:--}" apply <phase> [pid]`;
-a wait on a backgrounded command passes its pid (`$!`).
+**Heartbeat** as `applier` per [coordination](../../references/coordination.md#heartbeat) (waits: the suite, `gh pr checks --watch`).
 
 **Finding validation.** Read and follow
 [../../references/review-finding-validation.md](../../references/review-finding-validation.md)

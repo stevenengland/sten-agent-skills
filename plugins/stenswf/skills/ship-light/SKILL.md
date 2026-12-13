@@ -19,17 +19,9 @@ dispatches this skill unattended.
 **Coordinated** (per [coordination](../../references/coordination.md)): emit `DECISION_NEEDED` with
 the tier table's tier instead of ASK or PARK.
 
-**Coordinated runs** (per [coordination](../../references/coordination.md)):
-open the run record at intake (`run_start`); each checkpoint below emits
-`DECISION_NEEDED` with a checkpoint ID and ends the turn; `Tier: human` whenever
-its answer would settle a human-tier item; the final report carries the
-`Decided by coordinator` digest.
+**Coordinated runs**: per [coordination](../../references/coordination.md#run-record-and-resume).
 
-**Heartbeat** (per [coordination](../../references/coordination.md#heartbeat)):
-at each phase boundary and immediately before each long wait
-(the suite, `gh pr checks --watch`), run
-`bash ../../scripts/heartbeat.sh heartbeat $ARGUMENTS shipper "${RUN:--}" ship-light <phase> [pid]`;
-a wait on a backgrounded command passes its pid (`$!`).
+**Heartbeat** as `shipper` per [coordination](../../references/coordination.md#heartbeat) (waits: the suite, `gh pr checks --watch`).
 
 ## Phase 0 — Preflight gate
 

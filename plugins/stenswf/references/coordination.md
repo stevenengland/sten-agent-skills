@@ -61,11 +61,15 @@ an issue exists (for example an inline brief in Phase 0).
 ## Heartbeat
 
 [scripts/heartbeat.sh](../scripts/heartbeat.sh) gives a coordinator one
-progress signal per run and role. At each phase boundary, and immediately
-before each long wait, a skill runs
-`heartbeat <N> <role> <run> <skill> <phase> [pid]`; `<run>` is `-` outside a
-coordinated run, and a wait on a backgrounded command passes its pid. It
-replaces `.stenswf/<N>/heartbeat/<role>` with one line:
+progress signal per run and role. A skill beats at each phase boundary and
+immediately before each long wait, passing the pid (`$!`) of a backgrounded
+command it waits on; `<run>` is `-` outside a coordinated run:
+
+```bash
+bash ../../scripts/heartbeat.sh heartbeat <N> <role> <run> <skill> <phase> [pid]
+```
+
+That replaces `.stenswf/<N>/heartbeat/<role>` with one line:
 
 ```
 <iso8601-utc> <run> <skill> <phase> <pid|->

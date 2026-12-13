@@ -152,13 +152,9 @@ assert_match "apply still asks Proceed? (y/N)" "$(read_file "$SK/apply/prd.md")"
 assert_match "the hatch still asks via AskUserQuestion" "$(read_file "$HH")" "Ask via \`AskUserQuestion\`, one call per question."
 assert_match "ship-light still parks unattended" "$(read_file "$SL")" "PARK when run unattended"
 
-# Every coordinated skill opens the run record and returns the digest.
-for f in triage-issue/SKILL.md plan/SKILL.md plan-light/SKILL.md prd-to-issues/SKILL.md ship-light/SKILL.md \
-         apply/SKILL.md apply-loop/SKILL.md review/SKILL.md; do
-  CR=$(between '^[*][*]Coordinated runs[*][*]' "$SK/$f" '^$')
-  for t in "(../../references/coordination.md)" "run_start" "\`Tier: human\` whenever" "\`Decided by coordinator\`"; do
-    assert_match "$f coordinated runs: $t" "$CR" "$t"
-  done
+for f in triage-issue plan plan-light prd-to-issues ship-light apply apply-loop review; do
+  assert_match "$f follows the run record" "$(read_file "$SK/$f/SKILL.md")" \
+    "**Coordinated runs**: per [coordination](../../references/coordination.md#run-record-and-resume)"
 done
 for f in triage-issue plan plan-light prd-from-grill-me; do
   assert_match "$f never writes git state" "$(read_file "$SK/$f/SKILL.md")" "never switches branches or writes git state"
@@ -284,24 +280,22 @@ assert_match "lens messages start with the code-root line when pinned" "$LT" "th
 code-root line"
 
 # --- heartbeat per run and role (#61) --------------------------------------------
-HBL='[*][*]Heartbeat[*][*] [(]per [[]coordination[]][(][.][.]/[.][.]/references/coordination[.]md#heartbeat[)][)]'
-for e in ship:shipper ship-light:shipper apply:applier apply-loop:applier review-loop:reviewer plan:planner slice-e2e:driver; do
-  s=${e%%:*}; r=${e#*:}; HB=$(between "^$HBL" "$SK/$s/SKILL.md" '^$')
-  assert_match "$s beats as $r" "$HB" "heartbeat.sh heartbeat "
-  assert_match "$s names its role and skill" "$HB" " $r \"\${RUN:--}\" $s <phase>"
-  for t in "at each phase boundary" "immediately before each long wait" "(\`\$!\`)"; do
-    assert_match "$s heartbeat: $t" "$HB" "$t"
-  done
-done
-for t in "gh pr checks --watch" "the suite"; do
-  for s in ship ship-light apply-loop; do
-    assert_match "$s beats before $t" "$(between "^$HBL" "$SK/$s/SKILL.md" '^$')" "$t"
-  done
-done
-assert_match "plan beats while waiting on lenses" "$(between "^$HBL" "$SK/plan/SKILL.md" '^$')" "lens"
+while IFS='|' read -r s r w; do
+  assert_match "$s beats as $r before its long waits" "$(read_file "$SK/$s/SKILL.md")" \
+    "**Heartbeat** as \`$r\` per [coordination](../../references/coordination.md#heartbeat) (waits: $w)."
+done <<'EOF'
+ship|shipper|a task subagent, the suite, `gh pr checks --watch`
+ship-light|shipper|the suite, `gh pr checks --watch`
+apply|applier|the suite, `gh pr checks --watch`
+apply-loop|applier|the suite, `gh pr checks --watch`, the reviewer's next pass
+review-loop|reviewer|the review engine pass
+plan|planner|Explore and lens subagents
+slice-e2e|driver|each dispatched subagent
+EOF
 
 HS=$(between '^## Heartbeat$' "$COORD" '^## ')
-for t in "scripts/heartbeat.sh" ".stenswf/<N>/heartbeat/<role>" "<iso8601-utc> <run> <skill> <phase> <pid|->" \
+for t in "bash ../../scripts/heartbeat.sh heartbeat <N> <role> <run> <skill> <phase> [pid]" "at each phase boundary" \
+         "immediately before each long wait" "the pid (\`\$!\`)" ".stenswf/<N>/heartbeat/<role>" "<iso8601-utc> <run> <skill> <phase> <pid|->" \
          "progress overdue" "command ended" "| Phase | Guidance cap |" "only the harness's agent status"; do
   assert_match "coordination.md heartbeat: $t" "$HS" "$t"
 done

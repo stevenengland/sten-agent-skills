@@ -18,11 +18,7 @@ sole-writer rule, and the "handled" definition — lives in
 [../../references/pr-conversation-loop.md](../../references/pr-conversation-loop.md).
 Read it before proceeding.
 
-**Heartbeat** (per [coordination](../../references/coordination.md#heartbeat)):
-at each phase boundary and immediately before each long wait
-(the review engine pass), run
-`bash ../../scripts/heartbeat.sh heartbeat $ISSUE reviewer "${RUN:--}" review-loop <phase> [pid]`;
-a wait on a backgrounded command passes its pid (`$!`).
+**Heartbeat** as `reviewer` per [coordination](../../references/coordination.md#heartbeat) (waits: the review engine pass).
 
 ## Constraint — read-only against git, PR-writer only
 

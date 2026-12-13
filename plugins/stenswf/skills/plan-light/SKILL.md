@@ -33,11 +33,7 @@ ROUTE_HEAVY: <one-sentence reason>
 ABORT_NOT_SLICE: route to prd-to-issues
 ```
 
-**Coordinated runs** (per [coordination](../../references/coordination.md)):
-open the run record at intake (`run_start`); each checkpoint below emits
-`DECISION_NEEDED` with a checkpoint ID and ends the turn; `Tier: human` whenever
-its answer would settle a human-tier item; the final report carries the
-`Decided by coordinator` digest.
+**Coordinated runs**: per [coordination](../../references/coordination.md#run-record-and-resume).
 It never switches branches or writes git state.
 Its Explore passes go through [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
 Coordinated or with a base ref set, it reads code per [Base ref](../../references/coordination.md#base-ref).

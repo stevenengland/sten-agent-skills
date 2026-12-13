@@ -20,20 +20,12 @@ body if one exists, plus a pending
 The final plan approval parks the same way, at the same target, per
 [../../references/interview-lenses.md#unattended-runs](../../references/interview-lenses.md#unattended-runs).
 
-**Coordinated runs** (per [coordination](../../references/coordination.md)):
-open the run record at intake (`run_start`); each checkpoint below emits
-`DECISION_NEEDED` with a checkpoint ID and ends the turn; `Tier: human` whenever
-its answer would settle a human-tier item; the final report carries the
-`Decided by coordinator` digest.
+**Coordinated runs**: per [coordination](../../references/coordination.md#run-record-and-resume).
 It never switches branches or writes git state.
 Its Explore and lens passes go through [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
 Coordinated or with a base ref set, it reads code per [Base ref](../../references/coordination.md#base-ref).
 
-**Heartbeat** (per [coordination](../../references/coordination.md#heartbeat)):
-at each phase boundary and immediately before each long wait
-(Explore and lens subagents), run
-`bash ../../scripts/heartbeat.sh heartbeat $ARGUMENTS planner "${RUN:--}" plan <phase> [pid]`;
-a wait on a backgrounded command passes its pid (`$!`).
+**Heartbeat** as `planner` per [coordination](../../references/coordination.md#heartbeat) (waits: Explore and lens subagents).
 
 ## Audience
 
