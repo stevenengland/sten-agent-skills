@@ -1,9 +1,10 @@
 # Coordination — the coordinated-run contract
 
-What a skill and its coordinator exchange in a **coordinated** run; when a run
-is coordinated and which tier a checkpoint carries belong to
-[decision-escalation.md](decision-escalation.md#availability--the-single-switch). This file owns
-the envelope tokens below; skills link here and never restate them.
+What a skill and its coordinator exchange in a **coordinated** run. When a run
+is coordinated, and which tier a checkpoint carries:
+[decision-escalation.md](decision-escalation.md#availability--the-single-switch).
+This file owns the envelope tokens below; skills link here and never restate
+them.
 
 ## DECISION_NEEDED in a coordinated run
 

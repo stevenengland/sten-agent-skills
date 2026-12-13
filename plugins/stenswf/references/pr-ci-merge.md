@@ -85,9 +85,10 @@ PRD's branch and PR; otherwise nothing below applies. `prd_target`
 (`../../scripts/pr-threads.sh`) resolves `{prd, branch, pr, closes}`: the
 PRD's open PR or a new `impl/<PRD>-<slug>[-<k>]`, and the issues this slice
 adds to its closing references: itself, plus the PRD once no other slice is
-open, so the PRD's last PR closes it. The PR still targets the default
-branch, the only one whose closing keywords GitHub reads. It refuses another PRD's branch and an eleventh closing reference
-(GitHub links at most ten), each with a `ROUTE_HEAVY` message.
+open (never when the PRD has no sub-issues), so the PRD's last PR closes it.
+The PR still targets the default branch, the only one whose closing keywords
+GitHub reads. It refuses another PRD's branch and an eleventh closing
+reference (GitHub links at most ten), each with a `ROUTE_HEAVY` message.
 
 Establish the branch in place of the caller's slice-scope one:
 

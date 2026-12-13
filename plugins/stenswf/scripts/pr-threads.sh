@@ -96,13 +96,8 @@ _issue_mode_parent() {
   printf '%s %s\n' "$MODE" "${parent:--}"
 }
 
-# The PR's one context, as a JSON object both loops read
-# (../references/pr-conversation-loop.md#pr-context):
-#   {pr, base, head, target, mode, parent, in_scope, slices}
-# `in_scope` is the issues the PR closes. With several, they must share one
-# parent, which is the default target. `STENSWF_LOOP_TARGET` overrides the
-# target when it names a closed issue or that parent. `slices` lists every
-# sub-issue of the parent with its delivery status; null when it has none.
+# The PR's one context, {pr, base, head, target, mode, parent, in_scope,
+# slices}, per ../references/pr-conversation-loop.md#pr-context.
 #   pr_context <pr>
 pr_context() {
   local pr="$1" nums n count base head target mode parent mp pairs="" pars="" slices="[]"
@@ -159,12 +154,8 @@ pr_context() {
       in_scope: $scope, slices: $slices}'
 }
 
-# Shipper side, prScope=prd (../references/pr-ci-merge.md#prd-scope): the
-# branch and PR a slice ships on, as {prd, branch, pr, closes}. `pr` is the
-# PRD's open PR (null: open one); `closes` is what this slice adds to it,
-# plus the PRD once no other slice is left open (never with no sub-issues).
-# No `prd_ref`: no output, slice scope applies. Refuses another PRD's branch and an eleventh closing
-# reference, since GitHub links at most ten issues to a PR.
+# The branch and PR a slice ships on with prScope=prd, {prd, branch, pr,
+# closes}, per ../references/pr-ci-merge.md#prd-scope; nothing without a prd_ref.
 #   prd_target <slice>
 prd_target() {
   local n="$1" prd cur base pr head have subs left br k=2 closes
