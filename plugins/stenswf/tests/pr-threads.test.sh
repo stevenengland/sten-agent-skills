@@ -464,11 +464,12 @@ printf '61\n62\n' > "$CLOSES"
 assert_eq "a bug-brief parent selects bug-brief mode" "$(ctx | jq -r .mode)" "bug-brief"
 
 printf '54\n55\n' > "$CLOSES"
-assert_eq "STENSWF_ISSUE may name a closed slice" \
-  "$(STENSWF_ISSUE=55 ctx | jq -c '[.target, .mode]')" '[55,"slice"]'
-assert_eq "STENSWF_ISSUE may name the shared parent" "$(STENSWF_ISSUE=53 ctx | jq -r .target)" "53"
-STENSWF_ISSUE=58 ctx >/dev/null && fail "STENSWF_ISSUE outside the PR fails" || ok "STENSWF_ISSUE outside the PR fails"
+assert_eq "STENSWF_LOOP_TARGET may name a closed slice" \
+  "$(STENSWF_LOOP_TARGET=55 ctx | jq -c '[.target, .mode]')" '[55,"slice"]'
+assert_eq "STENSWF_LOOP_TARGET may name the shared parent" "$(STENSWF_LOOP_TARGET=53 ctx | jq -r .target)" "53"
+STENSWF_LOOP_TARGET=58 ctx >/dev/null && fail "STENSWF_LOOP_TARGET outside the PR fails" || ok "STENSWF_LOOP_TARGET outside the PR fails"
 assert_match "and names the allowed set" "$(cat "$WORK/ctx.err")" "allowed: 54 55 53"
+assert_eq "a logging STENSWF_ISSUE is not a loop target" "$(STENSWF_ISSUE=58 ctx | jq -r .target)" "53"
 
 printf '54\n61\n' > "$CLOSES"
 ctx >/dev/null && fail "different parents fail" || ok "different parents fail"

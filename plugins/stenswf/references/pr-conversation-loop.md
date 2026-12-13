@@ -323,8 +323,9 @@ one JSON object both loops read:
   must share one parent, which is the target; different parents fail with
   `ROUTE_HEAVY` naming each `#issue→parent`. One closed issue is the
   target, as with `resolve_issue`.
-- `STENSWF_ISSUE` overrides the target when it names a closed issue or
-  their parent; any other value fails and names the allowed set.
+- `STENSWF_LOOP_TARGET` (not the logging `STENSWF_ISSUE`) overrides the
+  target when it names a closed issue or their parent; any other value fails
+  and names the allowed set.
 - `mode` is the target's (`prd`, `bug-brief` or `slice`).
 - `slices` lists the parent's sub-issues: closed as not planned is
   `abandoned`, other closed is `delivered`, open and in scope is

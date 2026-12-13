@@ -100,8 +100,8 @@ _issue_mode_parent() {
 # (../references/pr-conversation-loop.md#pr-context):
 #   {pr, base, head, target, mode, parent, in_scope, slices}
 # `in_scope` is the issues the PR closes. With several, they must share one
-# parent, which is the default target. `STENSWF_ISSUE` overrides the target
-# when it names a closed issue or that parent. `slices` lists every
+# parent, which is the default target. `STENSWF_LOOP_TARGET` overrides the
+# target when it names a closed issue or that parent. `slices` lists every
 # sub-issue of the parent with its delivery status; null when it has none.
 #   pr_context <pr>
 pr_context() {
@@ -129,13 +129,13 @@ pr_context() {
     target=$parent
   fi
   [ "$parent" = "-" ] && parent=""
-  if [ -n "${STENSWF_ISSUE:-}" ]; then
-    if ! printf '%s\n' $nums $parent | grep -qx -- "$STENSWF_ISSUE"; then
-      printf 'STENSWF_ISSUE=%s is not a target of PR #%s; allowed: %s\n' \
-        "$STENSWF_ISSUE" "$pr" "$(printf '%s ' $nums $parent | sed 's/ $//')" >&2
+  if [ -n "${STENSWF_LOOP_TARGET:-}" ]; then
+    if ! printf '%s\n' $nums $parent | grep -qx -- "$STENSWF_LOOP_TARGET"; then
+      printf 'STENSWF_LOOP_TARGET=%s is not a target of PR #%s; allowed: %s\n' \
+        "$STENSWF_LOOP_TARGET" "$pr" "$(printf '%s ' $nums $parent | sed 's/ $//')" >&2
       return 1
     fi
-    target=$STENSWF_ISSUE
+    target=$STENSWF_LOOP_TARGET
   fi
   mp=$(_issue_mode_parent "$target") || return 1
   mode=${mp% *}
