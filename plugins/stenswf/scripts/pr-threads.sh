@@ -162,6 +162,63 @@ pr_context() {
       in_scope: $scope, slices: $slices}'
 }
 
+# Shipper side, prScope=prd (../references/pr-ci-merge.md#prd-scope): the
+# branch and PR a slice ships on, as {prd, branch, pr, closes}. `pr` is the
+# PRD's open PR (null: open one); `closes` is what this slice adds to it,
+# plus the PRD once no other slice is left open. No `prd_ref`: no output,
+# slice scope applies. Refuses another PRD's branch and an eleventh closing
+# reference, since GitHub links at most ten issues to a PR.
+#   prd_target <slice>
+prd_target() {
+  local n="$1" prd cur base pr head have left br k=2 closes
+  prd=$(gh api "repos/{owner}/{repo}/issues/$n" -q .body | get_fm prd_ref /dev/stdin) || return 1
+  [ -n "$prd" ] || return 0
+  cur=$(git branch --show-current)
+  if [[ "$cur" =~ ^impl/([0-9]+)- ]] && [ "${BASH_REMATCH[1]}" != "$prd" ]; then
+    printf 'ROUTE_HEAVY: slice #%s belongs to PRD #%s, but %s belongs to PRD #%s\n' \
+      "$n" "$prd" "$cur" "${BASH_REMATCH[1]}" >&2
+    return 1
+  fi
+  base="impl/$prd-$(gh api "repos/{owner}/{repo}/issues/$prd" -q .title \
+    | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-' | cut -c1-40)"
+  read -r pr head < <(gh pr list --state open --limit 200 --json number,headRefName \
+    -q "map(select(.headRefName | startswith(\"impl/$prd-\")))[0] // empty | \"\(.number) \(.headRefName)\"")
+  have=""; [ -z "$pr" ] || have=$(gh pr view "$pr" --json closingIssuesReferences \
+    -q '.closingIssuesReferences[].number')
+  left=$(gh api --paginate "repos/{owner}/{repo}/issues/$prd/sub_issues" \
+    --jq '.[] | select(.state == "open") | .number' | grep -vxF -f <(printf '%s\n' "$n" $have))
+  closes="$n"; [ -n "$left" ] || closes="$n $prd"
+  printf '%s\n' $have | grep -qx -- "$n" && closes=""
+  if [ -n "$pr" ]; then
+    br=$head
+    if [ "$(printf '%s\n' $have $closes | grep -c .)" -gt 10 ]; then
+      [ "$head" = "$base" ] || k=$(( ${head##*-} + 1 ))
+      printf 'ROUTE_HEAVY: PR #%s already closes %s issues; GitHub links at most ten — merge it, then the next slice opens %s-%s\n' \
+        "$pr" "$(printf '%s\n' $have | grep -c .)" "$base" "$k" >&2
+      return 1
+    fi
+  elif [[ "$cur" == impl/"$prd"-* ]]; then
+    br=$cur
+  else
+    br=$base
+    while git ls-remote --exit-code --heads origin "$br" >/dev/null; do br="$base-$k"; k=$((k + 1)); done
+  fi
+  jq -nc --argjson prd "$prd" --arg br "$br" --arg pr "$pr" --arg c "$closes" \
+    '{prd: $prd, branch: $br, pr: ($pr | if . == "" then null else tonumber end),
+      closes: ($c | split(" ") | map(select(. != "") | tonumber))}'
+}
+
+# Append a `Closes #<n>` line per issue to an open PR's body.
+#   prd_pr_close <pr> <issue>...
+prd_pr_close() {
+  local pr="$1" f; shift
+  [ $# -gt 0 ] || return 0
+  f=$(mktemp)
+  { gh pr view "$pr" --json body -q .body; printf 'Closes #%s\n' "$@"; } > "$f"
+  gh pr edit "$pr" --body-file "$f"; local rc=$?
+  rm -f "$f"; return $rc
+}
+
 # Guard the sole-writer rule at the filesystem level: refuse to act when
 # the working tree is not on the PR's head branch, so a mis-targeted
 # session fails here instead of committing fixes to the wrong branch.

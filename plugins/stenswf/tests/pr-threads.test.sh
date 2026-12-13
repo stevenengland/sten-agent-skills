@@ -86,7 +86,9 @@ JSON
 cat > "$WORK/git" <<GITEOF
 #!/usr/bin/env bash
 case "\$*" in
-  "rev-parse --abbrev-ref HEAD") cat "$BRANCH" ;;
+  "rev-parse --abbrev-ref HEAD"|"branch --show-current") cat "$BRANCH" ;;
+  "ls-remote --exit-code --heads origin "*)   # branches on origin, one per line
+    grep -qx -- "\${!#}" "$WORK/remote-heads" 2>/dev/null ;;
   "rev-parse HEAD")              cat "$LOCALSHA" ;;
   # What the PR ref resolved to. Normally the PR head; the suite can point
   # it elsewhere to stand in for a ref that fetched the wrong commit.
@@ -131,8 +133,11 @@ case "\$1 \$2" in
     echo "octo-org octo-repo" ;;                       # owner name (-q)
   "api user")
     cat "\$ME" ;;
-  "api repos/"*)                                       # one issue's body
-    n=\${2##*/}; jq -r --arg n "\$n" '.[\$n].body' "\$ISSUES" ;;
+  "api repos/"*)                                       # one issue's body or title
+    n=\${2##*/}; f=body; case "\$args" in *.title*) f=title ;; esac
+    jq -r --arg n "\$n" --arg f "\$f" '.[\$n][\$f]' "\$ISSUES" ;;
+  "pr list")                                           # open PRs: number, headRefName
+    jq -r "\$(flagval -q "\$@")" "\$WORK/open-prs.json" ;;
   "api --paginate")                                    # a parent's sub-issues
     n=\${3%/sub_issues}; n=\${n##*/}
     jq -c --arg n "\$n" '. as \$all | .[\$n].subs | map({number: ., state: \$all[tostring].state,
@@ -150,6 +155,8 @@ case "\$1 \$2" in
       cat "\$HEADREF"
     elif printf '%s' "\$args" | grep -q 'closingIssuesReferences'; then
       cat "\$CLOSES"
+    elif printf '%s' "\$args" | grep -q -- '--json body'; then
+      cat "\$WORK/pr-body"
     elif printf '%s' "\$args" | grep -q 'author'; then
       cat "\$AUTHOR"
     elif printf '%s' "\$args" | grep -q 'comments'; then
@@ -162,6 +169,8 @@ case "\$1 \$2" in
       [ -f "$WORK/no-such-pr" ] && { echo "no pull requests found" >&2; exit 1; }
       echo "77"                                        # current-branch PR number
     fi ;;
+  "pr edit")
+    cp "\$(flagval --body-file "\$@")" "\$WORK/pr-body" ;;
   "pr comment")
     flagval --body "\$@" >> "\$PRCOMMENTS"; echo >> "\$PRCOMMENTS" ;;
   "pr review")
@@ -469,6 +478,46 @@ printf '121\n' > "$CLOSES"
 assert_eq "a single closed issue resolves as today" \
   "$(ctx | jq -c '[.target, .mode, .parent, .in_scope]')" '[121,"slice",null,[121]]'
 assert_eq "and resolve_issue still agrees" "$(resolve_issue 77)" "121"
+
+# --- prd_target: the branch and PR a slice ships on with prScope=prd -------
+# Issues as above, plus titles; PRD 53 has open slices 54, 55, 58.
+jq '."53".title = "One PR per PRD!"' "$ISSUES" > "$ISSUES.t" && mv "$ISSUES.t" "$ISSUES"
+tgt() { prd_target "$1" 2>"$WORK/tgt.err"; }
+printf 'main\n' > "$BRANCH"; echo '[]' > "$WORK/open-prs.json"; : > "$WORK/remote-heads"
+assert_eq "the first slice of a PRD opens a PR on impl/<PRD>-<slug>" \
+  "$(tgt 54)" '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":null,"closes":[54]}'
+assert_eq "a slice with no prd_ref keeps slice scope (no output)" "$(tgt 121)" ""
+
+echo '[{"number":90,"headRefName":"impl/53-one-pr-per-prd"},{"number":91,"headRefName":"impl/530-x"}]' > "$WORK/open-prs.json"
+printf '54\n' > "$CLOSES"
+assert_eq "a later slice reuses the PRD's open PR and adds itself" \
+  "$(tgt 55)" '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":90,"closes":[55]}'
+printf '54\n55\n' > "$CLOSES"
+assert_eq "the last open slice also closes the PRD" \
+  "$(tgt 58)" '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":90,"closes":[58,53]}'
+assert_eq "a slice already in the PR adds nothing" "$(tgt 55 | jq -c .closes)" '[]'
+
+printf '%s\n' 101 102 103 104 105 106 107 108 109 110 > "$CLOSES"
+tgt 55 >/dev/null && fail "an eleventh closing reference is refused" || ok "an eleventh closing reference is refused"
+assert_match "naming the merge and the rollover branch" "$(cat "$WORK/tgt.err")" \
+  "PR #90 already closes 10 issues; GitHub links at most ten — merge it, then the next slice opens impl/53-one-pr-per-prd-2"
+printf '%s\n' 54 55 101 102 103 104 105 106 107 > "$CLOSES"
+tgt 58 >/dev/null && fail "the last slice needs room for the PRD as well" || ok "the last slice needs room for the PRD as well"
+
+echo '[]' > "$WORK/open-prs.json"; printf 'impl/53-one-pr-per-prd\nimpl/53-one-pr-per-prd-2\n' > "$WORK/remote-heads"
+assert_eq "after a merge the next slice rolls over to the first free -<k>" \
+  "$(tgt 55 | jq -r .branch)" "impl/53-one-pr-per-prd-3"
+
+printf 'impl/60-other\n' > "$BRANCH"
+tgt 54 >/dev/null && fail "another PRD's branch is refused" || ok "another PRD's branch is refused"
+assert_match "naming both PRDs" "$(cat "$WORK/tgt.err")" "slice #54 belongs to PRD #53, but impl/60-other belongs to PRD #60"
+printf 'impl/53-anything\n' > "$BRANCH"
+assert_eq "ownership comes from prd_ref, not the branch name" "$(tgt 55 | jq -r .branch)" "impl/53-anything"
+printf 'feature-branch\n' > "$BRANCH"; printf '121\n' > "$CLOSES"
+printf 'Why.\n\nCloses #54\n' > "$WORK/pr-body"
+prd_pr_close 90 55 53
+assert_eq "prd_pr_close appends a Closes line per issue to the PR body" \
+  "$(cat "$WORK/pr-body")" "$(printf 'Why.\n\nCloses #54\nCloses #55\nCloses #53')"
 
 # --- assert_pr_branch guards the sole writer ------------------------------
 assert_pr_branch 77 >/dev/null 2>&1 && ok "assert_pr_branch passes on the PR's branch" || fail "assert_pr_branch passes on the PR's branch"
