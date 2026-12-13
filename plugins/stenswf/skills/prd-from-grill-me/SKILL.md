@@ -28,6 +28,7 @@ to write a test follows from the AC tag, not from this skill. See
 [../../references/coordination.md](../../references/coordination.md)): before
 anything else, open the run record. It needs no issue, so an inline brief is
 covered. Record each step with `run_phase "$RUN" <step> [<issue>]`.
+Its Explore and lens passes go through [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
 It never switches branches or writes git state.
 
 ```bash

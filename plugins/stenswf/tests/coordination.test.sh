@@ -163,6 +163,31 @@ for f in triage-issue plan plan-light prd-from-grill-me; do
 done
 assert_match "a coordinator may dispatch triage-issue" "$(read_file "$T")" "A coordinator may dispatch it."
 
+# --- nested dispatch through SUBAGENT_REQUEST (#57) ----------------------------
+SR=$(between '^## SUBAGENT_REQUEST' "$COORD" '^## ')
+for t in "source ../../scripts/dispatch.sh" "DIR=\$(dispatch_dir <N>)" "dispatch_pending \"\$DIR\"" \
+         "rm -rf \"\$DIR\"" "<name>.out.md.tmp" "errors, times out or returns nothing" \
+         "never under \`.stenswf/\` or the work tree" "one request for all of the site's items"; do
+  assert_match "SUBAGENT_REQUEST carries: $t" "$SR" "$t"
+done
+REQ='[`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request)'
+for f in triage-issue/SKILL.md:Explore plan/SKILL.md:"Explore and lens" plan-light/SKILL.md:Explore \
+         prd-to-issues/SKILL.md:Explore review/SKILL.md:"thermo and deepening"; do
+  CR=$(between '^[*][*]Coordinated runs[*][*]' "$SK/${f%%:*}" '^$')
+  assert_match "${f%%:*} sends its ${f#*:} passes through SUBAGENT_REQUEST" "$CR" "Its ${f#*:} passes go through $REQ"
+done
+assert_match "prd-from-grill-me sends its Explore and lens passes through SUBAGENT_REQUEST" "$P0" \
+  "Its Explore and lens passes go through $REQ"
+FM=$(between '^[*][*]File mode[.][*][*]' "$LENSES" '^## ')
+assert_match "a file-mode lens publishes by atomic rename" "$FM" "by atomic rename"
+assert_match "a .failed lens is a failed lens" "$FM" "\`<name>.failed\`
+is a lens that failed"
+# Top-level runs dispatch inline exactly as before.
+assert_match "plan still dispatches Explore inline" "$(read_file "$SK/plan/SKILL.md")" "Dispatch \`Explore\` subagent (don't read files directly)"
+assert_match "triage still dispatches Explore inline" "$(read_file "$T")" "Dispatch ONE \`Explore\` subagent"
+assert_match "lenses still dispatch in one message" "$LT" "in parallel, in one message"
+assert_match "review still dispatches thermo inline" "$(read_file "$SK/review/slice.md")" "dispatch a **read-only** thermo subagent"
+
 # --- decision record and registration --------------------------------------------
 assert_file "the decision record exists" "$ADR"
 AT=$(read_file "$ADR")

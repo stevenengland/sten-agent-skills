@@ -682,6 +682,9 @@ run record (`.stenswf/_runs/<run>/state.md`) lets a replacement worker resume
 and apply each answer once. Handovers end with a `NEXT_STEP` line instead of
 chaining. Every user checkpoint in the workflow skills is wired; read-only
 skills (triage, PRD, planning) never switch branches or write git state.
+Their Explore, lens, thermo and deepening passes come back as one
+`SUBAGENT_REQUEST` of prompt and output files in a temporary directory
+([scripts/dispatch.sh](scripts/dispatch.sh)) for the coordinator to run.
 
 Contract: [references/coordination.md](references/coordination.md); tiers:
 [decision-escalation](references/decision-escalation.md#checkpoint-tiers-coordinated-runs).

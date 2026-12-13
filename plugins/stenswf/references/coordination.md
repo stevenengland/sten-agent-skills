@@ -88,10 +88,15 @@ that links this file.
 
 ## SUBAGENT_REQUEST
 
-A skill running as a subagent cannot dispatch subagents. It writes each
-prompt to a file in its dispatch directory
-(`${TMPDIR:-/tmp}/stenswf-<N>-dispatch.XXXXXX/`), emits one request and ends
-its turn:
+A skill running as a subagent cannot dispatch subagents. At each Explore,
+lens, thermo or deepening dispatch site it creates a dispatch directory with
+[scripts/dispatch.sh](../scripts/dispatch.sh), writes each prompt there, emits
+one request for all of the site's items and ends its turn:
+
+```bash
+source ../../scripts/dispatch.sh
+DIR=$(dispatch_dir <N>)   # <N>: the issue, or the run ID before one exists
+```
 
 ```
 SUBAGENT_REQUEST
@@ -103,12 +108,18 @@ SUBAGENT_REQUEST
   model:     <hint>
 ```
 
-- **Publish.** The subagent writes its result to a temporary name and renames
-  it to `<name>.out.md`. When it errors, times out or returns nothing, the
-  coordinator writes `<name>.failed`.
+- **Prompt.** The site's usual dispatch message, ending: "Write your full
+  return to `<dir>/<name>.out.md.tmp`, rename it to `<dir>/<name>.out.md`, and
+  reply with only that path, your return's summary line if it has one, and at
+  most five bullets." `model` is free text, from the run's policy.
+- **Publish.** Only the rename publishes, so a partial file never counts.
+  When a subagent errors, times out or returns nothing, the coordinator writes
+  `<name>.failed`.
 - **Wait for all.** The skill resumes only when every item has an `.out.md`
-  or a `.failed`. A failed lens is handled as interview-lenses handles one:
-  no retry. The skill deletes the directory after reading the outputs.
+  or a `.failed`: `dispatch_pending "$DIR"` prints nothing and exits zero. A
+  `.failed` item is handled as an inline dispatch that failed; a failed lens
+  is not retried. After reading the outputs the skill runs `rm -rf "$DIR"`:
+  verdicts are never under `.stenswf/` or the work tree.
 - Top-level runs dispatch inline, unchanged.
 
 ## Path rule

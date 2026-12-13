@@ -35,6 +35,7 @@ open the run record at intake (`run_start`); each checkpoint below emits
 `DECISION_NEEDED` with a checkpoint ID and ends the turn; `Tier: human` whenever
 its answer would settle a human-tier item; the final report carries the
 `Decided by coordinator` digest, never posted.
+Its thermo and deepening passes go through [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request), in one request.
 
 `review` MAY dispatch **read-only** maintainability subagents (thermo per
 [../../references/thermo-subagent.md](../../references/thermo-subagent.md),

@@ -16,6 +16,7 @@ open the run record at intake (`run_start`); each checkpoint below emits
 its answer would settle a human-tier item; the final report carries the
 `Decided by coordinator` digest.
 It never switches branches or writes git state. A coordinator may dispatch it.
+Its Explore passes go through [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
 
 Triage a raw GitHub bug-report issue (issue number `$ARGUMENTS`) into
 one of two outcomes:

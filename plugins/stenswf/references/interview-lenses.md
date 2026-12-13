@@ -224,8 +224,9 @@ End with exactly one line:
 
 **File mode.** A lens dispatched through `SUBAGENT_REQUEST`
 ([coordination.md](coordination.md#subagent_request)) publishes the full
-return above to its output file and replies with only that path, its
-`LENS_SUMMARY:` line and at most five bullets.
+return above to its output file by atomic rename and replies with only that
+path, its `LENS_SUMMARY:` line and at most five bullets. A `<name>.failed`
+is a lens that failed (§2).
 
 ## 3. Verify the verdicts
 

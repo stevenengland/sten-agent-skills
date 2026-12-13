@@ -39,6 +39,7 @@ open the run record at intake (`run_start`); each checkpoint below emits
 its answer would settle a human-tier item; the final report carries the
 `Decided by coordinator` digest.
 It never switches branches or writes git state.
+Its Explore passes go through [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
 
 ---
 
