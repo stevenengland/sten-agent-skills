@@ -123,7 +123,10 @@ pr_context() {
     return 1
   else
     target=$parent
+    mp=$(_issue_mode_parent "$target") || return 1
   fi
+  # The mode is the PR's; an explicit target only picks the issue context.
+  mode=${mp% *}
   [ "$parent" = "-" ] && parent=""
   if [ -n "${STENSWF_LOOP_TARGET:-}" ]; then
     if ! printf '%s\n' $nums $parent | grep -qx -- "$STENSWF_LOOP_TARGET"; then
@@ -133,8 +136,6 @@ pr_context() {
     fi
     target=$STENSWF_LOOP_TARGET
   fi
-  mp=$(_issue_mode_parent "$target") || return 1
-  mode=${mp% *}
   read -r base head < <(gh pr view "$pr" --json baseRefOid,headRefOid \
     -q '.baseRefOid + " " + .headRefOid')
   if [ -n "$parent" ]; then

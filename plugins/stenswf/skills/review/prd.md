@@ -23,7 +23,7 @@ findings otherwise run as written.
 
 - **Diff.** The loop's delta from the merge-base to the PR head,
   never `prd_base_sha..HEAD`. No open-slice gate.
-- **Context.** The parent PRD body (`/tmp/rl-$ISSUE.md`) and the delivered
+- **Context.** The parent PRD body (`/tmp/rl-prd-$PR.md`) and the delivered
   slices, for cross-slice coherence.
 - **Out of scope.** A `not-in-pr` slice is marked "not in this PR" in the
   coverage matrix, which is not a finding. Abandoned slices leave the review.

@@ -326,7 +326,8 @@ one JSON object both loops read:
 - `STENSWF_LOOP_TARGET` (not the logging `STENSWF_ISSUE`) overrides the
   target when it names a closed issue or their parent; any other value fails
   and names the allowed set.
-- `mode` is the target's (`prd`, `bug-brief` or `slice`).
+- `mode` is the PR's: the parent's (`prd` or `bug-brief`) when it closes
+  several issues, else the closed issue's. The target never changes it.
 - `slices` lists the parent's sub-issues: closed as not planned is
   `abandoned`, other closed is `delivered`, open and in scope is
   `proposed`, other open is `not-in-pr`. It is `null` when the parent has

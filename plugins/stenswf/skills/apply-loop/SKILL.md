@@ -80,6 +80,7 @@ ISSUE=$(jq -r .target <<<"$CTX")
 MODE=$(jq -r .mode <<<"$CTX")
 STATE=".stenswf/$ISSUE/pr-$PR/loop-state.implementer.json"   # per PR and role: see reference
 gh issue view "$ISSUE" --json body -q .body > /tmp/al-$ISSUE.md
+[ "$MODE" != prd ] || gh issue view "$(jq -r .parent <<<"$CTX")" --json body -q .body > /tmp/al-prd-$PR.md
 get_comments "$ISSUE"
 ```
 

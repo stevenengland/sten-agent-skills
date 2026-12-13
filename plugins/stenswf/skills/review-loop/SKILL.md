@@ -55,6 +55,7 @@ assert_can_approve "$PR" \
   || echo "note: this identity authored the PR — convergence will be signalled by comment"
 
 gh issue view "$ISSUE" --json body -q .body > /tmp/rl-$ISSUE.md
+[ "$MODE" != prd ] || gh issue view "$(jq -r .parent <<<"$CTX")" --json body -q .body > /tmp/rl-prd-$PR.md
 get_comments "$ISSUE"
 ```
 
