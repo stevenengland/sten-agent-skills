@@ -281,6 +281,23 @@ done
 assert_match "lens messages start with the code-root line when pinned" "$LT" "the message starts with the
 code-root line"
 
+# --- heartbeat per run and role (#61) --------------------------------------------
+HBL='[*][*]Heartbeat[*][*] [(]per [[]coordination[]][(][.][.]/[.][.]/references/coordination[.]md#heartbeat[)][)]'
+for e in ship:shipper ship-light:shipper apply:applier apply-loop:applier review-loop:reviewer plan:planner slice-e2e:driver; do
+  s=${e%%:*}; r=${e#*:}; HB=$(between "^$HBL" "$SK/$s/SKILL.md" '^$')
+  assert_match "$s beats as $r" "$HB" "heartbeat.sh heartbeat "
+  assert_match "$s names its role and skill" "$HB" " $r \"\${RUN:--}\" $s <phase>"
+  for t in "at each phase boundary" "immediately before each long wait" "(\`\$!\`)"; do
+    assert_match "$s heartbeat: $t" "$HB" "$t"
+  done
+done
+for t in "gh pr checks --watch" "the suite"; do
+  for s in ship ship-light apply-loop; do
+    assert_match "$s beats before $t" "$(between "^$HBL" "$SK/$s/SKILL.md" '^$')" "$t"
+  done
+done
+assert_match "plan beats while waiting on lenses" "$(between "^$HBL" "$SK/plan/SKILL.md" '^$')" "lens"
+
 # --- decision record and registration --------------------------------------------
 assert_file "the decision record exists" "$ADR"
 AT=$(read_file "$ADR")

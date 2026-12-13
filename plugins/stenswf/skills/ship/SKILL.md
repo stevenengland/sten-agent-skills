@@ -41,6 +41,11 @@ it works every task inline per [Inline execution](dispatch.md#inline-execution),
 with no per-task worker, so the run keeps one git writer.
 Only read-only passes go through [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
 
+**Heartbeat** (per [coordination](../../references/coordination.md#heartbeat)):
+at each phase boundary and immediately before each long wait (a task subagent, the suite, `gh pr checks --watch`), run
+`bash ../../scripts/heartbeat.sh heartbeat $ARGUMENTS shipper "${RUN:--}" ship <phase> [pid]`;
+a wait on a backgrounded command passes its pid (`$!`).
+
 ---
 
 ## Prerequisites
