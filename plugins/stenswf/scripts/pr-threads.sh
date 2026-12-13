@@ -658,6 +658,15 @@ final_checks() {
   printf 'ci-failed %s %s\n' "$sha" "$failed"; return 1
 }
 
+# Where a PR's first review pass starts: the merge-base of its base and head
+# SHAs (pr_context's `.base`, `.head`), fetching the base when it is missing,
+# so commits merged into the base since the PR branched stay out.
+#   pr_merge_base <base-sha> <head-sha>
+pr_merge_base() {
+  git cat-file -e "$1^{commit}" 2>/dev/null || git fetch -q origin "$1" || return 1
+  git merge-base "$1" "$2"
+}
+
 # Increment the loop's cycle counter and enforce the cap. Prints the new
 # cycle number; returns non-zero once it exceeds `LOOP_MAX_CYCLES`
 # (default 5), so the bound is an exit status the caller must handle

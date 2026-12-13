@@ -210,7 +210,7 @@ for loop in review-loop apply-loop; do
   assert_nomatch "$loop no longer resolves a single issue" "$(read_file "$SK/$loop/SKILL.md")" 'resolve_issue "$PR"'
 done
 in_file "$SK/review-loop/SKILL.md" "[../review/prd.md](../review/prd.md#pr-scope-review-loop)" \
-  'git merge-base "$(jq -r .base <<<"$CTX")" "$HEAD_SHA"'
+  'pr_merge_base "$(jq -r .base <<<"$CTX")" "$HEAD_SHA"'
 in_file "$SK/apply-loop/SKILL.md" "[../apply/prd.md](../apply/prd.md#in-apply-loop)" 'delib_pr_peer_ready "$ISSUE" "$PR"'
 has "review PR scope" "$(between '^## PR scope [(]review-loop[)]$' "$SK/review/prd.md" '^## Step 0')" \
   "never \`prd_base_sha..HEAD\`" '"not in this PR"' "is not a finding" "Abandoned slices leave the review" \

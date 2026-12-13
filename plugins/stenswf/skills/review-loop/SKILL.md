@@ -96,8 +96,7 @@ HEAD_SHA=$(fetch_pr_head "$PR") || exit 1   # fetches the branch, prints its SHA
 
 Then review only `<last-reviewed-sha>..$HEAD_SHA` (delta scope; the first
 pass starts at the merge-base, so changes merged into the base stay out:
-`git merge-base "$(jq -r .base <<<"$CTX")" "$HEAD_SHA"`, fetching the base
-first when it is missing). Reading fetched objects
+`pr_merge_base "$(jq -r .base <<<"$CTX")" "$HEAD_SHA"`). Reading fetched objects
 needs no checkout, so this stays read-only against the working tree.
 Cache `last_reviewed_sha` in `$STATE` — a cache, not the record: the PR is
 the authority, and this pass must be correct with `$STATE` deleted.

@@ -644,6 +644,22 @@ assert_eq "a resolved thread is visible to a later list" "$(disp_of RT_open)" "r
 assert_nomatch "list_open_threads drops the newly resolved thread" "$(list_open_threads 77)" "RT_open"
 assert_match "its fingerprint survives in the dedup set" "$(list_fingerprints 77)" "deadbeef0001"
 
+# --- pr_merge_base: the first pass starts where the PR branched ----------
+# Real git: D and E land on the default branch after the PR branched at B, and
+# this clone fetched before they did, so the base commit is not local yet.
+(
+  PATH=${PATH#"$WORK:"}; G="$WORK/mb"; mkdir -p "$G"; cd "$G" || exit 1
+  c() { git commit -q --allow-empty -m "$1"; }
+  git init -q --bare origin.git && git clone -q origin.git dev 2>/dev/null && cd dev
+  c A; c B; git push -q origin HEAD:main 2>/dev/null; git checkout -q -b feat; c F; c G; git push -q origin feat 2>/dev/null
+  git clone -q "$G/origin.git" "$G/rev" 2>/dev/null
+  git checkout -q main; c D; c E; git push -q origin main 2>/dev/null
+  BASE=$(git rev-parse main) HEAD_SHA=$(git rev-parse feat); cd "$G/rev"
+  MB=$(pr_merge_base "$BASE" "$HEAD_SHA") || { echo "pr_merge_base failed"; exit 1; }
+  git log --format=%s "$MB..$HEAD_SHA" | tr '\n' ' '
+) > "$WORK/mb.out" 2>&1
+assert_eq "the first-pass range holds the PR's commits, not D and E merged since" "$(cat "$WORK/mb.out")" "G F "
+
 # --- summary ---------------------------------------------------------------
 # macOS ships bash 3.2: no associative arrays in the scripts.
 assert_eq "no script needs bash 4 associative arrays" \

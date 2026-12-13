@@ -32,6 +32,13 @@ deliberation. Contradicting the record still needs a human.
 - Workflow skills keep `disable-model-invocation`; reading SKILL.md by path
   works.
 
+## Corrections
+
+- review-loop's first pass starts at the merge-base (`pr_merge_base`), not the
+  PR base: an intentional correction to the standalone invariant.
+- The loop target is `STENSWF_LOOP_TARGET`, not #53/#63's `STENSWF_ISSUE`,
+  which feedback-session exports for logging.
+
 ## External review
 
 A second-opinion review before planning (PRD #53, comment of 2026-12-11)
