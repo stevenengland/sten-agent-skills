@@ -26,7 +26,9 @@ stenswf_config() {
   [ -n "$val" ] || val=$(git config --global --get "stenswf.$key" 2>/dev/null) || true
   [ -n "$val" ] || val="$def"
 
-  if [ -n "$allowed" ] && [[ " $allowed " != *" $val "* ]]; then
+  local a ok=""
+  for a in $allowed; do [ "$a" != "$val" ] || ok=1; done   # exact membership
+  if [ -n "$allowed" ] && [ -z "$ok" ]; then
     echo "stenswf_config: invalid $key '$val'; allowed values: $allowed" >&2
     return 1
   fi

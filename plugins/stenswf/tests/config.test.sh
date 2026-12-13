@@ -72,5 +72,13 @@ ERR=$(STENSWF_PR_SCOPE=repo cfg prScope 2>&1); RC=$?
 assert_eq "prScope=repo exits non-zero" "$RC" "1"
 assert_match "prScope=repo names the allowed values" "$ERR" "slice prd"
 
+# Membership is exact: a value holding two allowed words is not one of them.
+for kv in publishPrBody:PUBLISH_PR_BODY publishIssueComment:PUBLISH_ISSUE_COMMENT \
+  publishTrailers:PUBLISH_TRAILERS idLabels:ID_LABELS ciMode:CI_MODE prScope:PR_SCOPE; do
+  case ${kv%%:*} in ciMode) v='watch final-only' ;; prScope) v='slice prd' ;; *) v='true false' ;; esac
+  ( export "STENSWF_${kv#*:}=$v"; cfg "${kv%%:*}" ) >/dev/null 2>&1
+  assert_eq "${kv%%:*}='$v' exits non-zero" "$?" "1"
+done
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
