@@ -501,7 +501,12 @@ assert_eq "a slice already in the PR adds nothing" "$(tgt 55 | jq -c .closes)" '
 printf '%s\n' 101 102 103 104 105 106 107 108 109 110 > "$CLOSES"
 tgt 55 >/dev/null && fail "an eleventh closing reference is refused" || ok "an eleventh closing reference is refused"
 assert_match "naming the merge and the rollover branch" "$(cat "$WORK/tgt.err")" \
-  "PR #90 already closes 10 issues; GitHub links at most ten — merge it, then the next slice opens impl/53-one-pr-per-prd-2"
+  "PR #90 already closes 10 issues; GitHub links at most ten — merge it, then the next slice opens the next free impl/53-one-pr-per-prd-<k>"
+echo '[{"number":90,"headRefName":"impl/53-old-runs"}]' > "$WORK/open-prs.json"
+tgt 55 >/dev/null
+assert_match "a PR opened under an older title names the same rollover" "$(cat "$WORK/tgt.err")" \
+  "then the next slice opens the next free impl/53-one-pr-per-prd-<k>"
+echo '[{"number":90,"headRefName":"impl/53-one-pr-per-prd"}]' > "$WORK/open-prs.json"
 printf '%s\n' 54 55 101 102 103 104 105 106 107 > "$CLOSES"
 tgt 58 >/dev/null && fail "the last slice needs room for the PRD as well" || ok "the last slice needs room for the PRD as well"
 

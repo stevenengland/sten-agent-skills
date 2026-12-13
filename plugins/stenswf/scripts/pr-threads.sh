@@ -191,9 +191,8 @@ prd_target() {
   if [ -n "$pr" ]; then
     br=$head
     if [ "$(printf '%s\n' $have $closes | grep -c .)" -gt 10 ]; then
-      [ "$head" = "$base" ] || k=$(( ${head##*-} + 1 ))
-      printf 'ROUTE_HEAVY: PR #%s already closes %s issues; GitHub links at most ten — merge it, then the next slice opens %s-%s\n' \
-        "$pr" "$(printf '%s\n' $have | grep -c .)" "$base" "$k" >&2
+      printf 'ROUTE_HEAVY: PR #%s already closes %s issues; GitHub links at most ten — merge it, then the next slice opens the next free %s-<k>\n' \
+        "$pr" "$(printf '%s\n' $have | grep -c .)" "$base" >&2
       return 1
     fi
   elif [[ "$cur" == impl/"$prd"-* ]]; then
