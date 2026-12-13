@@ -679,7 +679,9 @@ prompts, and at each checkpoint it returns one `DECISION_NEEDED` with a kind,
 a tier and a checkpoint ID, then ends its turn. The coordinator answers most
 checkpoints; business intent, contradictions and one-way doors reach you. A
 run record (`.stenswf/_runs/<run>/state.md`) lets a replacement worker resume
-and apply each answer once. `prd-from-grill-me` is wired so far.
+and apply each answer once. Handovers end with a `NEXT_STEP` line instead of
+chaining. Every user checkpoint in the workflow skills is wired; read-only
+skills (triage, PRD, planning) never switch branches or write git state.
 
 Contract: [references/coordination.md](references/coordination.md); tiers:
 [decision-escalation](references/decision-escalation.md#checkpoint-tiers-coordinated-runs).

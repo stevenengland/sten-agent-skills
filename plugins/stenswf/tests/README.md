@@ -32,8 +32,8 @@ Dev-only. Not packaged for end users.
 - [`coordination.test.sh`](coordination.test.sh) — structural guards for
   coordinated runs: decision-escalation's availability values and tier table,
   the envelope tokens defined only in `references/coordination.md`,
-  interview-lenses' coordinated wording, and `prd-from-grill-me`'s coordinated
-  checkpoints. A live coordinated run is extra evidence, not covered here.
+  interview-lenses' coordinated wording, and one guard per coordinated
+  checkpoint and ASK site in the workflow skills. A live coordinated run is extra evidence, not covered here.
 - [`deliberation.test.sh`](deliberation.test.sh) — behavior tests for the peer
   deliberation protocol (`scripts/deliberation.sh`): moves are immutable and
   taken in order, whose move it is, every way a deliberation ends (`agreed`,
