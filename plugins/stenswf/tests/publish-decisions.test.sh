@@ -738,6 +738,51 @@ ERR=$(pd STENSWF_PUBLISH_PR_BODY=maybe bash "$SCRIPT" pr-body 901 2>&1 >/dev/nul
 assert_eq "an invalid publishing value fails the destination" "$RC" "1"
 assert_match "and names the allowed values" "$ERR" "allowed values: true false"
 
+# --- 6e. idLabels (README.md#policy-configuration) -------------------------
+# idLabels=false strips D<n>, AC#<n> and T<n> where commit and PR text is
+# composed; render, the excerpt and the issue comment keep them.
+
+LBL='(^|[^[:alnum:]_])(AC#[0-9]+|[DT][0-9]+)([^[:alnum:]_]|$)'
+NOL="STENSWF_ID_LABELS=false"
+cmp -s <(pd $NOL bash "$SCRIPT" render 901) <(pd bash "$SCRIPT" render 901) \
+  && ok "render ignores idLabels" || fail "render ignores idLabels"
+cmp -s <(pd $NOL bash "$SCRIPT" render --excerpt 900) <(pd bash "$SCRIPT" render --excerpt 900) \
+  && ok "render --excerpt ignores idLabels" || fail "render --excerpt ignores idLabels"
+PB=$(pd $NOL bash "$SCRIPT" pr-body 901)
+assert_eq "idLabels=false: pr-body carries no label" "$(printf '%s\n' "$PB" | grep -cE "$LBL")" "0"
+assert_match "idLabels=false: pr-body keeps the decision title" "$PB" "### Retry with exponential backoff"
+assert_match "idLabels=false: pr-body keeps the supersession reason" "$PB" "- **Supersedes:** flat retries stampede"
+assert_nomatch "idLabels=false: a label-only Refs line is dropped" "$PB" "- **Refs:** AC"
+assert_match "idLabels=false: a parked entry keeps its warning" "$PB" "### ⚠ Pick the serialization format"
+
+printf 'Closes #901\n' > "$BODY"
+pd $NOL bash "$SCRIPT" pr 901 77 >/dev/null
+assert_eq "idLabels=false: pr upserts no label" "$(grep -cE "$LBL" "$BODY")" "0"
+assert_match "idLabels=false: pr still upserts the block" "$(cat "$BODY")" "### Keep the legacy importer"
+
+mkdir -p "$GWORK/.stenswf/913"
+printf '# Decisions — #913\n\n### D1 — Gate labels\n\n- **Category:** arch\n- **Source:** plan\n- **Rationale:** The D3 spike showed it.\n- **Refs:** AC#2, T10, src/gate.py\n' \
+  > "$GWORK/.stenswf/913/decisions.md"
+T913=$( cd "$GWORK" && STENSWF_ID_LABELS=false bash "$SCRIPT" trailer 913 )
+assert_eq "idLabels=false: trailer carries no label" "$(printf '%s\n' "$T913" | grep -cE "$LBL|#913/")" "0"
+assert_match "idLabels=false: trailer keeps the decision" "$T913" "Decision: #913 [arch] Gate labels"
+assert_match "idLabels=false: trailer keeps the file refs" "$T913" "Touches: src/gate.py"
+gcommit "feat: gate labels" "$T913"
+assert_eq "idLabels=false: a recorded decision is not re-emitted" \
+  "$( cd "$GWORK" && STENSWF_ID_LABELS=false bash "$SCRIPT" trailer 913 )" ""
+
+# idLabels wiring: commit and PR text goes through a gated destination, and
+# ship's task-id trailer follows the key.
+ROOT=$(CDPATH= cd -- "$HERE/.." && pwd)
+for F in skills/ship/dispatch.md skills/ship/post-dispatch.md skills/ship-light/SKILL.md \
+         skills/apply/slice.md skills/apply/prd.md skills/apply-loop/SKILL.md; do
+  assert_nomatch "$F composes no PR body from the ungated render" \
+    "$(grep -E 'publish-decisions.sh render' "$ROOT/$F" | grep -v -- '--excerpt')" "render"
+done
+DISP=$(cat "$ROOT/skills/ship/dispatch.md")
+assert_match "ship reads idLabels for its Refs trailer" "$DISP" 'config.sh idLabels)" = false ] && REFS="Refs: #$ARGUMENTS"'
+assert_nomatch "ship commits no hard-wired task-id trailer" "$DISP" '-m "Refs: #$ARGUMENTS T<id>"'
+
 # --- 7. Wiring -------------------------------------------------------------
 # The skills must actually call the script; a correct script wired nowhere
 # publishes nothing.
