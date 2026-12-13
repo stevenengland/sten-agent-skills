@@ -220,7 +220,7 @@ With these substitutions:
 
   ```bash
   PR_BODY_FILE=".stenswf/$ARGUMENTS/pr-description.md"
-  bash ../../scripts/publish-decisions.sh render "$ARGUMENTS" >> "$PR_BODY_FILE"
+  bash ../../scripts/publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
   ```
 - **After PR opened, mirror `<prd-review>` XML onto the PR:**
 

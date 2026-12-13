@@ -20,7 +20,11 @@ Dev-only. Not packaged for end users.
   repeating D1 ten times) and under-emission (a sibling issue's `D1`
   suppressing this one's, silently) — plus wiring checks that the publishing
   skills call the script, that every commit site records, and that
-  `review-loop` does neither.
+  `review-loop` does neither. Also each publishing key turning its
+  destination off, with `render` and `--excerpt` unchanged.
+- [`config.test.sh`](config.test.sh) — the policy reader
+  (`scripts/config.sh`): env, clone and global precedence, today's defaults,
+  and unknown keys or invalid values failing with what is allowed.
 - [`deliberation.test.sh`](deliberation.test.sh) — behavior tests for the peer
   deliberation protocol (`scripts/deliberation.sh`): moves are immutable and
   taken in order, whose move it is, every way a deliberation ends (`agreed`,
@@ -137,6 +141,7 @@ bash plugins/stenswf/tests/inherit-decisions.test.sh
 bash plugins/stenswf/tests/apply-verification.test.sh
 bash plugins/stenswf/tests/hitl-escape-hatch.test.sh
 bash plugins/stenswf/tests/publish-decisions.test.sh
+bash plugins/stenswf/tests/config.test.sh
 bash plugins/stenswf/tests/show-me.test.sh
 bash plugins/stenswf/tests/visual-pr.test.sh
 bash plugins/stenswf/tests/strategic-programming.test.sh

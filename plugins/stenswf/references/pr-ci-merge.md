@@ -24,10 +24,10 @@ Every caller appends the rendered decision block to `$PR_BODY_FILE`
 render instead of needing a follow-up edit:
 
 ```bash
-bash ../../scripts/publish-decisions.sh render "$ARGUMENTS" >> "$PR_BODY_FILE"
+bash ../../scripts/publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
 ```
 
-Empty anchor → nothing appended. Refreshes after the PR exists go
+Empty anchor or `publishPrBody=false` → nothing appended. Refreshes after the PR exists go
 through `publish-decisions.sh pr <issue> <pr>`, which upserts in place.
 Rules: [decision-anchor-link.md](decision-anchor-link.md).
 

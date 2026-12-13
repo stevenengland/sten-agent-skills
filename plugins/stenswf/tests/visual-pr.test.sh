@@ -445,7 +445,7 @@ while IFS='|' read -r F CONTEXT CLOSING; do
   assert_match "$F passes the closing line" "$C" "- closing line: \`$CLOSING\`"
   assert_match "$F passes the output path" "$C" '- output: `.stenswf/$ARGUMENTS/pr-description.md`'
   assert_match "$F points PR_BODY_FILE at the visual-pr output" "$C" 'PR_BODY_FILE=".stenswf/$ARGUMENTS/pr-description.md"'
-  assert_match "$F still appends the decisions render" "$C" 'publish-decisions.sh render "$ARGUMENTS" >> "$PR_BODY_FILE"'
+  assert_match "$F still appends the decisions block" "$C" 'publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"'
 done <<'EOF'
 skills/ship-light/SKILL.md|/tmp/slice-$ARGUMENTS.md|Closes #$ARGUMENTS
 skills/ship/post-dispatch.md|.stenswf/$ARGUMENTS/concept.md|Closes #$ARGUMENTS

@@ -422,10 +422,10 @@ so the PR carries the decisions from its first render
 
 ```bash
 PR_BODY_FILE=".stenswf/$ARGUMENTS/pr-description.md"
-bash ../../scripts/publish-decisions.sh render "$ARGUMENTS" >> "$PR_BODY_FILE"
+bash ../../scripts/publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
 ```
 
-Empty anchor → nothing appended. See
+Empty anchor or `publishPrBody=false` → nothing appended. See
 [../../references/decision-anchor-link.md](../../references/decision-anchor-link.md).
 
 Then run the shared PR+CI procedure with `CI_MAX_CYCLES=2` and

@@ -8,6 +8,7 @@
 #
 # Usage:
 #   publish-decisions.sh render [--excerpt] <issue>   # block on stdout
+#   publish-decisions.sh pr-body <issue>              # block for a new PR body
 #   publish-decisions.sh trailer <issue>              # commit-message trailers
 #   publish-decisions.sh pr <issue> <pr>              # upsert into PR body
 #   publish-decisions.sh issue <issue>                # upsert the decisions comment
@@ -15,6 +16,12 @@
 # render            all active entries, regardless of category or Refs.
 # render --excerpt  the committed docs/ tier: active ∩ {arch, decision} ∩ has
 #                   a file-path Ref, and no markers or heading.
+# pr-body           `render`, for appending to a PR body before `gh pr create`.
+#
+# Destinations check the publishing keys (README.md#policy-configuration):
+# pr-body and pr check publishPrBody, issue publishIssueComment, trailer
+# publishTrailers. A key set to false makes its mode a silent no-op. `render`
+# is never gated, so the committed excerpt renders whatever the keys say.
 # trailer           the repo-durable tier: `Decision:`/`Rationale:`/`Touches:`
 #                   lines for entries not yet recorded in this branch's
 #                   history. Contract: README.md#recording-in-git.
@@ -27,6 +34,14 @@
 # A missing anchor is a silent no-op (exit 0), matching the read contract:
 # absence is a context note, not an error.
 set -eu
+
+. "$(dirname "$0")/config.sh"
+
+# Succeeds when the key allows publishing; an invalid value exits 1.
+publishing() {
+  _on=$(stenswf_config "$1") || exit 1
+  [ "$_on" = "true" ]
+}
 
 MARK_START='<!-- stenswf:decisions:start -->'
 MARK_END='<!-- stenswf:decisions:end -->'
@@ -420,11 +435,12 @@ CMD="${1:-}"
 shift || true
 case "$CMD" in
   render)  render "$@" ;;
-  trailer) trailer "$@" ;;
-  pr)      upsert_pr "$@" ;;
-  issue)   upsert_issue "$@" ;;
+  pr-body) if publishing publishPrBody;       then render "$@"; fi ;;
+  trailer) if publishing publishTrailers;     then trailer "$@"; fi ;;
+  pr)      if publishing publishPrBody;       then upsert_pr "$@"; fi ;;
+  issue)   if publishing publishIssueComment; then upsert_issue "$@"; fi ;;
   *)
-    echo "usage: publish-decisions.sh render [--excerpt] <issue> | trailer <issue> | pr <issue> <pr> | issue <issue>" >&2
+    echo "usage: publish-decisions.sh render [--excerpt] <issue> | pr-body <issue> | trailer <issue> | pr <issue> <pr> | issue <issue>" >&2
     exit 2
     ;;
 esac

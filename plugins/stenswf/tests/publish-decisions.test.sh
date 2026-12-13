@@ -30,6 +30,12 @@ assert_nomatch() { printf '%s' "$2" | grep -qF -- "$3" && { fail "$1"; printf ' 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
+# No publishing key set, whatever the developer's own config says: every mode
+# below must then behave exactly as it did before the keys existed.
+for v in $(env | sed -n 's/^\(STENSWF_[A-Z_]*\)=.*/\1/p'); do unset "$v"; done
+export GIT_CONFIG_GLOBAL="$WORK/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
+: > "$GIT_CONFIG_GLOBAL"
+
 # --- Fixtures --------------------------------------------------------------
 # 900 = PRD with the full rationales. 901 = slice with mixed entry kinds.
 # 902 = slice whose stubs point at a PRD that only exists archived.
@@ -694,6 +700,44 @@ git -C "$WORK/noremote" commit -q --allow-empty -m "seed" -m "$NR"
 assert_eq "with no remote, the bounded scan still subtracts what was recorded" \
   "$( cd "$WORK/noremote" && bash "$SCRIPT" trailer 900 )" ""
 
+# --- 6d. Destination checks (README.md#policy-configuration) ---------------
+# Each publishing key is enforced where the text lands. Rendering is never
+# gated, so the committed excerpt survives PR publication being off.
+
+pd() { ( cd "$WORK" && env "$@" ); }   # pd [VAR=val...] <mode> <args>
+OFF="STENSWF_PUBLISH_PR_BODY=false STENSWF_PUBLISH_ISSUE_COMMENT=false STENSWF_PUBLISH_TRAILERS=false"
+cmp -s <(pd bash "$SCRIPT" pr-body 901) <(pd bash "$SCRIPT" render 901) \
+  && ok "pr-body with no key set is byte-identical to render" \
+  || fail "pr-body with no key set is byte-identical to render"
+cmp -s <(pd $OFF bash "$SCRIPT" render 901) <(pd bash "$SCRIPT" render 901) \
+  && ok "render ignores the publishing keys" || fail "render ignores the publishing keys"
+cmp -s <(pd $OFF bash "$SCRIPT" render --excerpt 900) <(pd bash "$SCRIPT" render --excerpt 900) \
+  && ok "render --excerpt ignores the publishing keys" \
+  || fail "render --excerpt ignores the publishing keys"
+assert_eq "publishPrBody=false: pr-body appends nothing" \
+  "$(pd STENSWF_PUBLISH_PR_BODY=false bash "$SCRIPT" pr-body 901)" ""
+
+printf 'Closes #901\n' > "$BODY"
+pd STENSWF_PUBLISH_PR_BODY=false bash "$SCRIPT" pr 901 77 >/dev/null
+assert_eq "publishPrBody=false: pr leaves the PR body untouched" "$(cat "$BODY")" "Closes #901"
+
+rm -f "$CBODY" "$CMETA"
+pd STENSWF_PUBLISH_ISSUE_COMMENT=false bash "$SCRIPT" issue 901 >/dev/null
+assert_eq "publishIssueComment=false: no issue comment is posted" \
+  "$( [ -e "$CBODY" ] && echo exists || echo absent )" "absent"
+
+mkdir -p "$GWORK/.stenswf/912"
+printf '# Decisions — #912\n\n### D1 — Gate me\n\n- **Category:** arch\n- **Source:** plan\n- **Rationale:** Owner turned trailers off.\n- **Refs:** src/gate.py\n' \
+  > "$GWORK/.stenswf/912/decisions.md"
+assert_match "precondition: trailer would emit for 912" "$(trailer 912)" "Decision: #912/D1"
+git -C "$GWORK" config stenswf.publishTrailers false
+assert_eq "publishTrailers=false in the clone's git config: no trailer" "$(trailer 912)" ""
+git -C "$GWORK" config --unset stenswf.publishTrailers
+
+ERR=$(pd STENSWF_PUBLISH_PR_BODY=maybe bash "$SCRIPT" pr-body 901 2>&1 >/dev/null); RC=$?
+assert_eq "an invalid publishing value fails the destination" "$RC" "1"
+assert_match "and names the allowed values" "$ERR" "allowed values: true false"
+
 # --- 7. Wiring -------------------------------------------------------------
 # The skills must actually call the script; a correct script wired nowhere
 # publishes nothing.
@@ -748,6 +792,16 @@ for F in skills/ship-light/SKILL.md skills/apply/slice.md \
          skills/apply/prd.md skills/apply-loop/SKILL.md; do
   assert_match "$F keeps Refs and the block in one paragraph" \
     "$(cat "$ROOT/$F")" "Refs: #%s"
+done
+
+# The three PR-body callers ask for the destination, never the raw render,
+# or publishPrBody=false would not reach them.
+for F in skills/ship/post-dispatch.md skills/ship-light/SKILL.md skills/apply/prd.md \
+         references/pr-ci-merge.md; do
+  assert_match "$F appends through the PR-body destination" \
+    "$(cat "$ROOT/$F")" "publish-decisions.sh pr-body"
+  assert_nomatch "$F does not append the ungated render" \
+    "$(cat "$ROOT/$F")" 'render "$ARGUMENTS" >>'
 done
 
 assert_match "the commit spec documents the decision trailers" \
