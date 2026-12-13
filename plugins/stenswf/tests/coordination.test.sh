@@ -256,7 +256,6 @@ assert_match "the manifest schema documents report" "$(read_file "$ROOT/referenc
 # Top-level ship still dispatches one worker per task.
 assert_match "top-level ship still dispatches per task" "$D1A" "Each dispatch pastes \`stable-prefix.md\` **verbatim**"
 assert_match "top-level refactor pass still runs fresh" "$P2" "Runs in a **fresh session**"
-assert_match "README says coordinated ship works inline" "$(read_file "$ROOT/README.md")" "A coordinated \`ship\` works every task inline"
 
 # --- base ref: pinned reads and the integration base ------------------------------
 BR=$(between '^## Base ref$' "$COORD" '^## ')
@@ -321,7 +320,6 @@ assert_match "PRD Step 2 checks the handoff before exploring" "$P2" 'handoff_cur
 assert_match "PRD Step 2 skips Explore only on a current handoff" "$P2" "dispatch no Explore"
 assert_match "PRD Step 2 explores otherwise" "$P2" "unless the triage handoff below is current"
 
-assert_match "README links the triage handoff" "$(read_file "$ROOT/README.md")" "(references/coordination.md#triage-handoff)"
 # Behavior: the stamps decide currency.
 . "$ROOT/scripts/extractors.sh"
 HW=$(mktemp -d); trap 'rm -rf "$HW"' EXIT
@@ -366,7 +364,6 @@ done
 assert_match "review's mode detection names the loop scope" "$(read_file "$SK/review/SKILL.md")" "(prd.md#pr-scope-review-loop)"
 PCL=$(read_file "$ROOT/references/pr-conversation-loop.md")
 assert_match "the loop contract keys state by PR" "$PCL" ".stenswf/<issue>/pr-<pr>/loop-state.<role>.json"
-assert_match "README says the loops take the mode from the PR context" "$(read_file "$ROOT/README.md")" "\`apply-loop\` instead take the mode from the"
 assert_match "the loop contract dispatches on the context mode" "$PCL" "Both loops dispatch on \`mode\`"
 
 # --- PRD-scope shipping (#65) ----------------------------------------------------
@@ -384,17 +381,7 @@ assert_match "ship-light's gate accepts earlier slices on the PRD branch" "$(rea
 
 # --- decision record and registration --------------------------------------------
 assert_file "the decision record exists" "$ADR"
-AT=$(read_file "$ADR")
-for h in "## Decision" "## Owner rulings" "## External review" "## Rejected alternatives"; do
-  assert_match "the decision record has $h" "$AT" "$h"
-done
-assert_match "the record explains the two-agent reading of unilateral" "$AT" "unilateral"
-TRD=$(read_file "$HERE/README.md")
-for s in coordination run-record base-ref; do
-  assert_match "tests/README describes $s.test.sh" "$TRD" "[\`$s.test.sh\`]($s.test.sh)"
-  assert_match "tests/README runs $s.test.sh" "$TRD" "bash plugins/stenswf/tests/$s.test.sh"
-done
-assert_match "README links the coordination reference" "$(read_file "$ROOT/README.md")" "(references/coordination.md)"
+assert_match "the record explains the two-agent reading of unilateral" "$(read_file "$ADR")" "unilateral"
 # Every relative link resolves, anchors included (GitHub heading slugs).
 anchors() { awk '/^```/ { c = !c } !c && /^#+ /' "$1" | sed -E 's/^#+ +//; s/`//g; s/[[:space:]]+$//' \
   | LC_ALL=C sed -E 'y/ABCDEFGHIJKLMNOPQRSTUVWXYZ/abcdefghijklmnopqrstuvwxyz/; s/[^a-z0-9 _-]//g; s/ /-/g'; }

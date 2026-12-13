@@ -685,35 +685,20 @@ every slice the HITL escape hatch did not touch.
 ## Coordinated runs
 
 A skill dispatched by a coordinator session runs **coordinated**: it never
-prompts, and at each checkpoint it returns one `DECISION_NEEDED` with a kind,
-a tier and a checkpoint ID, then ends its turn. The coordinator answers most
-checkpoints; business intent, contradictions and one-way doors reach you. A
-run record (`.stenswf/_runs/<run>/state.md`) lets a replacement worker resume
-and apply each answer once. Handovers end with a `NEXT_STEP` line instead of
-chaining. Every user checkpoint in the workflow skills is wired; read-only
-skills (triage, PRD, planning) never switch branches or write git state.
-Their Explore, lens, thermo and deepening passes come back as one
-`SUBAGENT_REQUEST` of prompt and output files in a temporary directory
-([scripts/dispatch.sh](scripts/dispatch.sh)) for the coordinator to run.
-A coordinator session loads [`/stenswf:coordinate`](skills/coordinate/SKILL.md)
-to learn the brief: workers read each SKILL.md by absolute path, and scripts
-act on the working directory's repo. A coordinated `ship` works every task inline
-as the run's one git writer. Each worker beats a per-role
-[heartbeat](references/coordination.md#heartbeat) so the coordinator can tell
-overdue progress from an ended command.
-
-Contract: [references/coordination.md](references/coordination.md); tiers:
-[decision-escalation](references/decision-escalation.md#checkpoint-tiers-coordinated-runs).
-Rationale: [docs/stenswf/decisions/2026-12-13-coordinated-runs.md](../../docs/stenswf/decisions/2026-12-13-coordinated-runs.md).
+prompts, hands each checkpoint back as a tiered `DECISION_NEEDED`, ends a
+handover with a `NEXT_STEP` line, and a coordinated `ship` works every task
+inline as the run's one git writer. The coordinator loads
+[`/stenswf:coordinate`](skills/coordinate/SKILL.md). Contract:
+[references/coordination.md](references/coordination.md); tiers:
+[decision-escalation](references/decision-escalation.md#checkpoint-tiers-coordinated-runs);
+rationale: [decision record](../../docs/stenswf/decisions/2026-12-13-coordinated-runs.md).
 
 ## Policy configuration
 
 Personal settings live in git config section `stenswf` (the clone's, then
 your global one), never in a committed file. A non-empty `STENSWF_<KEY>`
 env var overrides both; with nothing set, stenswf behaves as before. Read
-them with `stenswf_config <key>` from
-[scripts/config.sh](scripts/config.sh); an unknown key or invalid value
-fails and names what is allowed.
+them with `stenswf_config <key>` from [scripts/config.sh](scripts/config.sh).
 
 | Key | Values | Default | Env override |
 |---|---|---|---|
@@ -722,32 +707,16 @@ fails and names what is allowed.
 | `publishTrailers` | `true`, `false` | `true` | `STENSWF_PUBLISH_TRAILERS` |
 | `idLabels` | `true`, `false` | `true` | `STENSWF_ID_LABELS` |
 | `ciMode` | `watch`, `final-only`, `skip` | `watch` | `STENSWF_CI_MODE` |
-| `baseRef` | any ref | unset (read the working tree) | `STENSWF_BASE_REF` |
+| `baseRef` | any ref ([Base ref](references/coordination.md#base-ref)) | unset (read the working tree) | `STENSWF_BASE_REF` |
 | `prScope` | `slice`, `prd` | `slice` | `STENSWF_PR_SCOPE` |
 
-The publishing keys are enforced where the text lands, by
-[scripts/publish-decisions.sh](scripts/publish-decisions.sh): `pr-body` and
-`pr` check `publishPrBody`, `issue` checks `publishIssueComment`, `trailer`
-checks `publishTrailers`. `render` is never gated, so the committed
-decisions excerpt still renders. Example: `git config stenswf.publishPrBody false`.
-
-`idLabels=false` strips the `D<n>`, `AC#<n>` and `T<n>` labels from that
-script's `pr-body`, `pr` and `trailer` output and from `ship`'s `Refs:`
-trailer; local artifacts, `render` and the issue comment keep them.
-
-`baseRef`, or a coordinated run, pins the code that triage, PRD and planning
-skills read to a snapshot of one SHA ([Base ref](references/coordination.md#base-ref)).
-
-`prScope=prd` makes `ship` and `ship-light` ship every slice of a PRD on one
-branch `impl/<PRD>-<slug>` and one PR, at most ten closing references per PR
+The publishing and `idLabels` keys apply in
+[scripts/publish-decisions.sh](scripts/publish-decisions.sh).
+`ciMode=final-only` leaves CI to `apply-loop`'s final watch of the converged
+head ([CI mode](references/pr-ci-merge.md#ci-mode)); stenswf never cancels a
+run, so give the workflow a `concurrency` group with `cancel-in-progress: true`.
+`prScope=prd` ships a PRD's slices on one branch and PR
 ([PRD scope](references/pr-ci-merge.md#prd-scope)).
-
-`ciMode=watch` keeps watching CI until green; `ciMode=final-only` lets `ship`
-and `ship-light` finish unwatched while `apply-loop` watches the converged
-head's required checks; `ciMode=skip` leaves CI to the caller
-([CI mode](references/pr-ci-merge.md#ci-mode)). stenswf never cancels a
-workflow run: to save minutes on superseded pushes, give the workflow a
-`concurrency` group with `cancel-in-progress: true`.
 
 ## Decision Anchor Contract
 
