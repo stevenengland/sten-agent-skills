@@ -144,8 +144,23 @@ verification decision as a heavy decision per
 PARK when unattended. Never manufacture a test that merely restates the
 implementation. An explicitly approved alternative is recorded as a
 `decision` anchor and in the PR body, stating what was verified, how,
-and what uncertainty remains. Without that approval the AC is not
-complete.
+and what uncertainty remains. Completion follows
+[Behavioral completion](#behavioral-completion).
+
+---
+
+## Behavioral completion
+
+A `(behavior)` AC is complete with one of:
+
+- **RED–GREEN evidence**: its test failed for the intended reason,
+  then passed, or a valid [Missed-RED recovery](#missed-red-recovery).
+- **An approved verification decision**, recorded per
+  [No meaningful automated test](#no-meaningful-automated-test) before
+  the AC counts as done. An unattended run without that approval
+  PARKs; it never passes.
+
+Nothing else counts. Every gate links here. None restates this policy.
 
 ---
 
@@ -202,8 +217,8 @@ Every gate that touches tests links here instead of restating it.
 
 ## Missed-RED recovery
 
-A test added after the implementation counts as evidence for a
-`(behavior)` AC only when it is shown to **fail for the intended
+A test added after the implementation counts as
+[behavioral completion](#behavioral-completion) evidence only when it is shown to **fail for the intended
 reason on the relevant pre-change state** (an isolated worktree at
 the base commit, or the change stashed) **and pass on the
 implementation**. A merely green test is not evidence.
@@ -221,7 +236,7 @@ checkpoint runs again.
 
 | Checkpoint | What it requires |
 |---|---|
-| Before implementation | Classify each AC or finding ([classifier](#classifier)), resolve any uncertainty, and write the failing test first for each `(behavior)` one. |
+| Before implementation | Classify each AC or finding ([classifier](#classifier)), resolve any uncertainty, and write the failing test first for each `(behavior)` one unless an approved verification decision covers it ([Behavioral completion](#behavioral-completion)). |
 | Before each implementation commit | Tests of the affected behavior pass, the relevant existing checks pass ([Structural completion](#structural-completion) for `(structural)` work), and only intended files are staged, by explicit path. No repo-wide cycle per TDD step. |
 | Before delivery (push, or reporting work complete) | The [delivery checkpoint](pr-ci-merge.md#delivery-checkpoint): the whole candidate against the branch base, coverage, and the full applicable suite on the staged candidate. Then each deferred CI job confirmed on the delivered commit, per the [CI loop](pr-ci-merge.md#ci-loop). |
 

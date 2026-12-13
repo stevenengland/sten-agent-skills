@@ -247,7 +247,8 @@ absent, this cross-check is skipped.
 Per-AC gate based on the tag:
 
 - **`(behavior)` AC** — failing test → minimal code → green →
-  refactor (`clean-code`) → commit. RED-first is mandatory.
+  refactor (`clean-code`) → commit. Done only per
+  [Behavioral completion](../../references/behavior-change-signal.md#behavioral-completion).
 - **`(structural)` AC** — skip RED. Meet
   [Structural completion](../../references/behavior-change-signal.md#structural-completion).
   Commit.
@@ -296,11 +297,11 @@ captures rejected alternatives.
 
 Same session, no subagent. Orthogonal to `clean-code`:
 
-- **AC → test mapping.** Each `(behavior)` AC has a test proving it.
-  Missing → recover per
-  [Missed-RED recovery](../../references/behavior-change-signal.md#missed-red-recovery):
-  the added test must fail for the intended reason on the pre-change
-  state and pass on the implementation. Each `(structural)` AC meets
+- **AC → evidence mapping.** Each `(behavior)` AC meets
+  [Behavioral completion](../../references/behavior-change-signal.md#behavioral-completion);
+  a missing test without an approved decision → recover per
+  [Missed-RED recovery](../../references/behavior-change-signal.md#missed-red-recovery).
+  Each `(structural)` AC meets
   [Structural completion](../../references/behavior-change-signal.md#structural-completion).
   The
   [coverage invariant](../../references/behavior-change-signal.md#coverage-invariant)

@@ -120,7 +120,7 @@ If it says `None — slice-local decisions only.`, write that single line.
 ## house-rules.md
 
 ```
-- Follow `tdd` per live AC tag: each `(behavior)` AC gets one failing test, minimal code, next; each `(structural)` AC is implemented directly and meets STRUCTURAL COMPLETION.
+- Follow `tdd` per live AC tag: each `(behavior)` AC gets one failing test, minimal code, next, done per `behavior-change-signal.md#behavioral-completion`; each `(structural)` AC is implemented directly and meets STRUCTURAL COMPLETION.
 - Follow `clean-code`.
 - Follow `conventions.md` verbatim — no alternative names/shapes/layouts. Escalate on conflict.
 - DRY, YAGNI. No speculative abstractions. No error handling for impossible cases.

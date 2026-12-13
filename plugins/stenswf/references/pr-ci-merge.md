@@ -60,7 +60,8 @@ that will actually ship:
 4. **Semantic backstop.** Review the whole candidate,
    `git diff --cached "$BASE_SHA"`, against the
    [classifier](behavior-change-signal.md#classifier). A change that
-   adds, changes or removes a guarantee without a test proving it
+   adds, changes or removes a guarantee without
+   [behavioral completion](behavior-change-signal.md#behavioral-completion)
    fails the checkpoint, whatever its AC tag; an undecidable change
    counts as `(behavior)`. Recover per
    [Missed-RED recovery](behavior-change-signal.md#missed-red-recovery);

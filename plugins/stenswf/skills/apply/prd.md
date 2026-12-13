@@ -107,7 +107,9 @@ For each approved axis group (severity order: critical → low):
    affects, using the
    [classifier](../../references/behavior-change-signal.md#heuristic-ladder),
    independent of the original AC tags. Behavioral → follow `tdd`
-   RED-first; otherwise meet
+   RED-first until
+   [Behavioral completion](../../references/behavior-change-signal.md#behavioral-completion);
+   otherwise meet
    [Structural completion](../../references/behavior-change-signal.md#structural-completion).
    A fix restoring an already-intended guarantee (one the PRD, a slice
    AC or a recorded decision states) proceeds RED-first;

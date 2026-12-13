@@ -117,7 +117,8 @@ Implement all approved suggestions in a single pass.
   [classifier](../../references/behavior-change-signal.md#heuristic-ladder),
   independent of the original AC tags. A finding can change a
   guarantee no AC names.
-- Behavioral finding → follow `tdd` RED-first.
+- Behavioral finding → follow `tdd` RED-first until
+  [Behavioral completion](../../references/behavior-change-signal.md#behavioral-completion).
 - Otherwise meet
   [Structural completion](../../references/behavior-change-signal.md#structural-completion).
 - Authorization, not the tag, decides escalation. A fix that restores

@@ -111,9 +111,9 @@ if [ ! -s "$RS" ]; then
       | sed -n 's/^- \[.\] /- /p'
     echo
     echo "## Self-report Checklist"
-    echo "- [ ] Every \`(behavior)\` AC has a passing test (no manual-check substitutes unless approved per behavior-change-signal.md#no-meaningful-automated-test)."
+    echo "- [ ] Every \`(behavior)\` AC meets Behavioral completion (behavior-change-signal.md#behavioral-completion)."
     echo "- [ ] Every \`(structural)\` AC meets Structural completion (behavior-change-signal.md)."
-    echo "- [ ] No new invariants introduced without a test."
+    echo "- [ ] No new invariants introduced without Behavioral completion."
   } > "$RS"
   bash ../../scripts/log-issue.sh missing_artifact \
     "review-step.md synthesised on plan-light pivot" "$RS"

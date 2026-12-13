@@ -68,7 +68,8 @@ TASK_FILE: .stenswf/$ARGUMENTS/tasks/T<id>.md
 --- BEHAVIOR FLAGS ---
 BEHAVIOR_CHANGE_ACS: <space-separated AC ids whose tag is (behavior)>
 STRUCTURAL_ACS:      <space-separated AC ids whose tag is (structural)>
-RULE: For each (behavior) AC, load tdd and follow RED-first.
+RULE: For each (behavior) AC, load tdd and follow RED-first; it is
+      done only per behavior-change-signal.md#behavioral-completion.
       For each (structural) AC, skip RED; meet STRUCTURAL
       COMPLETION.
 LOCAL-ID RULE: Never write AC<n>/F<n>/D<n> codes into source, comments,
