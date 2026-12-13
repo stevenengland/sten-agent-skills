@@ -4,7 +4,9 @@
 instruct skipping tests for ACs annotated `(behavior)`, (b) remove
 `tdd` from any SKILLS TO LOAD list, (c) accept `manual check` or
 "rely on existing suite" as completion evidence for a `(behavior)`
-AC, or (d) emit guidance that contradicts `tdd/SKILL.md`. Detection
+AC, unless an explicitly approved verification decision records
+what was verified, how, and what uncertainty remains, or (d) emit
+guidance that contradicts `tdd/SKILL.md`. Detection
 of behavior change is the gate; loading `tdd` is the lens; whether
 to write a test follows from the AC tag, not from this skill. See
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
@@ -55,28 +57,22 @@ Any test that breaks from a cut feeds the bad-test audit below — never
 green-by-deletion. The reference owns the safe/contentious test and the
 never-override precedence rule.
 
-**Bad-test audit (refactor-time diagnostic).** A test that breaks
-during refactor of code with no observable behavior change is the
-single strongest signal that the test is implementation-coupled. For
-each test that failed during this refactor cycle, classify:
+**Bad-test audit.** Classify each test that failed during this
+refactor cycle per the
+[bad-test audit](../../references/behavior-change-signal.md#bad-test-audit-refactor-time-diagnostic):
+**legitimate** (the refactor changed observable behavior) → fix
+whichever of code or test is wrong; **implementation-coupled** →
+rewrite to the public interface or delete, with a one-line
+justification appended to `decisions.md`. **No green-by-deletion.**
 
-- [ ] **Legitimate** — the refactor changed observable behavior. Fix
-      the production code or the test (whichever is wrong).
-- [ ] **Implementation-coupled** — mocked an internal collaborator
-      not named in any AC, asserted on private state, queried internal
-      storage instead of the public interface, or re-implemented
-      production logic in fixture form. Rewrite to use the public
-      interface, or delete with a one-line justification appended to
-      `decisions.md`.
-
-Re-run the suite after the audit. **No green-by-deletion of a
-behavior test** — behavior coverage MUST NOT drop. See
-[../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
-
-Run lint + tests. Apply `lint-escape` if needed.
+**Refactor commit.** Stage and commit per the
+[before-commit checkpoint](../../references/behavior-change-signal.md#verification-checkpoints).
+Apply `lint-escape` if needed. Phase 4's
+[delivery checkpoint](../../references/pr-ci-merge.md#delivery-checkpoint)
+checks the whole candidate before the push.
 
 ```bash
-git add <changed paths>
+git add <every intended path, new files included>
 DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ARGUMENTS")
 git commit -m "refactor(<scope>): post-implementation refactor for #$ARGUMENTS" \
            -m "$(printf 'Refs: #%s\n%s' "$ARGUMENTS" "$DEC")"
@@ -115,9 +111,9 @@ if [ ! -s "$RS" ]; then
       | sed -n 's/^- \[.\] /- /p'
     echo
     echo "## Self-report Checklist"
-    echo "- [ ] Every \`(behavior)\` AC has a passing test (no manual-check substitutes)."
-    echo "- [ ] Every \`(structural)\` AC verified via existing suite remaining green."
-    echo "- [ ] No new invariants introduced without a test."
+    echo "- [ ] Every \`(behavior)\` AC meets Behavioral completion (behavior-change-signal.md#behavioral-completion)."
+    echo "- [ ] Every \`(structural)\` AC meets Structural completion (behavior-change-signal.md)."
+    echo "- [ ] No new invariants introduced without Behavioral completion."
   } > "$RS"
   bash ../../scripts/log-issue.sh missing_artifact \
     "review-step.md synthesised on plan-light pivot" "$RS"

@@ -4,7 +4,9 @@
 instruct skipping tests for ACs annotated `(behavior)`, (b) remove
 `tdd` from any SKILLS TO LOAD list, (c) accept `manual check` or
 "rely on existing suite" as completion evidence for a `(behavior)`
-AC, or (d) emit guidance that contradicts `tdd/SKILL.md`. Detection
+AC, unless an explicitly approved verification decision records
+what was verified, how, and what uncertainty remains, or (d) emit
+guidance that contradicts `tdd/SKILL.md`. Detection
 of behavior change is the gate; loading `tdd` is the lens; whether
 to write a test follows from the AC tag, not from this skill. See
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
@@ -96,16 +98,30 @@ those needs its own approval per the shared contract, in YOLO too.
 DEFAULT=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)
 git fetch origin "$DEFAULT"
 git checkout -b "prd/$ARGUMENTS-cleanup" "origin/$DEFAULT"
-BASE_SHA=$(git rev-parse HEAD)
 ```
 
 For each approved axis group (severity order: critical → low):
 
 1. Implement all findings. Load `tdd`, `clean-code`, `lint-escape`
-   first. For every change touching a `(behavior)` AC, follow `tdd`
-   RED-first; for `(structural)` ACs, run the existing suite and MUST
-   NOT delete tests covering behavior. `lint-escape` as required.
-2. Run tests. All must pass.
+   first. Before editing, classify each finding by the contract it
+   affects, using the
+   [classifier](../../references/behavior-change-signal.md#heuristic-ladder),
+   independent of the original AC tags. Behavioral → follow `tdd`
+   RED-first until
+   [Behavioral completion](../../references/behavior-change-signal.md#behavioral-completion);
+   otherwise meet
+   [Structural completion](../../references/behavior-change-signal.md#structural-completion).
+   A fix restoring an already-intended guarantee (one the PRD, a slice
+   AC or a recorded decision states) proceeds RED-first;
+   one adding or altering a guarantee outside the approved scope is a
+   heavy decision per
+   [../../references/decision-escalation.md](../../references/decision-escalation.md),
+   in YOLO too, unless that
+   specific contract change was already explicitly approved.
+   `lint-escape` as required.
+2. Pass the
+   [before-commit checkpoint](../../references/behavior-change-signal.md#verification-checkpoints)
+   before committing.
 3. Commit:
 
    ```bash
@@ -154,8 +170,6 @@ For each approved axis group (severity order: critical → low):
      "$STATE" > /tmp/as.json && mv /tmp/as.json "$STATE"
    ```
 
-5. Update `BASE_SHA = HEAD_SHA`.
-
 If any group cannot complete, post `FINDING_BLOCKER` on the PRD and
 stop. Log `tool_failure`.
 
@@ -168,6 +182,8 @@ persist).
 Then run the shared PR+CI+merge procedure with `CI_MAX_CYCLES=3` and
 `WAIT_FOR_MERGE=yes`:
 [../../references/pr-ci-merge.md](../../references/pr-ci-merge.md).
+Its delivery checkpoint runs after the excerpt commit, so it covers that
+commit too; it also confirms the deferred CI-only checks.
 
 With these substitutions:
 

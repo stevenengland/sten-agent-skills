@@ -205,26 +205,17 @@ parse the AC section into `AC<n>\t<tag>\t<text>` records (IDs are
 positional). The extractor itself hard-errors and logs
 `contract_violation` on any untagged AC — abort with
 `ROUTE_HEAVY: untagged AC — re-run prd-to-issues / triage-issue`.
-Re-evaluate each parsed tag against the heuristic ladder in
-[../../references/behavior-change-signal.md](../../references/behavior-change-signal.md);
+Re-evaluate each parsed tag against the classifier in
+[../../references/behavior-change-signal.md](../../references/behavior-change-signal.md#heuristic-ladder);
 disagreement with the issue body → re-tag silently for the
 manifest mirror only (do NOT rewrite the issue body — heavy `plan`
 does that). Mirror tagged-`behavior` AC ids into `plan-light.json`
 `behavior_change_acs` per [artifacts.md](artifacts.md).
 
 **Migration-mode bias.** If the slice front-matter carries
-`migration_mode` (only present when the parent PRD is
-`class: migration`; see
-[../../references/front-matter-schema.md](../../references/front-matter-schema.md)),
-apply the bias when the heuristic ladder falls through to rule 5
-("default on ambiguity"):
-
-- `behavior-preserving` → default to `(structural)`.
-- `contract-changing` → default to `(behavior)`.
-- absent → default to `(behavior)` (the bare rule 5).
-
-Producer tags still win where they are unambiguous; the bias only
-shifts the rule-5 fallback.
+`migration_mode`, re-evaluate with the fallback the
+[classifier](../../references/behavior-change-signal.md#classifier)
+sets for it.
 
 **Disposition (applies to every tier below and the checklist).** Weigh
 competing options per
@@ -282,7 +273,7 @@ Per slice:
 - [ ] Confirm the implied interface satisfies
       [../tdd/interface-design.md](../tdd/interface-design.md) (deps
       as params, return-don't-mutate, small surface). Lens violations
-      are caught by ladder rule 6 above.
+      are caught by ambiguity rule 6 above.
 
 Resolutions go in `## Assumptions` (non-decisions) per the link rule below; a
 fork that genuinely needs a user escalates per the disposition above.
@@ -298,7 +289,9 @@ never the anchor. See [../../references/decision-anchor-link.md](../../reference
 instruct skipping tests for ACs annotated `(behavior)`, (b) remove
 `tdd` from any SKILLS TO LOAD list, (c) accept `manual check` or
 "rely on existing suite" as completion evidence for a `(behavior)`
-AC, or (d) emit guidance that contradicts `tdd/SKILL.md`. Detection
+AC, unless an explicitly approved verification decision records
+what was verified, how, and what uncertainty remains, or (d) emit
+guidance that contradicts `tdd/SKILL.md`. Detection
 of behavior change is the gate; loading `tdd` is the lens; whether
 to write a test follows from the AC tag, not from this skill. See
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
@@ -314,6 +307,11 @@ Write the three artifacts per
 2. `plan-light.json` — 5-field identity stub with `source_signature`
    and `behavior_change_acs`.
 3. `lite-notes.md` — soft-constraint handoff to slice review.
+
+A task that covers `(structural)` ACs names, in its `plan-light.md`
+entry, the applicable validator commands that prove
+[Structural completion](../../references/behavior-change-signal.md#structural-completion).
+Write them as prose in the entry; `plan-light.json` gains no field.
 
 **Each artifact MUST be created with a real file-write tool call** — the
 `Write` tool for `plan-light.md`, the `cat <<EOF` heredocs shown in

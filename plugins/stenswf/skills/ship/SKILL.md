@@ -19,7 +19,9 @@ local plan wins unless the issue body has drifted (see drift check).
 instruct skipping tests for ACs annotated `(behavior)`, (b) remove
 `tdd` from any SKILLS TO LOAD list, (c) accept `manual check` or
 "rely on existing suite" as completion evidence for a `(behavior)`
-AC, or (d) emit guidance that contradicts `tdd/SKILL.md`. Detection
+AC, unless an explicitly approved verification decision records
+what was verified, how, and what uncertainty remains, or (d) emit
+guidance that contradicts `tdd/SKILL.md`. Detection
 of behavior change is the gate; loading `tdd` is the lens; whether
 to write a test follows from the AC tag, not from this skill. See
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
@@ -129,8 +131,8 @@ abort and let the user recover.
 
 **Pre-dispatch behavior-change re-validation (per task).** Before
 dispatching each task, re-fetch the issue body and re-evaluate the
-AC tags against the heuristic ladder in
-[../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
+AC tags against the classifier in
+[../../references/behavior-change-signal.md](../../references/behavior-change-signal.md#heuristic-ladder).
 On disagreement with the manifest's `tasks[].acs[].behavior_change`:
 
 - Update the manifest in place.
@@ -148,18 +150,10 @@ Ship wins on conflict. Untagged ACs at this checkpoint are a
 `contract_violation` — stop and surface to the user; do not silently
 default.
 
-**Migration-mode bias (rule-5 fallback only).** If the slice
-front-matter carries `migration_mode` (only present when the parent
-PRD is `class: migration`; see
-[../../references/front-matter-schema.md](../../references/front-matter-schema.md)),
-shift the heuristic's rule-5 default before re-evaluating:
-
-- `behavior-preserving` → ambiguous AC defaults to `(structural)`.
-- `contract-changing` → ambiguous AC defaults to `(behavior)`.
-- absent → default to `(behavior)` (the bare rule 5).
-
-Producer tags still win where unambiguous; the bias only changes
-the fallback for ACs the ladder cannot otherwise classify.
+**Migration-mode bias.** If the slice front-matter carries
+`migration_mode`, re-evaluate with the fallback the
+[classifier](../../references/behavior-change-signal.md#classifier)
+sets for it.
 
 Full dispatch loop, subagent prompt, verify steps, manifest update,
 and Task Blocker template: [dispatch.md](dispatch.md).

@@ -97,6 +97,10 @@ HOUSE RULES (from the plan, read before every task):
 CONVENTIONS (from parent PRD — hard spec, follow verbatim):
 <paste conventions.md verbatim>
 
+STRUCTURAL COMPLETION (for every AC tagged (structural)):
+<paste verbatim the `## Structural completion` and `## Coverage invariant`
+ sections of behavior-change-signal.md, via extract_section>
+
 REASONING STYLE: Keep internal reasoning terse. No pre-summaries, no
 restating the task, no filler. Commit messages, PR bodies, and error
 quotes remain verbatim.
@@ -116,11 +120,11 @@ If it says `None — slice-local decisions only.`, write that single line.
 ## house-rules.md
 
 ```
-- Follow `tdd`: one failing test, minimal code, next.
+- Follow `tdd` per live AC tag: each `(behavior)` AC gets one failing test, minimal code, next, done per `behavior-change-signal.md#behavioral-completion`; each `(structural)` AC is implemented directly and meets STRUCTURAL COMPLETION.
 - Follow `clean-code`.
 - Follow `conventions.md` verbatim — no alternative names/shapes/layouts. Escalate on conflict.
 - DRY, YAGNI. No speculative abstractions. No error handling for impossible cases.
-- Use the pre-written commit message at the end of each task verbatim.
+- Use each task's pre-written commit message; adapt it only when the live tag changed what the commit delivers. Trailers stay as given.
 - If a task conflicts with the codebase, pause and report — do not re-plan silently.
 - One task at a time. No read-ahead.
 ```

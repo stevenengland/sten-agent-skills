@@ -4,7 +4,9 @@
 instruct skipping tests for ACs annotated `(behavior)`, (b) remove
 `tdd` from any SKILLS TO LOAD list, (c) accept `manual check` or
 "rely on existing suite" as completion evidence for a `(behavior)`
-AC, or (d) emit guidance that contradicts `tdd/SKILL.md`. Detection
+AC, unless an explicitly approved verification decision records
+what was verified, how, and what uncertainty remains, or (d) emit
+guidance that contradicts `tdd/SKILL.md`. Detection
 of behavior change is the gate; loading `tdd` is the lens; whether
 to write a test follows from the AC tag, not from this skill. See
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
@@ -110,9 +112,23 @@ Load `tdd`, `clean-code`, `lint-escape` before any edits.
 
 Implement all approved suggestions in a single pass.
 
-- For every change touching a `(behavior)` AC, follow `tdd` RED-first.
-- For `(structural)` changes, run the existing suite and MUST NOT
-  delete tests covering behavior.
+- Before editing, classify each approved finding by the contract it
+  affects, using the
+  [classifier](../../references/behavior-change-signal.md#heuristic-ladder),
+  independent of the original AC tags. A finding can change a
+  guarantee no AC names.
+- Behavioral finding → follow `tdd` RED-first until
+  [Behavioral completion](../../references/behavior-change-signal.md#behavioral-completion).
+- Otherwise meet
+  [Structural completion](../../references/behavior-change-signal.md#structural-completion).
+- Authorization, not the tag, decides escalation. A fix that restores
+  an already-intended guarantee (one the issue, its PRD, an AC or a
+  recorded decision states) proceeds RED-first even when no AC
+  names it. One that adds or alters a guarantee outside the approved
+  scope is a heavy decision per
+  [../../references/decision-escalation.md](../../references/decision-escalation.md),
+  in YOLO too, unless the user already explicitly approved that
+  specific contract change.
 - Apply `clean-code`.
 - Keep changes focused.
 - **Ponytail guard (anti-balloon).** Before applying a suggestion,
@@ -149,9 +165,13 @@ strikethrough the old header per
 - Ask the user to confirm the final review is complete.
 - After confirmation: craft a **single conventional commit** for the
   review-fix delivery (does NOT squash prior `ship`/`ship-light`
-  commits — this is one additional commit on top):
+  commits — this is one additional commit on top). Stage, check and
+  commit per the
+  [delivery checkpoint](../../references/pr-ci-merge.md#delivery-checkpoint),
+  which establishes its own base, so a fresh session works too:
 
   ```bash
+  git add <every intended path, new files included>
   DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ARGUMENTS")
   git commit -m "<type>(<scope>): <imperative summary, ≤72 chars>" \
              -m "$(printf 'Refs: #%s\n%s' "$ARGUMENTS" "$DEC")"
@@ -187,6 +207,9 @@ strikethrough the old header per
   entry disappears from the PR body and the issue comment rather than
   standing next to its replacement. No PR (slice shipped without one) →
   the comment is the only surface.
-- Push the branch and close the issue. No labels applied.
+- Push the branch and close the issue, unless a deferred CI-only check
+  is still unconfirmed per the
+  [CI loop](../../references/pr-ci-merge.md#ci-loop): then leave the
+  issue open and report the check as outstanding. No labels applied.
 
 Emit the feedback-log boundary ping.

@@ -12,7 +12,9 @@ emit untagged ACs (every AC carries `(behavior)` or `(structural)`),
 (b) instruct skipping tests for ACs annotated `(behavior)`, (c)
 remove `tdd` from any SKILLS TO LOAD list, (d) accept `manual
 check` or "rely on existing suite" as completion evidence for a
-`(behavior)` AC, or (e) emit guidance that contradicts
+`(behavior)` AC, unless an explicitly approved verification
+decision records what was verified, how, and what uncertainty
+remains, or (e) emit guidance that contradicts
 `tdd/SKILL.md`. See
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
 
@@ -120,18 +122,8 @@ you keep become the slice's ACs.
 
 Every AC checkbox emitted into a slice body MUST carry the canonical
 tag as its first parenthesised token: `(behavior)` or `(structural)`.
-Apply the heuristic ladder in
-[../../references/behavior-change-signal.md](../../references/behavior-change-signal.md):
-
-1. Done-when uses observable verbs (`returns | rejects | persists |
-   emits | displays | restores | handles`) → `(behavior)`.
-2. Done-when starts only with `Update docs | Rename | Remove unused
-   | Reformat` → `(structural)`.
-3. AC introduces or modifies a public symbol / endpoint / CLI flag /
-   config key / event payload / persisted shape → `(behavior)`.
-4. Invariant-preservation only ("after refactor, all existing tests
-   pass") → `(structural)`.
-5. Default `(behavior)` on ambiguity.
+Apply the classifier (with its evidence signals and fallback) in
+[../../references/behavior-change-signal.md](../../references/behavior-change-signal.md#heuristic-ladder).
 
 **Untagged ACs are a hard error.** Refuse to write the issue body and
 log `contract_violation` with `untagged AC: <quote>` as evidence.
@@ -141,7 +133,7 @@ log `contract_violation` with `untagged AC: <quote>` as evidence.
 Every slice MUST emit a `migration_mode: behavior-preserving |
 contract-changing` front-matter field (per
 [../../references/front-matter-schema.md](../../references/front-matter-schema.md)).
-The mode biases the heuristic ladder; tags are still emitted
+The mode biases the classifier's fallback; tags are still emitted
 explicitly. **Omit `migration_mode` entirely on slices whose parent
 is not `class: migration`** — the field is rejected anywhere else.
 

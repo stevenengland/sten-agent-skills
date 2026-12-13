@@ -23,7 +23,9 @@ dispatches this skill unattended.
 instruct skipping tests for ACs annotated `(behavior)`, (b) remove
 `tdd` from any SKILLS TO LOAD list, (c) accept `manual check` or
 "rely on existing suite" as completion evidence for a `(behavior)`
-AC, or (d) emit guidance that contradicts `tdd/SKILL.md`. Detection
+AC, unless an explicitly approved verification decision records
+what was verified, how, and what uncertainty remains, or (d) emit
+guidance that contradicts `tdd/SKILL.md`. Detection
 of behavior change is the gate; loading `tdd` is the lens; whether
 to write a test follows from the AC tag, not from this skill. See
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
@@ -226,12 +228,12 @@ parse `/tmp/slice-$ARGUMENTS.md` into `AC<n>\t<tag>\t<text>`
 records. The extractor itself hard-errors and logs
 `contract_violation` on any untagged AC — abort with
 `ROUTE_HEAVY: untagged AC — re-run prd-to-issues / triage-issue`
-in that case. Re-evaluate every parsed tag against the heuristic
-ladder in
-[../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
-Disagreement with the issue body → re-tag silently for this run
-and log `behavior_change_override` with `<ac> <old>→<new>
-<reason>` as evidence.
+in that case. Re-evaluate every parsed tag against the classifier
+in
+[../../references/behavior-change-signal.md](../../references/behavior-change-signal.md#heuristic-ladder).
+Disagreement with the issue body → re-tag for this run before any
+edit for that AC, and log `behavior_change_override` with
+`<ac> <old>→<new> <reason>` as evidence.
 
 **Planner-vs-shipper cross-check (when plan-light is current).** If
 `PLAN_BEHAVIOR_ACS` was populated in Phase 0.5, compare it
@@ -245,10 +247,14 @@ absent, this cross-check is skipped.
 Per-AC gate based on the tag:
 
 - **`(behavior)` AC** — failing test → minimal code → green →
-  refactor (`clean-code`) → commit. RED-first is mandatory.
-- **`(structural)` AC** — skip RED. Run the existing suite; it MUST
-  stay green. MUST NOT delete tests covering behavior. Commit.
+  refactor (`clean-code`) → commit. Done only per
+  [Behavioral completion](../../references/behavior-change-signal.md#behavioral-completion).
+- **`(structural)` AC** — skip RED. Meet
+  [Structural completion](../../references/behavior-change-signal.md#structural-completion).
+  Commit.
 
+Every per-AC commit passes the
+[before-commit checkpoint](../../references/behavior-change-signal.md#verification-checkpoints).
 For each AC in order, follow the gate above. Names, shapes, layouts
 match `## Conventions (from PRD)` verbatim — on conflict, stop and
 hand off to `/stenswf:plan` + `/stenswf:ship`. Log
@@ -291,9 +297,15 @@ captures rejected alternatives.
 
 Same session, no subagent. Orthogonal to `clean-code`:
 
-- **AC → test mapping.** Each `(behavior)` AC has a test proving it.
-  Missing → add. Each `(structural)` AC has the existing suite still
-  green; MUST NOT have deleted any test covering behavior.
+- **AC → evidence mapping.** Each `(behavior)` AC meets
+  [Behavioral completion](../../references/behavior-change-signal.md#behavioral-completion);
+  a missing test without an approved decision → recover per
+  [Missed-RED recovery](../../references/behavior-change-signal.md#missed-red-recovery).
+  Each `(structural)` AC meets
+  [Structural completion](../../references/behavior-change-signal.md#structural-completion).
+  The
+  [coverage invariant](../../references/behavior-change-signal.md#coverage-invariant)
+  holds.
 - **Convention drift.** Grep diff for new symbols; confirm every new
   module path, function name, class name, and field set matches
   `## Conventions (from PRD)` verbatim. Drift → fix or hand off.
@@ -306,32 +318,27 @@ Same session, no subagent. Orthogonal to `clean-code`:
   [../../references/decision-escalation.md](../../references/decision-escalation.md).
   Broken tests feed the bad-test audit below. The reference owns the
   safe/contentious test and the never-override rule.
-- **Untested behavior change (irrefutable backstop).** Diff-grep for
-  new/changed exported symbols, signatures, error exits
-  (`raise|throw|return Err|return nil|panic(`), public endpoints,
-  CLI flags, config keys, persisted shapes. Any uncovered → fail
-  rubberduck. This check overrides the per-AC gate: a `(structural)`
-  AC tag does NOT exempt new exported behavior from coverage. Per
-  [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
-- **Bad-test audit (refactor-time diagnostic).** For any test that
-  broke during the rubberduck refactor, classify as **legitimate**
-  (refactor changed observable behavior) or
-  **implementation-coupled** (mocked an internal collaborator,
-  asserted on private state, queried internal storage instead of
-  the public interface, or re-implemented production logic in
-  fixture form). Implementation-coupled: rewrite to the public
-  interface or delete with one-line justification appended to
-  `lite-notes.md`'s `## Assumptions (ship-light)` section. **No
-  green-by-deletion of a behavior test** — behavior coverage MUST
-  NOT drop.
+- **Bad-test audit.** Classify any test that broke during the
+  rubberduck refactor per the
+  [bad-test audit](../../references/behavior-change-signal.md#bad-test-audit-refactor-time-diagnostic).
+  Implementation-coupled: rewrite to the public interface or delete,
+  with a one-line justification appended to `lite-notes.md`'s
+  `## Assumptions (ship-light)` section. **No green-by-deletion.**
 - **Leftover smell.** Grep diff for
   `TODO|FIXME|print(|console\.log|debugger` and commented-out blocks.
 
-If anything was fixed, re-run tests+lint, then commit:
+**Self-critique commit.** After all of the above, stage and commit per
+the
+[before-commit checkpoint](../../references/behavior-change-signal.md#verification-checkpoints).
+Phase 4's
+[delivery checkpoint](../../references/pr-ci-merge.md#delivery-checkpoint)
+then checks the whole candidate; its semantic backstop overrides the
+per-AC gate. Commit only when something is staged:
 
 ```bash
+git add <every intended path, new files included>
 DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ARGUMENTS")
-git commit -am "refactor(<scope>): self-critique pass" \
+git commit -m "refactor(<scope>): self-critique pass" \
            -m "$(printf 'Refs: #%s\n%s' "$ARGUMENTS" "$DEC")"
 ```
 
@@ -359,7 +366,8 @@ fi
 
 ## Phase 4 — Push and PR
 
-Final test + lint must pass (or `lint-escape`-justified).
+The shared procedure below passes the delivery checkpoint before it
+pushes: full suite and lint (or `lint-escape`-justified).
 
 **Drift anchor for direct path.** When `ship-light` was invoked
 directly (no prior `plan-light` run), seed a minimal anchor so later
@@ -426,8 +434,9 @@ Then run the shared PR+CI procedure with `CI_MAX_CYCLES=2` and
 
 ## Phase 5 — CI (via shared procedure)
 
-`gh pr checks --watch`. Green → done. Red → up to 2 fix cycles per
-[pr-ci-merge.md](../../references/pr-ci-merge.md). On cap reached,
+`gh pr checks --watch`. Green, with each deferred CI-only check
+confirmed per the [CI loop](../../references/pr-ci-merge.md#ci-loop) →
+done. Red → up to 2 fix cycles there. On cap reached,
 post `CI_BLOCKER (ship-light cap reached)` and log `tool_failure`.
 
 `ship-light` does NOT wait for merge — user handles async.

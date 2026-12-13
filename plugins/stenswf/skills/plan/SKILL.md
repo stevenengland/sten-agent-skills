@@ -127,9 +127,8 @@ Record:
   to parse the section into `AC<n>\t<tag>\t<text>` records (IDs are
   positional). The extractor itself hard-errors and logs
   `contract_violation` on any untagged AC — stop and surface to
-  the user. Re-validate each parsed tag against the heuristic
-  ladder in
-  [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md);
+  the user. Re-validate each parsed tag against the classifier in
+  [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md#heuristic-ladder);
   on disagreement with the issue body, **rewrite the issue body via
   `gh issue edit` so it remains the canonical source** (a comment
   alone is NOT sufficient — the body must reflect the corrected
@@ -146,16 +145,16 @@ Record:
   ```bash
   MM=$(get_fm migration_mode /tmp/slice-$ARGUMENTS.md)
   case "$MM" in
-    behavior-preserving) AMBIGUOUS_DEFAULT=structural ;; # rule 4 stronger
-    contract-changing)   AMBIGUOUS_DEFAULT=behavior   ;; # rule 3 stronger
-    "")                  AMBIGUOUS_DEFAULT=behavior   ;; # default rule 5
+    behavior-preserving) FALLBACK_TAG=structural ;; # invariant-preservation signal weighs more
+    contract-changing)   FALLBACK_TAG=behavior   ;; # public-symbol signal weighs more
+    "")                  FALLBACK_TAG=behavior   ;; # the classifier's plain fallback
   esac
   ```
 
-  When the heuristic falls through to rule 5 ("default on ambiguity"),
-  use `$AMBIGUOUS_DEFAULT` instead of the bare `behavior` default.
+  When the classifier cannot tell after clarifying, use
+  `$FALLBACK_TAG` instead of the bare `behavior` fallback.
   Producer tags still win where they are unambiguous — the bias only
-  shifts the rule-5 fallback.
+  shifts the fallback.
 
   Mirror every AC into `manifest.json` `tasks[].acs[]` with
   `behavior_change` set per the (re-validated) tag, per
@@ -275,7 +274,9 @@ append one entry to `.stenswf/$ARGUMENTS/decisions.md` (category
 instruct skipping tests for ACs annotated `(behavior)`, (b) remove
 `tdd` from any SKILLS TO LOAD list, (c) accept `manual check` or
 "rely on existing suite" as completion evidence for a `(behavior)`
-AC, or (d) emit guidance that contradicts `tdd/SKILL.md`. Detection
+AC, unless an explicitly approved verification decision records
+what was verified, how, and what uncertainty remains, or (d) emit
+guidance that contradicts `tdd/SKILL.md`. Detection
 of behavior change is the gate; loading `tdd` is the lens; whether
 to write a test follows from the AC tag, not from this skill. See
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).

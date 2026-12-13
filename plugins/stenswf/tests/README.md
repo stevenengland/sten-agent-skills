@@ -112,6 +112,15 @@ Dev-only. Not packaged for end users.
   check for subagent tiers: the shared reference's rules and the tier link at
   each dispatch point. Whether callers pick sensible tiers, and whether
   quality holds at lower tiers, needs a live run.
+- Behavior-change classifier and tdd scope — no shell test. The classifier
+  (`references/behavior-change-signal.md`) and the tdd `## Scope` and
+  `## Anti-Pattern: Ceremony tests` sections change agent decisions, so
+  they are checked by [`scenarios/tdd-scope.md`](scenarios/tdd-scope.md):
+  eighteen scenarios with the expected tag and verification, answered by a
+  read-only model reading of the instructions.
+
+  **Not covered:** a live workflow run. Pinning the wording in a shell test
+  would be the ceremony test the section warns against.
 - [`review-scenarios/`](review-scenarios/README.md) — sample diffs with the
   verdict a good reviewer should reach. Not part of the bash suite: run them
   by hand, per their README, whenever the reviewer instructions change.

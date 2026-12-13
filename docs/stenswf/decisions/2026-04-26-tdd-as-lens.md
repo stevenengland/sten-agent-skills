@@ -36,6 +36,13 @@ Refs: `plugins/stenswf/references/behavior-change-signal.md`,
    from any SKILLS TO LOAD list, accept `manual check` as
    completion evidence for a `(behavior)` AC, or contradict
    `tdd/SKILL.md`.
+
+   > **Amended 2026-12-12 (PR #80, D29).** Clause (c) now reads:
+   > accept `manual check` or "rely on existing suite" as completion
+   > evidence for a `(behavior)` AC, unless an explicitly approved
+   > verification decision records what was verified, how, and what
+   > uncertainty remains. See
+   > [No meaningful automated test](../../../plugins/stenswf/references/behavior-change-signal.md#no-meaningful-automated-test).
 2. Behavior-change signal lives at
    `plugins/stenswf/references/behavior-change-signal.md` —
    single source of truth for tag syntax, heuristic ladder, and

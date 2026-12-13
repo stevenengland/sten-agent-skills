@@ -4,7 +4,9 @@
 instruct skipping tests for ACs annotated `(behavior)`, (b) remove
 `tdd` from any SKILLS TO LOAD list, (c) accept `manual check` or
 "rely on existing suite" as completion evidence for a `(behavior)`
-AC, or (d) emit guidance that contradicts `tdd/SKILL.md`. Detection
+AC, unless an explicitly approved verification decision records
+what was verified, how, and what uncertainty remains, or (d) emit
+guidance that contradicts `tdd/SKILL.md`. Detection
 of behavior change is the gate; loading `tdd` is the lens; whether
 to write a test follows from the AC tag, not from this skill. See
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
@@ -42,6 +44,20 @@ Recompute per dispatch — task N+1 must not repeat what task N's commit
 already recorded, and the script derives that from the log the previous
 subagent just wrote to.
 
+[Structural completion](../../references/behavior-change-signal.md#structural-completion)
+is static, so it lives in `stable-prefix.md` (see
+[plan-artifact-schemas.md](../../references/plan-artifact-schemas.md#stable-prefixmd)).
+A prefix generated before that change lacks the `STRUCTURAL COMPLETION`
+block. For such a plan only, compute the block once, before the first
+dispatch, and paste the same text into every tail:
+
+```bash
+grep -q '^STRUCTURAL COMPLETION' "$D/stable-prefix.md" || SC=$(
+  source ../../scripts/extractors.sh
+  extract_section 'Structural completion' ../../references/behavior-change-signal.md
+  extract_section 'Coverage invariant'    ../../references/behavior-change-signal.md)
+```
+
 ```
 $(cat .stenswf/$ARGUMENTS/stable-prefix.md)
 
@@ -52,40 +68,64 @@ TASK_FILE: .stenswf/$ARGUMENTS/tasks/T<id>.md
 --- BEHAVIOR FLAGS ---
 BEHAVIOR_CHANGE_ACS: <space-separated AC ids whose tag is (behavior)>
 STRUCTURAL_ACS:      <space-separated AC ids whose tag is (structural)>
-RULE: For each (behavior) AC, load tdd and follow RED-first.
-      For each (structural) AC, skip RED; run existing tests;
-      MUST NOT delete tests covering behavior.
+RULE: For each (behavior) AC, load tdd and follow RED-first; it is
+      done only per behavior-change-signal.md#behavioral-completion.
+      For each (structural) AC, skip RED; meet STRUCTURAL
+      COMPLETION.
 LOCAL-ID RULE: Never write AC<n>/F<n>/D<n> codes into source, comments,
       test names, or the commit subject — they are local-only and
       unresolvable to a later reader. Describe the behavior in plain
       language. Codes are allowed only in commit trailers (Refs:, etc.).
+--- STRUCTURAL COMPLETION ---
+<the $SC block computed above, verbatim; omit this whole section when
+ the prefix already carries it>
 --- COMMIT TRAILERS ---
 <the $DEC block computed above, verbatim; omit this whole section when empty>
 
-RE-VALIDATE: Before writing any test, re-evaluate AC tags against
-      the Done-when text and the files you have read. The current
+RE-VALIDATE: Before any test or implementation edit, re-evaluate AC
+      tags against the Done-when text and the files you have read. The current
       tag for each AC is derivable from the lists above
       (BEHAVIOR_CHANGE_ACS → `behavior`, STRUCTURAL_ACS →
       `structural`). If you disagree with the manifest, emit one
         BEHAVIOR_CHANGE_OVERRIDE: <ac> <old>→<new> <one-sentence reason>
       line per disagreement at the END of the success report (after
       `tests:`), where <old> and <new> are each `behavior` or
-      `structural`. The orchestrator merges each override into the
-      manifest. Omit entirely when no overrides fire.
+      `structural`; a downgrade stops first, per the LIVE TAG RULE.
+      The orchestrator merges each override into the manifest. Omit
+      entirely when no overrides fire.
+
+LIVE TAG RULE: The live per-AC tag always governs execution,
+      regardless of where it changed (the orchestrator's re-tag before
+      this dispatch, or your RE-VALIDATE). Adapt stale fragments:
+      behavior → RED–GREEN–REFACTOR; structural → implement directly
+      and meet STRUCTURAL COMPLETION. Supply missing steps and checks
+      before editing. Adapt the fragment's Files list and `git add`
+      paths too (drop a test path you no longer write; add one you now
+      write). The commit type describes the actual change, not the tag
+      (a behavioral CI change stays `ci:`); where the `commit`
+      attribute no longer fits, your adapted subject overrides it.
+      Trailers stay as given. Your own re-tag: structural → behavior,
+      upgrade at once, go RED-first and report the override. Never
+      downgrade silently: for behavior → structural, edit nothing for
+      that AC; stop with DECISION_NEEDED whose Decision is the
+      BEHAVIOR_CHANGE_OVERRIDE line, so the orchestrator reclassifies
+      before you edit. Only its re-tag drops RED.
 
 FETCH YOUR TASK FRAGMENT (do this first):
 
   cat .stenswf/$ARGUMENTS/tasks/T<id>.md
 
-Execute the extracted task block exactly as written. It is fully
-self-contained: test code, paths, commands, Done-when, commit message.
+Execute the extracted task block as written, adapted per the LIVE TAG
+RULE wherever a fragment's steps disagree with the live tag. It is
+fully self-contained: test code, paths, commands, Done-when, commit
+message.
 
 At the end, commit with a `Refs: #$ARGUMENTS T<id>` trailer (full
 commit-message spec at
 [../../references/conventional-commits.md](../../references/conventional-commits.md)):
 
   git add <paths from Files>
-  git commit -m "<commit attribute verbatim>" -m "Refs: #$ARGUMENTS T<id>"
+  git commit -m "<commit attribute, or its LIVE TAG RULE adaptation>" -m "Refs: #$ARGUMENTS T<id>"
 
 If your prompt carried a COMMIT TRAILERS section, append those lines to
 the SAME paragraph as `Refs:` — no blank line between them, or `Refs:`
@@ -99,12 +139,13 @@ output):
 
   TASK_REPORT T<id> DONE <sha>
   files: <space-separated list>
-  tests: <N passed>
+  tests: <N passed>[; deferred: <CI-only check> ...]
   BEHAVIOR_CHANGE_OVERRIDE: <ac> <old>→<new> <one-sentence reason>
   BEHAVIOR_CHANGE_OVERRIDE: <ac> <old>→<new> <one-sentence reason>
 
-Emit one `BEHAVIOR_CHANGE_OVERRIDE` line per AC where re-evaluation
-disagreed with the manifest's tag. Omit entirely when no overrides
+Name an applicable check that runs only in CI as `deferred:` on the
+tests line, never as passed. Emit one `BEHAVIOR_CHANGE_OVERRIDE` line
+per AC where re-evaluation disagreed with the manifest's tag. Omit entirely when no overrides
 fire — the 3 fixed lines remain the silent-success default.
 
 On failure (BLOCKED) use the verbose form:
@@ -146,7 +187,7 @@ above is the only way it should touch the plan.
 
 When the orchestrator works a task in its own session, it takes the tail it
 would have dispatched as its own instructions: the BEHAVIOR FLAGS,
-RE-VALIDATE, the task fragment, and the commit with `Refs:` and the
+RE-VALIDATE, the LIVE TAG RULE, the task fragment, and the commit with `Refs:` and the
 COMMIT TRAILERS. It writes the same `TASK_REPORT` for itself — including any
 `DECISION_NEEDED` stop — and runs 1b and 1c on it unchanged. After an ASK is
 answered, it resumes inline with the chosen alternative; it re-dispatches only
@@ -176,6 +217,11 @@ when an eligible worker now exists.
   → PARK: write the `DECISION_NEEDED` block to the PR body (or an issue comment
   if no PR exists yet) + a pending
   `parked` anchor in `decisions.md`, and stop with `PARKED: <decision>`.
+  A Decision that is a `BEHAVIOR_CHANGE_OVERRIDE` downgrade is a tag
+  question, not a user question: the orchestrator settles it with the
+  [classifier](../../references/behavior-change-signal.md#classifier),
+  unclear tags included, applies any change per the override check
+  below, then re-dispatches.
 - [ ] **Behavior-change override.** Scan the report tail for
   `BEHAVIOR_CHANGE_OVERRIDE: <ac> <old>→<new> <reason>` lines, where
   `<old>` and `<new>` are each `behavior` or `structural`. For each:

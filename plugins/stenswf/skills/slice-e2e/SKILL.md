@@ -56,8 +56,9 @@ Pipeline for slice issue $ARGUMENTS:
 instruct skipping tests for ACs annotated `(behavior)`, (b) remove
 `tdd` from any SKILLS TO LOAD list (it appears in every dispatched
 subagent's SKILLS list), (c) accept `manual check` or "rely on
-existing suite" as completion evidence for a `(behavior)` AC, or
-(d) emit guidance that contradicts `tdd/SKILL.md`. Detection of
+existing suite" as completion evidence for a `(behavior)` AC,
+unless an explicitly approved verification decision records what
+was verified, how, and what uncertainty remains, or (d) emit guidance that contradicts `tdd/SKILL.md`. Detection of
 behavior change is the gate; loading `tdd` is the lens; whether to
 write a test follows from the AC tag, not from this skill. See
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
@@ -220,7 +221,7 @@ A plan-light artifact is on disk at .stenswf/$ARGUMENTS/plan-light.md
 Consume it as advisory implementation guidance per ship-light's
 Phase 0.5 detection block. Issue body acceptance criteria remain
 authoritative for "done." Re-validate every AC tag against the
-heuristic ladder; untagged ACs are a hard contract_violation.
+classifier; untagged ACs are a hard contract_violation.
 
 Your FINAL line of output must be exactly one of:
   PR_OPENED <pr-url>
