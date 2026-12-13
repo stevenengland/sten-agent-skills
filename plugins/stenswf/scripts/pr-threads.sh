@@ -211,10 +211,11 @@ prd_target() {
 # Append a `Closes #<n>` line per issue to an open PR's body.
 #   prd_pr_close <pr> <issue>...
 prd_pr_close() {
-  local pr="$1" f; shift
+  local pr="$1" f body; shift
   [ $# -gt 0 ] || return 0
+  body=$(gh pr view "$pr" --json body -q .body) || return 1
   f=$(mktemp)
-  { gh pr view "$pr" --json body -q .body; printf 'Closes #%s\n' "$@"; } > "$f"
+  { printf '%s\n' "$body"; printf 'Closes #%s\n' "$@"; } > "$f"
   gh pr edit "$pr" --body-file "$f"; local rc=$?
   rm -f "$f"; return $rc
 }

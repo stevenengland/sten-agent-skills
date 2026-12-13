@@ -156,7 +156,7 @@ case "\$1 \$2" in
     elif printf '%s' "\$args" | grep -q 'closingIssuesReferences'; then
       cat "\$CLOSES"
     elif printf '%s' "\$args" | grep -q -- '--json body'; then
-      cat "\$WORK/pr-body"
+      [ -f "\$WORK/body-read-fails" ] && exit 1; cat "\$WORK/pr-body"
     elif printf '%s' "\$args" | grep -q 'author'; then
       cat "\$AUTHOR"
     elif printf '%s' "\$args" | grep -q 'comments'; then
@@ -518,6 +518,10 @@ printf 'Why.\n\nCloses #54\n' > "$WORK/pr-body"
 prd_pr_close 90 55 53
 assert_eq "prd_pr_close appends a Closes line per issue to the PR body" \
   "$(cat "$WORK/pr-body")" "$(printf 'Why.\n\nCloses #54\nCloses #55\nCloses #53')"
+touch "$WORK/body-read-fails"
+prd_pr_close 90 58 && fail "prd_pr_close fails when the body cannot be read" || ok "prd_pr_close fails when the body cannot be read"
+assert_eq "and leaves the PR body untouched" "$(cat "$WORK/pr-body")" "$(printf 'Why.\n\nCloses #54\nCloses #55\nCloses #53')"
+rm "$WORK/body-read-fails"
 
 # --- assert_pr_branch guards the sole writer ------------------------------
 assert_pr_branch 77 >/dev/null 2>&1 && ok "assert_pr_branch passes on the PR's branch" || fail "assert_pr_branch passes on the PR's branch"
