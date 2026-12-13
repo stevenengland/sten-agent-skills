@@ -88,7 +88,7 @@ cat > "$WORK/git" <<GITEOF
 case "\$*" in
   "rev-parse --abbrev-ref HEAD"|"branch --show-current") cat "$BRANCH" ;;
   "ls-remote --exit-code --heads origin "*)   # branches on origin, one per line
-    grep -qx -- "\${!#}" "$WORK/remote-heads" 2>/dev/null ;;
+    grep -qx -- "\${!#}" "$WORK/remote-heads" 2>/dev/null || exit 2 ;;
   "rev-parse HEAD")              cat "$LOCALSHA" ;;
   # What the PR ref resolved to. Normally the PR head; the suite can point
   # it elsewhere to stand in for a ref that fetched the wrong commit.
@@ -130,14 +130,18 @@ flagval() { local want="\$1" prev=""; shift; for a in "\$@"; do [ "\$prev" = "\$
 
 case "\$1 \$2" in
   "repo view")
-    echo "octo-org octo-repo" ;;                       # owner name (-q)
+    case "\$args" in *defaultBranchRef*) echo main ;; *) echo "octo-org octo-repo" ;; esac ;;
   "api user")
     cat "\$ME" ;;
   "api repos/"*)                                       # one issue's body or title
     n=\${2##*/}; f=body; case "\$args" in *.title*) f=title ;; esac
     jq -r --arg n "\$n" --arg f "\$f" '.[\$n][\$f]' "\$ISSUES" ;;
-  "pr list")                                           # open PRs: number, headRefName
-    jq -r "\$(flagval -q "\$@")" "\$WORK/open-prs.json" ;;
+  "pr list")                    # open PRs as JSON; merged PRs of one head, counted
+    [ -f "\$WORK/prlist-fail" ] && { echo "HTTP 502" >&2; exit 1; }
+    case "\$args" in
+      *"--state merged"*) grep -cxF -- "\$(flagval --head "\$@")" "\$WORK/merged-heads" || : ;;
+      *) cat "\$WORK/open-prs.json" ;;
+    esac ;;
   "api --paginate")                                    # a parent's sub-issues
     [ -f "\$WORK/subs-fail" ] && exit 1; n=\${3%/sub_issues}; n=\${n##*/}
     jq -c --arg n "\$n" '. as \$all | (.[\$n].subs // []) | map({number: ., state: \$all[tostring].state,
@@ -492,35 +496,51 @@ assert_eq "and resolve_issue still agrees" "$(resolve_issue 77)" "121"
 # Issues as above, plus titles; PRD 53 has open slices 54, 55, 58.
 jq '."53".title = "One PR per PRD!"' "$ISSUES" > "$ISSUES.t" && mv "$ISSUES.t" "$ISSUES"
 tgt() { prd_target "$1" 2>"$WORK/tgt.err"; }
-printf 'main\n' > "$BRANCH"; echo '[]' > "$WORK/open-prs.json"; : > "$WORK/remote-heads"
+# openpr <number> <head> <base> <closes...>: one open PR, appended to the list.
+openpr() { local n=$1 h=$2 b=$3; shift 3
+  jq --argjson n "$n" --arg h "$h" --arg b "$b" --args '. + [{number: $n, headRefName: $h, baseRefName: $b,
+    closingIssuesReferences: [$ARGS.positional[] | {number: tonumber}]}]' "$@" < "$WORK/open-prs.json" > "$WORK/open-prs.t" \
+    && mv "$WORK/open-prs.t" "$WORK/open-prs.json"; }
+printf 'main\n' > "$BRANCH"; echo '[]' > "$WORK/open-prs.json"; : > "$WORK/remote-heads"; : > "$WORK/merged-heads"
 assert_eq "the first slice of a PRD opens a PR on impl/<PRD>-<slug>" \
   "$(tgt 54)" '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":null,"closes":[54]}'
 assert_eq "a slice with no prd_ref keeps slice scope (no output)" "$(tgt 121)" ""
 
-echo '[{"number":90,"headRefName":"impl/53-one-pr-per-prd"},{"number":91,"headRefName":"impl/530-x"}]' > "$WORK/open-prs.json"
-printf '54\n' > "$CLOSES"
+openpr 90 impl/53-one-pr-per-prd main 54; openpr 91 impl/530-x main 54
+openpr 92 impl/53-elsewhere main 121; openpr 93 impl/53-release release 54
 assert_eq "a later slice reuses the PRD's open PR and adds itself" \
   "$(tgt 55)" '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":90,"closes":[55]}'
-printf '54\n55\n' > "$CLOSES"
+echo '[]' > "$WORK/open-prs.json"; openpr 90 impl/53-one-pr-per-prd main 54 55
 assert_eq "the last open slice also closes the PRD" \
   "$(tgt 58)" '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":90,"closes":[58,53]}'
 assert_eq "a slice already in the PR adds nothing" "$(tgt 55 | jq -c .closes)" '[]'
 
-printf '%s\n' 101 102 103 104 105 106 107 108 109 110 > "$CLOSES"
+openpr 94 impl/53-one-pr-per-prd-2 main 56
+tgt 55 >/dev/null && fail "two open PRs of one PRD are refused" || ok "two open PRs of one PRD are refused"
+assert_match "as ambiguous, naming both" "$(cat "$WORK/tgt.err")" "ROUTE_HEAVY: PRD #53 has several open PRs (#90 #94)"
+touch "$WORK/prlist-fail"
+tgt 55 >/dev/null && fail "a failed PR lookup is an error, not no PR" || ok "a failed PR lookup is an error, not no PR"
+rm "$WORK/prlist-fail"
+
+echo '[]' > "$WORK/open-prs.json"; openpr 90 impl/53-one-pr-per-prd main 54 101 102 103 104 105 106 107 108 109
 tgt 55 >/dev/null && fail "an eleventh closing reference is refused" || ok "an eleventh closing reference is refused"
 assert_match "naming the merge and the rollover branch" "$(cat "$WORK/tgt.err")" \
   "PR #90 already closes 10 issues; GitHub links at most ten — merge it, then the next slice opens the next free impl/53-one-pr-per-prd-<k>"
-echo '[{"number":90,"headRefName":"impl/53-old-runs"}]' > "$WORK/open-prs.json"
+echo '[]' > "$WORK/open-prs.json"; openpr 90 impl/53-old-runs main 54 101 102 103 104 105 106 107 108 109
 tgt 55 >/dev/null
 assert_match "a PR opened under an older title names the same rollover" "$(cat "$WORK/tgt.err")" \
   "then the next slice opens the next free impl/53-one-pr-per-prd-<k>"
-echo '[{"number":90,"headRefName":"impl/53-one-pr-per-prd"}]' > "$WORK/open-prs.json"
-printf '%s\n' 54 55 101 102 103 104 105 106 107 > "$CLOSES"
+echo '[]' > "$WORK/open-prs.json"; openpr 90 impl/53-one-pr-per-prd main 54 55 101 102 103 104 105 106 107
 tgt 58 >/dev/null && fail "the last slice needs room for the PRD as well" || ok "the last slice needs room for the PRD as well"
 
 echo '[]' > "$WORK/open-prs.json"; printf 'impl/53-one-pr-per-prd\nimpl/53-one-pr-per-prd-2\n' > "$WORK/remote-heads"
 assert_eq "after a merge the next slice rolls over to the first free -<k>" \
   "$(tgt 55 | jq -r .branch)" "impl/53-one-pr-per-prd-3"
+: > "$WORK/remote-heads"; printf 'impl/53-one-pr-per-prd\n' > "$WORK/merged-heads"
+printf 'impl/53-one-pr-per-prd\n' > "$BRANCH"
+assert_eq "still checked out on a merged, deleted branch, the next slice rolls over" \
+  "$(tgt 55 | jq -r .branch)" "impl/53-one-pr-per-prd-2"
+: > "$WORK/merged-heads"
 
 printf 'impl/60-other\n' > "$BRANCH"
 tgt 54 >/dev/null && fail "another PRD's branch is refused" || ok "another PRD's branch is refused"

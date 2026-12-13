@@ -83,12 +83,15 @@ that will actually ship:
 With `stenswf_config prScope` = `prd`, a slice with a `prd_ref` ships on its
 PRD's branch and PR; otherwise nothing below applies. `prd_target`
 (`../../scripts/pr-threads.sh`) resolves `{prd, branch, pr, closes}`: the
-PRD's open PR or a new `impl/<PRD>-<slug>[-<k>]`, and the issues this slice
+PRD's open PR (an `impl/<PRD>-*` PR into the default branch that closes the PRD
+or a slice of it) or a new `impl/<PRD>-<slug>[-<k>]`, never a branch whose PR
+merged, and the issues this slice
 adds to its closing references: itself, plus the PRD once no other slice is
 open (never when the PRD has no sub-issues), so the PRD's last PR closes it.
 The PR still targets the default branch, the only one whose closing keywords
 GitHub reads. It refuses another PRD's branch and an eleventh closing
-reference (GitHub links at most ten), each with a `ROUTE_HEAVY` message.
+reference (GitHub links at most ten), and several open PRs of the PRD, each
+with a `ROUTE_HEAVY` message.
 
 Establish the branch in place of the caller's slice-scope one:
 

@@ -160,7 +160,7 @@ pr_context() {
 # closes}, per ../references/pr-ci-merge.md#prd-scope; nothing without a prd_ref.
 #   prd_target <slice>
 prd_target() {
-  local n="$1" prd cur base pr head have subs left br k=2 closes
+  local n="$1" prd cur base def prs cands pr="" head="" have="" subs left br="" k=2 closes rc
   prd=$(gh api "repos/{owner}/{repo}/issues/$n" -q .body | get_fm prd_ref /dev/stdin) || return 1
   [ -n "$prd" ] || return 0
   cur=$(git branch --show-current)
@@ -171,12 +171,24 @@ prd_target() {
   fi
   base="impl/$prd-$(gh api "repos/{owner}/{repo}/issues/$prd" -q .title \
     | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-' | cut -c1-40)"
-  read -r pr head < <(gh pr list --state open --limit 200 --json number,headRefName \
-    -q "map(select(.headRefName | startswith(\"impl/$prd-\")))[0] // empty | \"\(.number) \(.headRefName)\"")
-  have=""; [ -z "$pr" ] || have=$(gh pr view "$pr" --json closingIssuesReferences \
-    -q '.closingIssuesReferences[].number')
   subs=$(gh api --paginate "repos/{owner}/{repo}/issues/$prd/sub_issues" \
     --jq '.[] | "\(.number) \(.state)"') || return 1
+  def=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name) || return 1
+  prs=$(gh pr list --state open --limit 200 \
+    --json number,headRefName,baseRefName,closingIssuesReferences) || return 1
+  # A candidate is an impl/<PRD>-* PR into the default branch that closes the
+  # PRD or one of its slices.
+  cands=$(jq -r --arg p "impl/$prd-" --arg def "$def" \
+    --argjson own "$( { awk '{ print $1 }' <<<"$subs"; echo "$prd"; } | jq -s 'map(select(. != null))')" '
+    .[] | select((.headRefName | startswith($p)) and .baseRefName == $def
+      and any(.closingIssuesReferences[].number; . as $x | $own | index($x)))
+    | "\(.number) \(.headRefName) \([.closingIssuesReferences[].number] | join(","))"' <<<"$prs") || return 1
+  if [ "$(grep -c . <<<"$cands")" -gt 1 ]; then
+    printf 'ROUTE_HEAVY: PRD #%s has several open PRs (%s); close all but one\n' \
+      "$prd" "$(cut -d' ' -f1 <<<"$cands" | sed 's/^/#/' | paste -sd' ' -)" >&2
+    return 1
+  fi
+  read -r pr head have <<<"$cands"; have=${have//,/ }
   left=$(awk '$2 == "open" { print $1 }' <<<"$subs" | grep -vxF -f <(printf '%s\n' "$n" $have))
   # No sub-issues means the slices are unknown: never close the PRD then.
   closes="$n"; [ -n "$left" ] || [ -z "$subs" ] || closes="$n $prd"
@@ -188,15 +200,32 @@ prd_target() {
         "$pr" "$(printf '%s\n' $have | grep -c .)" "$base" >&2
       return 1
     fi
-  elif [[ "$cur" == impl/"$prd"-* ]]; then
-    br=$cur
   else
-    br=$base
-    while git ls-remote --exit-code --heads origin "$br" >/dev/null; do br="$base-$k"; k=$((k + 1)); done
+    # Reuse the checked-out PRD branch unless its PR merged; otherwise take the
+    # first name neither on origin nor the head of a merged PR.
+    if [[ "$cur" == impl/"$prd"-* ]]; then
+      _head_merged "$cur"; rc=$?; [ "$rc" -ne 2 ] || return 1; [ "$rc" -eq 0 ] || br=$cur
+    fi
+    if [ -z "$br" ]; then
+      br=$base
+      while :; do
+        git ls-remote --exit-code --heads origin "$br" >/dev/null; rc=$?
+        [ "$rc" -eq 0 ] || [ "$rc" -eq 2 ] || return 1
+        if [ "$rc" -eq 2 ]; then _head_merged "$br"; rc=$?; [ "$rc" -ne 2 ] || return 1; [ "$rc" -eq 0 ] || break; fi
+        br="$base-$k"; k=$((k + 1))
+      done
+    fi
   fi
   jq -nc --argjson prd "$prd" --arg br "$br" --arg pr "$pr" --arg c "$closes" \
     '{prd: $prd, branch: $br, pr: ($pr | if . == "" then null else tonumber end),
       closes: ($c | split(" ") | map(select(. != "") | tonumber))}'
+}
+
+# Whether a merged PR has <branch> as its head: 0 yes, 1 no, 2 lookup failed.
+_head_merged() {
+  local c
+  c=$(gh pr list --state merged --head "$1" --json number -q length) || return 2
+  [ "${c:-0}" -gt 0 ]
 }
 
 # Append a `Closes #<n>` line per issue to an open PR's body.
