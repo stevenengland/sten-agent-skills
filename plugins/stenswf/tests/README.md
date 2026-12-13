@@ -25,6 +25,9 @@ Dev-only. Not packaged for end users.
 - [`config.test.sh`](config.test.sh) — the policy reader
   (`scripts/config.sh`): env, clone and global precedence, today's defaults,
   and unknown keys or invalid values failing with what is allowed.
+- [`ci-mode.test.sh`](ci-mode.test.sh) — `ciMode` wiring: `final_checks`
+  green, failed naming the checks, or discarded when the head moves; every
+  CI-watching skill linking the CI mode rules; and no workflow run cancelled.
 - [`run-record.test.sh`](run-record.test.sh) — the coordinated run record
   (`scripts/run-record.sh`): run and checkpoint ID formats, a fresh process
   resuming at the recorded phase, and an answer applied once — a repeated or
@@ -164,6 +167,7 @@ bash plugins/stenswf/tests/apply-verification.test.sh
 bash plugins/stenswf/tests/hitl-escape-hatch.test.sh
 bash plugins/stenswf/tests/publish-decisions.test.sh
 bash plugins/stenswf/tests/config.test.sh
+bash plugins/stenswf/tests/ci-mode.test.sh
 bash plugins/stenswf/tests/run-record.test.sh
 bash plugins/stenswf/tests/base-ref.test.sh
 bash plugins/stenswf/tests/dispatch.test.sh

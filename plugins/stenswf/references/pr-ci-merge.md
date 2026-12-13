@@ -169,6 +169,23 @@ jq --arg u "$PR_URL" '.pr.status="open" | .pr.url=$u' \
   "$D/manifest.json" > /tmp/m.json && mv /tmp/m.json "$D/manifest.json"
 ```
 
+## CI mode
+
+`stenswf_config ciMode` (`../../scripts/config.sh`) sets how much CI is watched:
+
+| Mode | `ship`, `ship-light` | `apply-loop` |
+|---|---|---|
+| `watch` (default) | the [CI loop](#ci-loop) | unchanged |
+| `final-only` | no CI loop; the report says CI is watched by `apply-loop` | after convergence, `final_checks "$PR" <head>` (`../../scripts/pr-threads.sh`) |
+| `skip` | no CI loop | no watch |
+
+`final_checks` watches only the converged head's required checks: `ci-green`,
+`ci-failed <checks>` (report it as the failure outcome, naming them), or
+`ci-discarded` when the head moved (drop the result). With `skip`, every final
+report says `CI is left to the caller`. Without a watch, deferred CI-only checks
+stay outstanding. No mode cancels a workflow run; superseded runs are the
+workflow's `concurrency` to cancel.
+
 ## CI loop
 
 Monitor `gh pr checks --watch`. On green, confirm each deferred

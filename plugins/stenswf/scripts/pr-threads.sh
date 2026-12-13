@@ -644,6 +644,26 @@ wait_for_change() {
   done
 }
 
+# Watch only the required checks of the converged head (`ciMode=final-only`).
+# Prints one line and returns its status: `ci-green <sha>` (0),
+# `ci-failed <sha> <check>[, <check>...]` (1), or
+# `ci-discarded <sha> head moved to <new>` (2) when a push replaced the head
+# the watch was for. Never cancels a run.
+#   final_checks <pr> <sha>
+final_checks() {
+  local pr="$1" sha="$2" failed head
+  gh pr checks "$pr" --required --watch >/dev/null 2>&1
+  failed=$(gh pr checks "$pr" --required --json name,bucket \
+    -q '[.[] | select(.bucket == "fail" or .bucket == "cancel") | .name] | join(", ")') \
+    || failed="required checks unreadable"
+  head=$(gh pr view "$pr" --json headRefOid -q .headRefOid)
+  if [ "$head" != "$sha" ]; then
+    printf 'ci-discarded %s head moved to %s\n' "$sha" "$head"; return 2
+  fi
+  [ -n "$failed" ] || { printf 'ci-green %s\n' "$sha"; return 0; }
+  printf 'ci-failed %s %s\n' "$sha" "$failed"; return 1
+}
+
 # Increment the loop's cycle counter and enforce the cap. Prints the new
 # cycle number; returns non-zero once it exceeds `LOOP_MAX_CYCLES`
 # (default 5), so the bound is an exit status the caller must handle

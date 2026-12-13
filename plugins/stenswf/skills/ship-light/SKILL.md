@@ -463,6 +463,7 @@ Then run the shared PR+CI procedure with `CI_MAX_CYCLES=2` and
 
 ## Phase 5 — CI (via shared procedure)
 
+Per [CI mode](../../references/pr-ci-merge.md#ci-mode); with `watch`:
 `gh pr checks --watch`. Green, with each deferred CI-only check
 confirmed per the [CI loop](../../references/pr-ci-merge.md#ci-loop) →
 done. Red → up to 2 fix cycles there. On cap reached,

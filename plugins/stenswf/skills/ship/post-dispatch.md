@@ -147,7 +147,8 @@ jq --arg sha "$(git rev-parse HEAD)" --arg r "${REPORT:-}" \
 ## Phase 4 — PR, CI Loop, Merge Wait
 
 Run the shared PR+CI+merge procedure with `CI_MAX_CYCLES=3` and
-`WAIT_FOR_MERGE=yes`. Full recipe:
+`WAIT_FOR_MERGE=yes`; the CI loop runs per
+[CI mode](../../references/pr-ci-merge.md#ci-mode). Full recipe:
 [../../references/pr-ci-merge.md](../../references/pr-ci-merge.md).
 
 **PR body — built by `visual-pr`.** Write the evidence sections to
