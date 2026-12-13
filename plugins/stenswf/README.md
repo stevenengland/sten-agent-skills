@@ -429,6 +429,7 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   ├── reasoning-effects.md
 │       │   └── wayfinder-map.md
 │       ├── scripts/                     ← Shared executables
+│       │   ├── config.sh
 │       │   ├── log-issue.sh
 │       │   ├── inherit-decisions.sh
 │       │   ├── extractors.sh
@@ -668,6 +669,31 @@ recomputes a sha256 over the issue body's `What to build` ∥
 ignored and `ship-light` proceeds from the issue body — no prompt, no
 deletion. The 4th section is absent (and so contributes nothing) on
 every slice the HITL escape hatch did not touch.
+
+## Policy configuration
+
+Personal settings live in git config section `stenswf` (the clone's, then
+your global one), never in a committed file. A non-empty `STENSWF_<KEY>`
+env var overrides both; with nothing set, stenswf behaves as before. Read
+them with `stenswf_config <key>` from
+[scripts/config.sh](scripts/config.sh); an unknown key or invalid value
+fails and names what is allowed.
+
+| Key | Values | Default | Env override |
+|---|---|---|---|
+| `publishPrBody` | `true`, `false` | `true` | `STENSWF_PUBLISH_PR_BODY` |
+| `publishIssueComment` | `true`, `false` | `true` | `STENSWF_PUBLISH_ISSUE_COMMENT` |
+| `publishTrailers` | `true`, `false` | `true` | `STENSWF_PUBLISH_TRAILERS` |
+| `idLabels` | `true`, `false` | `true` | `STENSWF_ID_LABELS` |
+| `ciMode` | `watch`, `final-only`, `skip` | `watch` | `STENSWF_CI_MODE` |
+| `baseRef` | any ref | unset (read the working tree) | `STENSWF_BASE_REF` |
+| `prScope` | `slice`, `prd` | `slice` | `STENSWF_PR_SCOPE` |
+
+The publishing keys are enforced where the text lands, by
+[scripts/publish-decisions.sh](scripts/publish-decisions.sh): `pr-body` and
+`pr` check `publishPrBody`, `issue` checks `publishIssueComment`, `trailer`
+checks `publishTrailers`. `render` is never gated, so the committed
+decisions excerpt still renders. Example: `git config stenswf.publishPrBody false`.
 
 ## Decision Anchor Contract
 
@@ -989,7 +1015,7 @@ Rules:
   lose exactly the decisions that are hardest to reconstruct — the
   Phase-1 interview calls. No PR exists yet at plan time, hence the
   comment.
-- **Render into `$PR_BODY_FILE` before `gh pr create`**, so the PR
+- **Append `pr-body` to `$PR_BODY_FILE` before `gh pr create`**, so the PR
   carries the block from its first render rather than needing a second
   API call.
 - **The upsert is idempotent.** It replaces its own
