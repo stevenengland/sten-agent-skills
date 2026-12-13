@@ -27,7 +27,7 @@ assert_eq()      { [ "$2" = "$3" ] && ok "$1" || { fail "$1"; printf '    expect
 assert_match()   { printf '%s' "$2" | grep -qF -- "$3" && ok "$1" || { fail "$1"; printf '    missing %q in: %s\n' "$3" "$2"; }; }
 assert_nomatch() { printf '%s' "$2" | grep -qF -- "$3" && { fail "$1"; printf '    unexpected %q in: %s\n' "$3" "$2"; } || ok "$1"; }
 
-WORK=$(mktemp -d)
+WORK=$(mktemp -d); git init -q "$WORK"
 trap 'rm -rf "$WORK"' EXIT
 
 # No publishing key set, whatever the developer's own config says: every mode

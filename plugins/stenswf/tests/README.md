@@ -29,6 +29,9 @@ Dev-only. Not packaged for end users.
   (`scripts/run-record.sh`): run and checkpoint ID formats, a fresh process
   resuming at the recorded phase, and an answer applied once — a repeated or
   unknown ID fails without touching the record.
+- [`repo-root.test.sh`](repo-root.test.sh) — the path rule's script half
+  (`scripts/repo-root.sh`): scripts called by absolute path from a
+  subdirectory act on the repo's top level, and fail outside git.
 - [`dispatch.test.sh`](dispatch.test.sh) — the coordinated dispatch helper
   (`scripts/dispatch.sh`): a new `stenswf-<N>-dispatch.XXXXXX` directory per
   call, and an item pending until its result is published or marked failed.
@@ -156,6 +159,7 @@ bash plugins/stenswf/tests/publish-decisions.test.sh
 bash plugins/stenswf/tests/config.test.sh
 bash plugins/stenswf/tests/run-record.test.sh
 bash plugins/stenswf/tests/dispatch.test.sh
+bash plugins/stenswf/tests/repo-root.test.sh
 bash plugins/stenswf/tests/coordination.test.sh
 bash plugins/stenswf/tests/show-me.test.sh
 bash plugins/stenswf/tests/visual-pr.test.sh

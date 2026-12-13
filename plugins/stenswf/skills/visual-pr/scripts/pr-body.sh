@@ -30,6 +30,7 @@
 # Every mode refuses a region that contains a marker line, and writes nothing.
 set -eu
 
+. "$(dirname -- "${BASH_SOURCE[0]}")/../../../scripts/repo-root.sh" || exit 1
 MARK_START='<!-- stenswf:visual-pr:start -->'
 MARK_END='<!-- stenswf:visual-pr:end -->'
 

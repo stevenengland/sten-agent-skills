@@ -35,6 +35,7 @@
 # absence is a context note, not an error.
 set -eu
 
+. "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" || exit 1
 . "$(dirname "$0")/config.sh"
 
 # Succeeds when the key allows publishing; an invalid value exits 1.

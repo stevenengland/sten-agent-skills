@@ -13,6 +13,7 @@
 # `delib_status` derives everything from it and `delib_move` is the only
 # writer.
 
+. "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" || return 1
 # The plugin root, resolved from this file's own location so the
 # bootstrap can name an installed skill without a hardcoded layout.
 _DELIB_HOME=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]:-.}")/.." 2>/dev/null && pwd -P)

@@ -16,6 +16,7 @@
 # All tracker access goes through the `gh` CLI so the host is swappable
 # and the functions are testable by injecting a fake `gh` on PATH.
 
+. "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" || return 1
 _WF_HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=./extractors.sh
 . "$_WF_HERE/extractors.sh"

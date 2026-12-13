@@ -5,6 +5,7 @@
 
 set -eu
 
+. "$(dirname -- "${BASH_SOURCE[0]}")/../../../scripts/repo-root.sh" || exit 1
 ARG="${1:-}"
 if [ -z "$ARG" ]; then
   echo "usage: plan-self-review.sh <issue-number>" >&2

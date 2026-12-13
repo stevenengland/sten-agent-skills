@@ -29,7 +29,7 @@ assert_match()   { printf '%s' "$2" | grep -qF -- "$3" && ok "$1" || { fail "$1"
 assert_nomatch() { printf '%s' "$2" | grep -qF -- "$3" && { fail "$1"; printf '    unexpected %q in: %s\n' "$3" "$2"; } || ok "$1"; }
 same()           { cmp -s "$1" "$2" && echo same || echo changed; }
 
-WORK=$(mktemp -d)
+WORK=$(mktemp -d); git init -q "$WORK"
 trap 'rm -rf "$WORK"' EXIT
 
 START='<!-- stenswf:visual-pr:start -->'

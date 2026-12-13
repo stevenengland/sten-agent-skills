@@ -349,7 +349,7 @@ When invoked with `--resume`:
 After writing all files, run the externalized validator:
 
 ```bash
-bash plugins/stenswf/skills/plan/scripts/plan-self-review.sh "$ARGUMENTS"
+bash scripts/plan-self-review.sh "$ARGUMENTS"
 ```
 
 Fix any failures and re-run until `OK`. Log `tool_failure` if the

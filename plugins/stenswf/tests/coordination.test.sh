@@ -188,6 +188,20 @@ assert_match "triage still dispatches Explore inline" "$(read_file "$T")" "Dispa
 assert_match "lenses still dispatch in one message" "$LT" "in parallel, in one message"
 assert_match "review still dispatches thermo inline" "$(read_file "$SK/review/slice.md")" "dispatch a **read-only** thermo subagent"
 
+# --- path rule and the coordinate skill (#58) -----------------------------------
+# Script paths resolve against the skill directory: ../../scripts/X names the
+# plugin's scripts, a bare scripts/X the skill's own.
+bad=""
+while IFS=: read -r f p; do
+  case $p in ../../scripts/*) t="$ROOT/scripts/${p#../../scripts/}" ;;
+             *) t="$(sed 's|^\(skills/[^/]*\)/.*|\1|' <<<"${f#"$ROOT"/}")"; t="$ROOT/$t/${p#* }" ;; esac
+  [ -e "$t" ] || bad="$bad ${f#"$ROOT"/}:$p"
+done < <(grep -rHoE '[.][.]/[.][.]/scripts/[A-Za-z0-9_.-]+' --include='*.md' "$ROOT"
+         grep -rHoE '(bash|source) scripts/[A-Za-z0-9_.-]+' --include='*.md' "$SK")
+assert_eq "every script a snippet names exists" "$bad" ""
+assert_eq "no snippet uses STENSWF_ROOT or CLAUDE_PLUGIN_ROOT" \
+  "$(grep -rlE 'STENSWF_ROOT|CLAUDE_PLUGIN_ROOT' --include='*.md' "$ROOT" | sed "s|^$ROOT/||" | tr '\n' ' ')" ""
+
 # --- decision record and registration --------------------------------------------
 assert_file "the decision record exists" "$ADR"
 AT=$(read_file "$ADR")

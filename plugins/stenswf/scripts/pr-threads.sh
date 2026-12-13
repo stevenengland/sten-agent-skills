@@ -17,6 +17,7 @@
 # All GitHub access goes through the `gh` CLI so the host is swappable
 # and the functions are testable by injecting a fake `gh` on PATH.
 
+. "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" || return 1
 # Stable fingerprint for a finding. Deliberately excludes the line
 # number so the same finding survives a line-shifting diff and is not
 # reposted on a later pass (PRD #12, D6). Inputs are the file path, a
