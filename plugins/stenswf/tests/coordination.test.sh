@@ -318,7 +318,12 @@ assert_match "triage writes the handoff on the feature/refactor class" "$TB" "If
 assert_match "triage writes the handoff on E-prd" "$TB" "| \`E-prd\` | Write the [triage handoff](../../references/coordination.md#triage-handoff)"
 assert_match "a bug route writes no handoff" "$TB" "a bug route
 writes no handoff"
+P2=$(between '^2[.] Explore the repo' "$PRD" '^2a[.]')
+assert_match "PRD Step 2 checks the handoff before exploring" "$P2" 'handoff_current ".stenswf/$ORIG/triage-handoff.md"'
+assert_match "PRD Step 2 skips Explore only on a current handoff" "$P2" "dispatch no Explore"
+assert_match "PRD Step 2 explores otherwise" "$P2" "unless the triage handoff below is current"
 
+assert_match "README links the triage handoff" "$(read_file "$ROOT/README.md")" "(references/coordination.md#triage-handoff)"
 # Behavior: the stamps decide currency.
 . "$ROOT/scripts/extractors.sh"
 HW=$(mktemp -d); trap 'rm -rf "$HW"' EXIT

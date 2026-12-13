@@ -118,7 +118,8 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
    `BLOCKED: no description — rerun with an issue number or an inline brief`,
    creating nothing.
 
-2. Explore the repo via an Explore subagent (≤300 words, thoroughness: medium).
+2. Explore the repo via an Explore subagent (≤300 words, thoroughness: medium),
+   unless the triage handoff below is current.
    Do NOT read files directly. Start it at `fast/medium` per
    [subagent-tiers.md](../../references/subagent-tiers.md).
 
@@ -128,6 +129,16 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
    > what's missing, risks, and, for each likely open decision, the
    > convention, decision anchor or analog that would settle it, as `path:line`.
    > Thoroughness: medium.
+
+   **Triage handoff.** With `$ORIG` set and the
+   [triage handoff](../../references/coordination.md#triage-handoff) current,
+   that file is this step's orientation: read it and dispatch no Explore.
+
+   ```bash
+   CODE_SHA=${READ_SHA:-$(git rev-parse HEAD)}
+   [ -n "$ORIG" ] && handoff_current ".stenswf/$ORIG/triage-handoff.md" \
+     "$CODE_SHA" "$(intake_hash "$ORIG")" && echo "handoff current"
+   ```
 
 2a. **Lens pass.** Before asking anything, run the lens pass per
     [../../references/interview-lenses.md](../../references/interview-lenses.md)

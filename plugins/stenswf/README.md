@@ -83,6 +83,10 @@ narrow PRD-shaped artifact (`type: bug-brief`, `class: bug-brief`),
 with its own decision anchor and base SHA. See
 [references/bug-brief-class.md](references/bug-brief-class.md) and
 [references/out-of-scope-memory.md](references/out-of-scope-memory.md).
+A feature or refactor request exits to `prd-from-grill-me`, leaving a
+[triage handoff](references/coordination.md#triage-handoff) that the PRD
+session reads instead of exploring again while its code SHA and intake hash
+still match.
 
 ### Feature inception (idea → PRD → issues)
 
