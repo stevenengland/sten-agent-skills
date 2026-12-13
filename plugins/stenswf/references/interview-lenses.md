@@ -117,7 +117,9 @@ model; pass the run's policy through when it sets one
 
 Each dispatch message is three parts pasted verbatim in order — the lens block,
 the shared context block, the return format — with the `<…>` slots
-substituted.
+substituted. When reads are pinned
+([coordination.md](coordination.md#base-ref)), the message starts with the
+code-root line.
 
 ### Shared context block
 

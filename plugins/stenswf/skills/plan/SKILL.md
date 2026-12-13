@@ -27,6 +27,7 @@ its answer would settle a human-tier item; the final report carries the
 `Decided by coordinator` digest.
 It never switches branches or writes git state.
 Its Explore and lens passes go through [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
+Coordinated or with a base ref set, it reads code per [Base ref](../../references/coordination.md#base-ref).
 
 ## Audience
 

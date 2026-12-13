@@ -29,6 +29,7 @@ to write a test follows from the AC tag, not from this skill. See
 anything else, open the run record. It needs no issue, so an inline brief is
 covered. Record each step with `run_phase "$RUN" <step> [<issue>]`.
 Its Explore and lens passes go through [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
+Coordinated or with a base ref set, it reads code per [Base ref](../../references/coordination.md#base-ref).
 It never switches branches or writes git state.
 
 ```bash
@@ -255,17 +256,12 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
    body for manual creation).
 
    **Record the PRD base SHA.** This is the commit the delivered PRD
-   will be reviewed against. Use the current HEAD of the upstream
-   integration branch — portable across branch names:
+   will be reviewed against: origin/<default-branch>, whatever the read
+   ref or the tracking branch ([Base ref](../../references/coordination.md#base-ref)):
 
    ```bash
    git fetch --quiet
-   # Resolve the upstream of the current HEAD if tracked; else repo default.
-   PRD_BASE=$(git rev-parse --verify '@{upstream}' 2>/dev/null || {
-     D=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name 2>/dev/null)
-     [ -n "$D" ] && git rev-parse "origin/$D"
-   })
-   [ -n "$PRD_BASE" ] || { echo "cannot resolve PRD base — set upstream or pass explicitly" >&2; exit 1; }
+   PRD_BASE=$(bash ../../scripts/base-ref.sh integration_base) || exit 1
    echo "PRD base SHA: $PRD_BASE"
    ```
 

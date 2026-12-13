@@ -17,6 +17,7 @@ its answer would settle a human-tier item; the final report carries the
 `Decided by coordinator` digest.
 It never switches branches or writes git state. A coordinator may dispatch it.
 Its Explore passes go through [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
+Coordinated or with a base ref set, it reads code per [Base ref](../../references/coordination.md#base-ref).
 
 Triage a raw GitHub bug-report issue (issue number `$ARGUMENTS`) into
 one of two outcomes:
@@ -432,13 +433,10 @@ durable artifacts.
 ```bash
 export STENSWF_PHASE=convert
 git fetch --quiet
-PRD_BASE=$(git rev-parse --verify '@{upstream}' 2>/dev/null || {
-  D=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name 2>/dev/null)
-  [ -n "$D" ] && git rev-parse "origin/$D"
-})
+PRD_BASE=$(bash ../../scripts/base-ref.sh integration_base)
 [ -n "$PRD_BASE" ] || {
   bash ../../scripts/log-issue.sh tool_failure "cannot resolve base SHA"
-  echo "stenswf: cannot resolve base SHA — set upstream or pass explicitly" >&2
+  echo "stenswf: cannot resolve base SHA (origin/<default-branch>)" >&2
   exit 1
 }
 ```

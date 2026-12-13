@@ -260,6 +260,27 @@ assert_match "top-level ship still dispatches per task" "$D1A" "Each dispatch pa
 assert_match "top-level refactor pass still runs fresh" "$P2" "Runs in a **fresh session**"
 assert_match "README says coordinated ship works inline" "$(read_file "$ROOT/README.md")" "A coordinated \`ship\` works every task inline"
 
+# --- base ref: pinned reads and the integration base ------------------------------
+BR=$(between '^## Base ref$' "$COORD" '^## ')
+assert_match "reads are pinned only when coordinated or baseRef is set" "$BR" "Reads are pinned in a coordinated run or when \`stenswf_config baseRef\` is
+non-empty; otherwise the skill reads the working tree"
+assert_match "the parent resolves the read SHA once and snapshots it" "$BR" 'READ_SHA=$(base_ref) && CODE_ROOT=$(base_tree "$READ_SHA")'
+assert_match "every Explore or lens prompt names the code root" "$BR" "every Explore or lens prompt
+starts: \"Code root:"
+assert_match "the PRD base is the integration base, never the read SHA" "$BR" "always
+\`integration_base\`"
+for s in triage-issue prd-from-grill-me plan plan-light; do
+  assert_match "$s reads code per the base ref" "$(read_file "$SK/$s/SKILL.md")" \
+    "Coordinated or with a base ref set, it reads code per [Base ref](../../references/coordination.md#base-ref)."
+done
+for s in triage-issue prd-from-grill-me; do
+  T=$(read_file "$SK/$s/SKILL.md")
+  assert_match "$s records the integration base" "$T" "PRD_BASE=\$(bash ../../scripts/base-ref.sh integration_base)"
+  assert_nomatch "$s no longer reads @{upstream}" "$T" "@{upstream}"
+done
+assert_match "lens messages start with the code-root line when pinned" "$LT" "the message starts with the
+code-root line"
+
 # --- decision record and registration --------------------------------------------
 assert_file "the decision record exists" "$ADR"
 AT=$(read_file "$ADR")
@@ -268,7 +289,7 @@ for h in "## Decision" "## Owner rulings" "## External review" "## Rejected alte
 done
 assert_match "the record explains the two-agent reading of unilateral" "$AT" "unilateral"
 TRD=$(read_file "$HERE/README.md")
-for s in coordination run-record; do
+for s in coordination run-record base-ref; do
   assert_match "tests/README describes $s.test.sh" "$TRD" "[\`$s.test.sh\`]($s.test.sh)"
   assert_match "tests/README runs $s.test.sh" "$TRD" "bash plugins/stenswf/tests/$s.test.sh"
 done

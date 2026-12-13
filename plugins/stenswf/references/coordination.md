@@ -131,6 +131,24 @@ directory. Scripts that touch repo state source
 [scripts/repo-root.sh](../scripts/repo-root.sh): they act on the working
 directory's repo top level and fail outside a git repository.
 
+## Base ref
+
+Reads are pinned in a coordinated run or when `stenswf_config baseRef` is
+non-empty; otherwise the skill reads the working tree, as today. When pinned,
+the parent resolves the read SHA once, at intake, with
+[scripts/base-ref.sh](../scripts/base-ref.sh):
+
+```bash
+source ../../scripts/base-ref.sh
+READ_SHA=$(base_ref) && CODE_ROOT=$(base_tree "$READ_SHA")
+```
+
+The parent reads code under `$CODE_ROOT`, and every Explore or lens prompt
+starts: "Code root: `<CODE_ROOT>` (snapshot of `<READ_SHA>`); read code
+there, not in the working tree." Issue, `.stenswf/` and dispatch paths stay
+where they are. `prd_base_sha` and triage's base are always
+`integration_base` (origin/<default-branch>), never the read SHA.
+
 ## Single git writer
 
 A run has exactly one git writer. Read-only skills and passes (triage, PRD,
