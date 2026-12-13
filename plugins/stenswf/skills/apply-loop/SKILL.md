@@ -235,9 +235,9 @@ would cite a SHA the reviewer cannot see.
   identity with the PR author. Both are gated on the PR's **current head**,
   so a signal from before your last push does not count. Then print the
   end-of-session summary (below), naming which one you got.
-  With `ciMode=final-only` first run `final_checks "$PR" "$(git rev-parse HEAD)"`
-  and put its outcome in the summary; `ci-discarded` drops the result and runs
-  another pass. `skip` reports `CI is left to the caller`
+  With `ciMode=final-only` first run `final_checks "$PR" "$(git rev-parse HEAD)"`,
+  adding each deferred CI-only check, and put its outcome in the summary;
+  `ci-discarded` drops the result and runs another pass. `skip` reports `CI is left to the caller`
   ([CI mode](../../references/pr-ci-merge.md#ci-mode)).
 
   ```bash

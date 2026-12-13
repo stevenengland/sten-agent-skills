@@ -180,12 +180,17 @@ jq --arg u "$PR_URL" '.pr.status="open" | .pr.url=$u' \
 | `final-only` | no CI loop; the report says CI is watched by `apply-loop` | after convergence, `final_checks "$PR" <head>` (`../../scripts/pr-threads.sh`) |
 | `skip` | no CI loop | no watch |
 
-`final_checks` watches only the converged head's required checks: `ci-green`,
-`ci-failed <checks>` (report it as the failure outcome, naming them),
+`final_checks "$PR" <head> [<deferred>...]` watches the converged head's
+required checks and each deferred CI-only check from a `tests:` line
+([CI loop](#ci-loop)). Only `ci-green` is green: every one concluded success
+on that head. Otherwise report the outcome as is: `ci-failed <checks>` (the
+failure outcome, naming them), `ci-unconfirmed <check: state>` (pending,
+skipped, neutral or missing; nothing failed, nothing is confirmed),
 `ci-discarded` when the head moved (drop the result), or `ci-unknown <reason>`
-when the checks cannot be read (report it; no check failed). With `skip`,
-every final report says `CI is left to the caller`. Without a watch, deferred CI-only checks
-stay outstanding. No mode cancels a workflow run; superseded runs are the
+when the checks cannot be read. With `skip`, stenswf never reports green:
+every final report says `CI is left to the caller` and lists the deferred
+checks as unconfirmed, and completion waits for the coordinator to confirm
+them. No mode cancels a workflow run; superseded runs are the
 workflow's `concurrency` to cancel.
 
 ## CI loop

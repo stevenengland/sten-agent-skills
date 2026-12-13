@@ -16,14 +16,16 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 # Fake gh: the watch may move the head (a push landing mid-watch); the JSON
-# query answers from a canned checks list.
+# query answers from a canned checks list, `required` marking required ones.
 cat > "$WORK/gh" <<GHEOF
 #!/usr/bin/env bash
 case "\$*" in
-  "pr checks 7 --required --watch") echo watch >> "$WORK/calls"
+  "pr checks 7 --required --watch"|"pr checks 7 --watch") echo "\$*" >> "$WORK/calls"
     [ -f "$WORK/push-during-watch" ] && echo sha-new > "$WORK/head"; exit 0 ;;
-  "pr checks 7 --required --json name,bucket -q "*)
-    [ -f "$WORK/read-err" ] && { cat "$WORK/read-err" >&2; exit 1; }; jq -r "\${@: -1}" "$WORK/checks.json" ;;
+  "pr checks 7 --required --json "*)
+    [ -f "$WORK/read-err" ] && { cat "$WORK/read-err" >&2; exit 1; }
+    jq -c 'map(select(.required) | del(.required))' "$WORK/checks.json" ;;
+  "pr checks 7 --json "*) jq -c 'map(del(.required))' "$WORK/checks.json" ;;
   "pr view 7 --json headRefOid -q .headRefOid") cat "$WORK/head" ;;
   *) echo "fake gh: unhandled: \$*" >&2; exit 3 ;;
 esac
@@ -31,17 +33,38 @@ GHEOF
 chmod +x "$WORK/gh"
 PATH="$WORK:$PATH"
 
-run() { OUT=$(final_checks 7 sha-conv); RC=$?; }
+run() { : > "$WORK/calls"; OUT=$(final_checks 7 sha-conv "$@"); RC=$?; }
+# checks <name>:<STATE>[:req] ...
+checks() { local c; for c in "$@"; do IFS=: read -r n st r <<<"$c"
+  jq -nc --arg n "$n" --arg s "$st" --arg r "$r" '{name: $n, state: $s, required: ($r == "req")}'; done | jq -s . > "$WORK/checks.json"; }
 
 echo sha-conv > "$WORK/head"
-echo '[{"name":"lint","bucket":"pass"},{"name":"test","bucket":"pass"}]' > "$WORK/checks.json"
+checks lint:SUCCESS:req test:SUCCESS:req
 run
 assert_eq "green required checks on the converged head pass" "$RC:$OUT" "0:ci-green sha-conv"
-assert_eq "final-only watches the required checks" "$(cat "$WORK/calls")" "watch"
+assert_eq "final-only watches the required checks" "$(cat "$WORK/calls")" "pr checks 7 --required --watch"
 
-echo '[{"name":"lint","bucket":"pass"},{"name":"test","bucket":"fail"},{"name":"e2e","bucket":"cancel"}]' > "$WORK/checks.json"
+checks lint:SUCCESS:req test:FAILURE:req e2e:CANCELLED:req
 run
 assert_eq "a failed required check is an explicit failure naming it" "$RC:$OUT" "1:ci-failed sha-conv test, e2e"
+
+checks lint:SUCCESS:req test:SKIPPED:req e2e:NEUTRAL:req
+run
+assert_eq "a skipped or neutral required check is unconfirmed, not green" "$RC:$OUT" \
+  "4:ci-unconfirmed sha-conv test: skipped, e2e: neutral"
+
+checks lint:SUCCESS:req actionlint:PENDING
+run actionlint
+assert_eq "a pending deferred check is unconfirmed" "$RC:$OUT" "4:ci-unconfirmed sha-conv actionlint: pending"
+assert_eq "a deferred check is watched too" "$(tail -1 "$WORK/calls")" "pr checks 7 --watch"
+
+checks lint:SUCCESS:req
+run actionlint
+assert_eq "a deferred check that never ran is unconfirmed" "$RC:$OUT" "4:ci-unconfirmed sha-conv actionlint: missing"
+
+checks lint:SUCCESS:req actionlint:SUCCESS
+run actionlint
+assert_eq "required and deferred checks all successful are green" "$RC:$OUT" "0:ci-green sha-conv"
 
 touch "$WORK/push-during-watch"
 run
@@ -54,6 +77,8 @@ assert_eq "an unreadable check list is unknown, not a failure" "$RC:$OUT" "3:ci-
 echo "no required checks reported on the 'impl/7-x' branch" > "$WORK/read-err"
 run
 assert_eq "a branch without required checks is green" "$RC:$OUT" "0:ci-green sha-conv"
+checks lint:SUCCESS; run actionlint
+assert_eq "but not while a deferred check is unconfirmed" "$RC:$OUT" "4:ci-unconfirmed sha-conv actionlint: missing"
 rm "$WORK/read-err"
 
 # --- Wiring ------------------------------------------------------------------

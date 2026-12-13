@@ -636,26 +636,44 @@ wait_for_change() {
   done
 }
 
-# Watch only the required checks of the converged head (`ciMode=final-only`).
-# Prints one line and returns its status: `ci-green <sha>` (0),
+# Watch the converged head's required checks plus each deferred CI-only check
+# named (`ciMode=final-only`). Prints one line and returns its status:
+# `ci-green <sha>` (0) only when every one of them concluded SUCCESS,
 # `ci-failed <sha> <check>[, <check>...]` (1),
 # `ci-discarded <sha> head moved to <new>` (2) when a push replaced the head
-# the watch was for, or `ci-unknown <sha> <reason>` (3) when the checks cannot
-# be read. No required checks is green. Never cancels a run.
-#   final_checks <pr> <sha>
+# the watch was for, `ci-unknown <sha> <reason>` (3) when the checks cannot
+# be read, or `ci-unconfirmed <sha> <check>: <state>[, ...]` (4) for a check
+# pending, skipped, neutral or missing. Never cancels a run.
+#   final_checks <pr> <sha> [<deferred-check>...]
 final_checks() {
-  local pr="$1" sha="$2" failed head unknown=""
+  local pr="$1" sha="$2" req all="[]" head unknown="" out; shift 2
   gh pr checks "$pr" --required --watch >/dev/null 2>&1
-  failed=$(gh pr checks "$pr" --required --json name,bucket \
-    -q '[.[] | select(.bucket == "fail" or .bucket == "cancel") | .name] | join(", ")' 2>&1) \
-    || case $failed in *"no required checks"*) failed="" ;; *) unknown=${failed%%$'\n'*} failed="" ;; esac
+  [ $# -eq 0 ] || gh pr checks "$pr" --watch >/dev/null 2>&1
+  req=$(gh pr checks "$pr" --required --json name,state 2>&1) \
+    || case $req in *"no required checks"*) req="[]" ;; *) unknown=${req%%$'\n'*} ;; esac
+  if [ $# -gt 0 ] && [ -z "$unknown" ]; then
+    all=$(gh pr checks "$pr" --json name,state 2>&1) \
+      || case $all in *"no checks"*) all="[]" ;; *) unknown=${all%%$'\n'*} ;; esac
+  fi
   head=$(gh pr view "$pr" --json headRefOid -q .headRefOid)
   if [ "$head" != "$sha" ]; then
     printf 'ci-discarded %s head moved to %s\n' "$sha" "$head"; return 2
   fi
   [ -z "$unknown" ] || { printf 'ci-unknown %s %s\n' "$sha" "$unknown"; return 3; }
-  [ -n "$failed" ] || { printf 'ci-green %s\n' "$sha"; return 0; }
-  printf 'ci-failed %s %s\n' "$sha" "$failed"; return 1
+  out=$(jq -rn --argjson req "$req" --argjson all "$all" '
+    def uniq: reduce .[] as $x ([]; if index([$x]) then . else . + [$x] end);
+    def failed: .state | IN("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE");
+    ($req + [$ARGS.positional[] as $n | [$all[] | select(.name == $n)]
+      | if . == [] then {name: $n, state: "MISSING"} else .[] end]) as $c
+    | if any($c[]; failed) then "1 " + ([$c[] | select(failed) | .name] | uniq | join(", "))
+      elif any($c[]; .state != "SUCCESS") then
+        "4 " + ([$c[] | select(.state != "SUCCESS") | "\(.name): \(.state | ascii_downcase)"] | uniq | join(", "))
+      else "0" end' --args "$@") || { printf 'ci-unknown %s unreadable check list\n' "$sha"; return 3; }
+  case $out in
+    0)   printf 'ci-green %s\n' "$sha"; return 0 ;;
+    1\ *) printf 'ci-failed %s %s\n' "$sha" "${out#1 }"; return 1 ;;
+    *)   printf 'ci-unconfirmed %s %s\n' "$sha" "${out#4 }"; return 4 ;;
+  esac
 }
 
 # Where a PR's first review pass starts: the merge-base of its base and head
