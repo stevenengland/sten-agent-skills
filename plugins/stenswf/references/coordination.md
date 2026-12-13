@@ -35,16 +35,19 @@ an issue exists (for example an inline brief in Phase 0).
 - **Phase.** `run_phase <run> <phase> [<issue>]` at each phase boundary;
   the issue once it exists. Once the run has an issue, a pending checkpoint
   also has its pending anchor in that issue's `decisions.md`.
-- **Checkpoint.** `checkpoint_open <run>` returns `<run>/C<n>` and records it
-  pending; the envelope carries that ID.
+- **Checkpoint.** `checkpoint_open <run> "<question and context>"` returns
+  `<run>/C<n>`, records it pending and keeps the question
+  (`checkpoint_question <id>`); the envelope carries that ID.
 - **Answer once.** An answer names its checkpoint ID. The skill runs
-  `checkpoint_answer <id> "<answer>"` and applies the answer only when it
-  succeeds. A repeated or unknown ID fails, changes nothing, and is reported
-  back, never applied.
+  `checkpoint_answer <id> "<answer>"` before the answer's effects and
+  `checkpoint_applied <id>` after them, and applies the answer only when the
+  first succeeds. A repeated or unknown ID, or a failed write, fails, changes
+  nothing and is reported back, never applied. Writes hold the run's lock.
 - **Resume.** The answer arrives as the next message to the same worker. If
   that worker is gone, the coordinator dispatches a replacement with the run
-  ID; it reads `run_phase <run>`, resumes at that phase and accepts the
-  matching answer.
+  ID; it first re-applies, idempotently, each `checkpoint_unapplied <run>`
+  entry and marks it applied, then reads `run_phase <run>`, resumes at that
+  phase and accepts the matching answer.
 - **Park.** A coordinator that cannot obtain an answer parks the checkpoint
   through decision-escalation's PARK. Without an issue, it first creates the
   plain intake issue that the skill's unattended inline-brief path uses.

@@ -78,6 +78,33 @@ assert_eq "a phase keeps its backslashes" "$(rr run_phase "$RUN")" 'step-3\t'
 rr run_phase "$RUN" step-3
 assert_eq "the record keeps one line per field" "$(grep -c '' "$REC")" "7"
 
+# --- answer once under failure --------------------------------------------------
+# A failed state write propagates: non-zero, no answer output, still pending.
+C4=$(rr checkpoint_open "$RUN" "$(printf 'Which scope?\nA: slice\nB: prd')")
+mkdir "$REC.tmp"
+OUT=$(rr checkpoint_answer "$C4" "B" 2>/dev/null); RC=$?
+rmdir "$REC.tmp"
+assert_eq "a failed write fails the answer and prints nothing" "$([ "$RC" -ne 0 ] && echo failed):$OUT" "failed:"
+assert_match "and the checkpoint stays pending" "$(read_file "$REC")" "pending: $C4"
+
+# A replacement worker of an inline brief reads the question back.
+assert_eq "a checkpoint keeps its question for a replacement worker" \
+  "$(rr checkpoint_question "$C4")" "$(printf 'Which scope?\nA: slice\nB: prd')"
+
+# Competing answers: exactly one is recorded.
+for i in 1 2 3 4 5 6 7 8; do ( rr checkpoint_answer "$C4" "answer-$i" > "$WORK/ans.$i" 2>/dev/null ) & done; wait
+assert_eq "of competing answers exactly one is accepted" "$(cat "$WORK"/ans.* | grep -c "^answered: $C4\$")" "1"
+assert_eq "and the record holds exactly one answer for it" "$(grep -cE "^(pending|answered|applied): $C4( |\$)" "$REC")" "1"
+
+# Answered before the effects, applied after: a replacement worker re-applies
+# what was answered but never applied, then marks it applied once.
+assert_match "an accepted answer is listed as not yet applied" "$(rr checkpoint_unapplied "$RUN")" "$C4 answer-"
+assert_eq "marking it applied reports it" "$(rr checkpoint_applied "$C4")" "applied: $C4"
+assert_eq "marking it again is a no-op" "$(rr checkpoint_applied "$C4"):$(grep -c "^applied: $C4 " "$REC")" "applied: $C4:1"
+assert_nomatch "an applied answer is no longer listed" "$(rr checkpoint_unapplied "$RUN")" "$C4"
+ERR=$(rr checkpoint_answer "$C4" "late" 2>&1); RC=$?
+assert_eq "an answer to an applied checkpoint is ignored" "$RC:$ERR" "1:ignored: $C4 already answered"
+
 # The dispatch directory survives a replacement worker.
 rr run_dispatch "$RUN" /tmp/stenswf-77-dispatch.abc123
 assert_eq "run_dispatch records the dispatch directory" "$(rr run_dispatch "$RUN")" "/tmp/stenswf-77-dispatch.abc123"
