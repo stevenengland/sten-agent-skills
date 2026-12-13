@@ -26,7 +26,8 @@ its answer would settle a human-tier item; the final report carries the
 `Decided by coordinator` digest.
 
 **Heartbeat** (per [coordination](../../references/coordination.md#heartbeat)):
-at each phase boundary and immediately before each long wait (the suite, `gh pr checks --watch`, the reviewer's next pass), run
+at each phase boundary and immediately before each long wait
+(the suite, `gh pr checks --watch`, the reviewer's next pass), run
 `bash ../../scripts/heartbeat.sh heartbeat $ISSUE applier "${RUN:--}" apply-loop <phase> [pid]`;
 a wait on a backgrounded command passes its pid (`$!`).
 

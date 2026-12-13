@@ -30,7 +30,8 @@ slice-e2e makes no technical calls itself; the dispatched `plan-light` /
 (quality over build cost).
 
 **Heartbeat** (per [coordination](../../references/coordination.md#heartbeat)):
-at each phase boundary and immediately before each long wait (each dispatched subagent), run
+at each phase boundary and immediately before each long wait
+(each dispatched subagent), run
 `bash ../../scripts/heartbeat.sh heartbeat $ARGUMENTS driver "${RUN:--}" slice-e2e <phase> [pid]`;
 a wait on a backgrounded command passes its pid (`$!`).
 

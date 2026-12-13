@@ -19,7 +19,8 @@ sole-writer rule, and the "handled" definition — lives in
 Read it before proceeding.
 
 **Heartbeat** (per [coordination](../../references/coordination.md#heartbeat)):
-at each phase boundary and immediately before each long wait (the review engine pass), run
+at each phase boundary and immediately before each long wait
+(the review engine pass), run
 `bash ../../scripts/heartbeat.sh heartbeat $ISSUE reviewer "${RUN:--}" review-loop <phase> [pid]`;
 a wait on a backgrounded command passes its pid (`$!`).
 

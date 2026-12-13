@@ -30,7 +30,8 @@ Its Explore and lens passes go through [`SUBAGENT_REQUEST`](../../references/coo
 Coordinated or with a base ref set, it reads code per [Base ref](../../references/coordination.md#base-ref).
 
 **Heartbeat** (per [coordination](../../references/coordination.md#heartbeat)):
-at each phase boundary and immediately before each long wait (Explore and lens subagents), run
+at each phase boundary and immediately before each long wait
+(Explore and lens subagents), run
 `bash ../../scripts/heartbeat.sh heartbeat $ARGUMENTS planner "${RUN:--}" plan <phase> [pid]`;
 a wait on a backgrounded command passes its pid (`$!`).
 
