@@ -183,6 +183,7 @@ checkpoint to the human, never lower it.
 | Business intent that the issue, the PRD or the recorded decisions do not settle (includes the HITL escape hatch) | human |
 | Contradiction of a recorded decision, invariant or spec (Exempt or Supersede; rolling back delivered behaviour) | human |
 | Tactical compromise (quality traded for urgency) | human |
+| Approving an alternative to an automated test ([no meaningful automated test](behavior-change-signal.md#no-meaningful-automated-test)) | human |
 | One-way door, even with a sound winner (persisted shape, released CLI or API surface, new dependency, schema migration) | human |
 | Artifact approval (PRD design, plan) | coordinator |
 | Confirmation of an inference (PRD or triage class, HITL triage table, slice titles) | coordinator |

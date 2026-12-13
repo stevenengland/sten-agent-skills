@@ -22,6 +22,9 @@ a heavy question alone. Here the skill makes a researched recommendation and
 the coordinator accepts it after its own check: two agents agree, as in a
 deliberation. Contradicting the record still needs a human.
 
+Approving an alternative to an automated test is human-tier: that only raises
+a tier, and keeps RED-first the default a coordinator cannot waive.
+
 ## Owner rulings
 
 - The coordinator may settle two-way-door forks, confirmations, approvals and
