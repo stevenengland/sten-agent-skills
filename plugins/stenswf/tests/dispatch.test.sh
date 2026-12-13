@@ -51,5 +51,10 @@ OUT=$(pending "$D1"); rc=$?
 assert_eq "nothing pending prints nothing" "$OUT" ""
 assert_eq "nothing pending exits zero" "$rc" "0"
 
+pending "$WORK/gone" 2>/dev/null; rc=$?
+assert_eq "a missing directory is not clean" "$rc" "2"
+pending "$D2" 2>/dev/null; rc=$?
+assert_eq "a directory without prompts is not clean" "$rc" "2"
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

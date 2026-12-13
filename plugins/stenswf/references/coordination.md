@@ -164,6 +164,7 @@ one request for all of the site's items and ends its turn:
 ```bash
 source ../../scripts/dispatch.sh
 DIR=$(dispatch_dir <N>)   # <N>: the issue, or the run ID before one exists
+bash ../../scripts/run-record.sh run_dispatch "$RUN" "$DIR"
 ```
 
 ```
@@ -184,9 +185,11 @@ SUBAGENT_REQUEST
   When a subagent errors, times out or returns nothing, the coordinator writes
   `<name>.failed`.
 - **Wait for all.** The skill resumes only when every item has an `.out.md`
-  or a `.failed`: `dispatch_pending "$DIR"` prints nothing and exits zero. A
-  `.failed` item is handled as an inline dispatch that failed; a failed lens
-  is not retried. After reading the outputs the skill runs `rm -rf "$DIR"`:
+  or a `.failed`: `dispatch_pending "$DIR"` prints nothing and exits zero
+  (a missing or empty `$DIR` exits 2). A replacement worker reads `$DIR`
+  from `run_dispatch "$RUN"`. A `.failed` item is handled as an inline
+  dispatch that failed; a failed lens is not retried. After reading the
+  outputs the skill runs `rm -rf "$DIR"` and `run_dispatch "$RUN" -`:
   verdicts are never under `.stenswf/` or the work tree.
 - Top-level runs dispatch inline, unchanged.
 

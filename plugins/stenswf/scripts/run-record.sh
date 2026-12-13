@@ -7,10 +7,11 @@
 #   checkpoint_open <run>                print the next <run>/C<n>, recorded pending
 #   checkpoint_answer <id> [<answer>]    mark a pending ID answered; otherwise
 #                                        report it ignored, change nothing, exit 1
+#   run_dispatch <run> [<dir>|-]         print, record or clear the dispatch directory
 #
 # The record is .stenswf/_runs/<run>/state.md at the repo root of the working
-# directory: `phase:`, `issue:`, then one `pending: <id>` or
-# `answered: <id> <answer>` line per checkpoint.
+# directory: `phase:`, `issue:`, one `pending: <id>` or
+# `answered: <id> <answer>` line per checkpoint, and `dispatch: <dir>` while set.
 
 RR_HOME=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
@@ -78,9 +79,16 @@ checkpoint_answer() {
   fi
 }
 
+run_dispatch() {
+  local f
+  f=$(_rr_file "${1:?usage: run_dispatch <run> [<dir>|-]}") || return 1
+  if [ $# -eq 1 ]; then sed -n 's/^dispatch: //p' "$f"; return; fi
+  _rr_edit "$f" '!/^dispatch: / { print } END { if (ENVIRON["V1"] != "-") print "dispatch: " ENVIRON["V1"] }' "$2" ""
+}
+
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    run_start|run_phase|checkpoint_open|checkpoint_answer) "$@" ;;
-    *) echo "usage: run-record.sh run_start|run_phase|checkpoint_open|checkpoint_answer <args>" >&2; exit 2 ;;
+    run_start|run_phase|checkpoint_open|checkpoint_answer|run_dispatch) "$@" ;;
+    *) echo "usage: run-record.sh run_start|run_phase|checkpoint_open|checkpoint_answer|run_dispatch <args>" >&2; exit 2 ;;
   esac
 fi

@@ -78,6 +78,12 @@ assert_eq "a phase keeps its backslashes" "$(rr run_phase "$RUN")" 'step-3\t'
 rr run_phase "$RUN" step-3
 assert_eq "the record keeps one line per field" "$(grep -c '' "$REC")" "7"
 
+# The dispatch directory survives a replacement worker.
+rr run_dispatch "$RUN" /tmp/stenswf-77-dispatch.abc123
+assert_eq "run_dispatch records the dispatch directory" "$(rr run_dispatch "$RUN")" "/tmp/stenswf-77-dispatch.abc123"
+rr run_dispatch "$RUN" -
+assert_eq "run_dispatch - clears it" "$(rr run_dispatch "$RUN")" ""
+
 # A run directory that cannot be created fails instead of retrying for ever.
 timeout 5 bash -c "cd '$WORK/repo' && bash '$SCRIPT' run_start a/b" 2>/dev/null; RC=$?
 assert_eq "run_start fails when it cannot create the run" "$RC" "1"

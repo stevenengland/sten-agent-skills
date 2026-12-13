@@ -4,7 +4,8 @@
 #
 #   dispatch_dir <N>        create and print a new ${TMPDIR:-/tmp}/stenswf-<N>-dispatch.XXXXXX
 #   dispatch_pending <dir>  print each <name>.prompt.md item with neither
-#                           <name>.out.md nor <name>.failed; exit 1 while any is pending
+#                           <name>.out.md nor <name>.failed; exit 1 while any is pending,
+#                           2 when <dir> is missing or holds no prompt
 
 dispatch_dir() {
   mktemp -d "${TMPDIR:-/tmp}/stenswf-${1:?usage: dispatch_dir <N>}-dispatch.XXXXXX"
@@ -12,8 +13,8 @@ dispatch_dir() {
 
 dispatch_pending() {
   local dir=${1:?usage: dispatch_pending <dir>} p n rc=0
+  compgen -G "$dir/*.prompt.md" >/dev/null || { echo "dispatch_pending: no prompt in $dir" >&2; return 2; }
   for p in "$dir"/*.prompt.md; do
-    [ -e "$p" ] || continue
     n=${p##*/}; n=${n%.prompt.md}
     [ -e "$dir/$n.out.md" ] || [ -e "$dir/$n.failed" ] || { printf '%s\n' "$n"; rc=1; }
   done
