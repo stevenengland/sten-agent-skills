@@ -91,10 +91,10 @@ not the bare fact that a PRD decision changes behavior or spans modules.
 
 ## Outcomes
 
-| Decision | Run available | Run unavailable |
-|---|---|---|
-| **Easy** | decide + record-if-alt-rejected | decide + record-if-alt-rejected |
-| **Heavy** | **ASK** | **PARK** |
+| Decision | Run available | Run coordinated | Run unattended |
+|---|---|---|---|
+| **Easy** | decide + record-if-alt-rejected | decide + record-if-alt-rejected | decide + record-if-alt-rejected |
+| **Heavy** | **ASK** | `DECISION_NEEDED` with its tier ([below](#checkpoint-tiers-coordinated-runs)) | **PARK** |
 
 > **No *unilateral* heavy decisions, ever.** A skill never picks between two
 > heavy alternatives on its own judgement alone. If it cannot ask, it parks.
@@ -135,8 +135,17 @@ unchanged.
 
 ## Availability — the single switch
 
-A run is **available** (may prompt the user) unless it is **unattended**. A run
-is unattended when EITHER:
+A run has one of three availability values:
+
+- **available** — top-level; may prompt the user.
+- **coordinated** — a reachable coordinator above; the skill cannot prompt. At
+  every checkpoint it hands back one envelope and ends its turn, per
+  [coordination.md](coordination.md).
+- **unattended** — nobody reachable; the skill parks.
+
+A run is coordinated when EITHER `STENSWF_COORDINATED` is non-empty OR the
+dispatch prompt says it is running coordinated. If both coordinated and
+unattended are signalled, **unattended wins**. A run is unattended when EITHER:
 
 - the environment variable **`STENSWF_UNATTENDED`** is set and non-empty — a
   direct run the user launched intending to walk away (check with
@@ -160,6 +169,38 @@ environment, not parsed out of the arguments.
 The harness cannot detect whether a human walked away from an *available* run; a
 heavy ASK in that case blocks until answered (Ctrl-C to park manually). Setting
 `STENSWF_UNATTENDED` before the run is the way to opt out up front.
+
+### Checkpoint tiers (coordinated runs)
+
+The attended ladder above is unchanged. In a coordinated run the skill gives
+every checkpoint a tier, carried in its envelope. The coordinator may raise a
+checkpoint to the human, never lower it.
+
+| Checkpoint kind | Tier |
+|---|---|
+| Heavy technical fork with a sound winner (cross-module, contract change, no tiebreaker in the repo) | coordinator |
+| Fork with no sound winner after the coordinator's own review | human |
+| Business intent that the issue, the PRD or the recorded decisions do not settle (includes the HITL escape hatch) | human |
+| Contradiction of a recorded decision, invariant or spec (Exempt or Supersede; rolling back delivered behaviour) | human |
+| Tactical compromise (quality traded for urgency) | human |
+| One-way door, even with a sound winner (persisted shape, released CLI or API surface, new dependency, schema migration) | human |
+| Artifact approval (PRD design, plan) | coordinator |
+| Confirmation of an inference (PRD or triage class, HITL triage table, slice titles) | coordinator |
+| Handover ("continue into the next skill?") | none: a `NEXT_STEP` line |
+| Apply gate, per-suggestion approval, which decisions to persist | coordinator, never for a rollback |
+| Drift: continue or re-plan | coordinator |
+| `LINT_BLOCKER` | coordinator, unless the fix changes repo-wide lint rules (then human) |
+| Merge | human, never automated (unchanged) |
+| Skill and coordinator disagree | one counter-argument round, then human |
+
+**Human-tier content outranks the checkpoint's kind.** A checkpoint whose
+answer would settle a human-tier item is human-tier: a design approval that
+would also settle an open business rule goes to the human, unless that rule is
+split out and asked first as its own human-tier question.
+
+A coordinator answer is not *unilateral* (above): the skill recommends after
+research and the coordinator accepts after its own check, a two-agent
+agreement. Contradicting the record still needs a human.
 
 ### Subagents bubble up
 
@@ -264,6 +305,9 @@ Alternatives:
 Recommendation: <A|B> — <one-line rationale>
 ─────────────────────────────────────────────
 ```
+
+A coordinated run adds lines and a checkpoint ID to this envelope, per
+[coordination.md](coordination.md#decision_needed-in-a-coordinated-run).
 
 `DECISION_NEEDED` is distinct from a `BLOCKED` / `TASK_BLOCKER` report:
 `BLOCKED` is a failure (a command errored, a conflict the subagent could not

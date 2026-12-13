@@ -111,7 +111,9 @@ Dispatch the routed lenses (`## When to run`) in parallel, in one message, as
 read-only subagents; each lens gets only its routed questions. Each lens is dispatched at most once per run; a lens that
 fails or returns nothing is not retried — its questions stay open (§3). Pick
 each lens's tier per [subagent-tiers.md](subagent-tiers.md): Precedent starts
-at `standard/medium`, Design and Strategy at `strong/medium`.
+at `standard/medium`, Design and Strategy at `strong/medium`. Do not choose a
+model; pass the run's policy through when it sets one
+([coordination.md](coordination.md#model-precedence)).
 
 Each dispatch message is three parts pasted verbatim in order — the lens block,
 the shared context block, the return format — with the `<…>` slots
@@ -220,6 +222,11 @@ End with exactly one line:
   LENS_SUMMARY: <lens> answered=<n> added=<n> tiebreakers=<n> contradictions=<n>
 ```
 
+**File mode.** A lens dispatched through `SUBAGENT_REQUEST`
+([coordination.md](coordination.md#subagent_request)) publishes the full
+return above to its output file and replies with only that path, its
+`LENS_SUMMARY:` line and at most five bullets.
+
 ## 3. Verify the verdicts
 
 Treat every verdict as a hypothesis, the way
@@ -325,7 +332,7 @@ says so, per [decision-escalation.md](decision-escalation.md)
 `## Availability`), read availability once, at the caller's intake, and apply
 it to every user checkpoint — not only to heavy questions. Availability never
 changes who decides: what needs the user in an attended run still needs the
-user.
+user. Coordinated runs are the one exception (`## Coordinated runs`).
 
 - A **heavy question** PARKs per decision-escalation's PARK contract; its
   `DECISION_NEEDED` block carries the verified research (`### The parked
@@ -357,3 +364,13 @@ envelopes, in the same tracker write, add the verified verdicts under a
 `Research` heading — the full option lines, `contradicts`, `also_solves`,
 `tiebreaker` and `uncertain`. Verdicts are not persisted anywhere else, so a
 resumed run asks from this block.
+
+## Coordinated runs
+
+In a coordinated run ([coordination.md](coordination.md)) the coordinator
+approves. A checkpoint the user owns in an attended run — a confirmation, the
+final approval, a heavy question — goes to the coordinator as one
+`DECISION_NEEDED` with the tier decision-escalation's tier table gives it.
+For coordinated runs only, this supersedes "availability never changes who
+decides". Human-tier content still reaches the human: a `[business]` question
+is `Tier: human`, and so is an approval that would settle one.
