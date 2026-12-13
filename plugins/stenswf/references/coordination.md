@@ -91,6 +91,41 @@ Caps are the coordinator's policy. Guidance:
 | `gh pr checks --watch` | CI's usual run time plus 15 min |
 | A loop's wait for the other side's next pass | that loop's cadence plus 15 min |
 
+## Triage handoff
+
+On a feature or refactor route, `triage-issue` leaves
+`.stenswf/<N>/triage-handoff.md` so `prd-from-grill-me` does not explore again.
+It writes nothing on a bug route. The file is stamped with the code SHA triage
+read and the intake hash of the issue body plus its comments
+([scripts/extractors.sh](../scripts/extractors.sh)):
+
+```bash
+source ../../scripts/extractors.sh
+CODE_SHA=${READ_SHA:-$(git rev-parse HEAD)}   # READ_SHA when reads are pinned
+HASH=$(intake_hash <N>)
+```
+
+```
+# Triage handoff — #<N>
+
+Code SHA: <CODE_SHA>
+Intake hash: <HASH>
+
+## Problem (verified at <CODE_SHA>)
+## Code map
+## History (with SHAs)
+## Invariants
+## Candidate designs
+## Open questions (with proposed answers)
+```
+
+Triage fills it from its Explore reports; an exit before any Explore pass
+first runs one (thoroughness: medium) that returns those six sections.
+`prd-from-grill-me` computes both stamps the same way and uses the file only
+while
+`handoff_current <file> "$CODE_SHA" "$HASH"` succeeds: a different SHA, an
+edited body, a new comment or no file means it explores as usual.
+
 ## Decided by coordinator
 
 Every answer the coordinator gives is recorded as an anchor per

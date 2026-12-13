@@ -146,9 +146,12 @@ Action by class:
 | Class | Action |
 |---|---|
 | `bug` | Continue to Phase 1. |
-| `feature/refactor request` | Print: *"This looks like a feature/refactor request, not a bug. Recommended: `/stenswf:prd-from-grill-me $ARGUMENTS`."* Ask user to confirm class. If confirmed, exit. If user disputes, continue as bug. |
+| `feature/refactor request` | Print: *"This looks like a feature/refactor request, not a bug. Recommended: `/stenswf:prd-from-grill-me $ARGUMENTS`."* Ask user to confirm class. If confirmed, write the [triage handoff](../../references/coordination.md#triage-handoff) and exit. If user disputes, continue as bug. |
 | `support/question` | Suggest the user answer the reporter directly. Ask user to confirm. If confirmed, exit (no derived artifacts, no close — leaves the question to humans). |
 | `noise` | Treat as a candidate REJECT (out-of-scope or duplicate); proceed to Phase 1 to verify. |
+
+The handoff directory is `$(bash ../../scripts/ensure-stenswf-dir.sh "$ARGUMENTS")`; a bug route
+writes no handoff.
 
 **Coordinated** (per [coordination](../../references/coordination.md)): each class confirmation is
 `Kind: confirm`, `Tier: coordinator`.
@@ -394,7 +397,7 @@ path diverges.
 | `R-info` | Post the structured needs-info comment (template below). **Do not** close. Exit. |
 | `C-1` | Continue to Phase 5 single-slice. |
 | `C-N` | Continue to Phase 5 fan-out. |
-| `E-prd` | Print the routing recommendation and exit. Log `user_override` if Phase 0.4 had classified as `bug` and the user disagreed. |
+| `E-prd` | Write the [triage handoff](../../references/coordination.md#triage-handoff), print the routing recommendation and exit. Log `user_override` if Phase 0.4 had classified as `bug` and the user disagreed. |
 
 ### 4.3 Needs-info comment template
 

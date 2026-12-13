@@ -31,12 +31,29 @@ extract_section() {
 # `@login:` + body under a header carrying the conflict rule; nothing when the
 # issue has no comments. Unfiltered — any comment may carry a design marker.
 # Never write it into a parsed or hashed body file (concept.md, drift check).
+# The one hash it feeds is intake_hash, which must change with a new comment.
 get_comments() {
   gh issue view "$1" --json comments -q '
     .comments | if length == 0 then empty else
       "## Comments — analyse; a change conflicting with the body: check the code, else escalate (decision-escalation.md § Issue comments)",
       (.[] | "\n@\(.author.login // "ghost"):\n\(.body)")
     end'
+}
+
+# Intake hash for the triage handoff: sha256 of the issue body plus every
+# comment, so an edited body or a new comment changes it.
+intake_hash() {
+  { gh issue view "$1" --json body -q .body; get_comments "$1"; } \
+    | sha256sum | cut -d' ' -f1
+}
+
+# Succeed only when the handoff file exists and is stamped with both the given
+# code SHA and intake hash (coordination.md § Triage handoff).
+handoff_current() {
+  local file="$1" sha="$2" hash="$3"
+  [ -f "$file" ] && [ -n "$sha" ] && [ -n "$hash" ] \
+    && grep -qx "Code SHA: $sha" "$file" \
+    && grep -qx "Intake hash: $hash" "$file"
 }
 
 # AC-tag extractor (TDD-as-lens). Reads `## Acceptance criteria`,

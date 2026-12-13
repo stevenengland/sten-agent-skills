@@ -305,6 +305,37 @@ for t in "scripts/heartbeat.sh" ".stenswf/<N>/heartbeat/<role>" "<iso8601-utc> <
 done
 assert_match "coordinate points to the heartbeat reading" "$CB" "(../../references/coordination.md#heartbeat)"
 
+# --- triage handoff (#62) --------------------------------------------------------
+TH=$(between '^## Triage handoff$' "$COORD" '^## Decided by coordinator')
+for t in ".stenswf/<N>/triage-handoff.md" "writes nothing on a bug route" "Code SHA: <CODE_SHA>" \
+         "Intake hash: <HASH>" "## Problem (verified at <CODE_SHA>)" "## Code map" "## History (with SHAs)" \
+         "## Invariants" "## Candidate designs" "## Open questions (with proposed answers)" \
+         'CODE_SHA=${READ_SHA:-$(git rev-parse HEAD)}' 'handoff_current <file> "$CODE_SHA" "$HASH"'; do
+  assert_match "coordination.md triage handoff: $t" "$TH" "$t"
+done
+TB=$(read_file "$SK/triage-issue/SKILL.md")
+assert_match "triage writes the handoff on the feature/refactor class" "$TB" "If confirmed, write the [triage handoff](../../references/coordination.md#triage-handoff) and exit."
+assert_match "triage writes the handoff on E-prd" "$TB" "| \`E-prd\` | Write the [triage handoff](../../references/coordination.md#triage-handoff)"
+assert_match "a bug route writes no handoff" "$TB" "a bug route
+writes no handoff"
+
+# Behavior: the stamps decide currency.
+. "$ROOT/scripts/extractors.sh"
+HW=$(mktemp -d); trap 'rm -rf "$HW"' EXIT
+gh() { jq -r "$7" "$HW/issue-$3.json"; }   # gh issue view <n> --json <f> -q <expr>
+echo '{"body": "Add X.", "comments": []}' > "$HW/issue-7.json"
+H0=$(intake_hash 7)
+F="$HW/triage-handoff.md"
+printf '# Triage handoff — #7\n\nCode SHA: abc\nIntake hash: %s\n' "$H0" > "$F"
+handoff_current "$F" abc "$(intake_hash 7)"; assert_eq "a handoff with both stamps matching is current" "$?" 0
+handoff_current "$F" def "$(intake_hash 7)"; assert_eq "a different code SHA makes it stale" "$?" 1
+echo '{"body": "Add X and Y.", "comments": []}' > "$HW/issue-7.json"
+handoff_current "$F" abc "$(intake_hash 7)"; assert_eq "an edited body makes it stale" "$?" 1
+echo '{"body": "Add X.", "comments": [{"author": {"login": "a"}, "body": "Also Z."}]}' > "$HW/issue-7.json"
+handoff_current "$F" abc "$(intake_hash 7)"; assert_eq "a new comment makes it stale" "$?" 1
+handoff_current "$HW/none.md" abc "$H0"; assert_eq "no file is not current" "$?" 1
+unset -f gh
+
 # --- decision record and registration --------------------------------------------
 assert_file "the decision record exists" "$ADR"
 AT=$(read_file "$ADR")
