@@ -162,7 +162,8 @@ Then Load `visual-pr` in body-only mode with these inputs:
 - issue context: `.stenswf/$ARGUMENTS/concept.md`
 - base ref: `origin/$DEFAULT` — the PR's target (`DEFAULT` is the repository's default branch, as in pr-ci-merge.md), never the execution checkpoint in `manifest.json`
 - evidence: `.stenswf/$ARGUMENTS/pr-evidence.md`
-- closing line: `Closes #$ARGUMENTS`
+- closing line: `Closes #$ARGUMENTS`; in
+  [PRD scope](../../references/pr-ci-merge.md#prd-scope) one per `.closes[]`
 - output: `.stenswf/$ARGUMENTS/pr-description.md`
 
 visual-pr writes the one-sentence **Why the change**, **Special things to

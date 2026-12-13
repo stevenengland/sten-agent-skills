@@ -371,6 +371,19 @@ assert_match "the loop contract keys state by PR" "$PCL" ".stenswf/<issue>/pr-<p
 assert_match "README says the loops take the mode from the PR context" "$(read_file "$ROOT/README.md")" "\`apply-loop\` instead take the mode from the"
 assert_match "the loop contract dispatches on the context mode" "$PCL" "Both loops dispatch on \`mode\`"
 
+# --- PRD-scope shipping (#65) ----------------------------------------------------
+PCM=$(read_file "$ROOT/references/pr-ci-merge.md")
+for t in 'T=$(prd_target "$ARGUMENTS")' 'prd_pr_close "$PR"' "gh pr create --base \"\$DEFAULT\""; do
+  assert_match "pr-ci-merge wires $t" "$PCM" "$t"
+done
+for f in ship/SKILL.md ship-light/SKILL.md ship/post-dispatch.md; do
+  assert_match "$f links PRD scope" "$(read_file "$SK/$f")" "(../../references/pr-ci-merge.md#prd-scope)"
+done
+# Slice scope (the default) keeps its branch name.
+assert_match "ship still names impl/<slice>-<slug>" "$(read_file "$SK/ship/SKILL.md")" 'BR="impl/$ARGUMENTS-$SLUG"'
+assert_match "ship-light still names impl/<slice>-<slug>" "$(read_file "$SK/ship-light/SKILL.md")" 'BR="impl/$ARGUMENTS-$SLUG"'
+assert_match "ship-light's gate accepts earlier slices on the PRD branch" "$(read_file "$SK/ship-light/SKILL.md")" 'UP="origin/$BR"'
+
 # --- decision record and registration --------------------------------------------
 assert_file "the decision record exists" "$ADR"
 AT=$(read_file "$ADR")

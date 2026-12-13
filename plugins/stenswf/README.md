@@ -735,6 +735,10 @@ decisions excerpt still renders. Example: `git config stenswf.publishPrBody fals
 `baseRef`, or a coordinated run, pins the code that triage, PRD and planning
 skills read to a snapshot of one SHA ([Base ref](references/coordination.md#base-ref)).
 
+`prScope=prd` makes `ship` and `ship-light` ship every slice of a PRD on one
+branch `impl/<PRD>-<slug>` and one PR, at most ten closing references per PR
+([PRD scope](references/pr-ci-merge.md#prd-scope)).
+
 ## Decision Anchor Contract
 
 Every lifecycle skill contributes to a single persistent, reviewer-facing

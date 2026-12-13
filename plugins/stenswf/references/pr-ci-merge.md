@@ -78,9 +78,54 @@ that will actually ship:
    verify: `git diff "$BASE_SHA" HEAD` is the candidate you checked
    and `git status` shows no intended change left out.
 
+## PRD scope
+
+With `stenswf_config prScope` = `prd`, a slice with a `prd_ref` ships on its
+PRD's branch and PR; otherwise nothing below applies. `prd_target`
+(`../../scripts/pr-threads.sh`) resolves `{prd, branch, pr, closes}`: the
+PRD's open PR or a new `impl/<PRD>-<slug>[-<k>]`, and the issues this slice
+adds to its closing references: itself, plus the PRD once no other slice is
+open, so the PRD's last PR closes it. The PR still targets the default
+branch, the only one whose closing keywords GitHub reads. It refuses another PRD's branch and an eleventh closing reference
+(GitHub links at most ten), each with a `ROUTE_HEAVY` message.
+
+Establish the branch in place of the caller's slice-scope one:
+
+```bash
+source ../../scripts/config.sh; source ../../scripts/pr-threads.sh
+T=""; [ "$(stenswf_config prScope)" != prd ] || T=$(prd_target "$ARGUMENTS") || exit 1
+if [ -n "$T" ]; then
+  BR=$(jq -r .branch <<<"$T")
+  git fetch origin "$DEFAULT"; git fetch origin "$BR" 2>/dev/null || true
+  if git rev-parse -q --verify "origin/$BR" >/dev/null; then
+    git checkout "$BR" && git merge --ff-only "origin/$BR"
+  else
+    git checkout "$BR" 2>/dev/null || git checkout -b "$BR" "origin/$DEFAULT"
+  fi
+fi
+```
+
+The PR body's closing lines are one `Closes #<n>` per `.closes[]`. With an
+open PR (`.pr`), the push step below appends them with `prd_pr_close` and
+opens no PR; that PR's decision block stays the first slice's, so later
+slices' decisions reach their issues and trailers only.
+
 ## Push and open PR
 
-Pass the [delivery checkpoint](#delivery-checkpoint) first.
+Pass the [delivery checkpoint](#delivery-checkpoint) first. In
+[PRD scope](#prd-scope), re-run the `T=` line above first (it is
+idempotent), then push and `prd_pr_close` when `.pr` is set:
+
+```bash
+PR=""; [ -z "${T:-}" ] || PR=$(jq -r '.pr // empty' <<<"$T")
+if [ -n "$PR" ]; then
+  BR=$(git branch --show-current); git push -u origin "$BR"
+  prd_pr_close "$PR" $(jq -r '.closes[]' <<<"$T")
+  PR_URL=$(gh pr view "$PR" --json url -q .url)
+fi
+```
+
+Otherwise:
 
 ```bash
 set -euo pipefail

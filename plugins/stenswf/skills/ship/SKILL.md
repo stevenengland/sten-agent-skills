@@ -74,7 +74,10 @@ a wait on a backgrounded command passes its pid (`$!`).
 
 - [ ] **Establish the feature branch** (adopt-or-create, resume-safe). On a
   non-default branch, adopt it; on the default branch, create
-  `impl/$ARGUMENTS-$SLUG` off `origin/$DEFAULT`. Never dispatch tasks onto
+  `impl/$ARGUMENTS-$SLUG` off `origin/$DEFAULT`. With `prScope=prd`, a first
+  run establishes the branch per
+  [PRD scope](../../references/pr-ci-merge.md#prd-scope) in place of
+  adopt-or-create, then records it below. Never dispatch tasks onto
   the default branch:
 
   ```bash

@@ -219,6 +219,10 @@ fires `behavior_change_override`.
   BASE_SHA=$(git rev-parse HEAD)               # branch base — used for scope-drift diff in Phase 3
   ```
 
+  With `prScope=prd`, establish the branch per
+  [PRD scope](../../references/pr-ci-merge.md#prd-scope) in place of the
+  `git checkout -b` above, then set `BASE_SHA` the same way.
+
 ## Phase 1 exit gate — HARD INVARIANT
 
 Before any Phase 2 work (no test, no code, no commit) the following
@@ -226,10 +230,12 @@ MUST hold:
 
 ```bash
 CUR=$(git branch --show-current)
-AHEAD=$(git rev-list HEAD ^"origin/$DEFAULT" --count)
-[ "$CUR" = "impl/$ARGUMENTS-$SLUG" ] && [ "$AHEAD" = "0" ] || {
+UP="origin/$DEFAULT"   # PRD scope: earlier slices already on origin/$BR are not "ahead"
+[ -z "${T:-}" ] || ! git rev-parse -q --verify "origin/$BR" >/dev/null || UP="origin/$BR"
+AHEAD=$(git rev-list HEAD ^"$UP" --count)
+[ "$CUR" = "$BR" ] && [ "$AHEAD" = "0" ] || {
   echo "ROUTE_HEAVY: phase 1 gate failed (on=$CUR, ahead=$AHEAD); recover manually if commits are local-only:"
-  echo "  git branch impl/$ARGUMENTS-$SLUG && git reset --hard origin/$DEFAULT && git checkout impl/$ARGUMENTS-$SLUG"
+  echo "  git branch $BR && git reset --hard $UP && git checkout $BR"
   exit 1
 }
 ```
@@ -428,7 +434,8 @@ with these inputs:
 - issue context: `/tmp/slice-$ARGUMENTS.md`
 - base ref: `origin/$DEFAULT`
 - evidence: `.stenswf/$ARGUMENTS/pr-evidence.md`
-- closing line: `Closes #$ARGUMENTS`
+- closing line: `Closes #$ARGUMENTS`; in
+  [PRD scope](../../references/pr-ci-merge.md#prd-scope) one per `.closes[]`
 - output: `.stenswf/$ARGUMENTS/pr-description.md`
 
 visual-pr writes the one-sentence **Why the change**, **Special things to
