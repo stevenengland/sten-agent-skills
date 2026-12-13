@@ -690,7 +690,8 @@ Their Explore, lens, thermo and deepening passes come back as one
 ([scripts/dispatch.sh](scripts/dispatch.sh)) for the coordinator to run.
 A coordinator session loads [`/stenswf:coordinate`](skills/coordinate/SKILL.md)
 to learn the brief: workers read each SKILL.md by absolute path, and scripts
-act on the working directory's repo.
+act on the working directory's repo. A coordinated `ship` works every task inline
+as the run's one git writer.
 
 Contract: [references/coordination.md](references/coordination.md); tiers:
 [decision-escalation](references/decision-escalation.md#checkpoint-tiers-coordinated-runs).
