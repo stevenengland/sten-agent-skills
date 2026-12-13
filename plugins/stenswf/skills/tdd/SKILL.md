@@ -108,10 +108,10 @@ to delete it, or to rewrite it as a check of the guarantee behind it (see
 
 When a test you encounter needs attention, first rule out a real
 regression; never weaken a valid check to make a failure disappear.
-If it pins an incidental detail or is overbuilt, name the failures
-only it catches. Rewrite it at the boundary people rely on and show
-the new check still catches them (a known failing case or violating
-fixture where practical), or remove it only when the
+If it pins an incidental detail or is overbuilt, name the meaningful
+failures, if any, only it catches. Rewrite it at the boundary people
+rely on and show the new check still catches them (a known failing
+case or violating fixture where practical), or remove it only when the
 [coverage invariant](../../references/behavior-change-signal.md#coverage-invariant)
 permits. If equivalence is unclear, keep the stronger check and flag
 it. If a safe fix falls outside the task, flag it instead. Give each
