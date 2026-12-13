@@ -39,7 +39,8 @@ and pick the cheapest test that reliably proves it at the right boundary:
   invalidates the cache, exercise that in the delivery pipeline.
 - "The publish job triggers only on a version tag" is a static contract
   over that one job's trigger. "Nothing publishes without a version tag"
-  is a repo-wide guarantee: check every job and workflow that can publish.
+  is a repo-wide guarantee: check every job and workflow that can publish,
+  so a bypass fails and a tagged release passes.
 
 Once a test is warranted, pick its form with three questions:
 
@@ -55,9 +56,6 @@ Once a test is warranted, pick its form with three questions:
   transport and check cursor, items and termination. A simulator that
   computes cursors with the client's own algorithm reproduces its bugs.
   Add a repeated-cursor case only if that behavior is promised.
-- Build policy: for one job's cache inputs, inspect its parsed config.
-  "Every build uses the approved entry point" needs evidence for every
-  route: a bypass fails and a legitimate invocation passes.
 - Two storage adapters: run one save/restore contract against both. Keep
   a database-specific restart test when it alone proves durability.
 
@@ -109,17 +107,16 @@ to delete it, or to rewrite it as a check of the guarantee behind it (see
 ## Tests you encounter
 
 When a test you encounter needs attention, first rule out a real
-regression. If it pins an incidental detail, fix the assertion at the
-boundary people rely on, or remove it only when the
+regression; never weaken a valid check to make a failure disappear.
+If it pins an incidental detail or is overbuilt, name the failures
+only it catches. Rewrite it at the boundary people rely on and show
+the new check still catches them (a known failing case or violating
+fixture where practical), or remove it only when the
 [coverage invariant](../../references/behavior-change-signal.md#coverage-invariant)
-permits. If a test you are already working on is overbuilt, name the
-unique failures it catches before simplifying, and show the simpler
-check still catches them (a known failing case or violating fixture
-where practical). If equivalence is unclear, keep the stronger check and
-flag it. Never weaken a valid check to make a failure disappear. If a
-safe fix falls outside the task, flag it briefly. In the commit body,
-give one line on what changed or remains and why. Do not search for
-other tests to clean up.
+permits. If equivalence is unclear, keep the stronger check and flag
+it. If a safe fix falls outside the task, flag it instead. Give each
+change or flag one line in the commit body: what and why. Do not
+search for other tests to clean up.
 
 ## Workflow
 
