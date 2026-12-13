@@ -93,7 +93,7 @@ Establish the branch in place of the caller's slice-scope one:
 
 ```bash
 source ../../scripts/config.sh; source ../../scripts/pr-threads.sh
-T=""; [ "$(stenswf_config prScope)" != prd ] || T=$(prd_target "$ARGUMENTS") || exit 1
+S=$(stenswf_config prScope) || exit 1; T=""; [ "$S" != prd ] || T=$(prd_target "$ARGUMENTS") || exit 1
 if [ -n "$T" ]; then
   BR=$(jq -r .branch <<<"$T")
   git fetch origin "$DEFAULT"; git fetch origin "$BR" 2>/dev/null || true
@@ -113,7 +113,7 @@ slices' decisions reach their issues and trailers only.
 ## Push and open PR
 
 Pass the [delivery checkpoint](#delivery-checkpoint) first. In
-[PRD scope](#prd-scope), re-run the `T=` line above first (it is
+[PRD scope](#prd-scope), re-run the `S=` line above first (it is
 idempotent), then push and `prd_pr_close` when `.pr` is set:
 
 ```bash

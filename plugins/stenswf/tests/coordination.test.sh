@@ -375,7 +375,7 @@ assert_match "the loop contract dispatches on the context mode" "$PCL" "Both loo
 
 # --- PRD-scope shipping (#65) ----------------------------------------------------
 PCM=$(read_file "$ROOT/references/pr-ci-merge.md")
-for t in 'T=$(prd_target "$ARGUMENTS")' 'prd_pr_close "$PR"' "gh pr create --base \"\$DEFAULT\""; do
+for t in 'S=$(stenswf_config prScope) || exit 1' 'T=$(prd_target "$ARGUMENTS")' 'prd_pr_close "$PR"' "gh pr create --base \"\$DEFAULT\""; do
   assert_match "pr-ci-merge wires $t" "$PCM" "$t"
 done
 for f in ship/SKILL.md ship-light/SKILL.md ship/post-dispatch.md; do
