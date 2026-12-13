@@ -47,7 +47,10 @@ an issue exists (for example an inline brief in Phase 0).
   that worker is gone, the coordinator dispatches a replacement with the run
   ID; it first re-applies, idempotently, each `checkpoint_unapplied <run>`
   entry and marks it applied, then reads `run_phase <run>`, resumes at that
-  phase and accepts the matching answer.
+  phase and accepts the matching answer. Answers apply once; their effects
+  only at least once, so each effect is idempotent or checks before it acts,
+  like `prd_pr_close` ([pr-threads.sh](../scripts/pr-threads.sh)) and the
+  `pr` and `issue` upserts of [publish-decisions.sh](../scripts/publish-decisions.sh).
 - **Park.** A coordinator that cannot obtain an answer parks the checkpoint
   through decision-escalation's PARK. Without an issue, it first creates the
   plain intake issue that the skill's unattended inline-brief path uses.

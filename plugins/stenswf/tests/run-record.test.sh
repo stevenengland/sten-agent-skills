@@ -105,6 +105,29 @@ assert_nomatch "an applied answer is no longer listed" "$(rr checkpoint_unapplie
 ERR=$(rr checkpoint_answer "$C4" "late" 2>&1); RC=$?
 assert_eq "an answer to an applied checkpoint is ignored" "$RC:$ERR" "1:ignored: $C4 already answered"
 
+# Recovery end to end: worker A records an answer, applies its external effect
+# (an idempotent PR-body edit through a fake gh) and dies before marking it
+# applied; worker B re-applies it from the run record. The effect lands once.
+mkdir "$WORK/bin"; printf 'Why.\n' > "$WORK/pr-body"; printf 'Suite green.\n' > "$WORK/ev"
+cat > "$WORK/bin/gh" <<GHEOF
+#!/usr/bin/env bash
+case "\$*" in
+  "pr view 7 --json body -q .body") cat "$WORK/pr-body" ;;
+  "pr edit 7 --body-file "*) cp "\$5" "$WORK/pr-body" ;;
+  *) exit 3 ;;
+esac
+GHEOF
+chmod +x "$WORK/bin/gh"
+worker() { ( cd "$WORK/repo" && PATH="$WORK/bin:$PATH" bash -c \
+  ". '$SCRIPT'; . '$HERE/../scripts/pr-threads.sh'; effect() { prd_pr_close 7 12 '$WORK/ev' 12; }; $1" ); }
+RUN3=$(worker 'R=$(run_start ship); C=$(checkpoint_open "$R" "Close #12 on PR 7?")
+  checkpoint_answer "$C" yes >/dev/null && effect && echo "$R" && kill -9 $$')
+assert_eq "worker A died with its answer unapplied" "$(rr checkpoint_unapplied "$RUN3")" "$RUN3/C1 yes"
+worker "checkpoint_unapplied '$RUN3' | while read -r id _; do effect && checkpoint_applied \"\$id\" >/dev/null; done"
+assert_eq "a re-applied effect lands exactly once" \
+  "$(grep -c '^Closes #12$' "$WORK/pr-body"):$(grep -c '^## Evidence — #12$' "$WORK/pr-body")" "1:1"
+assert_eq "and the replacement marks it applied" "$(grep -c "^applied: $RUN3/C1 yes" "$WORK/repo/.stenswf/_runs/$RUN3/state.md")" "1"
+
 # The dispatch directory survives a replacement worker.
 rr run_dispatch "$RUN" /tmp/stenswf-77-dispatch.abc123
 assert_eq "run_dispatch records the dispatch directory" "$(rr run_dispatch "$RUN")" "/tmp/stenswf-77-dispatch.abc123"
