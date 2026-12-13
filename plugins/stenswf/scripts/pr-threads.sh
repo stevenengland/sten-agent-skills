@@ -102,7 +102,7 @@ _issue_mode_parent() {
 # `in_scope` is the issues the PR closes. With several, they must share one
 # parent, which is the default target. `STENSWF_ISSUE` overrides the target
 # when it names a closed issue or that parent. `slices` lists every
-# sub-issue of the parent with its delivery status.
+# sub-issue of the parent with its delivery status; null when it has none.
 #   pr_context <pr>
 pr_context() {
   local pr="$1" nums n count base head target mode parent mp pairs="" slices="[]"
@@ -146,13 +146,13 @@ pr_context() {
     -q '.baseRefOid + " " + .headRefOid')
   if [ -n "$parent" ]; then
     slices=$(gh api --paginate "repos/{owner}/{repo}/issues/$parent/sub_issues" \
-      --jq '.[] | {number, state, reason: .state_reason}' \
-      | jq -sc --argjson scope "$(printf '%s\n' $nums | jq -sc .)" '
-          map({number, status: (
+      --jq '.[] | {number, state, reason: .state_reason}') || return 1
+    slices=$(jq -sc --argjson scope "$(printf '%s\n' $nums | jq -sc .)" '
+          if . == [] then null else map({number, status: (
             if .state == "closed" then
               (if .reason == "not_planned" then "abandoned" else "delivered" end)
             elif (.number as $n | $scope | index($n)) then "proposed"
-            else "not-in-pr" end)})') || return 1
+            else "not-in-pr" end)}) end' <<<"$slices") || return 1
   fi
   jq -nc --argjson pr "$pr" --arg base "$base" --arg head "$head" \
     --argjson target "$target" --arg mode "$mode" --arg parent "$parent" \
@@ -165,12 +165,12 @@ pr_context() {
 # Shipper side, prScope=prd (../references/pr-ci-merge.md#prd-scope): the
 # branch and PR a slice ships on, as {prd, branch, pr, closes}. `pr` is the
 # PRD's open PR (null: open one); `closes` is what this slice adds to it,
-# plus the PRD once no other slice is left open. No `prd_ref`: no output,
-# slice scope applies. Refuses another PRD's branch and an eleventh closing
+# plus the PRD once no other slice is left open (never with no sub-issues).
+# No `prd_ref`: no output, slice scope applies. Refuses another PRD's branch and an eleventh closing
 # reference, since GitHub links at most ten issues to a PR.
 #   prd_target <slice>
 prd_target() {
-  local n="$1" prd cur base pr head have left br k=2 closes
+  local n="$1" prd cur base pr head have subs left br k=2 closes
   prd=$(gh api "repos/{owner}/{repo}/issues/$n" -q .body | get_fm prd_ref /dev/stdin) || return 1
   [ -n "$prd" ] || return 0
   cur=$(git branch --show-current)
@@ -185,9 +185,11 @@ prd_target() {
     -q "map(select(.headRefName | startswith(\"impl/$prd-\")))[0] // empty | \"\(.number) \(.headRefName)\"")
   have=""; [ -z "$pr" ] || have=$(gh pr view "$pr" --json closingIssuesReferences \
     -q '.closingIssuesReferences[].number')
-  left=$(gh api --paginate "repos/{owner}/{repo}/issues/$prd/sub_issues" \
-    --jq '.[] | select(.state == "open") | .number' | grep -vxF -f <(printf '%s\n' "$n" $have))
-  closes="$n"; [ -n "$left" ] || closes="$n $prd"
+  subs=$(gh api --paginate "repos/{owner}/{repo}/issues/$prd/sub_issues" \
+    --jq '.[] | "\(.number) \(.state)"') || return 1
+  left=$(awk '$2 == "open" { print $1 }' <<<"$subs" | grep -vxF -f <(printf '%s\n' "$n" $have))
+  # No sub-issues means the slices are unknown: never close the PRD then.
+  closes="$n"; [ -n "$left" ] || [ -z "$subs" ] || closes="$n $prd"
   printf '%s\n' $have | grep -qx -- "$n" && closes=""
   if [ -n "$pr" ]; then
     br=$head

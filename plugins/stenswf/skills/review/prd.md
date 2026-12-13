@@ -30,7 +30,8 @@ findings otherwise run as written.
 - **Full-delivery gate.** Only when the PR closes the parent
   (`jq -e '.parent as $p | .in_scope | index($p)'`): each slice from
   `jq -r '.slices[] | select(.status == "not-in-pr") | .number'` is a
-  **High** alignment finding.
+  **High** alignment finding. Null `.slices` (slices unknown) is itself a
+  **High** finding, "slices unknown".
 - **Decisions.** Axis 1 reads the anchors of
   `jq -r '.slices[] | select(.status == "delivered" or .status == "proposed") | .number'`.
 

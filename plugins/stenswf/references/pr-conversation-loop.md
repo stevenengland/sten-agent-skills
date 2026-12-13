@@ -328,7 +328,8 @@ one JSON object both loops read:
 - `mode` is the target's (`prd`, `bug-brief` or `slice`).
 - `slices` lists the parent's sub-issues: closed as not planned is
   `abandoned`, other closed is `delivered`, open and in scope is
-  `proposed`, other open is `not-in-pr`.
+  `proposed`, other open is `not-in-pr`. It is `null` when the parent has
+  no sub-issues: the slices are unknown.
 
 Both loops dispatch on `mode`: `prd` runs PRD mode scoped to the PR
 ([review](../skills/review/prd.md#pr-scope-review-loop),

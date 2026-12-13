@@ -139,9 +139,9 @@ case "\$1 \$2" in
   "pr list")                                           # open PRs: number, headRefName
     jq -r "\$(flagval -q "\$@")" "\$WORK/open-prs.json" ;;
   "api --paginate")                                    # a parent's sub-issues
-    n=\${3%/sub_issues}; n=\${n##*/}
-    jq -c --arg n "\$n" '. as \$all | .[\$n].subs | map({number: ., state: \$all[tostring].state,
-      state_reason: \$all[tostring].state_reason})' "\$ISSUES" | jq -c "\$(flagval --jq "\$@")" ;;
+    [ -f "\$WORK/subs-fail" ] && exit 1; n=\${3%/sub_issues}; n=\${n##*/}
+    jq -c --arg n "\$n" '. as \$all | (.[\$n].subs // []) | map({number: ., state: \$all[tostring].state,
+      state_reason: \$all[tostring].state_reason})' "\$ISSUES" | jq -rc "\$(flagval --jq "\$@")" ;;
   "pr view")
     if printf '%s' "\$args" | grep -q 'reviewDecision'; then
       cat "\$STATE"
@@ -437,7 +437,7 @@ printf '121\n' > "$CLOSES"
 # --- pr_context: one PR context for both loops ----------------------------
 fm() { printf '<!-- stenswf:v1\ntype: %s\nprd_ref: %s\n-->\nbody' "$1" "$2"; }
 jq -n --arg prd "$(fm PRD '')" --arg bb "$(fm bug-brief '')" \
-  --arg s53 "$(fm 'slice — AFK' 53)" --arg s60 "$(fm 'slice — AFK' 60)" \
+  --arg s53 "$(fm 'slice — AFK' 53)" --arg s60 "$(fm 'slice — AFK' 60)" --arg s63 "$(fm 'slice — AFK' 63)" \
   --arg loose "$(fm 'slice — AFK' '')" '{
   "53": {body: $prd, state: "open", subs: [54, 55, 56, 57, 58]},
   "54": {body: $s53, state: "open"}, "55": {body: $s53, state: "open"},
@@ -446,6 +446,7 @@ jq -n --arg prd "$(fm PRD '')" --arg bb "$(fm bug-brief '')" \
   "58": {body: $s53, state: "open"},
   "60": {body: $bb, state: "open", subs: [61, 62]},
   "61": {body: $s60, state: "open"}, "62": {body: $s60, state: "open"},
+  "63": {body: $prd, state: "open", title: "Unlinked"}, "64": {body: $s63, state: "open"},
   "121": {body: $loose, state: "open"}
 }' > "$ISSUES"
 ctx() { pr_context 77 2>"$WORK/ctx.err"; }
@@ -513,6 +514,14 @@ tgt 54 >/dev/null && fail "another PRD's branch is refused" || ok "another PRD's
 assert_match "naming both PRDs" "$(cat "$WORK/tgt.err")" "slice #54 belongs to PRD #53, but impl/60-other belongs to PRD #60"
 printf 'impl/53-anything\n' > "$BRANCH"
 assert_eq "ownership comes from prd_ref, not the branch name" "$(tgt 55 | jq -r .branch)" "impl/53-anything"
+printf 'main\n' > "$BRANCH"; echo '[]' > "$WORK/open-prs.json"
+assert_eq "a slice never closes a PRD that has no sub-issues" "$(tgt 64 | jq -c .closes)" '[64]'
+printf '64\n' > "$CLOSES"
+assert_eq "pr_context reports a parent without sub-issues as slices unknown" "$(ctx | jq -c .slices)" "null"
+touch "$WORK/subs-fail"
+tgt 55 >/dev/null && fail "prd_target fails when sub-issues cannot be read" || ok "prd_target fails when sub-issues cannot be read"
+ctx >/dev/null && fail "pr_context fails when sub-issues cannot be read" || ok "pr_context fails when sub-issues cannot be read"
+rm "$WORK/subs-fail"
 printf 'feature-branch\n' > "$BRANCH"; printf '121\n' > "$CLOSES"
 printf 'Why.\n\nCloses #54\n' > "$WORK/pr-body"
 prd_pr_close 90 55 53

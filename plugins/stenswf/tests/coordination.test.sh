@@ -358,7 +358,7 @@ assert_match "apply-loop checks the reviewer of this PR" "$ALP" 'delib_pr_peer_r
 PS=$(between '^## PR scope [(]review-loop[)]$' "$SK/review/prd.md" '^## Step 0')
 for t in "never \`prd_base_sha..HEAD\`" '"not in this PR"' "is not a finding" "Abandoned slices leave the review" \
          ".parent as \$p | .in_scope | index(\$p)" 'select(.status == "not-in-pr")' "**High**" \
-         'select(.status == "delivered" or .status == "proposed")' "parent PRD body"; do
+         'select(.status == "delivered" or .status == "proposed")' "parent PRD body" '"slices unknown"'; do
   assert_match "review PRD mode in a loop: $t" "$PS" "$t"
 done
 AS=$(between '^## In apply-loop$' "$SK/apply/prd.md" '^## Step 0')
