@@ -739,6 +739,13 @@ skills read to a snapshot of one SHA ([Base ref](references/coordination.md#base
 branch `impl/<PRD>-<slug>` and one PR, at most ten closing references per PR
 ([PRD scope](references/pr-ci-merge.md#prd-scope)).
 
+`ciMode=watch` keeps watching CI until green; `ciMode=final-only` lets `ship`
+and `ship-light` finish unwatched while `apply-loop` watches the converged
+head's required checks; `ciMode=skip` leaves CI to the caller
+([CI mode](references/pr-ci-merge.md#ci-mode)). stenswf never cancels a
+workflow run: to save minutes on superseded pushes, give the workflow a
+`concurrency` group with `cancel-in-progress: true`.
+
 ## Decision Anchor Contract
 
 Every lifecycle skill contributes to a single persistent, reviewer-facing
