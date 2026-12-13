@@ -22,16 +22,6 @@ a heavy question alone. Here the skill makes a researched recommendation and
 the coordinator accepts it after its own check: two agents agree, as in a
 deliberation. Contradicting the record still needs a human.
 
-## Consequences
-
-- Attended and unattended ladders are unchanged.
-- For coordinated runs only, interview-lenses' "availability never changes who
-  decides" no longer holds; human-tier content still reaches the human.
-- Coordinator answers are anchors (`Coordinator:` rationale, no new field) and
-  listed in a `Decided by coordinator` digest the owner can audit and veto.
-- The envelope tokens are defined once, in `coordination.md`;
-  `tests/coordination.test.sh` checks that no other file restates them.
-
 ## Owner rulings
 
 - The coordinator may settle two-way-door forks, confirmations, approvals and
@@ -65,10 +55,3 @@ revised the design:
 - **`STENSWF_ROOT` in every snippet.** Contradicts CLAUDE.md's script-path rule.
 - **A committed `.stenswf/config`.** Writes one owner's workflow into every
   contributor's repo; policy lives in git config instead.
-
-## Carved invariants
-
-- No unilateral heavy decision.
-- Merge is never automated.
-- The anchor schema gains no field.
-- With no coordinator, every skill behaves as before.
