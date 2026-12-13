@@ -307,18 +307,20 @@ assert_match "coordinate points to the heartbeat reading" "$CB" "(../../referenc
 
 # --- triage handoff (#62) --------------------------------------------------------
 TH=$(between '^## Triage handoff$' "$COORD" '^## Decided by coordinator')
-for t in ".stenswf/<N>/triage-handoff.md" "writes nothing on a bug route" "Code SHA: <CODE_SHA>" \
+for t in "In a coordinated run, on a feature or refactor route" "after it posts any digest comment" \
+         ".stenswf/<N>/triage-handoff.md" "writes nothing on a bug route" "Code SHA: <CODE_SHA>" \
          "Intake hash: <HASH>" "## Problem (verified at <CODE_SHA>)" "## Code map" "## History (with SHAs)" \
          "## Invariants" "## Candidate designs" "## Open questions (with proposed answers)" \
          'CODE_SHA=${READ_SHA:-$(git rev-parse HEAD)}' 'handoff_current <file> "$CODE_SHA" "$HASH"'; do
   assert_match "coordination.md triage handoff: $t" "$TH" "$t"
 done
 TB=$(read_file "$SK/triage-issue/SKILL.md")
-assert_match "triage writes the handoff on the feature/refactor class" "$TB" "If confirmed, write the [triage handoff](../../references/coordination.md#triage-handoff) and exit."
-assert_match "triage writes the handoff on E-prd" "$TB" "| \`E-prd\` | Write the [triage handoff](../../references/coordination.md#triage-handoff)"
+assert_match "coordinated triage writes the handoff on the feature/refactor class" "$TB" "If confirmed, exit; coordinated, write the [triage handoff](../../references/coordination.md#triage-handoff) first."
+assert_match "coordinated triage writes the handoff on E-prd" "$TB" "| \`E-prd\` | Coordinated, write the [triage handoff](../../references/coordination.md#triage-handoff) first."
 assert_match "a bug route writes no handoff" "$TB" "a bug route
 writes no handoff"
 P2=$(between '^2[.] Explore the repo' "$PRD" '^2a[.]')
+assert_match "PRD Step 2 reads the handoff only when coordinated" "$P2" "In a coordinated run with \`\$ORIG\` set"
 assert_match "PRD Step 2 checks the handoff before exploring" "$P2" 'handoff_current ".stenswf/$ORIG/triage-handoff.md"'
 assert_match "PRD Step 2 skips Explore only on a current handoff" "$P2" "dispatch no Explore"
 assert_match "PRD Step 2 explores otherwise" "$P2" "unless the triage handoff below is current"

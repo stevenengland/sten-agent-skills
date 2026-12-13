@@ -93,11 +93,12 @@ Caps are the coordinator's policy. Guidance:
 
 ## Triage handoff
 
-On a feature or refactor route, `triage-issue` leaves
+In a coordinated run, on a feature or refactor route, `triage-issue` leaves
 `.stenswf/<N>/triage-handoff.md` so `prd-from-grill-me` does not explore again.
 It writes nothing on a bug route. The file is stamped with the code SHA triage
 read and the intake hash of the issue body plus its comments
-([scripts/extractors.sh](../scripts/extractors.sh)):
+([scripts/extractors.sh](../scripts/extractors.sh)). Triage hashes
+after it posts any digest comment, so its own comment cannot stale the file:
 
 ```bash
 source ../../scripts/extractors.sh
@@ -121,9 +122,8 @@ Intake hash: <HASH>
 
 Triage fills it from its Explore reports; an exit before any Explore pass
 first runs one (thoroughness: medium) that returns those six sections.
-`prd-from-grill-me` computes both stamps the same way and uses the file only
-while
-`handoff_current <file> "$CODE_SHA" "$HASH"` succeeds: a different SHA, an
+A coordinated `prd-from-grill-me` computes both stamps the same way and uses
+the file only while `handoff_current <file> "$CODE_SHA" "$HASH"` succeeds: a different SHA, an
 edited body, a new comment or no file means it explores as usual.
 
 ## Decided by coordinator

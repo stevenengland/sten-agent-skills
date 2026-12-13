@@ -130,7 +130,7 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
    > convention, decision anchor or analog that would settle it, as `path:line`.
    > Thoroughness: medium.
 
-   **Triage handoff.** With `$ORIG` set and the
+   **Triage handoff.** In a coordinated run with `$ORIG` set and the
    [triage handoff](../../references/coordination.md#triage-handoff) current,
    that file is this step's orientation: read it and dispatch no Explore.
 
