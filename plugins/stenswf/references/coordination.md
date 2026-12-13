@@ -118,8 +118,9 @@ Intake hash: <HASH>
 Triage fills it from its Explore reports; an exit before any Explore pass
 first runs one (thoroughness: medium) that returns those six sections.
 A coordinated `prd-from-grill-me` computes both stamps the same way and uses
-the file only while `handoff_current <file> "$CODE_SHA" "$HASH"` succeeds: a different SHA, an
-edited body, a new comment or no file means it explores as usual.
+the file only while `handoff_current <file> "$CODE_SHA" "$HASH"` succeeds: a
+different SHA, an edited body, a new comment or no file means it explores as
+usual.
 
 ## Decided by coordinator
 

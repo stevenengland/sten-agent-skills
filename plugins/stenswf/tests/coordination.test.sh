@@ -98,7 +98,7 @@ has "coordinated ship" "$(between '^[*][*]Coordinated runs[*][*]' "$SK/ship/SKIL
   "(dispatch.md#inline-execution)" "no per-task worker" "one git writer" "Only read-only passes go through $REQ"
 
 # --- per-skill wiring: run record, git writer, base ref, nested dispatch -----
-for f in triage-issue plan plan-light prd-to-issues ship-light apply apply-loop review; do
+for f in triage-issue prd-from-grill-me plan plan-light prd-to-issues ship-light apply apply-loop review; do
   in_file "$SK/$f/SKILL.md" "**Coordinated runs**: per [coordination](../../references/coordination.md#run-record-and-resume)"
 done
 for f in triage-issue plan plan-light prd-from-grill-me; do
