@@ -185,10 +185,12 @@ SKILLFILE=$(printf '%s\n' "$BOOT" | sed -n 's/^  Read \(.*\) and follow it\.$/\1
   || fail "the fallback names an absolute skill file that exists ($SKILLFILE)"
 
 # --- 9. The PR-loop pair needs a shared checkout, opted into and seen -----
-STENSWF_DELIB_SHARED_CHECKOUT= refused "no opt-in, no PR-loop deliberation" delib_pr_peer_ready 61
-STENSWF_DELIB_SHARED_CHECKOUT=1 refused "an opt-in without the reviewer's state here is refused" delib_pr_peer_ready 61
-mkdir -p .stenswf/61 && printf '{"cycle":1}\n' > .stenswf/61/loop-state.reviewer.json
-STENSWF_DELIB_SHARED_CHECKOUT=1 allowed "opted in, with the reviewer writing here" delib_pr_peer_ready 61
+STENSWF_DELIB_SHARED_CHECKOUT= refused "no opt-in, no PR-loop deliberation" delib_pr_peer_ready 61 7
+STENSWF_DELIB_SHARED_CHECKOUT=1 refused "an opt-in without the reviewer's state here is refused" delib_pr_peer_ready 61 7
+mkdir -p .stenswf/61/pr-8 && printf '{"cycle":1}\n' > .stenswf/61/pr-8/loop-state.reviewer.json
+STENSWF_DELIB_SHARED_CHECKOUT=1 refused "a reviewer of another PR of the issue is refused" delib_pr_peer_ready 61 7
+mkdir -p .stenswf/61/pr-7 && printf '{"cycle":1}\n' > .stenswf/61/pr-7/loop-state.reviewer.json
+STENSWF_DELIB_SHARED_CHECKOUT=1 allowed "opted in, with this PR's reviewer writing here" delib_pr_peer_ready 61 7
 
 # --- 10. The contradiction gate: entries, literals, nothing dropped -------
 C=$(delib_new 80 "$WORK/tension.md"); mkdir -p docs/stenswf/decisions
@@ -284,7 +286,7 @@ RETIRED=$(grep -lE 'delib_(turn_write|propose|accept|reject|finish|round_guard|n
   "$SKILLS"/*/SKILL.md "$REFS"/*.md "$HERE/../README.md" 2>/dev/null)
 assert_eq "no skill, reference or README uses the retired API" "$RETIRED" ""
 AL=$(cat "$SKILLS/apply-loop/SKILL.md"); RL=$(cat "$SKILLS/review-loop/SKILL.md")
-assert_match "apply-loop checks the shared checkout first" "$AL" 'delib_pr_peer_ready "$ISSUE"'
+assert_match "apply-loop checks the shared checkout first" "$AL" 'delib_pr_peer_ready "$ISSUE" "$PR"'
 assert_match "apply-loop knows the re-raise trigger" "$AL" "list_reraised"
 assert_match "apply-loop wakes the reviewer on the thread" "$AL" "stenswf-delib:"
 assert_match "review-loop takes only its own deliberations" "$RL" 'delib_open_for_issue "$ISSUE" apply-loop'

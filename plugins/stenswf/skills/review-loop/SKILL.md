@@ -36,7 +36,7 @@ the **sole git writer** (D4). Restate before loading the engine sub-file:
 `reraise_thread` and `signal_convergence` via
 [../../scripts/pr-threads.sh](../../scripts/pr-threads.sh), B's moves in a
 deliberation `apply-loop` opened, and the disposable
-`.stenswf/<issue>/loop-state.reviewer.json` cache.**
+`.stenswf/<issue>/pr-<pr>/loop-state.reviewer.json` cache.**
 
 ## Phase 0 — Resolve target + mode
 
@@ -47,8 +47,10 @@ source ../../scripts/pr-threads.sh
 PR=$(resolve_pr "$ARGUMENTS")          # arg (number/URL) or current branch's PR
 [ -n "$PR" ] || { echo "ROUTE_HEAVY: no PR for arg/current branch"; exit 1; }
 
-ISSUE=$(resolve_issue "$PR") || exit 1  # via closingIssuesReferences; loud on 0 or >1
-STATE=".stenswf/$ISSUE/loop-state.reviewer.json"   # role-partitioned: see reference
+CTX=$(pr_context "$PR") || exit 1      # target, mode, parent, scope, slices
+ISSUE=$(jq -r .target <<<"$CTX")
+MODE=$(jq -r .mode <<<"$CTX")
+STATE=".stenswf/$ISSUE/pr-$PR/loop-state.reviewer.json"   # per PR and role: see reference
 source ../../scripts/deliberation.sh
 
 # GitHub refuses an approval from the PR's own author. Say so once, up
@@ -58,15 +60,15 @@ assert_can_approve "$PR" \
 
 gh issue view "$ISSUE" --json body -q .body > /tmp/rl-$ISSUE.md
 get_comments "$ISSUE"
-TYPE=$(get_fm type /tmp/rl-$ISSUE.md)
-parse_type                              # sets MODE (prd | slice)
 ```
 
 Load the matching engine sub-file and drive its critique — but redirect
 its output from local artifacts to PR threads (below):
 
-- `MODE == prd` → [../review/prd.md](../review/prd.md).
-- `MODE` is a slice → [../review/slice.md](../review/slice.md).
+- `MODE == prd` → [../review/prd.md](../review/prd.md#pr-scope-review-loop), scoped to this PR.
+- `MODE == bug-brief` → slice mode on each child the PR closes
+  (`jq -r '.parent as $p | .in_scope[] | select(. != $p)' <<<"$CTX"`).
+- `MODE == slice` → [../review/slice.md](../review/slice.md).
 
 ## Phase 1 — Open deliberations first, then the delta pass
 
@@ -96,7 +98,9 @@ HEAD_SHA=$(fetch_pr_head "$PR") || exit 1   # fetches the branch, prints its SHA
 ```
 
 Then review only `<last-reviewed-sha>..$HEAD_SHA` (delta scope; the first
-pass uses the PR base as `<last-reviewed-sha>`). Reading fetched objects
+pass starts at the merge-base, so changes merged into the base stay out:
+`git merge-base "$(jq -r .base <<<"$CTX")" "$HEAD_SHA"`, fetching the base
+first when it is missing). Reading fetched objects
 needs no checkout, so this stays read-only against the working tree.
 Cache `last_reviewed_sha` in `$STATE` — a cache, not the record: the PR is
 the authority, and this pass must be correct with `$STATE` deleted.

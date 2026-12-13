@@ -341,6 +341,36 @@ handoff_current "$F" abc "$(intake_hash 7)"; assert_eq "a new comment makes it s
 handoff_current "$HW/none.md" abc "$H0"; assert_eq "no file is not current" "$?" 1
 unset -f gh
 
+# --- PRD-mode loops scoped to the PR (#64) ---------------------------------------
+RL=$(read_file "$SK/review-loop/SKILL.md"); ALP=$(read_file "$SK/apply-loop/SKILL.md")
+for loop in review-loop apply-loop; do
+  LT=$(read_file "$SK/$loop/SKILL.md")
+  assert_match "$loop resolves the PR context" "$LT" 'CTX=$(pr_context "$PR") || exit 1'
+  assert_match "$loop keeps its loop state per PR" "$LT" 'STATE=".stenswf/$ISSUE/pr-$PR/loop-state.'
+  assert_match "$loop takes the mode from the PR context" "$LT" 'MODE=$(jq -r .mode <<<"$CTX")'
+  assert_match "$loop runs a bug-brief's closed children in slice mode" "$LT" '`MODE == bug-brief` → slice mode on each child the PR closes'
+  assert_nomatch "$loop no longer resolves a single issue" "$LT" 'resolve_issue "$PR"'
+done
+assert_match "review-loop runs PRD mode scoped to the PR" "$RL" "[../review/prd.md](../review/prd.md#pr-scope-review-loop)"
+assert_match "the first pass starts at the merge-base" "$RL" 'git merge-base "$(jq -r .base <<<"$CTX")" "$HEAD_SHA"'
+assert_match "apply-loop runs apply's PRD mode on the PR branch" "$ALP" "[../apply/prd.md](../apply/prd.md#in-apply-loop)"
+assert_match "apply-loop checks the reviewer of this PR" "$ALP" 'delib_pr_peer_ready "$ISSUE" "$PR"'
+PS=$(between '^## PR scope [(]review-loop[)]$' "$SK/review/prd.md" '^## Step 0')
+for t in "never \`prd_base_sha..HEAD\`" '"not in this PR"' "is not a finding" "Abandoned slices leave the review" \
+         ".parent as \$p | .in_scope | index(\$p)" 'select(.status == "not-in-pr")' "**High**" \
+         'select(.status == "delivered" or .status == "proposed")' "parent PRD body"; do
+  assert_match "review PRD mode in a loop: $t" "$PS" "$t"
+done
+AS=$(between '^## In apply-loop$' "$SK/apply/prd.md" '^## Step 0')
+for t in "on the PR branch" "no \`prd/<N>-cleanup\` branch or PR" "Skip Step 0" "Phase 3"; do
+  assert_match "apply PRD mode in a loop: $t" "$AS" "$t"
+done
+assert_match "review's mode detection names the loop scope" "$(read_file "$SK/review/SKILL.md")" "(prd.md#pr-scope-review-loop)"
+PCL=$(read_file "$ROOT/references/pr-conversation-loop.md")
+assert_match "the loop contract keys state by PR" "$PCL" ".stenswf/<issue>/pr-<pr>/loop-state.<role>.json"
+assert_match "README says the loops take the mode from the PR context" "$(read_file "$ROOT/README.md")" "\`apply-loop\` instead take the mode from the"
+assert_match "the loop contract dispatches on the context mode" "$PCL" "Both loops dispatch on \`mode\`"
+
 # --- decision record and registration --------------------------------------------
 assert_file "the decision record exists" "$ADR"
 AT=$(read_file "$ADR")

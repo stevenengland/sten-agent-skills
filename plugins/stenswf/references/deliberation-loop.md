@@ -334,8 +334,8 @@ another checkout would neither see the deliberation nor know to hold its
 approval. Hence:
 
 - **Opt-in:** the user sets `STENSWF_DELIB_SHARED_CHECKOUT=1`.
-- **Validation:** `delib_pr_peer_ready <issue>` also requires
-  `.stenswf/<issue>/loop-state.reviewer.json` in this tree — the reviewer's own
+- **Validation:** `delib_pr_peer_ready <issue> <pr>` also requires
+  `.stenswf/<issue>/pr-<pr>/loop-state.reviewer.json` in this tree — the reviewer's own
   cache, so its presence shows the reviewer writes here. Either check failing
   means **no deliberation**: the decision goes straight to ASK / PARK.
 - **Handshake:** A's first wait uses `DELIB_HANDSHAKE_TIMEOUT`. No reviewer move

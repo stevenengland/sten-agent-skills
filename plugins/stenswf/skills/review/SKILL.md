@@ -69,7 +69,8 @@ Detect mode (slice / PRD / bug-brief) per
 [../../references/mode-detection.md](../../references/mode-detection.md),
 then load the matching sub-file:
 
-- `TYPE == "PRD"` → load [prd.md](prd.md).
+- `TYPE == "PRD"` → load [prd.md](prd.md); in `review-loop`, scoped to
+  the PR per [its PR scope](prd.md#pr-scope-review-loop).
 - `TYPE == "bug-brief"` → load [bug-brief.md](bug-brief.md) (gates
   like PRD-mode, then iterates children running slice-mode logic).
 - `TYPE` starts with `slice` → load [slice.md](slice.md).

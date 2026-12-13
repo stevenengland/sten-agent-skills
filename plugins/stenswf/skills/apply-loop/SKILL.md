@@ -43,7 +43,7 @@ through [../../scripts/pr-threads.sh](../../scripts/pr-threads.sh)
 (`add_reply`, `resolve_thread`) plus one `gh pr edit --body-file` refresh
 of the decision block at end of session (see below), ordinary
 `git commit`/`push` on the PR branch, and the disposable
-`.stenswf/<issue>/loop-state.implementer.json` cache, and — when a thread
+`.stenswf/<issue>/pr-<pr>/loop-state.implementer.json` cache, and — when a thread
 escalates to a peer deliberation (Phase 1) — A's moves in it. The body
 refresh is listed here because it is a PR write and sole-writer has to
 enumerate them all; `review-loop` never performs it. The deliberation is
@@ -69,7 +69,7 @@ invariant especially:
   apply/slice Step 0's stale-diff refusal — re-fetch HEAD and re-verify
   each thread against current code every pass instead of refusing.
 - *State keys.* Key handled/verify state on the **PR thread node-id** in
-  `.stenswf/<issue>/loop-state.implementer.json`, not apply's `entries.S<n>` in
+  `.stenswf/<issue>/pr-<pr>/loop-state.implementer.json`, not apply's `entries.S<n>` in
   `apply-state.json`. That file is a cache; the PR is the record (see the
   reference's *Where the state lives*).
 
@@ -83,21 +83,21 @@ PR=$(resolve_pr "$ARGUMENTS")          # arg (number/URL) or current branch's PR
 [ -n "$PR" ] || { echo "ROUTE_HEAVY: no PR for arg/current branch"; exit 1; }
 
 assert_pr_branch "$PR" || exit 1        # sole writer: never commit to another branch
-ISSUE=$(resolve_issue "$PR") || exit 1  # via closingIssuesReferences; loud on 0 or >1
-STATE=".stenswf/$ISSUE/loop-state.implementer.json"   # role-partitioned: see reference
+CTX=$(pr_context "$PR") || exit 1      # target, mode, parent, scope, slices
+ISSUE=$(jq -r .target <<<"$CTX")
+MODE=$(jq -r .mode <<<"$CTX")
+STATE=".stenswf/$ISSUE/pr-$PR/loop-state.implementer.json"   # per PR and role: see reference
 gh issue view "$ISSUE" --json body -q .body > /tmp/al-$ISSUE.md
 get_comments "$ISSUE"
-TYPE=$(get_fm type /tmp/al-$ISSUE.md)
-parse_type                              # sets MODE (prd | slice)
 ```
 
 Load the matching engine sub-file for fix logic — but drive it from PR
 threads, not a local artifact:
 
-- `MODE == prd` → [../apply/prd.md](../apply/prd.md). Overrule its
-  "themed cleanup PR on a separate branch" — fix on the existing PR
-  branch and resolve threads there.
-- `MODE` is a slice → [../apply/slice.md](../apply/slice.md).
+- `MODE == prd` → [../apply/prd.md](../apply/prd.md#in-apply-loop): fix on
+  the PR branch and resolve threads there.
+- `MODE == bug-brief` → slice mode on each child the PR closes.
+- `MODE == slice` → [../apply/slice.md](../apply/slice.md).
 
 ## Phase 1 — Per-thread pass
 
@@ -189,7 +189,7 @@ files, so it needs both loops in one checkout
 
 ```bash
 source ../../scripts/deliberation.sh
-delib_pr_peer_ready "$ISSUE" || <the existing ASK / PARK — no deliberation>
+delib_pr_peer_ready "$ISSUE" "$PR" || <the existing ASK / PARK — no deliberation>
 ```
 
 When it passes, run [../deliberate/SKILL.md](../deliberate/SKILL.md) as agent

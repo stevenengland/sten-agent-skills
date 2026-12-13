@@ -61,7 +61,7 @@ loops safe to run in separate harnesses against the same PR.
 
 **GitHub is authoritative.** Everything the two loops need to agree on —
 which findings exist, which are handled, how — is readable from the PR
-itself via `list_threads`. `.stenswf/<issue>/loop-state.<role>.json` is a
+itself via `list_threads`. `.stenswf/<issue>/pr-<pr>/loop-state.<role>.json` is a
 **disposable cache**: deleting it may cost a pass's worth of work, never
 correctness. Neither loop may depend on it for a decision it could not
 re-derive from GitHub, because the other loop runs in a different harness
@@ -73,7 +73,8 @@ and cannot see it.
 path would merge both loops' bumps into one counter and trip
 `LOOP_MAX_CYCLES` on a count neither loop reached alone. Nothing enforces
 the "no shared working tree" premise above, and `$STATE` is a relative
-path, so one checkout running both harnesses is all it takes.
+path, so one checkout running both harnesses is all it takes. **The
+directory carries the PR**, so two PRs of one PRD never share state.
 
 The consequence is that **every pass is idempotent**. Re-listing a thread
 that is already handled, re-verifying a finding already fixed, or
@@ -328,6 +329,11 @@ one JSON object both loops read:
 - `slices` lists the parent's sub-issues: closed as not planned is
   `abandoned`, other closed is `delivered`, open and in scope is
   `proposed`, other open is `not-in-pr`.
+
+Both loops dispatch on `mode`: `prd` runs PRD mode scoped to the PR
+([review](../skills/review/prd.md#pr-scope-review-loop),
+[apply](../skills/apply/prd.md#in-apply-loop)), `bug-brief` runs slice
+mode on each child the PR closes, `slice` runs slice mode.
 
 **Guard the branch** — `assert_pr_branch <pr>` compares
 `git rev-parse --abbrev-ref HEAD` against the PR's `headRefName` and
