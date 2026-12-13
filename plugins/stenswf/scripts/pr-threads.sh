@@ -105,8 +105,7 @@ _issue_mode_parent() {
 # sub-issue of the parent with its delivery status; null when it has none.
 #   pr_context <pr>
 pr_context() {
-  local pr="$1" nums n count base head target mode parent mp pairs="" slices="[]"
-  local -A par=()
+  local pr="$1" nums n count base head target mode parent mp pairs="" pars="" slices="[]"
   nums=$(gh pr view "$pr" --json closingIssuesReferences \
     -q '.closingIssuesReferences[].number' | grep '^[0-9][0-9]*$')
   count=$(printf '%s' "$nums" | grep -c . || true)
@@ -116,19 +115,17 @@ pr_context() {
   fi
   for n in $nums; do
     mp=$(_issue_mode_parent "$n") || return 1
-    par[$n]=${mp#* }
-    pairs="$pairs #$n→${par[$n]}"
+    pars="$pars${mp#* }"$'\n'
+    pairs="$pairs #$n→${mp#* }"
   done
+  parent=$(printf '%s' "$pars" | sort -u)
   if [ "$count" -eq 1 ]; then
-    parent=${par[$nums]}
     target=$nums
+  elif [ "$(printf '%s\n' "$parent" | wc -l)" -gt 1 ] || [ "$parent" = "-" ]; then
+    printf 'ROUTE_HEAVY: PR #%s closes issues of different parents (issue→parent:%s)\n' \
+      "$pr" "$pairs" >&2
+    return 1
   else
-    parent=$(printf '%s\n' "${par[@]}" | sort -u)
-    if [ "$(printf '%s\n' "$parent" | wc -l)" -gt 1 ] || [ "$parent" = "-" ]; then
-      printf 'ROUTE_HEAVY: PR #%s closes issues of different parents (issue→parent:%s)\n' \
-        "$pr" "$pairs" >&2
-      return 1
-    fi
     target=$parent
   fi
   [ "$parent" = "-" ] && parent=""

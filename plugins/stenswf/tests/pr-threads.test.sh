@@ -632,5 +632,9 @@ assert_nomatch "list_open_threads drops the newly resolved thread" "$(list_open_
 assert_match "its fingerprint survives in the dedup set" "$(list_fingerprints 77)" "deadbeef0001"
 
 # --- summary ---------------------------------------------------------------
+# macOS ships bash 3.2: no associative arrays in the scripts.
+assert_eq "no script needs bash 4 associative arrays" \
+  "$(grep -rlE '(local|declare|typeset) +-[a-zA-Z]*A' "$SCRIPTS" "$HERE/../skills" --include='*.sh')" ""
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
