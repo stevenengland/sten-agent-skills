@@ -130,15 +130,7 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
    > convention, decision anchor or analog that would settle it, as `path:line`.
    > Thoroughness: medium.
 
-   **Triage handoff.** In a coordinated run with `$ORIG` set and the
-   [triage handoff](../../references/coordination.md#triage-handoff) current,
-   that file is this step's orientation: read it and dispatch no Explore.
-
-   ```bash
-   CODE_SHA=${READ_SHA:-$(git rev-parse HEAD)}
-   [ -n "$ORIG" ] && handoff_current ".stenswf/$ORIG/triage-handoff.md" \
-     "$CODE_SHA" "$(intake_hash "$ORIG")" && echo "handoff current"
-   ```
+   **Triage handoff.** In a coordinated run with `$ORIG` set, a current [triage handoff](../../references/coordination.md#triage-handoff) is this step's orientation: read it and dispatch no Explore.
 
 2a. **Lens pass.** Before asking anything, run the lens pass per
     [../../references/interview-lenses.md](../../references/interview-lenses.md)

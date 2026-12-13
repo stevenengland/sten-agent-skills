@@ -314,11 +314,8 @@ assert_match "coordinated triage writes the handoff on the feature/refactor clas
 assert_match "coordinated triage writes the handoff on E-prd" "$TB" "| \`E-prd\` | Coordinated, write the [triage handoff](../../references/coordination.md#triage-handoff) first."
 assert_match "a bug route writes no handoff" "$TB" "a bug route
 writes no handoff"
-P2=$(between '^2[.] Explore the repo' "$PRD" '^2a[.]')
-assert_match "PRD Step 2 reads the handoff only when coordinated" "$P2" "In a coordinated run with \`\$ORIG\` set"
-assert_match "PRD Step 2 checks the handoff before exploring" "$P2" 'handoff_current ".stenswf/$ORIG/triage-handoff.md"'
-assert_match "PRD Step 2 skips Explore only on a current handoff" "$P2" "dispatch no Explore"
-assert_match "PRD Step 2 explores otherwise" "$P2" "unless the triage handoff below is current"
+assert_match "coordinated PRD Step 2 orients from a current handoff" "$(read_file "$PRD")" \
+  "In a coordinated run with \`\$ORIG\` set, a current [triage handoff](../../references/coordination.md#triage-handoff) is this step's orientation: read it and dispatch no Explore."
 
 # Behavior: the stamps decide currency.
 . "$ROOT/scripts/extractors.sh"
