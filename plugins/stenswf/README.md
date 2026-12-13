@@ -161,7 +161,9 @@ used anywhere.
 PRD-mode and bug-brief-mode `review` are **gated**: refuse to run
 while any child slice is still open (queried by body reference
 `"Parent PRD" "#N"`, not by labels). Close abandoned slices before
-re-running.
+re-running. `review-loop` and `apply-loop` instead take the mode from the
+[PR context](references/pr-conversation-loop.md#pr-context): PRD mode
+reviews only the PR's diff, ungated, and fixes on the PR branch.
 
 ### Choosing the right path
 
