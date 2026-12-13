@@ -69,6 +69,19 @@ ERR=$(rr checkpoint_answer "nope-20260101T000000Z/C1" "A" 2>&1); RC=$?
 assert_eq "an unknown run fails" "$RC" "1"
 assert_match "an unknown run is reported" "$ERR" "unknown run"
 
+# Answers and phases are recorded verbatim, one line each.
+C3=$(rr checkpoint_open "$RUN")
+rr checkpoint_answer "$C3" "$(printf 'path C:\\temp\\new\nsecond line')" >/dev/null
+assert_match "an answer keeps its backslashes and folds a newline" "$(read_file "$REC")" "answered: $C3 path C:\\temp\\new\\nsecond line"
+rr run_phase "$RUN" 'step-3\t'
+assert_eq "a phase keeps its backslashes" "$(rr run_phase "$RUN")" 'step-3\t'
+rr run_phase "$RUN" step-3
+assert_eq "the record keeps one line per field" "$(grep -c '' "$REC")" "7"
+
+# A run directory that cannot be created fails instead of retrying for ever.
+timeout 5 bash -c "cd '$WORK/repo' && bash '$SCRIPT' run_start a/b" 2>/dev/null; RC=$?
+assert_eq "run_start fails when it cannot create the run" "$RC" "1"
+
 # --- outside a git repository ---------------------------------------------------
 mkdir "$WORK/plain"
 ERR=$( cd "$WORK/plain" && bash "$SCRIPT" run_start plan 2>&1 ); RC=$?

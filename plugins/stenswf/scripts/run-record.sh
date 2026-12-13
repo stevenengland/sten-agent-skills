@@ -29,10 +29,10 @@ _rr_file() {
   printf '%s\n' "$f"
 }
 
-# Rewrite the record through awk, atomically.
+# Rewrite the record through awk, atomically. Values reach awk through the
+# environment (V1, V2), verbatim, with each newline folded to a literal \n.
 _rr_edit() {
-  local f=$1; shift
-  awk "$@" "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+  V1=${3//$'\n'/\\n} V2=${4//$'\n'/\\n} awk "$2" "$1" > "$1.tmp" && mv "$1.tmp" "$1"
 }
 
 run_start() {
@@ -40,7 +40,10 @@ run_start() {
   _rr_root >/dev/null || return 1
   base=$(bash "$RR_HOME/ensure-stenswf-dir.sh" _runs) || return 1
   # mkdir is atomic: a second run in the same second waits for the next one.
-  until run="$skill-$(date -u +%Y%m%dT%H%M%SZ)"; mkdir "$base/$run" 2>/dev/null; do sleep 1; done
+  until run="$skill-$(date -u +%Y%m%dT%H%M%SZ)"; mkdir "$base/$run" 2>/dev/null; do
+    [ -e "$base/$run" ] || { echo "run-record: cannot create $base/$run" >&2; return 1; }
+    sleep 1
+  done
   printf '# Run %s\n\nphase: intake\nissue: -\n' "$run" > "$base/$run/state.md"
   printf '%s\n' "$run"
 }
@@ -49,8 +52,8 @@ run_phase() {
   local f
   f=$(_rr_file "${1:?usage: run_phase <run> [<phase> [<issue>]]}") || return 1
   if [ $# -eq 1 ]; then sed -n 's/^phase: //p' "$f"; return; fi
-  _rr_edit "$f" -v p="$2" -v i="${3:-}" \
-    '/^phase: / { $0 = "phase: " p } i != "" && /^issue: / { $0 = "issue: " i } { print }'
+  _rr_edit "$f" '/^phase: / { $0 = "phase: " ENVIRON["V1"] }
+    ENVIRON["V2"] != "" && /^issue: / { $0 = "issue: " ENVIRON["V2"] } { print }' "$2" "${3:-}"
 }
 
 checkpoint_open() {
@@ -65,8 +68,8 @@ checkpoint_answer() {
   local id=${1:?usage: checkpoint_answer <id> [<answer>]} f
   f=$(_rr_file "${id%/C*}") || return 1
   if grep -qxF "pending: $id" "$f"; then
-    _rr_edit "$f" -v id="$id" -v a="${2:-}" \
-      '$0 == "pending: " id { $0 = "answered: " id (a == "" ? "" : " " a) } { print }'
+    _rr_edit "$f" '$0 == "pending: " ENVIRON["V1"] {
+      $0 = "answered: " ENVIRON["V1"] (ENVIRON["V2"] == "" ? "" : " " ENVIRON["V2"]) } { print }' "$id" "${2:-}"
     echo "applied: $id"
   elif grep -qE "^answered: $id( |\$)" "$f"; then
     echo "ignored: $id already answered" >&2; return 1
