@@ -236,6 +236,30 @@ RM=$(read_file "$ROOT/README.md")
 assert_match "README lists the coordinate skill" "$RM" "/stenswf:coordinate"
 assert_match "README routes coordinated runs to coordinate" "$RM" '| Coordinated run | `/stenswf:coordinate`'
 
+# --- coordinated ship works inline (#59) ------------------------------------------
+SH="$SK/ship"
+CR=$(between '^[*][*]Coordinated runs[*][*]' "$SH/SKILL.md" '^$')
+for t in "(../../references/coordination.md)" "every task inline" "(dispatch.md#inline-execution)" \
+         "no per-task worker" "one git writer" "Only read-only passes go through $REQ"; do
+  assert_match "coordinated ship: $t" "$CR" "$t"
+done
+D1A=$(between '^## 1a[.] ' "$SH/dispatch.md" '^## Inline execution')
+assert_eq "dispatch 1a has exactly one coordinated line" "$(grep -cE "$COORD_LINE" <<<"$D1A")" "1"
+assert_match "a coordinated task never gets a worker" "$D1A" "never dispatch a task"
+P2=$(between '^## Phase 2' "$SH/post-dispatch.md" '^## Phase 3')
+P3=$(between '^## Phase 3' "$SH/post-dispatch.md" '^## Phase 4')
+assert_eq "the refactor pass has exactly one coordinated line" "$(grep -cE "$COORD_LINE" <<<"$P2")" "1"
+assert_match "a coordinated refactor pass runs inline" "$P2" "runs inline in this session"
+for p in P2 P3; do
+  assert_match "$p marks its manifest entry done only once it ran" "${!p}" "only once the pass ran"
+  assert_match "$p records the report when no commit holds it" "${!p}" ".report=\$r"
+done
+assert_match "the manifest schema documents report" "$(read_file "$ROOT/references/plan-artifact-schemas.md")" "\`report\`"
+# Top-level ship still dispatches one worker per task.
+assert_match "top-level ship still dispatches per task" "$D1A" "Each dispatch pastes \`stable-prefix.md\` **verbatim**"
+assert_match "top-level refactor pass still runs fresh" "$P2" "Runs in a **fresh session**"
+assert_match "README says coordinated ship works inline" "$(read_file "$ROOT/README.md")" "A coordinated \`ship\` works every task inline"
+
 # --- decision record and registration --------------------------------------------
 assert_file "the decision record exists" "$ADR"
 AT=$(read_file "$ADR")
@@ -250,7 +274,7 @@ for s in coordination run-record; do
 done
 assert_match "README links the coordination reference" "$(read_file "$ROOT/README.md")" "(references/coordination.md)"
 for f in "$COORD" "$ESC" "$LENSES" "$PRD" "$ADR" "$ROOT/README.md" "$HH" "$ROOT/references/drift-check.md" \
-         "$CS" "$E2E" "$SK"/{triage-issue,plan,plan-light,prd-to-issues,ship-light,apply-loop,review}/SKILL.md "$SK"/apply/*.md; do
+         "$CS" "$E2E" "$SK"/{triage-issue,plan,plan-light,prd-to-issues,ship-light,apply-loop,review}/SKILL.md "$SK"/apply/*.md "$SK"/ship/*.md; do
   d=$(dirname "$f"); bad=""
   while IFS= read -r link; do
     [ -e "$d/$link" ] || bad="$bad $link"

@@ -19,6 +19,8 @@ PR state.
 
 Runs in a **fresh session**, not the orchestrator parent. If your
 harness cannot spawn one, `/clear` (or equivalent) and reload manually.
+**Coordinated** (per [coordination](../../references/coordination.md)): it
+runs inline in this session, the run's one git writer.
 
 **Inputs:**
 
@@ -78,11 +80,13 @@ git commit -m "refactor(<scope>): post-implementation refactor for #$ARGUMENTS" 
            -m "$(printf 'Refs: #%s\n%s' "$ARGUMENTS" "$DEC")"
 ```
 
-Mark manifest:
+Mark the manifest only once the pass ran; a skipped pass stays pending.
+`sha` is the commit that holds it: the refactor commit, or the HEAD it
+reviewed when it changed nothing, with `REPORT` saying so in one line:
 
 ```bash
-jq --arg sha "$(git rev-parse HEAD)" \
-  '.refactor_pass.status="done" | .refactor_pass.sha=$sha' \
+jq --arg sha "$(git rev-parse HEAD)" --arg r "${REPORT:-}" \
+  '.refactor_pass |= (.status="done" | .sha=$sha | if $r == "" then . else .report=$r end)' \
   .stenswf/$ARGUMENTS/manifest.json > /tmp/m.json \
   && mv /tmp/m.json .stenswf/$ARGUMENTS/manifest.json
 ```
@@ -130,9 +134,12 @@ Then work through `$RS`:
   justified absence in PR body.
 - **Self-report Checklist:** execute each item.
 
+Mark the manifest only once the pass ran; `sha` is the HEAD it reviewed and
+`REPORT` names any justified absence:
+
 ```bash
-jq --arg sha "$(git rev-parse HEAD)" \
-  '.review_step.status="done" | .review_step.sha=$sha' \
+jq --arg sha "$(git rev-parse HEAD)" --arg r "${REPORT:-}" \
+  '.review_step |= (.status="done" | .sha=$sha | if $r == "" then . else .report=$r end)' \
   .stenswf/$ARGUMENTS/manifest.json > /tmp/m.json \
   && mv /tmp/m.json .stenswf/$ARGUMENTS/manifest.json
 ```

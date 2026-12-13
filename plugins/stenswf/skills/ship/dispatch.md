@@ -28,6 +28,9 @@ manifest's `tasks[].acs[].behavior_change` mirror per
 The flags are per-task (NOT in `stable-prefix.md`) so the cached prefix
 stays identical across all tasks; only the tail varies.
 
+**Coordinated** (per [coordination](../../references/coordination.md)):
+never dispatch a task; work each one per [Inline execution](#inline-execution).
+
 **Compute the decision trailers here, in the orchestrator**, and paste the
 result into the tail. The subagent cannot run the script itself: skill-relative
 paths resolve against the skill directory, and a dispatched subagent has no
