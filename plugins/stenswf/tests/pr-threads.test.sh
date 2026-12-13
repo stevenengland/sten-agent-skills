@@ -521,6 +521,11 @@ assert_match "as ambiguous, naming both" "$(cat "$WORK/tgt.err")" "ROUTE_HEAVY: 
 touch "$WORK/prlist-fail"
 tgt 55 >/dev/null && fail "a failed PR lookup is an error, not no PR" || ok "a failed PR lookup is an error, not no PR"
 rm "$WORK/prlist-fail"
+echo '[]' > "$WORK/open-prs.json"; openpr 95 impl/53-mixed main 54 61
+tgt 55 >/dev/null && fail "a PRD PR that also closes another parent's issue is refused" \
+  || ok "a PRD PR that also closes another parent's issue is refused"
+assert_match "with the same message as pr_context" "$(cat "$WORK/tgt.err")" \
+  "ROUTE_HEAVY: PR #95 closes issues of different parents (issue→parent: #54→53 #61→60)"
 
 echo '[]' > "$WORK/open-prs.json"; openpr 90 impl/53-one-pr-per-prd main 54 101 102 103 104 105 106 107 108 109
 tgt 55 >/dev/null && fail "an eleventh closing reference is refused" || ok "an eleventh closing reference is refused"

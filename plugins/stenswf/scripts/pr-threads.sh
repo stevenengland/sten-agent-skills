@@ -102,29 +102,35 @@ _issue_mode_parent() {
   printf '%s %s\n' "$MODE" "${parent:--}"
 }
 
-# The PR's one context, {pr, base, head, target, mode, parent, in_scope,
-# slices}, per ../references/pr-conversation-loop.md#pr-context.
-#   pr_context <pr>
-pr_context() {
-  local pr="$1" nums n count base head target mode parent mp pairs="" pars="" slices="[]"
-  nums=$(_closing_issues "$pr") || return 1
-  count=$(grep -c . <<<"$nums")
-  for n in $nums; do
+# The one parent of the issues a PR closes (`-` for a lone issue without
+# one). Several issues of different parents, or without one, are refused.
+#   _shared_parent <pr> <issue>...
+_shared_parent() {
+  local pr="$1" n mp pars="" pairs="" parent; shift
+  for n in "$@"; do
     mp=$(_issue_mode_parent "$n") || return 1
     pars="$pars${mp#* }"$'\n'
     pairs="$pairs #$n→${mp#* }"
   done
   parent=$(printf '%s' "$pars" | sort -u)
-  if [ "$count" -eq 1 ]; then
-    target=$nums
-  elif [ "$(printf '%s\n' "$parent" | wc -l)" -gt 1 ] || [ "$parent" = "-" ]; then
+  if [ $# -gt 1 ] && { [ "$(printf '%s\n' "$parent" | wc -l)" -gt 1 ] || [ "$parent" = "-" ]; }; then
     printf 'ROUTE_HEAVY: PR #%s closes issues of different parents (issue→parent:%s)\n' \
       "$pr" "$pairs" >&2
     return 1
-  else
-    target=$parent
-    mp=$(_issue_mode_parent "$target") || return 1
   fi
+  printf '%s\n' "$parent"
+}
+
+# The PR's one context, {pr, base, head, target, mode, parent, in_scope,
+# slices}, per ../references/pr-conversation-loop.md#pr-context.
+#   pr_context <pr>
+pr_context() {
+  local pr="$1" nums count base head target mode parent mp slices="[]"
+  nums=$(_closing_issues "$pr") || return 1
+  count=$(grep -c . <<<"$nums")
+  parent=$(_shared_parent "$pr" $nums) || return 1
+  target=$parent; [ "$count" -gt 1 ] || target=$nums
+  mp=$(_issue_mode_parent "$target") || return 1
   # The mode is the PR's; an explicit target only picks the issue context.
   mode=${mp% *}
   [ "$parent" = "-" ] && parent=""
@@ -200,6 +206,7 @@ prd_target() {
         "$pr" "$(printf '%s\n' $have | grep -c .)" "$base" >&2
       return 1
     fi
+    _shared_parent "$pr" $have >/dev/null || return 1
   else
     # Reuse the checked-out PRD branch unless its PR merged; otherwise take the
     # first name neither on origin nor the head of a merged PR.

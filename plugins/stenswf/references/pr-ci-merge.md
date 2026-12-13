@@ -90,8 +90,9 @@ adds to its closing references: itself, plus the PRD once no other slice is
 open (never when the PRD has no sub-issues), so the PRD's last PR closes it.
 The PR still targets the default branch, the only one whose closing keywords
 GitHub reads. It refuses another PRD's branch and an eleventh closing
-reference (GitHub links at most ten), and several open PRs of the PRD, each
-with a `ROUTE_HEAVY` message.
+reference (GitHub links at most ten), several open PRs of the PRD, and a PR
+that also closes another parent's issue (the check `pr_context` shares), each
+with a `ROUTE_HEAVY` message before any checkout or push.
 
 Establish the branch in place of the caller's slice-scope one:
 
