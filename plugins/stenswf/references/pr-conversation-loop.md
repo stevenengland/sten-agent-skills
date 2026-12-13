@@ -307,6 +307,28 @@ keyword and the qualified `owner/repo#123` form that a regex over the
 body would miss. Zero or several matches are **errors** — the function
 fails loudly rather than picking one and writing to the wrong issue.
 
+### PR context
+
+`pr_context <pr>` resolves identity, scope and delivery status once, into
+one JSON object both loops read:
+
+```json
+{"pr":77,"base":"<sha>","head":"<sha>","target":53,"mode":"prd","parent":53,
+ "in_scope":[54,55],"slices":[{"number":54,"status":"proposed"}]}
+```
+
+- `in_scope` is the issues the PR closes. A slice's parent is its
+  `prd_ref`; a PRD or bug-brief is its own parent. Several closed issues
+  must share one parent, which is the target; different parents fail with
+  `ROUTE_HEAVY` naming each `#issue→parent`. One closed issue is the
+  target, as with `resolve_issue`.
+- `STENSWF_ISSUE` overrides the target when it names a closed issue or
+  their parent; any other value fails and names the allowed set.
+- `mode` is the target's (`prd`, `bug-brief` or `slice`).
+- `slices` lists the parent's sub-issues: closed as not planned is
+  `abandoned`, other closed is `delivered`, open and in scope is
+  `proposed`, other open is `not-in-pr`.
+
 **Guard the branch** — `assert_pr_branch <pr>` compares
 `git rev-parse --abbrev-ref HEAD` against the PR's `headRefName` and
 fails when they differ. The implementer calls it before any write, so a
