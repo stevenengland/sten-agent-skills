@@ -39,7 +39,25 @@ and pick the cheapest test that reliably proves it at the right boundary:
   invalidates the cache, exercise that in the delivery pipeline.
 - "The publish job triggers only on a version tag" is a static contract
   over that one job's trigger. "Nothing publishes without a version tag"
-  is a repo-wide guarantee: check every job and workflow that can publish.
+  is a repo-wide guarantee: check every job and workflow that can publish,
+  so a bypass fails and a tagged release passes.
+
+Once a test is warranted, pick its form with three questions:
+
+1. What defect must it catch, and what harmless change should still pass?
+2. Can an existing public entry point, fixture, shared contract suite or
+   standard parser show that? Start with the smallest representative
+   failure and success; new behavior stays RED-first.
+3. What distinct failure would escape without the extra machinery, layer
+   or case? Add it only when that gap matters; stop once the guarantee
+   is covered. Size alone says little about test value.
+
+- Pagination: serve two canned responses through the existing fake
+  transport and check cursor, items and termination. A simulator that
+  computes cursors with the client's own algorithm reproduces its bugs.
+  Add a repeated-cursor case only if that behavior is promised.
+- Two storage adapters: run one save/restore contract against both. Keep
+  a database-specific restart test when it alone proves durability.
 
 When no meaningful automated test is feasible, do not invent one: follow
 [No meaningful automated test](../../references/behavior-change-signal.md#no-meaningful-automated-test).
@@ -85,6 +103,20 @@ Common forms:
 Each one fails on harmless edits and never catches a real break. The fix is
 to delete it, or to rewrite it as a check of the guarantee behind it (see
 [Scope](#scope)).
+
+## Tests you encounter
+
+When a test you encounter needs attention, first rule out a real
+regression; never weaken a valid check to make a failure disappear.
+If it pins an incidental detail or is overbuilt, name the meaningful
+failures, if any, only it catches. Rewrite it at the boundary people
+rely on and show the new check still catches them (a known failing
+case or violating fixture where practical), or remove it only when the
+[coverage invariant](../../references/behavior-change-signal.md#coverage-invariant)
+permits. If equivalence is unclear, keep the stronger check and flag
+it. If a safe fix falls outside the task, flag it instead. Give each
+change or flag one line in the commit body: what and why. Do not
+search for other tests to clean up.
 
 ## Workflow
 
