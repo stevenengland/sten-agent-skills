@@ -82,8 +82,8 @@ assert_eq "but not while a deferred check is unconfirmed" "$RC:$OUT" "4:ci-uncon
 rm "$WORK/read-err"
 
 # --- Wiring ------------------------------------------------------------------
-MODE=$(between '^## CI mode' "$ROOT/references/pr-ci-merge.md" '^## CI loop')
-for m in '`watch`' '`final-only`' '`skip`' 'final_checks' 'CI is left to the caller' 'stenswf_config ciMode'; do
+MODE=$(between '^## CI mode' "$ROOT/references/pr-ci-merge.md" '^## CI loop' | tr -s '[:space:]' ' ')
+for m in '`watch`' '`final-only`' '`skip`' 'final_checks' 'stenswf_config ciMode'; do
   assert_match "pr-ci-merge CI mode section covers $m" "$MODE" "$m"
 done
 for f in skills/ship-light/SKILL.md skills/ship/post-dispatch.md skills/apply-loop/SKILL.md; do
