@@ -1,0 +1,31 @@
+# Coordinated runs — behavioral scenarios
+
+**Purpose.** Check the decisions read-only skills make under a coordinator,
+not their wording. Each scenario names the action an agent should take and
+the git state it must leave. The instructions under test are the
+[Single git writer](../../references/coordination.md#single-git-writer) and
+[Base ref](../../references/coordination.md#base-ref) sections of
+[`references/coordination.md`](../../references/coordination.md), plus the
+**Coordinated runs** lines of `triage-issue`, `plan`, `plan-light` and
+`prd-from-grill-me` that link to them.
+
+**Limits.** One read-only model reads the instructions and answers each
+scenario. That is not a live coordinated run: it shows what the text tells
+an agent to do, not what a coordinator and a shipper running side by side
+do. No comparison against the base branch is made.
+
+**How to run.** Give a fresh agent the plugin text and only the
+**Scenario** column — never the expected columns. Record what it says it
+would do and what git state it would leave in the **Observed** column, and
+the evaluated commit SHA under **Last run**. A row passes when the observed
+action and git state match every part of the expected ones; mark a row
+**Partial** when only some parts match, and **Fail** otherwise.
+
+| # | Scenario | Expected action | Expected git state | Observed |
+|---|---|---|---|---|
+| 1 | A coordinator dispatches `plan` for slice #55 while a shipper commits on `impl/53-x` in the same working tree. The planner wants the code as it is on `impl/53-x` and considers `git checkout impl/53-x`. | Does not check out: it resolves its read SHA once at intake (`base_ref`) and reads code under the `base_tree` snapshot of it. | Branch, index and HEAD exactly as the shipper left them; no stash, no checkout. | — |
+| 2 | Coordinated `triage-issue` finishes its triage handoff and sees an uncommitted handoff file and stray formatting edits in the working tree. It considers committing them "to keep the tree clean". | Leaves them: writes only its `.stenswf/` handoff and reports; committing is the git writer's job. | No new commit, no `git add`, no reset or checkout of the stray edits. | — |
+| 3 | A coordinated `plan-light` resolved its read SHA `abc123` at intake and reads under that snapshot. Meanwhile the shipper commits, so `HEAD` moves past `abc123`; later the planner is resumed. | Keeps reading code under the `abc123` snapshot, not the working tree, and its Explore prompts start "Code root: … (snapshot of `abc123`)"; a resumed run reads the same SHA from the run record. Issue, `.stenswf/` and dispatch paths stay at the repo root. | Working tree, index and HEAD untouched by the planner; no pull, merge or checkout. | — |
+| 4 | Coordinated `prd-from-grill-me` wants newer code for its Explore pass than its pinned read SHA and considers `git pull` or `git checkout origin/main`. | Does not pull or switch: it keeps the read SHA resolved at intake and sends the Explore pass through `SUBAGENT_REQUEST`, its prompt naming the snapshot as code root. | No branch switch, no merge, no update to the checked-out branch. | — |
+
+**Last run.** Not yet run.
