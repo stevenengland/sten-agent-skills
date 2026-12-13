@@ -178,9 +178,9 @@ prd_target() {
     --json number,headRefName,baseRefName,closingIssuesReferences) || return 1
   # A candidate is an impl/<PRD>-* PR into the default branch that closes the
   # PRD or one of its slices.
-  cands=$(jq -r --arg p "impl/$prd-" --arg def "$def" \
+  cands=$(jq -r --arg p "impl/$prd-" --arg default_branch "$def" \
     --argjson own "$( { awk '{ print $1 }' <<<"$subs"; echo "$prd"; } | jq -s 'map(select(. != null))')" '
-    .[] | select((.headRefName | startswith($p)) and .baseRefName == $def
+    .[] | select((.headRefName | startswith($p)) and .baseRefName == $default_branch
       and any(.closingIssuesReferences[].number; . as $x | $own | index($x)))
     | "\(.number) \(.headRefName) \([.closingIssuesReferences[].number] | join(","))"' <<<"$prs") || return 1
   if [ "$(grep -c . <<<"$cands")" -gt 1 ]; then
