@@ -433,6 +433,7 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       ├── scripts/                     ← Shared executables
 │       │   ├── config.sh
 │       │   ├── run-record.sh
+│       │   ├── base-ref.sh
 │       │   ├── repo-root.sh
 │       │   ├── log-issue.sh
 │       │   ├── inherit-decisions.sh
@@ -567,8 +568,8 @@ Claude Code discovers and loads it automatically. Reload if already running:
    Skip when the idea already fits a single PRD interview.
 1. **Capture the idea.** `/stenswf:grill-me` → shared understanding.
 2. **Write the PRD.** `/stenswf:prd-from-grill-me` → issue filed with
-   `type: PRD` front-matter; PRD base SHA recorded in front-matter
-   (`prd_base_sha`).
+   `type: PRD` front-matter; PRD base SHA (origin/<default-branch>) recorded
+   in front-matter (`prd_base_sha`).
 3. **Break it down.** `/stenswf:prd-to-issues` → vertical-slice issues,
    each with `type: slice — HITL|AFK|spike` front-matter.
 4. **For each slice:**
@@ -721,6 +722,9 @@ The publishing keys are enforced where the text lands, by
 `pr` check `publishPrBody`, `issue` checks `publishIssueComment`, `trailer`
 checks `publishTrailers`. `render` is never gated, so the committed
 decisions excerpt still renders. Example: `git config stenswf.publishPrBody false`.
+
+`baseRef`, or a coordinated run, pins the code that triage, PRD and planning
+skills read to a snapshot of one SHA ([Base ref](references/coordination.md#base-ref)).
 
 ## Decision Anchor Contract
 

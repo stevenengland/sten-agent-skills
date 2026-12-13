@@ -29,6 +29,10 @@ Dev-only. Not packaged for end users.
   (`scripts/run-record.sh`): run and checkpoint ID formats, a fresh process
   resuming at the recorded phase, and an answer applied once — a repeated or
   unknown ID fails without touching the record.
+- [`base-ref.test.sh`](base-ref.test.sh) — pinned reads
+  (`scripts/base-ref.sh`): the read ref's precedence, a missing ref named, one
+  cached export per SHA that survives a moved or edited checkout and writes no
+  git state, and the integration base ignoring the read ref and upstream.
 - [`repo-root.test.sh`](repo-root.test.sh) — the path rule's script half
   (`scripts/repo-root.sh`): scripts called by absolute path from a
   subdirectory act on the repo's top level, and fail outside git.
@@ -158,6 +162,7 @@ bash plugins/stenswf/tests/hitl-escape-hatch.test.sh
 bash plugins/stenswf/tests/publish-decisions.test.sh
 bash plugins/stenswf/tests/config.test.sh
 bash plugins/stenswf/tests/run-record.test.sh
+bash plugins/stenswf/tests/base-ref.test.sh
 bash plugins/stenswf/tests/dispatch.test.sh
 bash plugins/stenswf/tests/repo-root.test.sh
 bash plugins/stenswf/tests/coordination.test.sh
