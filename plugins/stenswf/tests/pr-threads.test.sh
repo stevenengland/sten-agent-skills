@@ -174,7 +174,7 @@ case "\$1 \$2" in
       echo "77"                                        # current-branch PR number
     fi ;;
   "pr edit")
-    cp "\$(flagval --body-file "\$@")" "\$WORK/pr-body" ;;
+    touch "\$WORK/edited"; cp "\$(flagval --body-file "\$@")" "\$WORK/pr-body" ;;
   "pr comment")
     flagval --body "\$@" >> "\$PRCOMMENTS"; echo >> "\$PRCOMMENTS" ;;
   "pr review")
@@ -561,14 +561,26 @@ tgt 55 >/dev/null && fail "prd_target fails when sub-issues cannot be read" || o
 ctx >/dev/null && fail "pr_context fails when sub-issues cannot be read" || ok "pr_context fails when sub-issues cannot be read"
 rm "$WORK/subs-fail"
 printf 'feature-branch\n' > "$BRANCH"; printf '121\n' > "$CLOSES"
+EV="$WORK/evidence.md"; printf 'ran it\n' > "$EV"
 printf 'Why.\n\nCloses #54\n' > "$WORK/pr-body"
-prd_pr_close 90 55 53
-assert_eq "prd_pr_close appends a Closes line per issue to the PR body" \
-  "$(cat "$WORK/pr-body")" "$(printf 'Why.\n\nCloses #54\nCloses #55\nCloses #53')"
-touch "$WORK/body-read-fails"
-prd_pr_close 90 58 && fail "prd_pr_close fails when the body cannot be read" || ok "prd_pr_close fails when the body cannot be read"
-assert_eq "and leaves the PR body untouched" "$(cat "$WORK/pr-body")" "$(printf 'Why.\n\nCloses #54\nCloses #55\nCloses #53')"
-rm "$WORK/body-read-fails"
+closed=$(printf 'Why.\n\nCloses #54\n\n## Evidence — #55\n\nran it\nCloses #55\nCloses #53')
+prd_pr_close 90 55 "$EV" 55 53
+assert_eq "prd_pr_close appends the slice's evidence and a Closes line per issue" "$(cat "$WORK/pr-body")" "$closed"
+prd_pr_close 90 55 "$EV" 55 53
+assert_eq "a retry duplicates neither the evidence nor the Closes lines" "$(cat "$WORK/pr-body")" "$closed"
+printf 'ran it again\n' > "$EV"; prd_pr_close 90 55 "$EV" 55 53
+assert_eq "a retry with new evidence replaces the slice's section in place" \
+  "$(cat "$WORK/pr-body")" "${closed/ran it/ran it again}"
+printf 'Why.\n\nCloses #54\nCloses #55\n' > "$WORK/pr-body"; prd_pr_close 90 55 "$EV" 55
+assert_eq "an evidence-only retry still appends the missing evidence" "$(cat "$WORK/pr-body")" \
+  "$(printf 'Why.\n\nCloses #54\nCloses #55\n\n## Evidence — #55\n\nran it again')"
+touch "$WORK/body-read-fails"; rm -f "$WORK/edited"; before=$(cat "$WORK/pr-body")
+prd_pr_close 90 58 "$EV" 58 2>/dev/null && fail "prd_pr_close fails when the body cannot be read" || ok "prd_pr_close fails when the body cannot be read"
+[ ! -e "$WORK/edited" ] && ok "and never edits the PR, despite evidence to add" || fail "and never edits the PR, despite evidence to add"
+assert_eq "so the PR body stays untouched" "$(cat "$WORK/pr-body")" "$before"
+rm "$WORK/body-read-fails"; : > "$WORK/pr-body"
+prd_pr_close 90 58 "$EV" 58 2>/dev/null && fail "an empty body read is refused" || ok "an empty body read is refused"
+[ ! -e "$WORK/edited" ] && ok "before any edit" || fail "before any edit"
 
 # --- assert_pr_branch guards the sole writer ------------------------------
 assert_pr_branch 77 >/dev/null 2>&1 && ok "assert_pr_branch passes on the PR's branch" || fail "assert_pr_branch passes on the PR's branch"

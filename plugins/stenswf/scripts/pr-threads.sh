@@ -235,14 +235,31 @@ _head_merged() {
   [ "${c:-0}" -gt 0 ]
 }
 
-# Append a `Closes #<n>` line per issue to an open PR's body.
-#   prd_pr_close <pr> <issue>...
+# Upsert a slice's `## Evidence — #<slice>` section (when <evidence> is
+# non-empty) and append each missing `Closes #<n>` line to an open PR's body,
+# in one edit. The section runs to the next `## ` heading or `Closes #<n>`
+# line and is replaced in place on retry. A failed or empty body read aborts
+# before any edit, so the shared body is never rebuilt from nothing.
+#   prd_pr_close <pr> <slice> <evidence-file> <issue>...
 prd_pr_close() {
-  local pr="$1" f body; shift
-  [ $# -gt 0 ] || return 0
+  local pr="$1" slice="$2" ev="$3" f body new n; shift 3
+  [ $# -gt 0 ] || [ -s "$ev" ] || return 0
   body=$(gh pr view "$pr" --json body -q .body) || return 1
+  [ -n "$body" ] || { printf 'ROUTE_HEAVY: PR #%s body read empty; not editing it\n' "$pr" >&2; return 1; }
+  new=$body
+  if [ -s "$ev" ]; then
+    new=$(awk -v h="## Evidence — #$slice" -v ev="$ev" '
+      function evidence(  l) { print h; print ""; while ((getline l < ev) > 0) print l }
+      skip && (/^## / || /^Closes #[0-9]+$/) { skip = 0 }
+      skip { next }
+      $0 == h { evidence(); skip = done = 1; next }
+      { print }
+      END { if (!done) { print ""; evidence() } }' <<<"$body") || return 1
+  fi
+  for n in "$@"; do grep -qxF "Closes #$n" <<<"$new" || new="$new"$'\n'"Closes #$n"; done
+  [ "$new" != "$body" ] || return 0
   f=$(mktemp)
-  { printf '%s\n' "$body"; printf 'Closes #%s\n' "$@"; } > "$f"
+  printf '%s\n' "$new" > "$f"
   gh pr edit "$pr" --body-file "$f"; local rc=$?
   rm -f "$f"; return $rc
 }
