@@ -23,7 +23,8 @@ Phase 3 recorded none.
 
 What the old *Summary* bullets carried now has a home of its own: *what
 changed* is visual-pr's **Change outline**, *how it was tested* is
-`## Validation` plus `## Tests added (red → green)`, and a notable
+`## Validation` (an [approved verification decision](../../references/behavior-change-signal.md#no-meaningful-automated-test)
+included) plus `## Tests added (red → green)`, and a notable
 trade-off goes under **Special things to note**.
 
 `## Decisions` is appended below the whole body by

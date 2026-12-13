@@ -111,8 +111,8 @@ fi
 
 The PR body's closing lines are one `Closes #<n>` per `.closes[]`. With an
 open PR (`.pr`), the push step below appends them with `prd_pr_close` and
-opens no PR; that PR's decision block stays the first slice's, so later
-slices' decisions reach their issues and trailers only.
+opens no PR; that PR's decision block stays the first slice's, and the slice
+appends its own [evidence](behavior-change-signal.md#no-meaningful-automated-test).
 
 ## Push and open PR
 
@@ -124,6 +124,8 @@ idempotent), then push and `prd_pr_close` when `.pr` is set:
 PR=""; [ -z "${T:-}" ] || PR=$(jq -r '.pr // empty' <<<"$T")
 if [ -n "$PR" ]; then
   BR=$(git branch --show-current); git push -u origin "$BR"
+  EV=".stenswf/$ARGUMENTS/pr-evidence.md"; B=$(mktemp)
+  [ ! -s "$EV" ] || { { gh pr view "$PR" --json body -q .body; printf '\n## Evidence — #%s\n\n' "$ARGUMENTS"; cat "$EV"; } > "$B" && gh pr edit "$PR" --body-file "$B"; }
   prd_pr_close "$PR" $(jq -r '.closes[]' <<<"$T")
   PR_URL=$(gh pr view "$PR" --json url -q .url)
 fi

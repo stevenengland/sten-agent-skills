@@ -157,6 +157,7 @@ Run the shared PR+CI+merge procedure with `CI_MAX_CYCLES=3` and
 
 - `## Lint escapes` — every `lint-escape` action, with its rationale.
 - `## Review-step absences` — each justified Review-Step absence.
+- `## Validation` — each [approved verification decision](../../references/behavior-change-signal.md#no-meaningful-automated-test).
 
 Then Load `visual-pr` in body-only mode with these inputs:
 
