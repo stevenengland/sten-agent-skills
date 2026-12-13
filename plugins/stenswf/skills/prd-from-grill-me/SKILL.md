@@ -24,6 +24,16 @@ to write a test follows from the AC tag, not from this skill. See
 
 ## Phase 0 — Issue intake (optional)
 
+**Coordinated run** (per
+[../../references/coordination.md](../../references/coordination.md)): before
+anything else, open the run record. It needs no issue, so an inline brief is
+covered. Record each step with `run_phase "$RUN" <step> [<issue>]`.
+
+```bash
+source ../../scripts/run-record.sh
+RUN=$(run_start prd-from-grill-me)   # a replacement worker: RUN=<run ID from its prompt>
+```
+
 If `$ARGUMENTS` is a GitHub issue number, treat it as an existing
 feature/refactor/integration/migration request to convert into a PRD.
 This is the entry mode used when the user runs
@@ -72,6 +82,9 @@ If `$ORIG` is set:
    the class and may run. Nothing class-dependent runs: no class bias (item 4
    below) and nothing from Step 3 on. The confirmation parks at the end of Step 2a, together with
    any heavy questions, and the resumed run confirms it first.
+
+   **Coordinated** (per [coordination](../../references/coordination.md)):
+   emit `DECISION_NEEDED` with `Kind: confirm`, `Tier: coordinator`.
 
 3. Use `/tmp/req-$ORIG.md` as the Step-1 long description input —
    skip Step 1's open-ended question.
@@ -162,6 +175,10 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
      GitHub, AWS, Shopify) whenever one informs a decision in play — not only
      to break a tie; skip only when none genuinely applies.
 
+   **Coordinated** (per [coordination](../../references/coordination.md)):
+   each heavy question is a `DECISION_NEEDED` with `Kind: decision`; a
+   `[business]` question carries `Tier: human`, any other the tier table's.
+
    No code in this phase.
 
 4. Sketch modules to build/modify — with `show-me` views where they clarify
@@ -195,6 +212,9 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
     here — and get the user's approval before Step 4b. A vetoed line becomes
     a question. Unattended, the approval parks with the sketch and the digest
     ([../../references/interview-lenses.md#unattended-runs](../../references/interview-lenses.md#unattended-runs)).
+    **Coordinated** (per [coordination](../../references/coordination.md)):
+    emit `DECISION_NEEDED` with `Kind: approval`, `Tier: coordinator` — or
+    `Tier: human` when approving would settle a human-tier item.
 
 4b. **Step back and reflect before writing the PRD.**
 
@@ -323,6 +343,10 @@ status updates will appear on the PRD and its slices."
    >   [y]es  /  [N]o, I'll review first
    >
    > Default: N
+
+   **Coordinated** (per [coordination](../../references/coordination.md)):
+   skip the prompt; return the `Decided by coordinator` digest and end with
+   `NEXT_STEP: /stenswf:prd-to-issues <N>`.
 
    **HARD STOP.** Do not invoke `prd-to-issues`. Do not draft slices. Do
    not dispatch any subagent. Do not read any further files. End your
