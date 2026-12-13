@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Per-run, per-role progress signal. Source it, or run `heartbeat.sh heartbeat <args>`.
+# Per-run, per-role progress signal. Source it, or run `heartbeat.sh <args>`.
 # Contract: plugins/stenswf/references/coordination.md#heartbeat.
 #
 #   heartbeat <N> <role> <run> <skill> <phase> [pid]
@@ -17,9 +17,4 @@ heartbeat() {
     && mv "$dir/$2.tmp" "$dir/$2"
 }
 
-if [ "${BASH_SOURCE[0]}" = "$0" ]; then
-  case "${1:-}" in
-    heartbeat) "$@" ;;
-    *) echo "usage: heartbeat.sh heartbeat <N> <role> <run> <skill> <phase> [pid]" >&2; exit 2 ;;
-  esac
-fi
+[ "${BASH_SOURCE[0]}" != "$0" ] || heartbeat "$@"

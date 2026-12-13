@@ -38,6 +38,7 @@
 set -eu
 
 . "$(dirname "$0")/config.sh"
+. "$(dirname "$0")/base-ref.sh"
 . "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" && cd "$STENSWF_TOP" || exit 1
 
 # Succeeds when the key allows publishing; an invalid value exits 1.
@@ -253,16 +254,7 @@ render() {
 # from the default branch — so a key merged long ago on another branch never
 # suppresses an emission here.
 emitted_keys() {
-  # Local first: this runs once per commit, and a remote round trip per commit
-  # is a real cost on a long apply-loop session for an answer git already has.
-  _def=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null) || _def=""
-  _def="${_def#origin/}"
-  [ -n "$_def" ] || _def=$(gh repo view --json defaultBranchRef \
-                             -q .defaultBranchRef.name 2>/dev/null) || _def=""
-  _base=""
-  if [ -n "$_def" ]; then
-    _base=$(git merge-base HEAD "origin/$_def" 2>/dev/null) || _base=""
-  fi
+  _base=$(git merge-base HEAD "$(integration_base 2>/dev/null)" 2>/dev/null) || _base=""
 
   # No remote, no merge-base, or a branch with no commits yet: fall back to a
   # bounded scan rather than failing. Over-emitting a duplicate trailer is a

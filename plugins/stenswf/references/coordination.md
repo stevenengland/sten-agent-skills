@@ -56,7 +56,7 @@ immediately before each long wait, passing the pid (`$!`) of a backgrounded
 command it waits on; `<run>` is `-` outside a coordinated run:
 
 ```bash
-bash ../../scripts/heartbeat.sh heartbeat <N> <role> <run> <skill> <phase> [pid]
+bash ../../scripts/heartbeat.sh <N> <role> <run> <skill> <phase> [pid]
 ```
 
 That replaces `.stenswf/<N>/heartbeat/<role>` with one line:

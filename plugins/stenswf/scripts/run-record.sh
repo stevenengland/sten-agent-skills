@@ -15,12 +15,7 @@
 
 RR_HOME=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
-_rr_root() {
-  git rev-parse --show-toplevel 2>/dev/null || {
-    echo "run-record: not inside a git repository; run from the target repo" >&2
-    return 1
-  }
-}
+_rr_root() { ( . "$RR_HOME/repo-root.sh" && printf '%s\n' "$STENSWF_TOP" ); }
 
 _rr_file() {
   local root f

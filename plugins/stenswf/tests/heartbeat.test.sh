@@ -17,7 +17,7 @@ git init -q "$WORK/repo"
 mkdir -p "$WORK/repo/sub"
 
 # From a subdirectory, as a skill may run it.
-hb() { ( cd "$WORK/repo/sub" && bash "$SCRIPT" heartbeat "$@" ); }
+hb() { ( cd "$WORK/repo/sub" && bash "$SCRIPT" "$@" ); }
 DIR="$WORK/repo/.stenswf/61/heartbeat"
 TS='[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z'
 
@@ -38,7 +38,7 @@ assert_eq "a later beat replaces the file with exactly one line" "$(wc -l < "$DI
 assert_match "a beat for another role leaves this file untouched" "$(cat "$DIR/applier")" " apply-loop phase-1 -"
 assert_eq "no temporary file is left behind" "$(ls -A "$DIR" | tr '\n' ' ')" "applier reviewer "
 
-ERR=$( ( cd "$WORK/repo" && bash "$SCRIPT" heartbeat 61 reviewer ) 2>&1 ); RC=$?
+ERR=$(hb 61 reviewer 2>&1); RC=$?
 assert_eq "missing arguments fail" "$RC" "1"
 assert_match "missing arguments print the usage" "$ERR" "usage: heartbeat <N> <role> <run> <skill> <phase> [pid]"
 

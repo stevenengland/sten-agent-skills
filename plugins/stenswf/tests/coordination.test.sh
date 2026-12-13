@@ -293,7 +293,7 @@ slice-e2e|driver|each dispatched subagent
 EOF
 
 HS=$(between '^## Heartbeat$' "$COORD" '^## ')
-for t in "bash ../../scripts/heartbeat.sh heartbeat <N> <role> <run> <skill> <phase> [pid]" "at each phase boundary" \
+for t in "bash ../../scripts/heartbeat.sh <N> <role> <run> <skill> <phase> [pid]" "at each phase boundary" \
          "immediately before each long wait" "the pid (\`\$!\`)" ".stenswf/<N>/heartbeat/<role>" "<iso8601-utc> <run> <skill> <phase> <pid|->" \
          "progress overdue" "command ended" "| Phase | Guidance cap |" "only the harness's agent status"; do
   assert_match "coordination.md heartbeat: $t" "$HS" "$t"
