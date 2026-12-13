@@ -89,14 +89,22 @@ resolve_issue() {
 
 # An issue's mode (prd | bug-brief | slice) and parent, space-separated.
 # A PRD or bug-brief is its own parent; a slice's parent is its `prd_ref`
-# (`-` when it has none). Internal helper.
+# (`-` when it has none). A slice whose GitHub sub-issue parent and
+# `prd_ref` name different parents is refused. Internal helper.
 _issue_mode_parent() {
-  local n="$1" body TYPE MODE SLICE_TYPE parent
+  local n="$1" body TYPE MODE SLICE_TYPE parent sub
   body=$(gh api "repos/{owner}/{repo}/issues/$n" -q .body) || return 1
   TYPE=$(get_fm type /dev/stdin <<<"$body")
   parse_type || return 1
   case "$MODE" in
-    slice) parent=$(get_fm prd_ref /dev/stdin <<<"$body") ;;
+    slice) parent=$(get_fm prd_ref /dev/stdin <<<"$body")
+           sub=$(gh api "repos/{owner}/{repo}/issues/$n" -q '.parent_issue_url // ""') || return 1
+           sub=${sub##*/}
+           if [ -n "$parent" ] && [ -n "$sub" ] && [ "$sub" != "$parent" ]; then
+             printf 'ROUTE_HEAVY: issue #%s is a sub-issue of #%s, but its prd_ref names #%s\n' \
+               "$n" "$sub" "$parent" >&2
+             return 1
+           fi ;;
     *)     parent="$n" ;;
   esac
   printf '%s %s\n' "$MODE" "${parent:--}"
@@ -169,6 +177,7 @@ prd_target() {
   local n="$1" prd cur base def prs cands pr="" head="" have="" subs left br="" k=2 closes rc
   prd=$(gh api "repos/{owner}/{repo}/issues/$n" -q .body | get_fm prd_ref /dev/stdin) || return 1
   [ -n "$prd" ] || return 0
+  _issue_mode_parent "$n" >/dev/null || return 1
   cur=$(git branch --show-current)
   if [[ "$cur" =~ ^impl/([0-9]+)- ]] && [ "${BASH_REMATCH[1]}" != "$prd" ]; then
     printf 'ROUTE_HEAVY: slice #%s belongs to PRD #%s, but %s belongs to PRD #%s\n' \
@@ -206,7 +215,7 @@ prd_target() {
         "$pr" "$(printf '%s\n' $have | grep -c .)" "$base" >&2
       return 1
     fi
-    _shared_parent "$pr" $have >/dev/null || return 1
+    _shared_parent "$pr" $have "$n" >/dev/null || return 1
   else
     # Reuse the checked-out PRD branch unless its PR merged; otherwise take the
     # first name neither on origin nor the head of a merged PR.
@@ -237,8 +246,9 @@ _head_merged() {
 
 # Upsert a slice's `## Evidence — #<slice>` section (when <evidence> is
 # non-empty) and append each missing `Closes #<n>` line to an open PR's body,
-# in one edit. The section runs to the next `## ` heading or `Closes #<n>`
-# line and is replaced in place on retry. A failed or empty body read aborts
+# in one edit. The section sits between `<!-- stenswf:evidence:<slice>:start -->`
+# and `…:end -->` markers, so evidence may hold `##` headings, and the marked
+# block is replaced in place on retry; a start without an end is refused. A failed or empty body read aborts
 # before any edit, so the shared body is never rebuilt from nothing.
 #   prd_pr_close <pr> <slice> <evidence-file> <issue>...
 prd_pr_close() {
@@ -248,13 +258,15 @@ prd_pr_close() {
   [ -n "$body" ] || { printf 'ROUTE_HEAVY: PR #%s body read empty; not editing it\n' "$pr" >&2; return 1; }
   new=$body
   if [ -s "$ev" ]; then
-    new=$(awk -v h="## Evidence — #$slice" -v ev="$ev" '
-      function evidence(  l) { print h; print ""; while ((getline l < ev) > 0) print l }
-      skip && (/^## / || /^Closes #[0-9]+$/) { skip = 0 }
-      skip { next }
-      $0 == h { evidence(); skip = done = 1; next }
+    new=$(awk -v h="## Evidence — #$slice" -v ev="$ev" \
+      -v s="<!-- stenswf:evidence:$slice:start -->" -v e="<!-- stenswf:evidence:$slice:end -->" '
+      function evidence(  l) { print s; print h; print ""; while ((getline l < ev) > 0) print l; print e }
+      skip { if ($0 == e) skip = 0; next }
+      $0 == s && !done { evidence(); skip = done = 1; next }
       { print }
-      END { if (!done) { print ""; evidence() } }' <<<"$body") || return 1
+      END {
+        if (skip) { print "ROUTE_HEAVY: " s " has no end marker; not editing the PR" > "/dev/stderr"; exit 1 }
+        if (!done) { print ""; evidence() } }' <<<"$body") || return 1
   fi
   for n in "$@"; do grep -qxF "Closes #$n" <<<"$new" || new="$new"$'\n'"Closes #$n"; done
   [ "$new" != "$body" ] || return 0

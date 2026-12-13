@@ -133,9 +133,13 @@ case "\$1 \$2" in
     case "\$args" in *defaultBranchRef*) echo main ;; *) echo "octo-org octo-repo" ;; esac ;;
   "api user")
     cat "\$ME" ;;
-  "api repos/"*)                                       # one issue's body or title
+  "api repos/"*)                         # one issue's body, title or sub-issue parent
     n=\${2##*/}; f=body; case "\$args" in *.title*) f=title ;; esac
-    jq -r --arg n "\$n" --arg f "\$f" '.[\$n][\$f]' "\$ISSUES" ;;
+    case "\$args" in
+      *parent_issue_url*) jq -r --arg n "\$n" '.[\$n].parent // "" | tostring
+        | if . == "" then . else "https://api.github.com/repos/o/r/issues/" + . end' "\$ISSUES" ;;
+      *) jq -r --arg n "\$n" --arg f "\$f" '.[\$n][\$f]' "\$ISSUES" ;;
+    esac ;;
   "pr list")                    # open PRs as JSON; merged PRs of one head, counted
     [ -f "\$WORK/prlist-fail" ] && { echo "HTTP 502" >&2; exit 1; }
     case "\$args" in
@@ -524,8 +528,32 @@ rm "$WORK/prlist-fail"
 echo '[]' > "$WORK/open-prs.json"; openpr 95 impl/53-mixed main 54 61
 tgt 55 >/dev/null && fail "a PRD PR that also closes another parent's issue is refused" \
   || ok "a PRD PR that also closes another parent's issue is refused"
-assert_match "with the same message as pr_context" "$(cat "$WORK/tgt.err")" \
-  "ROUTE_HEAVY: PR #95 closes issues of different parents (issue→parent: #54→53 #61→60)"
+assert_match "with the same message as pr_context, plus the incoming slice" "$(cat "$WORK/tgt.err")" \
+  "ROUTE_HEAVY: PR #95 closes issues of different parents (issue→parent: #54→53 #61→60 #55→53)"
+
+# The incoming slice joins the PR only when it shares the closed issues' parent.
+cp "$ISSUES" "$ISSUES.saved"
+jq '."65" = {body: ."61".body, state: "open"} | ."53".subs += [65]' "$ISSUES.saved" > "$ISSUES"
+echo '[]' > "$WORK/open-prs.json"; openpr 90 impl/53-one-pr-per-prd main 65
+tgt 55 >/dev/null && fail "an incoming slice of another parent than the PR's issues is refused" \
+  || ok "an incoming slice of another parent than the PR's issues is refused"
+assert_match "naming both parents" "$(cat "$WORK/tgt.err")" "#65→60 #55→53"
+# A sub-issue parent that contradicts prd_ref is a conflict, not a choice.
+jq '."55".parent = 60' "$ISSUES.saved" > "$ISSUES"
+echo '[]' > "$WORK/open-prs.json"; openpr 90 impl/53-one-pr-per-prd main 54
+tgt 55 >/dev/null && fail "a slice whose sub-issue parent differs from its prd_ref is refused" \
+  || ok "a slice whose sub-issue parent differs from its prd_ref is refused"
+assert_match "naming both parents" "$(cat "$WORK/tgt.err")" \
+  "ROUTE_HEAVY: issue #55 is a sub-issue of #60, but its prd_ref names #53"
+echo '[]' > "$WORK/open-prs.json"
+tgt 55 >/dev/null && fail "and refused for the first slice too" || ok "and refused for the first slice too"
+printf '54\n55\n' > "$CLOSES"
+ctx >/dev/null && fail "pr_context refuses the same conflict" || ok "pr_context refuses the same conflict"
+jq '."55".parent = 53' "$ISSUES.saved" > "$ISSUES"
+openpr 90 impl/53-one-pr-per-prd main 54
+assert_eq "a sub-issue parent matching prd_ref still passes" \
+  "$(tgt 55)" '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":90,"closes":[55]}'
+mv "$ISSUES.saved" "$ISSUES"; printf '121\n' > "$CLOSES"
 
 echo '[]' > "$WORK/open-prs.json"; openpr 90 impl/53-one-pr-per-prd main 54 101 102 103 104 105 106 107 108 109
 tgt 55 >/dev/null && fail "an eleventh closing reference is refused" || ok "an eleventh closing reference is refused"
@@ -563,7 +591,7 @@ rm "$WORK/subs-fail"
 printf 'feature-branch\n' > "$BRANCH"; printf '121\n' > "$CLOSES"
 EV="$WORK/evidence.md"; printf 'ran it\n' > "$EV"
 printf 'Why.\n\nCloses #54\n' > "$WORK/pr-body"
-closed=$(printf 'Why.\n\nCloses #54\n\n## Evidence — #55\n\nran it\nCloses #55\nCloses #53')
+closed=$(printf 'Why.\n\nCloses #54\n\n<!-- stenswf:evidence:55:start -->\n## Evidence — #55\n\nran it\n<!-- stenswf:evidence:55:end -->\nCloses #55\nCloses #53')
 prd_pr_close 90 55 "$EV" 55 53
 assert_eq "prd_pr_close appends the slice's evidence and a Closes line per issue" "$(cat "$WORK/pr-body")" "$closed"
 prd_pr_close 90 55 "$EV" 55 53
@@ -573,7 +601,19 @@ assert_eq "a retry with new evidence replaces the slice's section in place" \
   "$(cat "$WORK/pr-body")" "${closed/ran it/ran it again}"
 printf 'Why.\n\nCloses #54\nCloses #55\n' > "$WORK/pr-body"; prd_pr_close 90 55 "$EV" 55
 assert_eq "an evidence-only retry still appends the missing evidence" "$(cat "$WORK/pr-body")" \
-  "$(printf 'Why.\n\nCloses #54\nCloses #55\n\n## Evidence — #55\n\nran it again')"
+  "$(printf 'Why.\n\nCloses #54\nCloses #55\n\n<!-- stenswf:evidence:55:start -->\n## Evidence — #55\n\nran it again\n<!-- stenswf:evidence:55:end -->')"
+# Evidence carrying its own `##` headings is one marked block, replaced whole.
+printf 'Why.\n\nCloses #54\n' > "$WORK/pr-body"
+printf 'other run\n' > "$EV"; prd_pr_close 90 58 "$EV" 58
+printf 'old run\n\n## Validation\n\nold result\n' > "$EV"; prd_pr_close 90 55 "$EV" 55
+printf 'new run\n\n## Validation\n\nnew result\n' > "$EV"; prd_pr_close 90 55 "$EV" 55
+assert_eq "a retry replaces exactly the slice's marked block, headings and all" "$(cat "$WORK/pr-body")" \
+  "$(printf 'Why.\n\nCloses #54\n\n<!-- stenswf:evidence:58:start -->\n## Evidence — #58\n\nother run\n<!-- stenswf:evidence:58:end -->\nCloses #58\n\n<!-- stenswf:evidence:55:start -->\n## Evidence — #55\n\nnew run\n\n## Validation\n\nnew result\n<!-- stenswf:evidence:55:end -->\nCloses #55')"
+printf 'Why.\n\n<!-- stenswf:evidence:55:start -->\n## Evidence — #55\n\nCloses #54\n' > "$WORK/pr-body"
+rm -f "$WORK/edited"
+prd_pr_close 90 55 "$EV" 55 2>/dev/null && fail "an evidence block without its end marker is refused" \
+  || ok "an evidence block without its end marker is refused"
+[ ! -e "$WORK/edited" ] && ok "without editing the PR" || fail "without editing the PR"
 touch "$WORK/body-read-fails"; rm -f "$WORK/edited"; before=$(cat "$WORK/pr-body")
 prd_pr_close 90 58 "$EV" 58 2>/dev/null && fail "prd_pr_close fails when the body cannot be read" || ok "prd_pr_close fails when the body cannot be read"
 [ ! -e "$WORK/edited" ] && ok "and never edits the PR, despite evidence to add" || fail "and never edits the PR, despite evidence to add"
