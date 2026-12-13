@@ -697,8 +697,9 @@ rationale: [decision record](../../docs/stenswf/decisions/2026-12-13-coordinated
 
 Personal settings live in git config section `stenswf` (the clone's, then
 your global one), never in a committed file. A non-empty `STENSWF_<KEY>`
-env var overrides both; with nothing set, stenswf behaves as before. Read
-them with `stenswf_config <key>` from [scripts/config.sh](scripts/config.sh).
+env var overrides both; with nothing set, stenswf behaves as before, apart
+from the [corrections](../../docs/stenswf/decisions/2026-12-13-coordinated-runs.md#corrections).
+Read them with `stenswf_config <key>` from [scripts/config.sh](scripts/config.sh).
 
 | Key | Values | Default | Env override |
 |---|---|---|---|

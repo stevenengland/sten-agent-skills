@@ -39,6 +39,11 @@ a tier, and keeps RED-first the default a coordinator cannot waive.
 
 - review-loop's first pass starts at the merge-base (`pr_merge_base`), not the
   PR base: an intentional correction to the standalone invariant.
+- Also without a coordinator or configuration: `prd_base_sha` is
+  `origin/<default>`; a PR closing several issues runs the loops in PRD mode
+  (`pr_context`) instead of stopping, and loop PRD mode is scoped to the PR
+  with no open-slice gate; loop state moves to `.stenswf/<issue>/pr-<pr>/`;
+  executed scripts act on the repo top level and fail outside a git repo.
 - The loop target is `STENSWF_LOOP_TARGET`, not #53/#63's `STENSWF_ISSUE`,
   which feedback-session exports for logging.
 
