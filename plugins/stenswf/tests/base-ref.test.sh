@@ -25,7 +25,9 @@ mkdir "$TMPDIR"
 
 # origin with main and an unmerged PRD branch; a clone that tracks a feature branch.
 git init -q "$WORK/seed"
-( cd "$WORK/seed" && echo v1 > f && mkdir d && echo d > d/g && git add f d && git commit -qm main1 \
+# export-ignore and export-subst must not change the snapshot.
+( cd "$WORK/seed" && echo v1 > f && mkdir d && echo d > d/g && printf '$Format:%%H$\n' > s \
+  && printf 'd/ export-ignore\ns export-subst\n' > .gitattributes && git add . && git commit -qm main1 \
   && git checkout -qb impl/53-prd && echo prd > f && git commit -qam prd \
   && git checkout -q main )
 git clone -q --bare "$WORK/seed" "$WORK/origin.git"
@@ -57,6 +59,8 @@ state() { git -C "$C" rev-parse HEAD; git -C "$C" branch -a; git -C "$C" worktre
 BEFORE=$(state)
 T1=$(br base_tree "$MAIN")
 assert_eq "base_tree exports that SHA" "$(cat "$T1/f" 2>/dev/null)" "v1"
+assert_eq "the export keeps export-ignore and export-subst files as committed" \
+  "$(cat "$T1/d/g" "$T1/s" 2>/dev/null)" "$(printf 'd\n$Format:%%H$')"
 assert_nomatch "the export is outside the work tree" "$T1" "$C"
 assert_eq "the first export changes no git state" "$(state)" "$BEFORE"
 git -C "$C" checkout -q main

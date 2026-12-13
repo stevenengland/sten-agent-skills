@@ -5,7 +5,7 @@
 #   integration_base  print the SHA of origin/<default-branch> (prd_base_sha, triage's base)
 #   base_ref          print the read SHA: STENSWF_BASE_REF, else stenswf.baseRef,
 #                     else origin/<default-branch>; exit 1 naming a missing ref
-#   base_tree <sha>   print a read-only export of <sha>, cached per SHA under
+#   base_tree <sha>   print an export of <sha>, cached per SHA under
 #                     ${TMPDIR:-/tmp}; writes no git state
 
 BR_HOME=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -36,8 +36,10 @@ base_tree() {
   dir="${TMPDIR:-/tmp}/stenswf-base-$sha"
   if [ ! -d "$dir" ]; then
     tmp=$(mktemp -d "$dir.XXXXXX") || return 1
-    ( . "$BR_HOME/repo-root.sh" && cd "$STENSWF_TOP" && git archive "$sha" ) | tar -x -C "$tmp" \
-      || { rm -rf "$tmp"; return 1; }
+    # A throwaway index, not git archive, which drops export-ignore paths.
+    ( . "$BR_HOME/repo-root.sh" && cd "$STENSWF_TOP" && export GIT_INDEX_FILE="$tmp.idx" \
+      && git read-tree "$sha" && git checkout-index -a --prefix="$tmp/" ) || { rm -rf "$tmp" "$tmp.idx"; return 1; }
+    rm -f "$tmp.idx"
     # Publish by rename; when a concurrent export won, mv nests ours, so drop it.
     mv "$tmp" "$dir" 2>/dev/null
     rm -rf "$tmp" "$dir/${tmp##*/}"
