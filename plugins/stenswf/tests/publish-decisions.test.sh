@@ -775,9 +775,12 @@ assert_eq "idLabels=false: a recorded decision is not re-emitted" \
 # ship's task-id trailer follows the key.
 ROOT=$(CDPATH= cd -- "$HERE/.." && pwd)
 for F in skills/ship/dispatch.md skills/ship/post-dispatch.md skills/ship-light/SKILL.md \
-         skills/apply/slice.md skills/apply/prd.md skills/apply-loop/SKILL.md; do
+         skills/apply/slice.md skills/apply/prd.md skills/apply-loop/SKILL.md references/pr-ci-merge.md; do
   assert_nomatch "$F composes no PR body from the ungated render" \
     "$(grep -E 'publish-decisions.sh render' "$ROOT/$F" | grep -v -- '--excerpt')" "render"
+done
+for F in skills/ship/post-dispatch.md skills/ship-light/SKILL.md skills/apply/prd.md references/pr-ci-merge.md; do
+  assert_match "$F appends through the PR-body destination" "$(cat "$ROOT/$F")" "publish-decisions.sh pr-body"
 done
 DISP=$(cat "$ROOT/skills/ship/dispatch.md")
 assert_match "ship reads idLabels for its Refs trailer" "$DISP" 'config.sh idLabels)" = false ] && REFS="Refs: #$ARGUMENTS"'
@@ -787,7 +790,6 @@ assert_nomatch "ship commits no hard-wired task-id trailer" "$DISP" '-m "Refs: #
 # The skills must actually call the script; a correct script wired nowhere
 # publishes nothing.
 
-ROOT=$(CDPATH= cd -- "$HERE/.." && pwd)
 for F in skills/plan/SKILL.md skills/plan-light/SKILL.md \
          skills/ship-light/SKILL.md skills/ship/post-dispatch.md \
          skills/apply/slice.md skills/apply/decisions-excerpt.md \
@@ -837,16 +839,6 @@ for F in skills/ship-light/SKILL.md skills/apply/slice.md \
          skills/apply/prd.md skills/apply-loop/SKILL.md; do
   assert_match "$F keeps Refs and the block in one paragraph" \
     "$(cat "$ROOT/$F")" "Refs: #%s"
-done
-
-# The three PR-body callers ask for the destination, never the raw render,
-# or publishPrBody=false would not reach them.
-for F in skills/ship/post-dispatch.md skills/ship-light/SKILL.md skills/apply/prd.md \
-         references/pr-ci-merge.md; do
-  assert_match "$F appends through the PR-body destination" \
-    "$(cat "$ROOT/$F")" "publish-decisions.sh pr-body"
-  assert_nomatch "$F does not append the ungated render" \
-    "$(cat "$ROOT/$F")" 'render "$ARGUMENTS" >>'
 done
 
 assert_match "the commit spec documents the decision trailers" \
