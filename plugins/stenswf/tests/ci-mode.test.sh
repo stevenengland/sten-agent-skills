@@ -22,7 +22,8 @@ cat > "$WORK/gh" <<GHEOF
 case "\$*" in
   "pr checks 7 --required --watch") echo watch >> "$WORK/calls"
     [ -f "$WORK/push-during-watch" ] && echo sha-new > "$WORK/head"; exit 0 ;;
-  "pr checks 7 --required --json name,bucket -q "*) jq -r "\${@: -1}" "$WORK/checks.json" ;;
+  "pr checks 7 --required --json name,bucket -q "*)
+    [ -f "$WORK/read-err" ] && { cat "$WORK/read-err" >&2; exit 1; }; jq -r "\${@: -1}" "$WORK/checks.json" ;;
   "pr view 7 --json headRefOid -q .headRefOid") cat "$WORK/head" ;;
   *) echo "fake gh: unhandled: \$*" >&2; exit 3 ;;
 esac
@@ -45,6 +46,15 @@ assert_eq "a failed required check is an explicit failure naming it" "$RC:$OUT" 
 touch "$WORK/push-during-watch"
 run
 assert_eq "a head that moves during the watch discards the result" "$RC:$OUT" "2:ci-discarded sha-conv head moved to sha-new"
+rm "$WORK/push-during-watch"; echo sha-conv > "$WORK/head"
+
+echo "HTTP 502: Bad Gateway" > "$WORK/read-err"
+run
+assert_eq "an unreadable check list is unknown, not a failure" "$RC:$OUT" "3:ci-unknown sha-conv HTTP 502: Bad Gateway"
+echo "no required checks reported on the 'impl/7-x' branch" > "$WORK/read-err"
+run
+assert_eq "a branch without required checks is green" "$RC:$OUT" "0:ci-green sha-conv"
+rm "$WORK/read-err"
 
 # --- Wiring ------------------------------------------------------------------
 MODE=$(between '^## CI mode' "$ROOT/references/pr-ci-merge.md" '^## CI loop')

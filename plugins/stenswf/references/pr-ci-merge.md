@@ -180,9 +180,10 @@ jq --arg u "$PR_URL" '.pr.status="open" | .pr.url=$u' \
 | `skip` | no CI loop | no watch |
 
 `final_checks` watches only the converged head's required checks: `ci-green`,
-`ci-failed <checks>` (report it as the failure outcome, naming them), or
-`ci-discarded` when the head moved (drop the result). With `skip`, every final
-report says `CI is left to the caller`. Without a watch, deferred CI-only checks
+`ci-failed <checks>` (report it as the failure outcome, naming them),
+`ci-discarded` when the head moved (drop the result), or `ci-unknown <reason>`
+when the checks cannot be read (report it; no check failed). With `skip`,
+every final report says `CI is left to the caller`. Without a watch, deferred CI-only checks
 stay outstanding. No mode cancels a workflow run; superseded runs are the
 workflow's `concurrency` to cancel.
 
