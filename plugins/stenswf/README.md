@@ -413,6 +413,7 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   ├── brevity-load.md
 │       │   ├── context-hygiene.md
 │       │   ├── decision-anchor-link.md
+│       │   ├── coordination.md
 │       │   ├── deliberation-loop.md
 │       │   ├── pr-ci-merge.md
 │       │   ├── feedback-log.md
@@ -430,6 +431,7 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   └── wayfinder-map.md
 │       ├── scripts/                     ← Shared executables
 │       │   ├── config.sh
+│       │   ├── run-record.sh
 │       │   ├── log-issue.sh
 │       │   ├── inherit-decisions.sh
 │       │   ├── extractors.sh
@@ -669,6 +671,19 @@ recomputes a sha256 over the issue body's `What to build` ∥
 ignored and `ship-light` proceeds from the issue body — no prompt, no
 deletion. The 4th section is absent (and so contributes nothing) on
 every slice the HITL escape hatch did not touch.
+
+## Coordinated runs
+
+A skill dispatched by a coordinator session runs **coordinated**: it never
+prompts, and at each checkpoint it returns one `DECISION_NEEDED` with a kind,
+a tier and a checkpoint ID, then ends its turn. The coordinator answers most
+checkpoints; business intent, contradictions and one-way doors reach you. A
+run record (`.stenswf/_runs/<run>/state.md`) lets a replacement worker resume
+and apply each answer once. `prd-from-grill-me` is wired so far.
+
+Contract: [references/coordination.md](references/coordination.md); tiers:
+[decision-escalation](references/decision-escalation.md#checkpoint-tiers-coordinated-runs).
+Rationale: [docs/stenswf/decisions/2026-12-13-coordinated-runs.md](../../docs/stenswf/decisions/2026-12-13-coordinated-runs.md).
 
 ## Policy configuration
 
