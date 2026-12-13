@@ -36,13 +36,13 @@ assert_match "publish-decisions finds its home when called by a relative path" \
 assert_eq "plan-self-review checks the repo's plan tree" \
   "$( cd "$SUB" && bash "$SELF_REVIEW" 1 2>&1 )" "$( cd "$REPO" && bash "$SELF_REVIEW" 1 2>&1 )"
 printf 'body\n' > "$REPO/.stenswf/1/body.md"; printf 'region\n' > "$REPO/.stenswf/1/region.md"
-assert_match "pr-body reads repo-root-relative paths" \
-  "$( cd "$SUB" && bash "$PR_BODY" file .stenswf/1/body.md .stenswf/1/region.md 2>&1 )" "region"
+assert_match "pr-body resolves path arguments against the caller's directory" \
+  "$( cd "$SUB" && bash "$PR_BODY" file ../../.stenswf/1/body.md ../../.stenswf/1/region.md 2>&1 )" "region"
 assert_eq "no state lands under the subdirectory" "$(ls -A "$SUB")" ""
 
 # --- sourced libraries ----------------------------------------------------------
 for lib in deliberation pr-threads wayfinder; do
-  assert_eq "$lib.sh works from the repo top level" "$( cd "$SUB" && . "$S/$lib.sh" && pwd )" "$REPO"
+  assert_eq "sourcing $lib.sh leaves the caller's directory" "$( cd "$SUB" && . "$S/$lib.sh" && pwd )" "$SUB"
 done
 
 # --- outside a git repository ----------------------------------------------------

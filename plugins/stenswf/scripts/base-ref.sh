@@ -36,7 +36,7 @@ base_tree() {
   dir="${TMPDIR:-/tmp}/stenswf-base-$sha"
   if [ ! -d "$dir" ]; then
     tmp=$(mktemp -d "$dir.XXXXXX") || return 1
-    ( . "$BR_HOME/repo-root.sh" && git archive "$sha" ) | tar -x -C "$tmp" \
+    ( . "$BR_HOME/repo-root.sh" && cd "$STENSWF_TOP" && git archive "$sha" ) | tar -x -C "$tmp" \
       || { rm -rf "$tmp"; return 1; }
     # Publish by rename; when a concurrent export won, mv nests ours, so drop it.
     mv "$tmp" "$dir" 2>/dev/null

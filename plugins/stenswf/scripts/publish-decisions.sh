@@ -38,7 +38,7 @@
 set -eu
 
 . "$(dirname "$0")/config.sh"
-. "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" || exit 1
+. "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" && cd "$STENSWF_TOP" || exit 1
 
 # Succeeds when the key allows publishing; an invalid value exits 1.
 publishing() {

@@ -199,8 +199,9 @@ Script paths resolve against the directory of the SKILL.md that was loaded or
 read; every other relative path resolves against the repo root. A dispatch
 prompt names the absolute SKILL.md path and the repo root as the working
 directory. Scripts that touch repo state source
-[scripts/repo-root.sh](../scripts/repo-root.sh): they act on the working
-directory's repo top level and fail outside a git repository.
+[scripts/repo-root.sh](../scripts/repo-root.sh) and fail outside a git
+repository; an executed one then acts on the repo top level, while a sourced
+library never moves its caller and path arguments resolve against the caller.
 
 ## Base ref
 

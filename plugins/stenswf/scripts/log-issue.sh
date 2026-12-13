@@ -16,7 +16,7 @@
 
 set -eu
 
-. "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" || exit 1
+. "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" && cd "$STENSWF_TOP" || exit 1
 CATEGORY="${1:-}"
 SUMMARY="${2:-}"
 EVIDENCE="${3:-}"
