@@ -732,6 +732,10 @@ The publishing keys are enforced where the text lands, by
 checks `publishTrailers`. `render` is never gated, so the committed
 decisions excerpt still renders. Example: `git config stenswf.publishPrBody false`.
 
+`idLabels=false` strips the `D<n>`, `AC#<n>` and `T<n>` labels from that
+script's `pr-body`, `pr` and `trailer` output and from `ship`'s `Refs:`
+trailer; local artifacts, `render` and the issue comment keep them.
+
 `baseRef`, or a coordinated run, pins the code that triage, PRD and planning
 skills read to a snapshot of one SHA ([Base ref](references/coordination.md#base-ref)).
 
