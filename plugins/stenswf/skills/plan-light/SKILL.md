@@ -33,6 +33,13 @@ ROUTE_HEAVY: <one-sentence reason>
 ABORT_NOT_SLICE: route to prd-to-issues
 ```
 
+**Coordinated runs** (per [coordination](../../references/coordination.md)):
+open the run record at intake (`run_start`); each checkpoint below emits
+`DECISION_NEEDED` with a checkpoint ID and ends the turn; `Tier: human` whenever
+its answer would settle a human-tier item; the final report carries the
+`Decided by coordinator` digest.
+It never switches branches or writes git state.
+
 ---
 
 ## Phase 0 — Preflight
@@ -175,6 +182,9 @@ esac
 - `open`, run **unattended** → emit
   `ROUTE_HEAVY: HITL slice unresolved and run is unattended — re-run /stenswf:plan-light attended to resolve, or route heavy`
   as FINAL line.
+
+**Coordinated** (per [coordination](../../references/coordination.md)): `open` runs the hatch,
+whose calls go to the human.
 
 ---
 
@@ -398,6 +408,9 @@ Then tell the user:
 
 > Plan written to `.stenswf/$ARGUMENTS/plan-light.md`. Run
 > `/stenswf:ship-light $ARGUMENTS` or `/stenswf:slice-e2e $ARGUMENTS`.
+
+**Coordinated** (per [coordination](../../references/coordination.md)): end with
+`NEXT_STEP: /stenswf:ship-light $ARGUMENTS` in place of `READY`.
 
 Print exactly one final line: `READY` (or `PARKED: <decision>` /
 `ROUTE_HEAVY: <reason>`).

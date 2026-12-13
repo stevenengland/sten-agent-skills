@@ -24,10 +24,17 @@ The only writes this skill performs are:
   [../../references/decision-anchor-link.md](../../references/decision-anchor-link.md)),
 - a feedback record under `.stenswf/_feedback/<date>.jsonl` (per
   [../../references/feedback-log.md](../../references/feedback-log.md)),
-- scratch files under `/tmp/`.
+- scratch files under `/tmp/`,
+- the run record under `.stenswf/_runs/` (coordinated runs only).
 
 No other writes; no `git add/commit/push/reset/rebase/merge`, no
 `gh issue comment`.
+
+**Coordinated runs** (per [coordination](../../references/coordination.md)):
+open the run record at intake (`run_start`); each checkpoint below emits
+`DECISION_NEEDED` with a checkpoint ID and ends the turn; `Tier: human` whenever
+its answer would settle a human-tier item; the final report carries the
+`Decided by coordinator` digest, never posted.
 
 `review` MAY dispatch **read-only** maintainability subagents (thermo per
 [../../references/thermo-subagent.md](../../references/thermo-subagent.md),

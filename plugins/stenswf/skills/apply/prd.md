@@ -91,6 +91,9 @@ Present the grouping (skipped in YOLO):
 
 This gate does not cover any finding classified `Rollback: yes` — each of
 those needs its own approval per the shared contract, in YOLO too.
+**Coordinated** (per [coordination](../../references/coordination.md)): the gate is
+`Kind: approval`, `Tier: coordinator`; each rollback's own approval is
+`Tier: human`.
 
 ## Phase 2 — Branch and implement
 

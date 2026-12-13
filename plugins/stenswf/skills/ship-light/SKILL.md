@@ -16,6 +16,14 @@ subagents, no plan comment, no XML extraction. The issue body IS the spec.
 ASK the user when available, PARK when run unattended
 (`STENSWF_UNATTENDED`); **easy** decisions resolve in-line. `slice-e2e`
 dispatches this skill unattended.
+**Coordinated** (per [coordination](../../references/coordination.md)): emit `DECISION_NEEDED` with
+the tier table's tier instead of ASK or PARK.
+
+**Coordinated runs** (per [coordination](../../references/coordination.md)):
+open the run record at intake (`run_start`); each checkpoint below emits
+`DECISION_NEEDED` with a checkpoint ID and ends the turn; `Tier: human` whenever
+its answer would settle a human-tier item; the final report carries the
+`Decided by coordinator` digest.
 
 ## Phase 0 — Preflight gate
 
@@ -116,6 +124,9 @@ esac
   echoing its reason.
 - `open`, run **unattended** → abort. Echo:
   `aborting — HITL slice unresolved and run is unattended; re-run attended to resolve, or route heavy`.
+
+**Coordinated** (per [coordination](../../references/coordination.md)): `open` runs the hatch,
+whose calls go to the human.
 
 When in doubt, proceed — the Phase 3 rubberduck will catch drift.
 
@@ -289,6 +300,8 @@ as FINAL line) when unattended. Reserve `ROUTE_HEAVY` for a genuine full
 re-plan. Log `ambiguous_instruction`. Minor implementation choices (naming
 within conventions, local helpers, test shape) are easy — record in PR body's
 `## Notable assumptions` and proceed.
+**Coordinated** (per [coordination](../../references/coordination.md)): `DECISION_NEEDED`
+with `Kind: decision` and the tier table's tier, instead of ASK or PARK.
 
 `## Notable assumptions` is NOT the decision anchor — the anchor
 captures rejected alternatives.
@@ -318,6 +331,9 @@ Same session, no subagent. Orthogonal to `clean-code`:
   [../../references/decision-escalation.md](../../references/decision-escalation.md).
   Broken tests feed the bad-test audit below. The reference owns the
   safe/contentious test and the never-override rule.
+  **Coordinated** (per [coordination](../../references/coordination.md)): a contentious
+  cut is a `DECISION_NEEDED` with `Kind: decision` and the tier table's tier,
+  instead of ASK or PARK.
 - **Bad-test audit.** Classify any test that broke during the
   rubberduck refactor per the
   [bad-test audit](../../references/behavior-change-signal.md#bad-test-audit-refactor-time-diagnostic).

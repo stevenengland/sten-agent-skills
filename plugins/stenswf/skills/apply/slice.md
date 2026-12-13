@@ -69,6 +69,8 @@ For each numbered suggestion:
    _"Suggestion #N: implement the proposed remedy?"_ — YOLO self-approves
    unless it is classified `Rollback: yes`, which always goes through the
    shared approval gate.
+   **Coordinated** (per [coordination](../../references/coordination.md)):
+   `Kind: approval`, `Tier: coordinator`; a rollback is `Tier: human`.
 3. Persist the disposition in `apply-state.json` under `entries.S<n>`.
    **Resume-safe write:** never overwrite an entry already in
    `applied` or `skipped` state (the resume contract from
@@ -163,6 +165,8 @@ strikethrough the old header per
   it makes every later `ship` / `plan --resume` / `review` / `apply`
   raise a false drift prompt.
 - Ask the user to confirm the final review is complete.
+  **Coordinated** (per [coordination](../../references/coordination.md)):
+  `Kind: confirm`, `Tier: coordinator`.
 - After confirmation: craft a **single conventional commit** for the
   review-fix delivery (does NOT squash prior `ship`/`ship-light`
   commits — this is one additional commit on top). Stage, check and

@@ -34,6 +34,7 @@ overwrite.
 `STENSWF_UNATTENDED` unset and not dispatched as an unattended subagent.
 Unattended → the hatch does not run and the caller routes heavy. There is no
 PARK: the gate fires at preflight, before any work exists to park.
+Coordinated → the hatch runs, per *Resolve*.
 
 ---
 
@@ -65,6 +66,8 @@ alternatives with trade-offs, industry-leader precedent named as company +
 specific practice where one genuinely informs the fork, and a recommendation
 led with. Weigh per [decision-weighting.md](decision-weighting.md) — build
 effort is not a factor. Ask via `AskUserQuestion`, one call per question.
+**Coordinated** (per [coordination](coordination.md)): each call
+is a `DECISION_NEEDED` with `Kind: decision`, `Tier: human`, instead of `AskUserQuestion`.
 
 Write no code here; planning is the caller's job once the hatch returns.
 

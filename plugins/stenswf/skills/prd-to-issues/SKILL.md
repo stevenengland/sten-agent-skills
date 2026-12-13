@@ -21,6 +21,12 @@ remains, or (e) emit guidance that contradicts
 Break a PRD into independently-grabbable issues using vertical slices
 (tracer bullets).
 
+**Coordinated runs** (per [coordination](../../references/coordination.md)):
+open the run record at intake (`run_start`); each checkpoint below emits
+`DECISION_NEEDED` with a checkpoint ID and ends the turn; `Tier: human` whenever
+its answer would settle a human-tier item; the final report carries the
+`Decided by coordinator` digest.
+
 ## Process
 
 ### 1. Locate the PRD (or bug-brief)
@@ -87,6 +93,8 @@ List every decision that would trigger a HITL slice. Classify each:
 
 Goal: zero HITL slices except irreducible judgment calls. Present the
 triage table to the user for confirmation.
+**Coordinated** (per [coordination](../../references/coordination.md)): `Kind: confirm`,
+`Tier: coordinator`.
 Load `show-me` when a triage entry is structural, and show its options as
 views beside the table.
 
@@ -164,6 +172,8 @@ multi-slice set. No diagram is mandatory.
 Ask: granularity right? dependencies right? correct HITL/AFK? Lite
 flags and disqualifiers correct? AC set + ordering right? Iterate
 until approved.
+**Coordinated** (per [coordination](../../references/coordination.md)): `Kind: confirm`,
+`Tier: coordinator`.
 
 > *Solo-dev assumption. On mid-batch failure, delete partial slice
 > issues manually before re-running, or duplicates appear.*

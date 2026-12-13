@@ -105,6 +105,64 @@ done
 assert_match "attended Step 5 still stops" "$STOP" "**HARD STOP.**"
 assert_match "unattended Step 4a still parks" "$STEP4A" "Unattended, the approval parks"
 
+# --- checkpoint sites in the other skills (#56) -----------------------------
+SK="$ROOT/skills"
+COORD_LINE='[*][*]Coordinated[*][*] [(]per [[]coordination[]][(]([.][.]/[.][.]/references/)?coordination[.]md[)][)]'
+# site <label> <file> <start-regex> <stop-regex> <token>... : exactly one
+# coordinated line in the section, carrying every token.
+site() {
+  local label=$1 body n t; body=$(between "$3" "$2" "$4"); shift 4
+  n=$(grep -cE "$COORD_LINE" <<<"$body")
+  assert_eq "$label has exactly one coordinated line" "$n" "1"
+  for t; do assert_match "$label carries $t" "$body" "$t"; done
+}
+T="$SK/triage-issue/SKILL.md"
+site "triage class confirmation" "$T" '^Action by class:' '^## Phase 1' "\`Kind: confirm\`" "\`Tier: coordinator\`"
+site "triage decision panel" "$T" '^## Phase 4' '^### 4[.]2' "\`Kind: confirm\`" "\`Tier: coordinator\`" "\`Side effects:\`"
+site "triage fan-out handover" "$T" '^#### Fan-out path' '^### 5[.]7' "NEXT_STEP: /stenswf:prd-to-issues <BB_NUM>"
+site "triage planning handover" "$T" '^## Phase 6' '^[*][*]On the next user message' "NEXT_STEP: /stenswf:plan-light <SLICE_NUM>"
+site "plan approval" "$SK/plan/SKILL.md" '^### Interface and behavior interview' '^### Design Decisions Log' "\`Kind: approval\`" "\`Tier: coordinator\`"
+PL="$SK/plan-light/SKILL.md"
+site "plan-light handover" "$PL" '^Then tell the user:' '^---$' "NEXT_STEP: /stenswf:ship-light \$ARGUMENTS"
+site "plan-light HITL gate" "$PL" '^[*][*]HITL gate' '^## ' "runs the hatch"
+PI="$SK/prd-to-issues/SKILL.md"
+site "prd-to-issues HITL triage table" "$PI" '^### 3[.]' '^### 4[.]' "\`Kind: confirm\`" "\`Tier: coordinator\`"
+site "prd-to-issues slice titles" "$PI" '^### 5[.]' '^### 5b[.]' "\`Kind: confirm\`" "\`Tier: coordinator\`"
+SL="$SK/ship-light/SKILL.md"
+site "ship-light decisions" "$SL" '^[*][*]Decisions[.][*][*]' '^## Phase 0' "instead of ASK or PARK"
+site "ship-light HITL gate" "$SL" '^[*][*]HITL gate' '^## ' "runs the hatch"
+site "ship-light ambiguity" "$SL" '^[*][*]Ambiguity handling' '^`## Notable assumptions` is NOT' "\`Kind: decision\`" "instead of ASK or PARK"
+site "ship-light contentious cut" "$SL" '^- [*][*]Scope drift' '^- [*][*]Bad-test' "\`Kind: decision\`" "instead of ASK or PARK"
+site "apply batch gate" "$SK/apply/prd.md" '^Present the grouping' '^## Phase 2' "\`Kind: approval\`" "\`Tier: coordinator\`" "\`Tier: human\`"
+site "apply per-suggestion approval" "$SK/apply/slice.md" '^## Phase 1' '^3[.] Persist' "\`Kind: approval\`" "\`Tier: coordinator\`" "\`Tier: human\`"
+site "apply final confirmation" "$SK/apply/slice.md" '^## Phase 3' '^- After confirmation' "\`Kind: confirm\`" "\`Tier: coordinator\`"
+site "apply decisions to persist" "$SK/apply/decisions-excerpt.md" '^## Confirm with the user' '^## Commit' "\`Kind: approval\`" "\`Tier: coordinator\`"
+site "apply-loop rollback" "$SK/apply-loop/SKILL.md" '^4[.] [*][*]Rollback' '^A thread is' "\`Kind: approval\`" "\`Tier: human\`"
+site "review drift" "$ROOT/references/drift-check.md" '^Actions:' '^## Check [(]lite' "\`Kind: decision\`" "\`Tier: coordinator\`" "\`Tier: human\`"
+HH="$ROOT/references/hitl-escape-hatch.md"
+site "HITL escape hatch" "$HH" '^## Resolve' '^## Commit' "\`Kind: decision\`" "\`Tier: human\`" "instead of \`AskUserQuestion\`"
+assert_match "the HITL escape hatch runs in a coordinated run" "$(between '^[*][*]Availability' "$HH" '^---')" "Coordinated → the hatch runs"
+site "interview-lenses section 4" "$LENSES" '^## 4[.]' '^## 5[.]' "\`Kind: decision\`" "instead of \`AskUserQuestion\`"
+
+# Attended and unattended wording stays.
+assert_match "triage still hard-stops" "$(read_file "$T")" "**HARD STOP.** Do not invoke any planner."
+assert_match "apply still asks Proceed? (y/N)" "$(read_file "$SK/apply/prd.md")" "Proceed? (y/N)"
+assert_match "the hatch still asks via AskUserQuestion" "$(read_file "$HH")" "Ask via \`AskUserQuestion\`, one call per question."
+assert_match "ship-light still parks unattended" "$(read_file "$SL")" "PARK when run unattended"
+
+# Every coordinated skill opens the run record and returns the digest.
+for f in triage-issue/SKILL.md plan/SKILL.md plan-light/SKILL.md prd-to-issues/SKILL.md ship-light/SKILL.md \
+         apply/SKILL.md apply-loop/SKILL.md review/SKILL.md; do
+  CR=$(between '^[*][*]Coordinated runs[*][*]' "$SK/$f" '^$')
+  for t in "(../../references/coordination.md)" "run_start" "\`Tier: human\` whenever" "\`Decided by coordinator\`"; do
+    assert_match "$f coordinated runs: $t" "$CR" "$t"
+  done
+done
+for f in triage-issue plan plan-light prd-from-grill-me; do
+  assert_match "$f never writes git state" "$(read_file "$SK/$f/SKILL.md")" "never switches branches or writes git state"
+done
+assert_match "a coordinator may dispatch triage-issue" "$(read_file "$T")" "A coordinator may dispatch it."
+
 # --- decision record and registration --------------------------------------------
 assert_file "the decision record exists" "$ADR"
 AT=$(read_file "$ADR")
@@ -118,7 +176,8 @@ for s in coordination run-record; do
   assert_match "tests/README runs $s.test.sh" "$TRD" "bash plugins/stenswf/tests/$s.test.sh"
 done
 assert_match "README links the coordination reference" "$(read_file "$ROOT/README.md")" "(references/coordination.md)"
-for f in "$COORD" "$ESC" "$LENSES" "$PRD" "$ADR" "$ROOT/README.md"; do
+for f in "$COORD" "$ESC" "$LENSES" "$PRD" "$ADR" "$ROOT/README.md" "$HH" "$ROOT/references/drift-check.md" \
+         "$SK"/{triage-issue,plan,plan-light,prd-to-issues,ship-light,apply-loop,review}/SKILL.md "$SK"/apply/*.md; do
   d=$(dirname "$f"); bad=""
   while IFS= read -r link; do
     [ -e "$d/$link" ] || bad="$bad $link"

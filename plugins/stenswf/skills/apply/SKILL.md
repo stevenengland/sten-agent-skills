@@ -14,6 +14,12 @@ When a suggestion offers competing ways to apply it, weigh them per
 [../../references/decision-weighting.md](../../references/decision-weighting.md)
 — quality and maintainability over build cost.
 
+**Coordinated runs** (per [coordination](../../references/coordination.md)):
+open the run record at intake (`run_start`); each checkpoint below emits
+`DECISION_NEEDED` with a checkpoint ID and ends the turn; `Tier: human` whenever
+its answer would settle a human-tier item; the final report carries the
+`Decided by coordinator` digest.
+
 **Finding validation.** Read and follow
 [../../references/review-finding-validation.md](../../references/review-finding-validation.md)
 before evaluating any suggestion or finding.

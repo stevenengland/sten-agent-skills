@@ -20,6 +20,13 @@ body if one exists, plus a pending
 The final plan approval parks the same way, at the same target, per
 [../../references/interview-lenses.md#unattended-runs](../../references/interview-lenses.md#unattended-runs).
 
+**Coordinated runs** (per [coordination](../../references/coordination.md)):
+open the run record at intake (`run_start`); each checkpoint below emits
+`DECISION_NEEDED` with a checkpoint ID and ends the turn; `Tier: human` whenever
+its answer would settle a human-tier item; the final report carries the
+`Decided by coordinator` digest.
+It never switches branches or writes git state.
+
 ## Audience
 
 Planner has full codebase context. Implementer (`ship`) is a fresh
@@ -247,6 +254,8 @@ heavy, leading with your recommendation.
       question needed the user. Unattended, it parks with the digest
       ([../../references/interview-lenses.md#unattended-runs](../../references/interview-lenses.md#unattended-runs))
       and Phase 2 does not run.
+      **Coordinated** (per [coordination](../../references/coordination.md)):
+      `Kind: approval`, `Tier: coordinator`.
 
 **You can't test everything.** Focus testing effort on critical paths and
 complex logic, not every possible edge case.

@@ -10,6 +10,13 @@ disable-model-invocation: true
 Apply context-hygiene per
 [../../references/context-hygiene.md](../../references/context-hygiene.md).
 
+**Coordinated runs** (per [coordination](../../references/coordination.md)):
+open the run record at intake (`run_start`); each checkpoint below emits
+`DECISION_NEEDED` with a checkpoint ID and ends the turn; `Tier: human` whenever
+its answer would settle a human-tier item; the final report carries the
+`Decided by coordinator` digest.
+It never switches branches or writes git state. A coordinator may dispatch it.
+
 Triage a raw GitHub bug-report issue (issue number `$ARGUMENTS`) into
 one of two outcomes:
 
@@ -140,6 +147,9 @@ Action by class:
 | `feature/refactor request` | Print: *"This looks like a feature/refactor request, not a bug. Recommended: `/stenswf:prd-from-grill-me $ARGUMENTS`."* Ask user to confirm class. If confirmed, exit. If user disputes, continue as bug. |
 | `support/question` | Suggest the user answer the reporter directly. Ask user to confirm. If confirmed, exit (no derived artifacts, no close — leaves the question to humans). |
 | `noise` | Treat as a candidate REJECT (out-of-scope or duplicate); proceed to Phase 1 to verify. |
+
+**Coordinated** (per [coordination](../../references/coordination.md)): each class confirmation is
+`Kind: confirm`, `Tier: coordinator`.
 
 ---
 
@@ -364,6 +374,10 @@ Pick one. Default: <C-1 if Phase 3 ran cleanly, else R-info>.
 Hide outcomes that are not available (e.g. `R-dup` only when Phase 1
 found one; `C-1`/`C-N` only when `repro_status` is `confirmed` or `likely`;
 `R-info` only when it is `cannot-locate`).
+
+**Coordinated** (per [coordination](../../references/coordination.md)): the pick is
+`Kind: confirm`, `Tier: coordinator`, with `Side effects:` naming the outcome's
+comment or close.
 
 When a view clarifies the root cause, Load `show-me` and show it directly under the panel
 as one view — a call tree, or a control-flow `diff` marking where the bad
@@ -648,6 +662,9 @@ Do **not** create slices directly. Instead:
    Any other message → exit; original issue stays untouched (the user
    will close it after slicing).
 
+   **Coordinated** (per [coordination](../../references/coordination.md)):
+   skip the prompt and end with `NEXT_STEP: /stenswf:prd-to-issues <BB_NUM>`.
+
 ### 5.7 Cross-link (`C-1` only)
 
 The fan-out path (`C-N`) does **not** reach 5.7 or 5.8 — Phase 5.6's
@@ -692,6 +709,9 @@ Default: N
 **HARD STOP.** Do not invoke any planner. Do not dispatch a subagent.
 Do not read further files. End the turn now and wait for the user's
 literal next message.
+
+**Coordinated** (per [coordination](../../references/coordination.md)): skip the prompt
+and end with `NEXT_STEP: /stenswf:plan-light <SLICE_NUM>` (or `plan`).
 
 **On the next user message:**
 

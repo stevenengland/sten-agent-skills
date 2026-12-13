@@ -51,6 +51,10 @@ Actions:
   [Decision Anchor Contract](decision-anchor-link.md).
 - `a` → stop.
 
+**Coordinated** (per [coordination](coordination.md)): `Kind: decision`,
+`Tier: coordinator` — `Tier: human` when continuing would contradict the
+changed spec.
+
 ## Check (lite path)
 
 Recompute the source signature over the three canonical sections and
