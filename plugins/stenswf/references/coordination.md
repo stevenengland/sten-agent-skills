@@ -54,7 +54,8 @@ an issue exists (for example an inline brief in Phase 0).
 [scripts/heartbeat.sh](../scripts/heartbeat.sh) gives a coordinator one
 progress signal per run and role. A skill beats at each phase boundary and
 immediately before each long wait, passing the pid (`$!`) of a backgrounded
-command it waits on; `<run>` is `-` outside a coordinated run:
+command it waits on. It writes nothing when `<run>` is empty or `-`, so
+only coordinated runs beat:
 
 ```bash
 bash ../../scripts/heartbeat.sh <N> <role> <run> <skill> <phase> [pid]

@@ -38,6 +38,11 @@ assert_eq "a later beat replaces the file with exactly one line" "$(wc -l < "$DI
 assert_match "a beat for another role leaves this file untouched" "$(cat "$DIR/applier")" " apply-loop phase-1 -"
 assert_eq "no temporary file is left behind" "$(ls -A "$DIR" | tr '\n' ' ')" "applier reviewer "
 
+# Heartbeats are coordinated-only: no run ID means nothing to beat for.
+hb 62 shipper - ship phase-1; RC1=$?
+hb 62 shipper "" ship phase-1; RC2=$?
+assert_eq "a beat without a run ID succeeds and writes nothing" "$RC1:$RC2:$(ls -A "$WORK/repo/.stenswf/62" 2>/dev/null)" "0:0:"
+
 ERR=$(hb 61 reviewer 2>&1); RC=$?
 assert_eq "missing arguments fail" "$RC" "1"
 assert_match "missing arguments print the usage" "$ERR" "usage: heartbeat <N> <role> <run> <skill> <phase> [pid]"
