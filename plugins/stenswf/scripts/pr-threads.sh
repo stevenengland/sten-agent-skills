@@ -58,22 +58,28 @@ resolve_pr() {
   printf '%s\n' "$num"
 }
 
-# The issue a PR closes, via GitHub's own link resolution rather than a
-# regex over the body: `closingIssuesReferences` already understands every
-# closing keyword and the qualified `owner/repo#123` form. Ambiguity is an
-# error, not a coin flip — zero or several linked issues both fail loudly
-# so the caller routes heavy instead of writing to the wrong issue.
-resolve_issue() {
-  local pr="$1" nums count
+# The issues a PR closes, one per line, via GitHub's own link resolution
+# rather than a regex over the body: `closingIssuesReferences` already
+# understands every closing keyword and the qualified `owner/repo#123` form.
+# None, or a failed lookup, fails loudly. Internal helper.
+_closing_issues() {
+  local pr="$1" nums
   nums=$(gh pr view "$pr" --json closingIssuesReferences \
-    -q '.closingIssuesReferences[].number')
-  count=$(printf '%s\n' "$nums" | grep -c '^[0-9][0-9]*$' || true)
-  if [ "$count" -eq 0 ]; then
-    printf 'ROUTE_HEAVY: PR #%s closes no issue — add "Closes #<n>" to its body\n' \
-      "$pr" >&2
+    -q '.closingIssuesReferences[].number') || return 1
+  nums=$(grep '^[0-9][0-9]*$' <<<"$nums")
+  [ -n "$nums" ] || {
+    printf 'ROUTE_HEAVY: PR #%s closes no issue — add "Closes #<n>" to its body\n' "$pr" >&2
     return 1
-  fi
-  if [ "$count" -gt 1 ]; then
+  }
+  printf '%s\n' "$nums"
+}
+
+# The one issue a PR closes. Several are an error, not a coin flip, so the
+# caller routes heavy instead of writing to the wrong issue.
+resolve_issue() {
+  local pr="$1" nums
+  nums=$(_closing_issues "$pr") || return 1
+  if [ "$(grep -c . <<<"$nums")" -gt 1 ]; then
     printf 'ROUTE_HEAVY: PR #%s closes several issues (%s) — pass the target explicitly\n' \
       "$pr" "$(printf '%s' "$nums" | tr '\n' ' ')" >&2
     return 1
@@ -101,13 +107,8 @@ _issue_mode_parent() {
 #   pr_context <pr>
 pr_context() {
   local pr="$1" nums n count base head target mode parent mp pairs="" pars="" slices="[]"
-  nums=$(gh pr view "$pr" --json closingIssuesReferences \
-    -q '.closingIssuesReferences[].number' | grep '^[0-9][0-9]*$')
-  count=$(printf '%s' "$nums" | grep -c . || true)
-  if [ "$count" -eq 0 ]; then
-    printf 'ROUTE_HEAVY: PR #%s closes no issue — add "Closes #<n>" to its body\n' "$pr" >&2
-    return 1
-  fi
+  nums=$(_closing_issues "$pr") || return 1
+  count=$(grep -c . <<<"$nums")
   for n in $nums; do
     mp=$(_issue_mode_parent "$n") || return 1
     pars="$pars${mp#* }"$'\n'
