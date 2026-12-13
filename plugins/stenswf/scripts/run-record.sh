@@ -8,10 +8,12 @@
 #   checkpoint_answer <id> [<answer>]    mark a pending ID answered; otherwise
 #                                        report it ignored, change nothing, exit 1
 #   run_dispatch <run> [<dir>|-]         print, record or clear the dispatch directory
+#   run_read_sha <run> [<sha>]           print or record the pinned read SHA
 #
 # The record is .stenswf/_runs/<run>/state.md at the repo root of the working
 # directory: `phase:`, `issue:`, one `pending: <id>` or
-# `answered: <id> <answer>` line per checkpoint, and `dispatch: <dir>` while set.
+# `answered: <id> <answer>` line per checkpoint, `dispatch: <dir>` while set,
+# and `read_sha: <sha>` once reads are pinned.
 
 RR_HOME=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
@@ -74,16 +76,21 @@ checkpoint_answer() {
   fi
 }
 
-run_dispatch() {
-  local f
-  f=$(_rr_file "${1:?usage: run_dispatch <run> [<dir>|-]}") || return 1
-  if [ $# -eq 1 ]; then sed -n 's/^dispatch: //p' "$f"; return; fi
-  _rr_edit "$f" '!/^dispatch: / { print } END { if (ENVIRON["V1"] != "-") print "dispatch: " ENVIRON["V1"] }' "$2" ""
+# Print the record's <key> line, or set it (`-` clears it).
+_rr_kv() {
+  local key=$1 f
+  f=$(_rr_file "$2") || return 1
+  if [ $# -eq 2 ]; then sed -n "s/^$key: //p" "$f"; return; fi
+  _rr_edit "$f" '$0 !~ "^" ENVIRON["V2"] ": " { print }
+    END { if (ENVIRON["V1"] != "-") print ENVIRON["V2"] ": " ENVIRON["V1"] }' "$3" "$key"
 }
+
+run_dispatch() { _rr_kv dispatch "${1:?usage: run_dispatch <run> [<dir>|-]}" "${@:2}"; }
+run_read_sha() { _rr_kv read_sha "${1:?usage: run_read_sha <run> [<sha>]}" "${@:2}"; }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    run_start|run_phase|checkpoint_open|checkpoint_answer|run_dispatch) "$@" ;;
-    *) echo "usage: run-record.sh run_start|run_phase|checkpoint_open|checkpoint_answer|run_dispatch <args>" >&2; exit 2 ;;
+    run_start|run_phase|checkpoint_open|checkpoint_answer|run_dispatch|run_read_sha) "$@" ;;
+    *) echo "usage: run-record.sh run_start|run_phase|checkpoint_open|checkpoint_answer|run_dispatch|run_read_sha <args>" >&2; exit 2 ;;
   esac
 fi

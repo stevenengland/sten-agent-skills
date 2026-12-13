@@ -129,7 +129,7 @@ has "SUBAGENT_REQUEST" "$(between '^## SUBAGENT_REQUEST' "$COORD" '^## ')" "sour
   "DIR=\$(dispatch_dir <N>)" "dispatch_pending \"\$DIR\"" "rm -rf \"\$DIR\"" "<name>.out.md.tmp" \
   "errors, times out or returns nothing" "never under \`.stenswf/\` or the work tree" "one request for all of the site's items"
 has "base ref" "$(between '^## Base ref$' "$COORD" '^## ')" "Reads are pinned in a coordinated run or when \`stenswf_config baseRef\` is
-non-empty; otherwise the skill reads the working tree" 'READ_SHA=$(base_ref) && CODE_ROOT=$(base_tree "$READ_SHA")' \
+non-empty; otherwise the skill reads the working tree" 'READ_SHA=$(base_ref "$RUN") && CODE_ROOT=$(base_tree "$READ_SHA")' \
   "every Explore or lens prompt
 starts: \"Code root:" "always
 \`integration_base\`"

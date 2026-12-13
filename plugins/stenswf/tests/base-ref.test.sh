@@ -48,6 +48,14 @@ ERR=$(STENSWF_BASE_REF=origin/nope br base_ref 2>&1); RC=$?
 assert_eq "a missing ref exits non-zero" "$RC" "1"
 assert_match "a missing ref is named" "$ERR" "base_ref: ref 'origin/nope' does not exist"
 
+# A run records its read SHA at intake; a resumed run reads that SHA again.
+RUN=$( cd "$C" && bash "$HERE/../scripts/run-record.sh" run_start plan )
+assert_eq "a run's first base_ref resolves the read ref" "$(br base_ref "$RUN")" "$PRD"
+git -C "$C" config --unset stenswf.baseRef
+assert_eq "a resumed run reuses its recorded read SHA" "$(br base_ref "$RUN")" "$PRD"
+assert_eq "without a run base_ref resolves afresh" "$(br base_ref)" "$MAIN"
+git -C "$C" config stenswf.baseRef origin/impl/53-prd
+
 # --- integration_base ignores the read ref and the tracking branch ---------------
 assert_eq "integration_base is origin/<default> on a branch tracking another upstream" \
   "$(br integration_base)" "$MAIN"

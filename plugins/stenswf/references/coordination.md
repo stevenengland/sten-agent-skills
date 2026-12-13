@@ -204,11 +204,13 @@ library never moves its caller and path arguments resolve against the caller.
 Reads are pinned in a coordinated run or when `stenswf_config baseRef` is
 non-empty; otherwise the skill reads the working tree, as today. When pinned,
 the parent resolves the read SHA once, at intake, with
-[scripts/base-ref.sh](../scripts/base-ref.sh):
+[scripts/base-ref.sh](../scripts/base-ref.sh); given the run ID (empty
+outside a coordinated run), it records the SHA in the run record, and a
+resumed run reads that same SHA:
 
 ```bash
 source ../../scripts/base-ref.sh
-READ_SHA=$(base_ref) && CODE_ROOT=$(base_tree "$READ_SHA")
+READ_SHA=$(base_ref "$RUN") && CODE_ROOT=$(base_tree "$READ_SHA")
 ```
 
 The parent reads code under `$CODE_ROOT`, and every Explore or lens prompt

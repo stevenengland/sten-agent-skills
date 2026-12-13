@@ -3,8 +3,10 @@
 # Contract: plugins/stenswf/references/coordination.md#base-ref.
 #
 #   integration_base  print the SHA of origin/<default-branch> (prd_base_sha, triage's base)
-#   base_ref          print the read SHA: STENSWF_BASE_REF, else stenswf.baseRef,
-#                     else origin/<default-branch>; exit 1 naming a missing ref
+#   base_ref [<run>]  print the read SHA: the run's recorded one, else
+#                     STENSWF_BASE_REF, else stenswf.baseRef, else
+#                     origin/<default-branch> (recorded in the run); exit 1
+#                     naming a missing ref
 #   base_tree <sha>   print an export of <sha>, cached per SHA under
 #                     ${TMPDIR:-/tmp}; writes no git state
 
@@ -25,9 +27,13 @@ integration_base() {
 }
 
 base_ref() {
-  local ref
+  local run=${1:-} ref sha=""
+  [ -z "$run" ] || sha=$(bash "$BR_HOME/run-record.sh" run_read_sha "$run") || return 1
+  [ -z "$sha" ] || { printf '%s\n' "$sha"; return; }
   ref=$(bash "$BR_HOME/config.sh" baseRef) || return 1
-  if [ -n "$ref" ]; then _br_sha "$ref"; else integration_base; fi
+  if [ -n "$ref" ]; then sha=$(_br_sha "$ref"); else sha=$(integration_base); fi || return 1
+  [ -z "$run" ] || bash "$BR_HOME/run-record.sh" run_read_sha "$run" "$sha" || return 1
+  printf '%s\n' "$sha"
 }
 
 base_tree() {
