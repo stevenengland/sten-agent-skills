@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Pinned reads. Source it, or run `base-ref.sh <function> <args>`.
+# Contract: plugins/stenswf/references/coordination.md#base-ref.
+#
+#   integration_base  print the SHA of origin/<default-branch> (prd_base_sha, triage's base)
+#   base_ref          print the read SHA: STENSWF_BASE_REF, else stenswf.baseRef,
+#                     else origin/<default-branch>; exit 1 naming a missing ref
+#   base_tree <sha>   print a read-only export of <sha>, cached per SHA under
+#                     ${TMPDIR:-/tmp}; writes no git state
+
+BR_HOME=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+
+_br_sha() {
+  git rev-parse --verify --quiet "$1^{commit}" || {
+    echo "base_ref: ref '$1' does not exist" >&2; return 1; }
+}
+
+integration_base() {
+  local d
+  d=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null) || d=""
+  d=${d#origin/}
+  [ -n "$d" ] || d=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name 2>/dev/null) || d=""
+  [ -n "$d" ] || { echo "base_ref: cannot resolve the default branch" >&2; return 1; }
+  _br_sha "origin/$d"
+}
+
+base_ref() {
+  local ref
+  ref=$(bash "$BR_HOME/config.sh" baseRef) || return 1
+  if [ -n "$ref" ]; then _br_sha "$ref"; else integration_base; fi
+}
+
+base_tree() {
+  local sha dir tmp
+  sha=$(_br_sha "${1:?usage: base_tree <sha>}") || return 1
+  dir="${TMPDIR:-/tmp}/stenswf-base-$sha"
+  if [ ! -d "$dir" ]; then
+    tmp=$(mktemp -d "$dir.XXXXXX") || return 1
+    ( . "$BR_HOME/repo-root.sh" && git archive "$sha" ) | tar -x -C "$tmp" \
+      || { rm -rf "$tmp"; return 1; }
+    # Publish by rename; when a concurrent export won, mv nests ours, so drop it.
+    mv "$tmp" "$dir" 2>/dev/null
+    rm -rf "$tmp" "$dir/${tmp##*/}"
+  fi
+  printf '%s\n' "$dir"
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  case "${1:-}" in
+    base_ref|base_tree|integration_base) "$@" ;;
+    *) echo "usage: base-ref.sh base_ref|base_tree <sha>|integration_base" >&2; exit 2 ;;
+  esac
+fi

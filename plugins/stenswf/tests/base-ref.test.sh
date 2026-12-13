@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Behavior tests for pinned reads (`scripts/base-ref.sh`).
+#
+# A read-only skill must read a snapshot that the git writer cannot move:
+# `base_ref` resolves the read ref to a SHA once, `base_tree` exports that SHA
+# once and serves the same copy after the checkout moves, and neither writes
+# git state. `integration_base` is the durable PRD baseline: always
+# origin/<default>, whatever the read ref or the tracking branch.
+#
+# Run: bash plugins/stenswf/tests/base-ref.test.sh
+set -uo pipefail
+
+HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+. "$HERE/lib/assert.sh"
+SCRIPT="$HERE/../scripts/base-ref.sh"
+
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+# Isolate from the developer's own configuration.
+for v in $(env | sed -n 's/^\(STENSWF_[A-Z_]*\)=.*/\1/p'); do unset "$v"; done
+export GIT_CONFIG_GLOBAL="$WORK/global.gitconfig" GIT_CONFIG_NOSYSTEM=1 TMPDIR="$WORK/tmp"
+printf '[user]\n\tname = t\n\temail = t@t\n[init]\n\tdefaultBranch = main\n' > "$GIT_CONFIG_GLOBAL"
+mkdir "$TMPDIR"
+
+# origin with main and an unmerged PRD branch; a clone that tracks a feature branch.
+git init -q "$WORK/seed"
+( cd "$WORK/seed" && echo v1 > f && mkdir d && echo d > d/g && git add f d && git commit -qm main1 \
+  && git checkout -qb impl/53-prd && echo prd > f && git commit -qam prd \
+  && git checkout -q main )
+git clone -q --bare "$WORK/seed" "$WORK/origin.git"
+git clone -q "$WORK/origin.git" "$WORK/clone"
+C="$WORK/clone"
+MAIN=$(git -C "$C" rev-parse origin/main)
+PRD=$(git -C "$C" rev-parse origin/impl/53-prd)
+git -C "$C" checkout -qb feature --track origin/impl/53-prd
+
+br() { ( cd "$C" && bash "$SCRIPT" "$@" ); }
+
+# --- base_ref ------------------------------------------------------------------
+assert_eq "base_ref defaults to origin/<default>" "$(br base_ref)" "$MAIN"
+git -C "$C" config stenswf.baseRef origin/impl/53-prd
+assert_eq "base_ref reads stenswf.baseRef" "$(br base_ref)" "$PRD"
+assert_eq "STENSWF_BASE_REF beats stenswf.baseRef" "$(STENSWF_BASE_REF=origin/main br base_ref)" "$MAIN"
+ERR=$(STENSWF_BASE_REF=origin/nope br base_ref 2>&1); RC=$?
+assert_eq "a missing ref exits non-zero" "$RC" "1"
+assert_match "a missing ref is named" "$ERR" "base_ref: ref 'origin/nope' does not exist"
+
+# --- integration_base ignores the read ref and the tracking branch ---------------
+assert_eq "integration_base is origin/<default> on a branch tracking another upstream" \
+  "$(br integration_base)" "$MAIN"
+assert_eq "integration_base ignores an unmerged read ref" \
+  "$(STENSWF_BASE_REF=origin/impl/53-prd br integration_base)" "$MAIN"
+
+# --- base_tree ---------------------------------------------------------------------
+state() { git -C "$C" rev-parse HEAD; git -C "$C" branch -a; git -C "$C" worktree list; git -C "$C" ls-files -s; git -C "$C" status --porcelain; }
+BEFORE=$(state)
+T1=$(br base_tree "$MAIN")
+assert_eq "base_tree exports that SHA" "$(cat "$T1/f" 2>/dev/null)" "v1"
+assert_nomatch "the export is outside the work tree" "$T1" "$C"
+assert_eq "the first export changes no git state" "$(state)" "$BEFORE"
+git -C "$C" checkout -q main
+git -C "$C" merge -q --ff-only origin/impl/53-prd
+echo dirty > "$C/f"
+BEFORE2=$(state)
+T2=$(br base_tree "$MAIN")
+assert_eq "a second call returns the same snapshot" "$T2" "$T1"
+assert_eq "the snapshot is unchanged after the checkout moved and was edited" "$(cat "$T2/f")" "v1"
+assert_eq "base_tree changes no git state" "$(state)" "$BEFORE2"
+git -C "$C" checkout -q -- f
+rm -rf "$TMPDIR"/stenswf-base-*
+T3=$( cd "$C/d" && bash "$SCRIPT" base_tree "$MAIN" )
+assert_eq "an export from a subdirectory holds the whole tree" "$(cat "$T3/f" "$T3/d/g" 2>/dev/null)" "v1
+d"
+assert_eq "an export accepts a short SHA and caches by the full SHA" "$(br base_tree "${MAIN:0:7}")" "$T1"
+br base_tree nope >/dev/null 2>&1; assert_eq "an unknown SHA exits non-zero" "$?" "1"
+assert_eq "sourcing defines base_ref" "$( cd "$C" && . "$SCRIPT" && STENSWF_BASE_REF=origin/main base_ref )" "$MAIN"
+
+printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ]
