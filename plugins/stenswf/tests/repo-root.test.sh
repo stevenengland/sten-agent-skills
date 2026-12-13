@@ -30,6 +30,9 @@ assert_eq "log-issue writes the repo's feedback log" "$(ls "$REPO/.stenswf/_feed
 ( cd "$SUB" && bash "$S/inherit-decisions.sh" 1 2 )
 assert_file "inherit-decisions seeds the repo's slice anchor" "$REPO/.stenswf/2/decisions.md"
 assert_match "publish-decisions renders the repo's anchor" "$( cd "$SUB" && bash "$S/publish-decisions.sh" render 1 )" "Keep it"
+ln -s "$S" "$REPO/src/plug"   # a relative path that only resolves from src/
+assert_match "publish-decisions finds its home when called by a relative path" \
+  "$( cd "$REPO/src" && bash plug/publish-decisions.sh render 1 )" "Keep it"
 assert_eq "plan-self-review checks the repo's plan tree" \
   "$( cd "$SUB" && bash "$SELF_REVIEW" 1 2>&1 )" "$( cd "$REPO" && bash "$SELF_REVIEW" 1 2>&1 )"
 printf 'body\n' > "$REPO/.stenswf/1/body.md"; printf 'region\n' > "$REPO/.stenswf/1/region.md"
