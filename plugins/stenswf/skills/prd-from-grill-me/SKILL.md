@@ -28,7 +28,7 @@ to write a test follows from the AC tag, not from this skill. See
 opening the run record before anything else, even for an inline brief.
 Its Explore and lens passes go through [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
 Coordinated or with a base ref set, it reads code per [Base ref](../../references/coordination.md#base-ref).
-It never switches branches or writes git state.
+It never switches branches or writes git state ([single git writer](../../references/coordination.md#single-git-writer)).
 
 ```bash
 source ../../scripts/run-record.sh

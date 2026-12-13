@@ -11,7 +11,7 @@ Apply context-hygiene per
 [../../references/context-hygiene.md](../../references/context-hygiene.md).
 
 **Coordinated runs**: per [coordination](../../references/coordination.md#run-record-and-resume).
-It never switches branches or writes git state. A coordinator may dispatch it.
+It never switches branches or writes git state ([single git writer](../../references/coordination.md#single-git-writer)). A coordinator may dispatch it.
 Its Explore passes go through [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
 Coordinated or with a base ref set, it reads code per [Base ref](../../references/coordination.md#base-ref).
 

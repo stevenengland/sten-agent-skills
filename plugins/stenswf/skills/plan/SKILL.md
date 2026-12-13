@@ -21,7 +21,7 @@ The final plan approval parks the same way, at the same target, per
 [../../references/interview-lenses.md#unattended-runs](../../references/interview-lenses.md#unattended-runs).
 
 **Coordinated runs**: per [coordination](../../references/coordination.md#run-record-and-resume).
-It never switches branches or writes git state.
+It never switches branches or writes git state ([single git writer](../../references/coordination.md#single-git-writer)).
 Its Explore and lens passes go through [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
 Coordinated or with a base ref set, it reads code per [Base ref](../../references/coordination.md#base-ref).
 

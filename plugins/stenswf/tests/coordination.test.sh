@@ -65,9 +65,11 @@ HITL escape hatch|references/hitl-escape-hatch.md|^## Resolve|^## Commit|`Kind: 
 interview-lenses section 4|references/interview-lenses.md|^## 4[.]|^## 5[.]|`Kind: decision`
 EOF
 
-# --- read-only skills write no git state; nested passes go through the request.
+# --- read-only skills carry the single-git-writer rule (any wording; the
+# behavior is checked by scenarios/coordinated-runs.md); nested passes go
+# through the request.
 for f in triage-issue plan plan-light prd-from-grill-me; do
-  in_file "$SK/$f/SKILL.md" "never switches branches or writes git state"
+  in_file "$SK/$f/SKILL.md" '(../../references/coordination.md#single-git-writer)'
 done
 for f in triage-issue plan plan-light prd-to-issues review prd-from-grill-me ship; do
   in_file "$SK/$f/SKILL.md" '[`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request)'
