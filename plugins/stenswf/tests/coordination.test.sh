@@ -69,6 +69,8 @@ for def in "decision | confirm | approval" "coordinator | human" "NEXT_STEP: /st
   hits=$(grep -rlF --include='*.md' -- "$def" "$ROOT" | grep -v "^$COORD$" | sed "s|^$ROOT/||" | tr '\n' ' ')
   assert_eq "only coordination.md defines '$def'" "$hits" ""
 done
+assert_eq "no other file restates an envelope line" "$(grep -rlE --include='*.md' \
+  '^(SUBAGENT_REQUEST$|Kind: |Tier: +(coordinator|human))' "$ROOT" | grep -v "^$COORD$")" ""
 
 # --- interview-lenses ------------------------------------------------------------
 LT=$(read_file "$LENSES")
@@ -399,14 +401,17 @@ for s in coordination run-record base-ref; do
   assert_match "tests/README runs $s.test.sh" "$TRD" "bash plugins/stenswf/tests/$s.test.sh"
 done
 assert_match "README links the coordination reference" "$(read_file "$ROOT/README.md")" "(references/coordination.md)"
-for f in "$COORD" "$ESC" "$LENSES" "$PRD" "$ADR" "$ROOT/README.md" "$HH" "$ROOT/references/drift-check.md" \
-         "$CS" "$E2E" "$SK"/{triage-issue,plan,plan-light,prd-to-issues,ship-light,apply-loop,review}/SKILL.md "$SK"/apply/*.md "$SK"/ship/*.md; do
-  d=$(dirname "$f"); bad=""
+# Every relative link resolves, anchors included (GitHub heading slugs).
+anchors() { awk '/^```/ { c = !c } !c && /^#+ /' "$1" | sed -E 's/^#+ +//; s/`//g; s/[[:space:]]+$//' \
+  | LC_ALL=C sed -E 'y/ABCDEFGHIJKLMNOPQRSTUVWXYZ/abcdefghijklmnopqrstuvwxyz/; s/[^a-z0-9 _-]//g; s/ /-/g'; }
+bad=""
+while IFS= read -r f; do
   while IFS= read -r link; do
-    [ -e "$d/$link" ] || bad="$bad $link"
-  done < <(grep -oE '\]\([^)#:]+\)' "$f" 2>/dev/null | sed 's/^](//; s/)$//' | sort -u)
-  assert_eq "links resolve: ${f#"$REPO"/}" "$bad" ""
-done
+    p=${link%%#*}; a=${link#"$p"}; a=${a#\#}; t=$(dirname "$f")/$p; [ -n "$p" ] || t=$f
+    [ -e "$t" ] && { [ -z "$a" ] || [ -d "$t" ] || anchors "$t" | grep -qxF -- "$a"; } || bad="$bad ${f#"$REPO"/}:$link"
+  done < <(grep -oE '\]\([^) :{}]*[.#][^) :{}]*\)' "$f" | sed 's/^](//; s/)$//' | sort -u)
+done < <(find "$ROOT" -name '*.md'; echo "$ADR")
+assert_eq "every relative link and anchor resolves" "$bad" ""
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
