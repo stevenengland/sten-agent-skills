@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Behavior tests for the coordinated run record (`scripts/run-record.sh`).
+#
+# A replacement worker must resume at the recorded phase, and an answer must be
+# applied exactly once: a repeated or unknown checkpoint ID is refused without
+# touching the record, so a dead worker never loses or repeats a decision.
+#
+# Run: bash plugins/stenswf/tests/run-record.test.sh
+set -uo pipefail
+
+HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+. "$HERE/lib/assert.sh"
+SCRIPT="$HERE/../scripts/run-record.sh"
+
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+git init -q "$WORK/repo"
+
+# Each call is a fresh process, as a replacement worker would be.
+rr() { ( cd "$WORK/repo" && bash "$SCRIPT" "$@" ); }
+
+# --- run_start ----------------------------------------------------------------
+RUN=$(rr run_start prd-from-grill-me)
+[[ "$RUN" =~ ^prd-from-grill-me-[0-9]{8}T[0-9]{6}Z$ ]] \
+  && ok "run_start returns <skill>-<yyyymmddThhmmssZ>" \
+  || fail "run_start returns <skill>-<yyyymmddThhmmssZ> (got '$RUN')"
+REC="$WORK/repo/.stenswf/_runs/$RUN/state.md"
+assert_file "run_start creates the run record" "$REC"
+assert_eq "a new run starts at intake" "$(rr run_phase "$RUN")" "intake"
+assert_eq "the run record is ignored by git" \
+  "$(git -C "$WORK/repo" check-ignore -q ".stenswf/_runs/$RUN/state.md" && echo ignored)" "ignored"
+RUN2=$(rr run_start prd-from-grill-me)
+assert_eq "two runs started in the same second get distinct IDs" \
+  "$([ "$RUN" != "$RUN2" ] && [ -f "$WORK/repo/.stenswf/_runs/$RUN2/state.md" ] && echo distinct)" "distinct"
+
+# --- run_phase ----------------------------------------------------------------
+rr run_phase "$RUN" step-2a
+assert_eq "run_phase records the phase" "$(rr run_phase "$RUN")" "step-2a"
+rr run_phase "$RUN" step-3 77
+assert_eq "run_phase records the issue once known" "$(grep '^issue:' "$REC")" "issue: 77"
+
+# --- checkpoint_open ------------------------------------------------------------
+C1=$(rr checkpoint_open "$RUN")
+assert_eq "the first checkpoint is <run>/C1" "$C1" "$RUN/C1"
+C2=$(rr checkpoint_open "$RUN")
+assert_eq "the next checkpoint is <run>/C2" "$C2" "$RUN/C2"
+assert_match "an open checkpoint is pending in the record" "$(read_file "$REC")" "pending: $C1"
+
+# --- checkpoint_answer: resume and answer once ---------------------------------
+assert_eq "a replacement worker resumes at the recorded phase" "$(rr run_phase "$RUN")" "step-3"
+rr checkpoint_answer "$C1" "B: keep the PRD scope" >/dev/null; RC=$?
+assert_eq "an answer to a pending ID is applied" "$RC" "0"
+assert_match "the answered ID is recorded with its answer" "$(read_file "$REC")" "answered: $C1 B: keep the PRD scope"
+assert_nomatch "the answered ID is no longer pending" "$(read_file "$REC")" "pending: $C1"
+assert_match "the other checkpoint stays pending" "$(read_file "$REC")" "pending: $C2"
+
+BEFORE=$(cat "$REC")
+ERR=$(rr checkpoint_answer "$C1" "A: something else" 2>&1); RC=$?
+assert_eq "a repeated answer fails" "$RC" "1"
+assert_match "a repeated answer is reported as ignored" "$ERR" "ignored: $C1 already answered"
+assert_eq "a repeated answer leaves the record untouched" "$(cat "$REC")" "$BEFORE"
+
+ERR=$(rr checkpoint_answer "$RUN/C9" "A" 2>&1); RC=$?
+assert_eq "an unknown checkpoint ID fails" "$RC" "1"
+assert_match "an unknown checkpoint ID is reported as ignored" "$ERR" "ignored: $RUN/C9 unknown"
+assert_eq "an unknown checkpoint ID leaves the record untouched" "$(cat "$REC")" "$BEFORE"
+
+ERR=$(rr checkpoint_answer "nope-20260101T000000Z/C1" "A" 2>&1); RC=$?
+assert_eq "an unknown run fails" "$RC" "1"
+assert_match "an unknown run is reported" "$ERR" "unknown run"
+
+# --- outside a git repository ---------------------------------------------------
+mkdir "$WORK/plain"
+ERR=$( cd "$WORK/plain" && bash "$SCRIPT" run_start plan 2>&1 ); RC=$?
+assert_eq "outside a git repository it fails" "$RC" "1"
+assert_match "outside a git repository it says so" "$ERR" "not inside a git repository"
+assert_eq "outside a git repository it writes nothing" "$(ls -A "$WORK/plain")" ""
+
+# Sourcing exposes the functions callers use.
+assert_eq "sourcing defines run_phase" \
+  "$( cd "$WORK/repo" && . "$SCRIPT" && run_phase "$RUN" )" "step-3"
+
+printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ]
