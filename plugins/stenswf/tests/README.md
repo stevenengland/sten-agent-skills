@@ -20,36 +20,15 @@ Dev-only. Not packaged for end users.
   repeating D1 ten times) and under-emission (a sibling issue's `D1`
   suppressing this one's, silently) — plus wiring checks that the publishing
   skills call the script, that every commit site records, and that
-  `review-loop` does neither. Also each publishing key turning its
-  destination off, with `render` and `--excerpt` unchanged.
-- [`config.test.sh`](config.test.sh) — the policy reader
-  (`scripts/config.sh`): env, clone and global precedence, today's defaults,
-  and unknown keys or invalid values failing with what is allowed.
-- [`ci-mode.test.sh`](ci-mode.test.sh) — `ciMode` wiring: `final_checks`
-  green, failed naming the checks, or discarded when the head moves; every
-  CI-watching skill linking the CI mode rules; and no workflow run cancelled.
-- [`run-record.test.sh`](run-record.test.sh) — the coordinated run record
-  (`scripts/run-record.sh`): run and checkpoint ID formats, a fresh process
-  resuming at the recorded phase, and an answer applied once — a repeated or
-  unknown ID fails without touching the record.
-- [`base-ref.test.sh`](base-ref.test.sh) — pinned reads
-  (`scripts/base-ref.sh`): the read ref's precedence, a missing ref named, one
-  cached export per SHA that survives a moved or edited checkout and writes no
-  git state, and the integration base ignoring the read ref and upstream.
-- [`heartbeat.test.sh`](heartbeat.test.sh) — the per-role heartbeat
-  (`scripts/heartbeat.sh`): one replaced line in the Conventions format, the
-  directory created when missing, and another role's file left untouched.
-- [`repo-root.test.sh`](repo-root.test.sh) — the path rule's script half
-  (`scripts/repo-root.sh`): scripts called by absolute path from a
-  subdirectory act on the repo's top level, and fail outside git.
-- [`dispatch.test.sh`](dispatch.test.sh) — the coordinated dispatch helper
-  (`scripts/dispatch.sh`): a new `stenswf-<N>-dispatch.XXXXXX` directory per
-  call, and an item pending until its result is published or marked failed.
-- [`coordination.test.sh`](coordination.test.sh) — structural guards for
-  coordinated runs: decision-escalation's availability values and tier table,
-  the envelope tokens defined only in `references/coordination.md`,
-  interview-lenses' coordinated wording, and one guard per coordinated
-  checkpoint and ASK site in the workflow skills, plus coordinated `ship` working inline. A live coordinated run is extra evidence, not covered here.
+  `review-loop` does neither; and the publishing and `idLabels` keys.
+- [`config.test.sh`](config.test.sh) — the policy reader: precedence, defaults, refusals.
+- [`ci-mode.test.sh`](ci-mode.test.sh) — `final_checks` outcomes and `ciMode` wiring.
+- [`run-record.test.sh`](run-record.test.sh) — run record: IDs, resume, answer once.
+- [`base-ref.test.sh`](base-ref.test.sh) — pinned reads: read ref, snapshot, integration base.
+- [`heartbeat.test.sh`](heartbeat.test.sh) — the per-role heartbeat line.
+- [`repo-root.test.sh`](repo-root.test.sh) — scripts called from anywhere in the repo, or outside git.
+- [`dispatch.test.sh`](dispatch.test.sh) — dispatch directories and the wait-all check.
+- [`coordination.test.sh`](coordination.test.sh) — structural guards for coordinated runs.
 - [`deliberation.test.sh`](deliberation.test.sh) — behavior tests for the peer
   deliberation protocol (`scripts/deliberation.sh`): moves are immutable and
   taken in order, whose move it is, every way a deliberation ends (`agreed`,
