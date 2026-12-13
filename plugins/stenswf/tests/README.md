@@ -25,6 +25,15 @@ Dev-only. Not packaged for end users.
 - [`config.test.sh`](config.test.sh) — the policy reader
   (`scripts/config.sh`): env, clone and global precedence, today's defaults,
   and unknown keys or invalid values failing with what is allowed.
+- [`run-record.test.sh`](run-record.test.sh) — the coordinated run record
+  (`scripts/run-record.sh`): run and checkpoint ID formats, a fresh process
+  resuming at the recorded phase, and an answer applied once — a repeated or
+  unknown ID fails without touching the record.
+- [`coordination.test.sh`](coordination.test.sh) — structural guards for
+  coordinated runs: decision-escalation's availability values and tier table,
+  the envelope tokens defined only in `references/coordination.md`,
+  interview-lenses' coordinated wording, and `prd-from-grill-me`'s coordinated
+  checkpoints. A live coordinated run is extra evidence, not covered here.
 - [`deliberation.test.sh`](deliberation.test.sh) — behavior tests for the peer
   deliberation protocol (`scripts/deliberation.sh`): moves are immutable and
   taken in order, whose move it is, every way a deliberation ends (`agreed`,
@@ -142,6 +151,8 @@ bash plugins/stenswf/tests/apply-verification.test.sh
 bash plugins/stenswf/tests/hitl-escape-hatch.test.sh
 bash plugins/stenswf/tests/publish-decisions.test.sh
 bash plugins/stenswf/tests/config.test.sh
+bash plugins/stenswf/tests/run-record.test.sh
+bash plugins/stenswf/tests/coordination.test.sh
 bash plugins/stenswf/tests/show-me.test.sh
 bash plugins/stenswf/tests/visual-pr.test.sh
 bash plugins/stenswf/tests/strategic-programming.test.sh
