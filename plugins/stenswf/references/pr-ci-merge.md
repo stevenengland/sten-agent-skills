@@ -262,6 +262,15 @@ before exit.
 
 ## Merge wait (`WAIT_FOR_MERGE=yes` only)
 
+In [PRD scope](#prd-scope), only the slice whose PR closes the PRD or now
+closes ten issues waits; any other slice returns `PR_OPENED` and defers its
+archive to the slice that waits. Re-run the `S=` line first, then:
+
+```bash
+[ -z "${T:-}" ] || gh pr view --json closingIssuesReferences -q "[.closingIssuesReferences[].number] \
+  | length >= 10 or any(.[]; . == $(jq .prd <<<"$T"))" | grep -qx true || WAIT_FOR_MERGE=no
+```
+
 ```bash
 while true; do
   state=$(gh pr view --json state -q .state)

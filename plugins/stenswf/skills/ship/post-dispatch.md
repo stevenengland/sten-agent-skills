@@ -206,12 +206,16 @@ wrap-up would go stale the moment an entry is superseded. Run it either
 side of the archive below — the script resolves the anchor
 live-or-archived.
 
-Archive the local plan tree:
+Archive the local plan tree, unless the
+[merge wait](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only) was
+deferred (then skip to the feedback ping), with every other slice the PR closes:
 
 ```bash
 DATE=$(date +%Y-%m-%d)
 mkdir -p .stenswf/.archive
 mv ".stenswf/$ARGUMENTS" ".stenswf/.archive/$ARGUMENTS-$DATE"
+for n in $(gh pr view --json closingIssuesReferences -q '.closingIssuesReferences[].number'); do
+  [ ! -f ".stenswf/$n/manifest.json" ] || mv ".stenswf/$n" ".stenswf/.archive/$n-$DATE"; done
 ```
 
 If this was the last open slice of a parent PRD:
