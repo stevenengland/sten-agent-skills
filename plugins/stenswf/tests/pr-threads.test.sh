@@ -46,6 +46,7 @@ ME="$WORK/me"                     # the login `gh` is authenticated as
 PRCOMMENTS="$WORK/pr-comments"    # top-level PR comment bodies
 BRANCH="$WORK/local-branch"       # the working tree's branch
 LOCALSHA="$WORK/local-sha"        # the working tree's HEAD
+ISSUES="$WORK/issues.json"        # issue number -> {body, state, state_reason, subs}
 
 printf 'REVIEW_REQUIRED' > "$STATE"
 printf 'sha-base\n'      > "$HEADOID"
@@ -118,7 +119,7 @@ cat > "$WORK/gh" <<GHEOF
 STATE="$STATE"; POSTED="$POSTED"; REPLIED="$REPLIED"; RESOLVED="$RESOLVED"
 THREADS="$THREADS"; PAGE0="$PAGE0"; HEADOID="$HEADOID"; HEADREF="$HEADREF"
 CLOSES="$CLOSES"; WORK="$WORK"; AUTHOR="$AUTHOR"; ME="$ME"
-PRCOMMENTS="$PRCOMMENTS"
+PRCOMMENTS="$PRCOMMENTS"; ISSUES="$ISSUES"
 args="\$*"
 
 # Pull a named parameter out of the gh invocation (-f k=v / -F k=v).
@@ -130,9 +131,17 @@ case "\$1 \$2" in
     echo "octo-org octo-repo" ;;                       # owner name (-q)
   "api user")
     cat "\$ME" ;;
+  "api repos/"*)                                       # one issue's body
+    n=\${2##*/}; jq -r --arg n "\$n" '.[\$n].body' "\$ISSUES" ;;
+  "api --paginate")                                    # a parent's sub-issues
+    n=\${3%/sub_issues}; n=\${n##*/}
+    jq -c --arg n "\$n" '. as \$all | .[\$n].subs | map({number: ., state: \$all[tostring].state,
+      state_reason: \$all[tostring].state_reason})' "\$ISSUES" | jq -c "\$(flagval --jq "\$@")" ;;
   "pr view")
     if printf '%s' "\$args" | grep -q 'reviewDecision'; then
       cat "\$STATE"
+    elif printf '%s' "\$args" | grep -q 'baseRefOid'; then
+      printf 'sha-merge-base %s\n' "\$(cat "\$HEADOID")"
     elif printf '%s' "\$args" | grep -q 'headRefName,headRefOid\|headRefOid,headRefName'; then
       printf '%s %s\n' "\$(cat "\$HEADREF")" "\$(cat "\$HEADOID")"
     elif printf '%s' "\$args" | grep -q 'headRefOid'; then
@@ -415,6 +424,51 @@ resolve_issue 77 >/dev/null 2>&1 && fail "resolve_issue fails when no issue is l
 printf '121\n122\n' > "$CLOSES"
 resolve_issue 77 >/dev/null 2>&1 && fail "resolve_issue fails on several linked issues" || ok "resolve_issue fails on several linked issues"
 printf '121\n' > "$CLOSES"
+
+# --- pr_context: one PR context for both loops ----------------------------
+fm() { printf '<!-- stenswf:v1\ntype: %s\nprd_ref: %s\n-->\nbody' "$1" "$2"; }
+jq -n --arg prd "$(fm PRD '')" --arg bb "$(fm bug-brief '')" \
+  --arg s53 "$(fm 'slice — AFK' 53)" --arg s60 "$(fm 'slice — AFK' 60)" \
+  --arg loose "$(fm 'slice — AFK' '')" '{
+  "53": {body: $prd, state: "open", subs: [54, 55, 56, 57, 58]},
+  "54": {body: $s53, state: "open"}, "55": {body: $s53, state: "open"},
+  "56": {body: $s53, state: "closed", state_reason: "completed"},
+  "57": {body: $s53, state: "closed", state_reason: "not_planned"},
+  "58": {body: $s53, state: "open"},
+  "60": {body: $bb, state: "open", subs: [61, 62]},
+  "61": {body: $s60, state: "open"}, "62": {body: $s60, state: "open"},
+  "121": {body: $loose, state: "open"}
+}' > "$ISSUES"
+ctx() { pr_context 77 2>"$WORK/ctx.err"; }
+printf '54\n55\n' > "$CLOSES"
+assert_eq "pr_context resolves the shared PRD parent, SHAs and scope" \
+  "$(ctx | jq -c '[.base, .head, .parent, .mode, .target, .in_scope]')" \
+  '["sha-merge-base","sha-base",53,"prd",53,[54,55]]'
+assert_eq "pr_context reports every slice's delivery status" \
+  "$(ctx | jq -c '[.slices[] | "\(.number):\(.status)"]')" \
+  '["54:proposed","55:proposed","56:delivered","57:abandoned","58:not-in-pr"]'
+printf '53\n54\n55\n' > "$CLOSES"
+assert_eq "closing the PRD itself keeps it as the parent" \
+  "$(ctx | jq -c '[.parent, .mode, .in_scope]')" '[53,"prd",[53,54,55]]'
+printf '61\n62\n' > "$CLOSES"
+assert_eq "a bug-brief parent selects bug-brief mode" "$(ctx | jq -r .mode)" "bug-brief"
+
+printf '54\n55\n' > "$CLOSES"
+assert_eq "STENSWF_ISSUE may name a closed slice" \
+  "$(STENSWF_ISSUE=55 ctx | jq -c '[.target, .mode]')" '[55,"slice"]'
+assert_eq "STENSWF_ISSUE may name the shared parent" "$(STENSWF_ISSUE=53 ctx | jq -r .target)" "53"
+STENSWF_ISSUE=58 ctx >/dev/null && fail "STENSWF_ISSUE outside the PR fails" || ok "STENSWF_ISSUE outside the PR fails"
+assert_match "and names the allowed set" "$(cat "$WORK/ctx.err")" "allowed: 54 55 53"
+
+printf '54\n61\n' > "$CLOSES"
+ctx >/dev/null && fail "different parents fail" || ok "different parents fail"
+assert_match "with ROUTE_HEAVY naming issues and parents" "$(cat "$WORK/ctx.err")" \
+  "ROUTE_HEAVY: PR #77 closes issues of different parents (issue→parent: #54→53 #61→60)"
+
+printf '121\n' > "$CLOSES"
+assert_eq "a single closed issue resolves as today" \
+  "$(ctx | jq -c '[.target, .mode, .parent, .in_scope]')" '[121,"slice",null,[121]]'
+assert_eq "and resolve_issue still agrees" "$(resolve_issue 77)" "121"
 
 # --- assert_pr_branch guards the sole writer ------------------------------
 assert_pr_branch 77 >/dev/null 2>&1 && ok "assert_pr_branch passes on the PR's branch" || fail "assert_pr_branch passes on the PR's branch"

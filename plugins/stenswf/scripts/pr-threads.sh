@@ -18,6 +18,7 @@
 # and the functions are testable by injecting a fake `gh` on PATH.
 
 . "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" || return 1
+. "$(dirname -- "${BASH_SOURCE[0]}")/extractors.sh" || return 1
 # Stable fingerprint for a finding. Deliberately excludes the line
 # number so the same finding survives a line-shifting diff and is not
 # reposted on a later pass (PRD #12, D6). Inputs are the file path, a
@@ -78,6 +79,87 @@ resolve_issue() {
     return 1
   fi
   printf '%s\n' "$nums"
+}
+
+# An issue's mode (prd | bug-brief | slice) and parent, space-separated.
+# A PRD or bug-brief is its own parent; a slice's parent is its `prd_ref`
+# (`-` when it has none). Internal helper.
+_issue_mode_parent() {
+  local n="$1" body TYPE MODE SLICE_TYPE parent
+  body=$(gh api "repos/{owner}/{repo}/issues/$n" -q .body) || return 1
+  TYPE=$(get_fm type /dev/stdin <<<"$body")
+  parse_type || return 1
+  case "$MODE" in
+    slice) parent=$(get_fm prd_ref /dev/stdin <<<"$body") ;;
+    *)     parent="$n" ;;
+  esac
+  printf '%s %s\n' "$MODE" "${parent:--}"
+}
+
+# The PR's one context, as a JSON object both loops read
+# (../references/pr-conversation-loop.md#pr-context):
+#   {pr, base, head, target, mode, parent, in_scope, slices}
+# `in_scope` is the issues the PR closes. With several, they must share one
+# parent, which is the default target. `STENSWF_ISSUE` overrides the target
+# when it names a closed issue or that parent. `slices` lists every
+# sub-issue of the parent with its delivery status.
+#   pr_context <pr>
+pr_context() {
+  local pr="$1" nums n count base head target mode parent mp pairs="" slices="[]"
+  local -A par=()
+  nums=$(gh pr view "$pr" --json closingIssuesReferences \
+    -q '.closingIssuesReferences[].number' | grep '^[0-9][0-9]*$')
+  count=$(printf '%s' "$nums" | grep -c . || true)
+  if [ "$count" -eq 0 ]; then
+    printf 'ROUTE_HEAVY: PR #%s closes no issue — add "Closes #<n>" to its body\n' "$pr" >&2
+    return 1
+  fi
+  for n in $nums; do
+    mp=$(_issue_mode_parent "$n") || return 1
+    par[$n]=${mp#* }
+    pairs="$pairs #$n→${par[$n]}"
+  done
+  if [ "$count" -eq 1 ]; then
+    parent=${par[$nums]}
+    target=$nums
+  else
+    parent=$(printf '%s\n' "${par[@]}" | sort -u)
+    if [ "$(printf '%s\n' "$parent" | wc -l)" -gt 1 ] || [ "$parent" = "-" ]; then
+      printf 'ROUTE_HEAVY: PR #%s closes issues of different parents (issue→parent:%s)\n' \
+        "$pr" "$pairs" >&2
+      return 1
+    fi
+    target=$parent
+  fi
+  [ "$parent" = "-" ] && parent=""
+  if [ -n "${STENSWF_ISSUE:-}" ]; then
+    if ! printf '%s\n' $nums $parent | grep -qx -- "$STENSWF_ISSUE"; then
+      printf 'STENSWF_ISSUE=%s is not a target of PR #%s; allowed: %s\n' \
+        "$STENSWF_ISSUE" "$pr" "$(printf '%s ' $nums $parent | sed 's/ $//')" >&2
+      return 1
+    fi
+    target=$STENSWF_ISSUE
+  fi
+  mp=$(_issue_mode_parent "$target") || return 1
+  mode=${mp% *}
+  read -r base head < <(gh pr view "$pr" --json baseRefOid,headRefOid \
+    -q '.baseRefOid + " " + .headRefOid')
+  if [ -n "$parent" ]; then
+    slices=$(gh api --paginate "repos/{owner}/{repo}/issues/$parent/sub_issues" \
+      --jq '.[] | {number, state, reason: .state_reason}' \
+      | jq -sc --argjson scope "$(printf '%s\n' $nums | jq -sc .)" '
+          map({number, status: (
+            if .state == "closed" then
+              (if .reason == "not_planned" then "abandoned" else "delivered" end)
+            elif (.number as $n | $scope | index($n)) then "proposed"
+            else "not-in-pr" end)})') || return 1
+  fi
+  jq -nc --argjson pr "$pr" --arg base "$base" --arg head "$head" \
+    --argjson target "$target" --arg mode "$mode" --arg parent "$parent" \
+    --argjson scope "$(printf '%s\n' $nums | jq -sc .)" --argjson slices "$slices" \
+    '{pr: $pr, base: $base, head: $head, target: $target, mode: $mode,
+      parent: ($parent | if . == "" then null else tonumber end),
+      in_scope: $scope, slices: $slices}'
 }
 
 # Guard the sole-writer rule at the filesystem level: refuse to act when
