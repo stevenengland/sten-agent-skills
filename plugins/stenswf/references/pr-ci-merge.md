@@ -192,6 +192,7 @@ required checks and each deferred CI-only check from a `tests:` line
 on that head. Otherwise report the outcome as is: `ci-failed <checks>` (the
 failure outcome, naming them), `ci-unconfirmed <check: state>` (pending,
 skipped, neutral or missing; nothing failed, nothing is confirmed),
+`ci-no-checks` (no required and no deferred check: nothing to confirm),
 `ci-discarded` when the head moved (drop the result), or `ci-unknown <reason>`
 when the checks cannot be read. With `skip`, stenswf never reports green:
 every final report says `CI is left to the caller` and lists the deferred

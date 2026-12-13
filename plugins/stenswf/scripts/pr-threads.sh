@@ -708,7 +708,8 @@ wait_for_change() {
 # `ci-discarded <sha> head moved to <new>` (2) when a push replaced the head
 # the watch was for, `ci-unknown <sha> <reason>` (3) when the checks cannot
 # be read, or `ci-unconfirmed <sha> <check>: <state>[, ...]` (4) for a check
-# pending, skipped, neutral or missing. Never cancels a run.
+# pending, skipped, neutral or missing, or `ci-no-checks <sha>` (5) when there is
+# no required and no deferred check: nothing confirmed. Never cancels a run.
 #   final_checks <pr> <sha> [<deferred-check>...]
 final_checks() {
   local pr="$1" sha="$2" req all="[]" head unknown="" out; shift 2
@@ -730,13 +731,15 @@ final_checks() {
     def failed: .state | IN("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE");
     ($req + [$ARGS.positional[] as $n | [$all[] | select(.name == $n)]
       | if . == [] then {name: $n, state: "MISSING"} else .[] end]) as $c
-    | if any($c[]; failed) then "1 " + ([$c[] | select(failed) | .name] | uniq | join(", "))
+    | if $c == [] then "5"
+      elif any($c[]; failed) then "1 " + ([$c[] | select(failed) | .name] | uniq | join(", "))
       elif any($c[]; .state != "SUCCESS") then
         "4 " + ([$c[] | select(.state != "SUCCESS") | "\(.name): \(.state | ascii_downcase)"] | uniq | join(", "))
       else "0" end' --args "$@") || { printf 'ci-unknown %s unreadable check list\n' "$sha"; return 3; }
   case $out in
     0)   printf 'ci-green %s\n' "$sha"; return 0 ;;
     1\ *) printf 'ci-failed %s %s\n' "$sha" "${out#1 }"; return 1 ;;
+    5)   printf 'ci-no-checks %s\n' "$sha"; return 5 ;;
     *)   printf 'ci-unconfirmed %s %s\n' "$sha" "${out#4 }"; return 4 ;;
   esac
 }

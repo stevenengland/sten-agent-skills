@@ -76,7 +76,7 @@ run
 assert_eq "an unreadable check list is unknown, not a failure" "$RC:$OUT" "3:ci-unknown sha-conv HTTP 502: Bad Gateway"
 echo "no required checks reported on the 'impl/7-x' branch" > "$WORK/read-err"
 run
-assert_eq "a branch without required checks is green" "$RC:$OUT" "0:ci-green sha-conv"
+assert_eq "no required and no deferred check is never green" "$RC:$OUT" "5:ci-no-checks sha-conv"
 checks lint:SUCCESS; run actionlint
 assert_eq "but not while a deferred check is unconfirmed" "$RC:$OUT" "4:ci-unconfirmed sha-conv actionlint: missing"
 rm "$WORK/read-err"
