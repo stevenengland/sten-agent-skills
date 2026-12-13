@@ -225,7 +225,8 @@ where they are. `prd_base_sha` and triage's base are always
 ## Single git writer
 
 A run has exactly one git writer. Read-only skills and passes (triage, PRD,
-planning, lenses, Explore) never switch branches or write git state.
+planning, lenses, Explore) never switch branches or write git state. A `git fetch`,
+which moves only remote-tracking refs, is allowed.
 
 ## Model precedence
 
