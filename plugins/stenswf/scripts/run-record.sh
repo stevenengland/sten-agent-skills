@@ -7,19 +7,39 @@
 #   checkpoint_open <run> [<question>]   print the next <run>/C<n>, recorded pending,
 #                                        and keep its question and context
 #   checkpoint_question <id>             print that question and context
-#   checkpoint_answer <id> [<answer>]    mark a pending ID answered (before its
-#                                        effects); otherwise report it ignored,
+#   checkpoint_answer <id> [<answer> [<type> <key> [<arg>...]]]
+#                                        mark a pending ID answered (before its
+#                                        effects), with its external action if
+#                                        any; otherwise report it ignored,
 #                                        change nothing, exit 1
-#   checkpoint_applied <id>              mark an answered ID applied (after its effects)
+#   checkpoint_act <id>                  run the answer's action through its handler,
+#                                        then mark it applied; exit 3 without a handler
+#   checkpoint_applied <id>              mark an answered or parked ID applied (after
+#                                        its effects)
 #   checkpoint_unapplied <run>           print `<id> <answer>` per answered ID not applied
+#   checkpoint_replay <run>              recover each answered ID not applied: replay a
+#                                        registered action, print `redo: <id> <answer>`
+#                                        for an answer without one, park the rest (exit 3)
 #   run_dispatch <run> [<dir>|-]         print, record or clear the dispatch directory
 #   run_read_sha <run> [<sha>]           print or record the pinned read SHA
 #
 # The record is .stenswf/_runs/<run>/state.md at the repo root of the working
 # directory: `phase:`, `issue:`, one `pending: <id>`, `answered: <id> <answer>`
 # or `applied: <id> <answer>` line per checkpoint, `dispatch: <dir>` while set,
-# and `read_sha: <sha>` once reads are pinned. C<n>.md beside it holds a
-# checkpoint's question. Every write holds the run's lock and fails loudly.
+# and `read_sha: <sha>` once reads are pinned; a `parked: <id> <answer>` line
+# replaces `answered:` when recovery refuses to replay. C<n>.md beside it holds
+# a checkpoint's question, C<n>.action its external action: type, key and
+# arguments, one per line. Every write holds the run's lock and fails loudly.
+#
+# Replay is default-deny (coordination-recovery.md#replay-policy). Only the
+# types registered below run again on recovery:
+#   idempotent  prd_pr_close <pr> <slice> <evidence> <issue>...  (pr-threads.sh)
+#               publish_pr <issue> <pr>, publish_issue <issue>    (publish-decisions.sh)
+#   verifiable  pr_open <head> <base> <title> <body-file>   an existing PR for <head>
+#               issue_create <key> <title> <body-file>        an issue carrying <key>
+# Bash cannot give exactly-once across external systems: an idempotent action
+# may run twice, a verified one is skipped when its effect exists, and any
+# other type parks for reconciliation by hand.
 
 RR_HOME=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
@@ -84,7 +104,7 @@ checkpoint_open() {
 
 _rr_open() {
   local id
-  id="$2/C$(( $(grep -cE '^(pending|answered|applied): ' "$1") + 1 ))"
+  id="$2/C$(( $(grep -cE '^(pending|answered|applied|parked): ' "$1") + 1 ))"
   printf '%s\n' "$3" > "${1%/*}/${id##*/}.md" \
     && _rr_edit "$1" '{ print } END { print "pending: " ENVIRON["V1"] }' "$id" "" \
     && printf '%s\n' "$id"
@@ -97,20 +117,29 @@ checkpoint_question() {
 }
 
 checkpoint_answer() {
-  local id=${1:?usage: checkpoint_answer <id> [<answer>]} f
+  local id=${1:?usage: checkpoint_answer <id> [<answer> [<type> <key> [<arg>...]]]} f a
   f=$(_rr_file "${id%/C*}") || return 1
-  _rr_locked "$f" _rr_answer "$f" "$id" "${2:-}"
+  if [ $# -gt 2 ]; then
+    [ $# -ge 4 ] || { echo "run-record: an action needs a type and a key" >&2; return 2; }
+    for a in "${@:3}"; do
+      case $a in *$'\n'*) echo "run-record: an action field holds a newline" >&2; return 2 ;; esac
+    done
+  fi
+  _rr_locked "$f" _rr_answer "$f" "$id" "${@:2}"
 }
 
 _rr_answer() {
-  if grep -qxF "pending: $2" "$1"; then
-    _rr_edit "$1" '$0 == "pending: " ENVIRON["V1"] {
-      $0 = "answered: " ENVIRON["V1"] (ENVIRON["V2"] == "" ? "" : " " ENVIRON["V2"]) } { print }' "$2" "$3" \
-      && echo "answered: $2"
-  elif awk -v id="$2" '($1 == "answered:" || $1 == "applied:") && $2 == id { f = 1 } END { exit !f }' "$1"; then
-    echo "ignored: $2 already answered" >&2; return 1
+  local f=$1 id=$2 ans=${3:-} act
+  if grep -qxF "pending: $id" "$f"; then
+    act="${f%/*}/${id##*/}.action"
+    if [ $# -gt 3 ]; then printf '%s\n' "${@:4}" > "$act" || { rm -f "$act"; return 1; }; fi
+    _rr_edit "$f" '$0 == "pending: " ENVIRON["V1"] {
+      $0 = "answered: " ENVIRON["V1"] (ENVIRON["V2"] == "" ? "" : " " ENVIRON["V2"]) } { print }' "$id" "$ans" \
+      && echo "answered: $id" || { rm -f "$act"; return 1; }
+  elif awk -v id="$id" '($1 == "answered:" || $1 == "applied:" || $1 == "parked:") && $2 == id { f = 1 } END { exit !f }' "$f"; then
+    echo "ignored: $id already answered" >&2; return 1
   else
-    echo "ignored: $2 unknown" >&2; return 1
+    echo "ignored: $id unknown" >&2; return 1
   fi
 }
 
@@ -121,8 +150,8 @@ checkpoint_applied() {
 }
 
 _rr_applied() {
-  if awk -v id="$2" '$1 == "answered:" && $2 == id { f = 1 } END { exit !f }' "$1"; then
-    _rr_edit "$1" '$1 == "answered:" && $2 == ENVIRON["V1"] { sub(/^answered:/, "applied:") } { print }' "$2" "" \
+  if awk -v id="$2" '($1 == "answered:" || $1 == "parked:") && $2 == id { f = 1 } END { exit !f }' "$1"; then
+    _rr_edit "$1" '($1 == "answered:" || $1 == "parked:") && $2 == ENVIRON["V1"] { sub(/^[a-z]+:/, "applied:") } { print }' "$2" "" \
       || return 1
   elif ! awk -v id="$2" '$1 == "applied:" && $2 == id { f = 1 } END { exit !f }' "$1"; then
     echo "ignored: $2 not answered" >&2; return 1
@@ -134,6 +163,82 @@ checkpoint_unapplied() {
   local f
   f=$(_rr_file "${1:?usage: checkpoint_unapplied <run>}") || return 1
   sed -n 's/^answered: //p' "$f"
+}
+
+# --- replay policy ------------------------------------------------------------
+# _rr_kind <type>: idempotent | verifiable, or nothing for an unregistered type.
+_rr_kind() {
+  case $1 in
+    prd_pr_close|publish_pr|publish_issue) echo idempotent ;;
+    pr_open|issue_create) echo verifiable ;;
+  esac
+}
+
+# _rr_present <type> <key> <arg>...: 0 the effect exists, 1 it is missing,
+# 2 the check could not read the existing state.
+_rr_present() {
+  local out
+  case $1 in
+    pr_open) out=$(gh pr list --head "$2" --state all --json url -q '.[0].url // empty') || return 2 ;;
+    issue_create)
+      out=$(gh issue list --state all --limit 200 --json number,body \
+        -q ".[] | select(.body | contains(\"<!-- stenswf:action:$2 -->\")) | .number") || return 2 ;;
+  esac
+  [ -n "$out" ]
+}
+
+# _rr_do <type> <key> <arg>...: perform the action.
+_rr_do() {
+  local t=$1 k=$2 b; shift 2
+  case $t in
+    prd_pr_close) ( . "$RR_HOME/pr-threads.sh" && prd_pr_close "$k" "$@" ) ;;
+    publish_pr) bash "$RR_HOME/publish-decisions.sh" pr "$k" "$1" ;;
+    publish_issue) bash "$RR_HOME/publish-decisions.sh" issue "$k" ;;
+    pr_open) gh pr create --head "$k" --base "$1" --title "$2" --body-file "$3" ;;
+    issue_create)
+      b=$(mktemp) && { cat "$2" && printf '\n<!-- stenswf:action:%s -->\n' "$k"; } > "$b" \
+        && gh issue create --title "$1" --body-file "$b"; local rc=$?; rm -f "$b"; return $rc ;;
+  esac
+}
+
+# Run <id>'s recorded action through its handler, then mark it applied. Prints
+# `present: <id>` when a verifiable effect already exists, `replayed: <id>` after
+# acting. Exit 2 without a recorded action, 3 for an unregistered type.
+checkpoint_act() {
+  local id=${1:?usage: checkpoint_act <id>} f act kind rc
+  f=$(_rr_file "${id%/C*}") || return 1
+  act="${f%/*}/${id##*/}.action"
+  [ -s "$act" ] || { echo "run-record: $id has no recorded action" >&2; return 2; }
+  local -a a; mapfile -t a < "$act"
+  kind=$(_rr_kind "${a[0]}")
+  [ -n "$kind" ] || { echo "refused: $id ${a[0]} has no handler; act by hand, then checkpoint_applied" >&2; return 3; }
+  if [ "$kind" = verifiable ]; then
+    _rr_present "${a[@]}"; rc=$?
+    [ "$rc" -ne 2 ] || { echo "run-record: $id cannot check ${a[0]} ${a[1]}; not acting" >&2; return 1; }
+  else rc=1; fi
+  if [ "$rc" -eq 0 ]; then echo "present: $id"
+  else _rr_do "${a[@]}" >/dev/null || return 1; echo "replayed: $id"; fi
+  checkpoint_applied "$id" >/dev/null
+}
+
+checkpoint_replay() {
+  local run=${1:?usage: checkpoint_replay <run>} f id ans act rc=0 t
+  f=$(_rr_file "$run") || return 1
+  while read -r id ans; do
+    act="${f%/*}/${id##*/}.action"
+    if [ ! -s "$act" ]; then printf 'redo: %s%s\n' "$id" "${ans:+ $ans}"; continue; fi
+    t=$(head -n1 "$act")
+    if [ -z "$(_rr_kind "$t")" ]; then
+      _rr_locked "$f" _rr_edit "$f" '$1 == "answered:" && $2 == ENVIRON["V1"] { sub(/^answered:/, "parked:") } { print }' "$id" "" \
+        || return 1
+      printf 'parked: %s %s — not replayed; reconcile by hand, then checkpoint_applied\n' \
+        "$id" "$(head -n2 "$act" | paste -sd' ' -)" >&2
+      [ "$rc" -ne 0 ] || rc=3
+      continue
+    fi
+    checkpoint_act "$id" || rc=1
+  done < <(checkpoint_unapplied "$run")
+  return "$rc"
 }
 
 # Print the record's <key> line, or set it (`-` clears it).
@@ -150,7 +255,7 @@ run_read_sha() { _rr_kv read_sha "${1:?usage: run_read_sha <run> [<sha>]}" "${@:
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    run_start|run_phase|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_applied|checkpoint_unapplied|run_dispatch|run_read_sha) "$@" ;;
-    *) echo "usage: run-record.sh run_start|run_phase|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_applied|checkpoint_unapplied|run_dispatch|run_read_sha <args>" >&2; exit 2 ;;
+    run_start|run_phase|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_dispatch|run_read_sha) "$@" ;;
+    *) echo "usage: run-record.sh run_start|run_phase|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_dispatch|run_read_sha <args>" >&2; exit 2 ;;
   esac
 fi

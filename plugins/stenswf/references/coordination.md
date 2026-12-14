@@ -43,14 +43,17 @@ an issue exists (for example an inline brief in Phase 0).
   `checkpoint_applied <id>` after them, and applies the answer only when the
   first succeeds. A repeated or unknown ID, or a failed write, fails, changes
   nothing and is reported back, never applied. Writes hold the run's lock.
+  An external effect is recorded with the answer as an action — type, stable
+  key, arguments: `checkpoint_answer <id> "<answer>" <type> <key> <arg>...` —
+  and run with `checkpoint_act <id>`, which marks it applied.
 - **Resume.** The answer arrives as the next message to the same worker. If
   that worker is gone, the coordinator dispatches a replacement with the run
-  ID; it first re-applies, idempotently, each `checkpoint_unapplied <run>`
-  entry and marks it applied, then reads `run_phase <run>`, resumes at that
-  phase and accepts the matching answer. Answers apply once; their effects
-  only at least once, so each effect is idempotent or checks before it acts,
-  like `prd_pr_close` ([pr-threads.sh](../scripts/pr-threads.sh)) and the
-  `pr` and `issue` upserts of [publish-decisions.sh](../scripts/publish-decisions.sh).
+  ID. It first runs `checkpoint_replay <run>`, then reads `run_phase <run>`,
+  resumes at that phase and accepts the matching answer.
+- **Replay policy (default-deny).** Bash cannot give exactly-once across external systems; default-deny bounds duplication, so a recoverable action goes through a handler in [run-record.sh](../scripts/run-record.sh).
+  Idempotent types (`prd_pr_close`, `publish_pr`, `publish_issue`) replay; verifiable ones (`pr_open`, `issue_create`) replay only when their check finds the effect missing.
+  Any other type parks (`parked:`, exit 3): the worker reports it, and the coordinator reconciles by hand, then runs `checkpoint_applied`.
+  A `redo:` line is an answer with local effects only: the worker redoes them, then runs `checkpoint_applied`.
 - **Park.** A coordinator that cannot obtain an answer parks the checkpoint
   through decision-escalation's PARK. Without an issue, it first creates the
   plain intake issue that the skill's unattended inline-brief path uses.
