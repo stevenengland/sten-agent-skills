@@ -218,6 +218,16 @@ assert_nomatch "not as replayed" "$(cat "$WORK/err")" "replayed:"
 OUT=$(worker "run_effect - issue_create k14b 'Slice L' '$WORK/body.md'" 2>/dev/null)
 assert_eq "so does an unrecorded one" "$OUT" "https://github.com/o/r/issues/41"
 
+# One answer may authorise several effects: each names the answer's
+# checkpoint instead of the run, which links it to that answer (#86 K61).
+OUT=$(worker 'R=$(run_start prd-to-issues); C=$(checkpoint_open "$R" "Create the slices?")
+  checkpoint_answer "$C" yes >/dev/null
+  run_effect "$C" issue_create k61a "Slice A" "'"$WORK/body.md"'" >/dev/null 2>&1
+  run_effect "$C" issue_create k61b "Slice B" "'"$WORK/body.md"'" >/dev/null 2>&1
+  checkpoint_applied "$C" >/dev/null; echo "$R"')
+assert_match "an effect named by its answer is recorded in that run" "$(state "$OUT")" "applied: $OUT/C3 effect"
+assert_match "and linked to the answer" "$(rr checkpoint_question "$OUT/C2")" "effect of $OUT/C1: issue_create k61a"
+
 # A later PRD-scope slice refreshes the shared PR's visual-pr region for the
 # whole PR (pr_region): every evidence block and Closes line stays, and the
 # description on disk is the PR body, each evidence block once.

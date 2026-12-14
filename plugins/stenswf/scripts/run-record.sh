@@ -24,9 +24,10 @@
 #   checkpoint_replay <run>              recover each answered ID not applied: replay a
 #                                        registered action, print `redo: <id> <answer>`
 #                                        for an answer without one, park the rest (exit 3)
-#   run_effect <run>|- <type> <key> [<arg>...]
+#   run_effect <run>|<id>|- <type> <key> [<arg>...]
 #                                        record an external effect at its phase as an
 #                                        answered checkpoint and run it (checkpoint_act);
+#                                        given an answer's <id>, link it to that answer;
 #                                        `-` runs the handler unrecorded; exit 3, doing
 #                                        nothing, for an unregistered type
 #   run_dispatch <run> [<dir>|-]         print, record or clear the dispatch directory
@@ -304,11 +305,12 @@ checkpoint_replay() {
 }
 
 run_effect() {
-  local run=${1:?usage: run_effect <run>|- <type> <key> [<arg>...]} id; shift
-  [ $# -ge 2 ] || { echo "usage: run_effect <run>|- <type> <key> [<arg>...]" >&2; return 2; }
+  local run=${1:?usage: run_effect <run>|<id>|- <type> <key> [<arg>...]} id what=effect; shift
+  [ $# -ge 2 ] || { echo "usage: run_effect <run>|<id>|- <type> <key> [<arg>...]" >&2; return 2; }
   [ -n "$(_rr_kind "$1")" ] || { echo "refused: $1 has no handler; act by hand" >&2; return 3; }
   if [ "$run" = - ]; then _rr_do "$@"; return; fi
-  id=$(checkpoint_open "$run" "effect: $*") || return 1
+  case $run in */C[0-9]*) what="effect of $run"; run=${run%/C*} ;; esac
+  id=$(checkpoint_open "$run" "$what: $*") || return 1
   checkpoint_answer "$id" effect "$@" >/dev/null && checkpoint_act "$id"
 }
 
