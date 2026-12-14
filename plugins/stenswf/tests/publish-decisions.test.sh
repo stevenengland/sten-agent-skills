@@ -17,6 +17,7 @@
 set -uo pipefail
 
 HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+. "$HERE/lib/sandbox.sh"
 SCRIPT="$HERE/../scripts/publish-decisions.sh"
 
 PASS=0
@@ -27,8 +28,14 @@ assert_eq()      { [ "$2" = "$3" ] && ok "$1" || { fail "$1"; printf '    expect
 assert_match()   { printf '%s' "$2" | grep -qF -- "$3" && ok "$1" || { fail "$1"; printf '    missing %q in: %s\n' "$3" "$2"; }; }
 assert_nomatch() { printf '%s' "$2" | grep -qF -- "$3" && { fail "$1"; printf '    unexpected %q in: %s\n' "$3" "$2"; } || ok "$1"; }
 
-WORK=$(mktemp -d)
+WORK=$(mktemp -d); git init -q "$WORK"
 trap 'rm -rf "$WORK"' EXIT
+
+# No publishing key set, whatever the developer's own config says: every mode
+# below must then behave exactly as it did before the keys existed.
+for v in $(env | sed -n 's/^\(STENSWF_[A-Z_]*\)=.*/\1/p'); do unset "$v"; done
+export GIT_CONFIG_GLOBAL="$WORK/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
+: > "$GIT_CONFIG_GLOBAL"
 
 # --- Fixtures --------------------------------------------------------------
 # 900 = PRD with the full rationales. 901 = slice with mixed entry kinds.
@@ -229,6 +236,16 @@ assert_match "the continuation is joined onto one field line" \
 assert_match "a wrapped Refs list keeps both paths" "$W909" "src/queue.py, src/worker.py"
 assert_nomatch "a stray paragraph after a blank line joins no field" \
   "$W909" "belongs to no field"
+
+# The coordinator digest at the end of decisions.md lists entries that already
+# render, so it is ignored on purpose, even glued onto the last entry.
+mkdir -p "$WORK/.stenswf/911"
+printf '# Decisions — #911\n\n### D1 — Keep the key\n\n- **Category:** decision\n- **Source:** plan-light\n- **Rationale:** Human (via coordinator): keeps one line per key.\n- **Refs:** src/config.sh\n## Decided by coordinator\n\n- run/C1 Keep it — A — #911/D1\n' \
+  > "$WORK/.stenswf/911/decisions.md"
+W911=$(render 911)
+assert_match "an entry before the coordinator digest renders" "$W911" "Human (via coordinator): keeps one line per key."
+assert_nomatch "the digest heading does not render" "$W911" "Decided by coordinator"
+assert_nomatch "nor its lines" "$W911" "run/C1"
 
 # A path that only appears on the wrapped continuation must still satisfy the
 # curated filter, or the excerpt silently drops the entry.
@@ -694,11 +711,96 @@ git -C "$WORK/noremote" commit -q --allow-empty -m "seed" -m "$NR"
 assert_eq "with no remote, the bounded scan still subtracts what was recorded" \
   "$( cd "$WORK/noremote" && bash "$SCRIPT" trailer 900 )" ""
 
+# --- 6d. Destination checks (README.md#policy-configuration) ---------------
+# Each publishing key is enforced where the text lands. Rendering is never
+# gated, so the committed excerpt survives PR publication being off.
+
+pd() { ( cd "$WORK" && env "$@" ); }   # pd [VAR=val...] <mode> <args>
+OFF="STENSWF_PUBLISH_PR_BODY=false STENSWF_PUBLISH_ISSUE_COMMENT=false STENSWF_PUBLISH_TRAILERS=false"
+cmp -s <(pd bash "$SCRIPT" pr-body 901) <(pd bash "$SCRIPT" render 901) \
+  && ok "pr-body with no key set is byte-identical to render" \
+  || fail "pr-body with no key set is byte-identical to render"
+cmp -s <(pd $OFF bash "$SCRIPT" render 901) <(pd bash "$SCRIPT" render 901) \
+  && ok "render ignores the publishing keys" || fail "render ignores the publishing keys"
+cmp -s <(pd $OFF bash "$SCRIPT" render --excerpt 900) <(pd bash "$SCRIPT" render --excerpt 900) \
+  && ok "render --excerpt ignores the publishing keys" \
+  || fail "render --excerpt ignores the publishing keys"
+assert_eq "publishPrBody=false: pr-body appends nothing" \
+  "$(pd STENSWF_PUBLISH_PR_BODY=false bash "$SCRIPT" pr-body 901)" ""
+
+printf 'Closes #901\n' > "$BODY"
+pd STENSWF_PUBLISH_PR_BODY=false bash "$SCRIPT" pr 901 77 >/dev/null
+assert_eq "publishPrBody=false: pr leaves the PR body untouched" "$(cat "$BODY")" "Closes #901"
+
+rm -f "$CBODY" "$CMETA"
+pd STENSWF_PUBLISH_ISSUE_COMMENT=false bash "$SCRIPT" issue 901 >/dev/null
+assert_eq "publishIssueComment=false: no issue comment is posted" \
+  "$( [ -e "$CBODY" ] && echo exists || echo absent )" "absent"
+
+mkdir -p "$GWORK/.stenswf/912"
+printf '# Decisions — #912\n\n### D1 — Gate me\n\n- **Category:** arch\n- **Source:** plan\n- **Rationale:** Owner turned trailers off.\n- **Refs:** src/gate.py\n' \
+  > "$GWORK/.stenswf/912/decisions.md"
+assert_match "precondition: trailer would emit for 912" "$(trailer 912)" "Decision: #912/D1"
+git -C "$GWORK" config stenswf.publishTrailers false
+assert_eq "publishTrailers=false in the clone's git config: no trailer" "$(trailer 912)" ""
+git -C "$GWORK" config --unset stenswf.publishTrailers
+
+ERR=$(pd STENSWF_PUBLISH_PR_BODY=maybe bash "$SCRIPT" pr-body 901 2>&1 >/dev/null); RC=$?
+assert_eq "an invalid publishing value fails the destination" "$RC" "1"
+assert_match "and names the allowed values" "$ERR" "allowed values: true false"
+
+# --- 6e. idLabels (README.md#policy-configuration) -------------------------
+# idLabels=false strips D<n>, AC#<n> and T<n> where commit and PR text is
+# composed; render, the excerpt and the issue comment keep them.
+
+LBL='(^|[^[:alnum:]_])(AC#[0-9]+|[DT][0-9]+)([^[:alnum:]_]|$)'
+NOL="STENSWF_ID_LABELS=false"
+cmp -s <(pd $NOL bash "$SCRIPT" render 901) <(pd bash "$SCRIPT" render 901) \
+  && ok "render ignores idLabels" || fail "render ignores idLabels"
+cmp -s <(pd $NOL bash "$SCRIPT" render --excerpt 900) <(pd bash "$SCRIPT" render --excerpt 900) \
+  && ok "render --excerpt ignores idLabels" || fail "render --excerpt ignores idLabels"
+PB=$(pd $NOL bash "$SCRIPT" pr-body 901)
+assert_eq "idLabels=false: pr-body carries no label" "$(printf '%s\n' "$PB" | grep -cE "$LBL")" "0"
+assert_match "idLabels=false: pr-body keeps the decision title" "$PB" "### Retry with exponential backoff"
+assert_match "idLabels=false: pr-body keeps the supersession reason" "$PB" "- **Supersedes:** flat retries stampede"
+assert_nomatch "idLabels=false: a label-only Refs line is dropped" "$PB" "- **Refs:** AC"
+assert_match "idLabels=false: a parked entry keeps its warning" "$PB" "### ⚠ Pick the serialization format"
+
+printf 'Closes #901\n' > "$BODY"
+pd $NOL bash "$SCRIPT" pr 901 77 >/dev/null
+assert_eq "idLabels=false: pr upserts no label" "$(grep -cE "$LBL" "$BODY")" "0"
+assert_match "idLabels=false: pr still upserts the block" "$(cat "$BODY")" "### Keep the legacy importer"
+
+mkdir -p "$GWORK/.stenswf/913"
+printf '# Decisions — #913\n\n### D1 — Gate labels\n\n- **Category:** arch\n- **Source:** plan\n- **Rationale:** The D3 spike showed it.\n- **Refs:** AC#2, T10, src/gate.py\n' \
+  > "$GWORK/.stenswf/913/decisions.md"
+T913=$( cd "$GWORK" && STENSWF_ID_LABELS=false bash "$SCRIPT" trailer 913 )
+assert_eq "idLabels=false: trailer carries no label" "$(printf '%s\n' "$T913" | grep -cE "$LBL|#913/")" "0"
+assert_match "idLabels=false: trailer keeps the decision" "$T913" "Decision: #913 [arch] Gate labels"
+assert_match "idLabels=false: trailer keeps the file refs" "$T913" "Touches: src/gate.py"
+gcommit "feat: gate labels" "$T913"
+assert_eq "idLabels=false: a recorded decision is not re-emitted" \
+  "$( cd "$GWORK" && STENSWF_ID_LABELS=false bash "$SCRIPT" trailer 913 )" ""
+
+# idLabels wiring: commit and PR text goes through a gated destination, and
+# ship's task-id trailer follows the key.
+ROOT=$(CDPATH= cd -- "$HERE/.." && pwd)
+for F in skills/ship/dispatch.md skills/ship/post-dispatch.md skills/ship-light/SKILL.md \
+         skills/apply/slice.md skills/apply/prd.md skills/apply-loop/SKILL.md references/pr-ci-merge.md; do
+  assert_nomatch "$F composes no PR body from the ungated render" \
+    "$(grep -E 'publish-decisions.sh render' "$ROOT/$F" | grep -v -- '--excerpt')" "render"
+done
+for F in skills/ship/post-dispatch.md skills/ship-light/SKILL.md skills/apply/prd.md references/pr-ci-merge.md; do
+  assert_match "$F appends through the PR-body destination" "$(cat "$ROOT/$F")" "publish-decisions.sh pr-body"
+done
+DISP=$(cat "$ROOT/skills/ship/dispatch.md")
+assert_match "ship reads idLabels for its Refs trailer" "$DISP" 'config.sh idLabels)" = false ] && REFS="Refs: #$ARGUMENTS"'
+assert_nomatch "ship commits no hard-wired task-id trailer" "$DISP" '-m "Refs: #$ARGUMENTS T<id>"'
+
 # --- 7. Wiring -------------------------------------------------------------
 # The skills must actually call the script; a correct script wired nowhere
 # publishes nothing.
 
-ROOT=$(CDPATH= cd -- "$HERE/.." && pwd)
 for F in skills/plan/SKILL.md skills/plan-light/SKILL.md \
          skills/ship-light/SKILL.md skills/ship/post-dispatch.md \
          skills/apply/slice.md skills/apply/decisions-excerpt.md \

@@ -28,6 +28,8 @@ manifest's `tasks[].acs[].behavior_change` mirror per
 The flags are per-task (NOT in `stable-prefix.md`) so the cached prefix
 stays identical across all tasks; only the tail varies.
 
+**[Coordinated](../../references/coordination.md):** never dispatch a task; work each one per [Inline execution](#inline-execution).
+
 **Compute the decision trailers here, in the orchestrator**, and paste the
 result into the tail. The subagent cannot run the script itself: skill-relative
 paths resolve against the skill directory, and a dispatched subagent has no
@@ -38,6 +40,8 @@ the whole heavy path would record nothing.
 
 ```bash
 DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ARGUMENTS")
+REFS="Refs: #$ARGUMENTS T<id>"   # idLabels=false drops the task id
+[ "$(bash ../../scripts/config.sh idLabels)" = false ] && REFS="Refs: #$ARGUMENTS"
 ```
 
 Recompute per dispatch — task N+1 must not repeat what task N's commit
@@ -120,12 +124,12 @@ RULE wherever a fragment's steps disagree with the live tag. It is
 fully self-contained: test code, paths, commands, Done-when, commit
 message.
 
-At the end, commit with a `Refs: #$ARGUMENTS T<id>` trailer (full
+At the end, commit with a `$REFS` trailer (full
 commit-message spec at
 [../../references/conventional-commits.md](../../references/conventional-commits.md)):
 
   git add <paths from Files>
-  git commit -m "<commit attribute, or its LIVE TAG RULE adaptation>" -m "Refs: #$ARGUMENTS T<id>"
+  git commit -m "<commit attribute, or its LIVE TAG RULE adaptation>" -m "$REFS"
 
 If your prompt carried a COMMIT TRAILERS section, append those lines to
 the SAME paragraph as `Refs:` — no blank line between them, or `Refs:`

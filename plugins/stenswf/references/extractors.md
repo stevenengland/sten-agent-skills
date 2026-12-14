@@ -38,6 +38,11 @@ a parsed or hashed body file (`concept.md`, drift check).
 get_comments $ARGUMENTS
 ```
 
+## `intake_hash <issue>` / `handoff_current <file> <sha> <hash>`
+
+Stamp and freshness check for the
+[triage handoff](coordination-triage.md#triage-handoff).
+
 ## Version-guard
 
 Abort if the body lacks the expected opener:
@@ -140,7 +145,9 @@ PRD_BASE=$(get_fm prd_base_sha /tmp/slice-$ARGUMENTS.md)
 
 ## `extract_acs <body-path>` (TDD-as-lens)
 
-Reads `## Acceptance criteria`, assigns positional IDs (`AC1`, `AC2`,
+Takes the whole issue body file, not the AC section: it finds
+`## Acceptance criteria` itself (a pre-extracted section has no
+heading, so it yields no records). Assigns positional IDs (`AC1`, `AC2`,
 …), and emits one TSV record per AC: `<id>\t<tag>\t<text>`.
 
 **Untagged ACs are a hard error inside the function itself** —

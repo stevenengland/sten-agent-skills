@@ -30,8 +30,12 @@ Final line of output must be exactly one of:
 READY
 PARKED: <one-sentence decision>
 ROUTE_HEAVY: <one-sentence reason>
+BLOCKED: blocked by #<n> — re-run once it is met
 ABORT_NOT_SLICE: route to prd-to-issues
 ```
+
+**Coordinated:** follow [coordination](../../references/coordination.md). [Read-only](../../references/coordination.md#single-git-writer); reads code at the [base ref](../../references/coordination.md#base-ref) (also uncoordinated, when one is set).
+Explore via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
 
 ---
 
@@ -123,10 +127,19 @@ fi
 [ "$DISQ" = "hitl-cat3" ] && LITE=true
 ```
 
+Blockers: each must be [met](../../scripts/pr-threads.sh) (closed as
+completed or, with `prScope=prd`, closed by the PRD's open PR). Otherwise end
+with `BLOCKED: blocked by #<n> — re-run /stenswf:plan-light $ARGUMENTS once it is met`,
+never `ROUTE_HEAVY`: heavy waits on the same blocker.
+
+```bash
+source ../../scripts/pr-threads.sh
+UNMET=$(blockers_unmet "$ARGUMENTS" $BLOCKED) || exit 1
+```
+
 Lite envelope check — emit `ROUTE_HEAVY` as FINAL line and exit if any:
 
 - `LITE == "false"` → `ROUTE_HEAVY: lite-ineligible — $DISQ`.
-- `BLOCKED` non-empty → `ROUTE_HEAVY: blocked — $BLOCKED`.
 - Scope plausibly exceeds the Lite envelope:
   - > 15 files likely changed.
   - Crosses >1 top-level module directory.
@@ -176,6 +189,8 @@ esac
   `ROUTE_HEAVY: HITL slice unresolved and run is unattended — re-run /stenswf:plan-light attended to resolve, or route heavy`
   as FINAL line.
 
+**[Coordinated](../../references/coordination.md):** `open` runs the hatch, whose calls go to the human.
+
 ---
 
 ## Phase 1 — Quick orientation (conditional)
@@ -200,9 +215,10 @@ starting at `fast/medium` per [subagent-tiers.md](../../references/subagent-tier
 ## Phase 2 — Resolve decisions (easy silently, heavy via ASK/PARK)
 
 **AC-tag validation.** Use `extract_acs` from
-[../../references/extractors.md](../../references/extractors.md) to
-parse the AC section into `AC<n>\t<tag>\t<text>` records (IDs are
-positional). The extractor itself hard-errors and logs
+[../../references/extractors.md](../../references/extractors.md) on
+the whole issue body file `/tmp/slice-$ARGUMENTS.md` (not the
+extracted `-acs.md` section; the function finds the heading itself)
+to get `AC<n>\t<tag>\t<text>` records (IDs are positional). The extractor itself hard-errors and logs
 `contract_violation` on any untagged AC — abort with
 `ROUTE_HEAVY: untagged AC — re-run prd-to-issues / triage-issue`.
 Re-evaluate each parsed tag against the classifier in
@@ -356,6 +372,10 @@ files.
 
 - [ ] **AC ↔ task coverage.** Every AC maps to exactly one task's `Done when`.
 - [ ] **No placeholders.** No `TODO`, `FIXME`, unreplaced `<...>`.
+  A usage argument inside a code span or fence is literal (the reader
+  fills it when running the command, e.g. `stenswf_config <key>`), but
+  every `<...>` from the [artifacts.md](artifacts.md) template stays a
+  placeholder, `<type>(<scope>)` included.
 - [ ] **Task count ≤ 6.** >6 → `ROUTE_HEAVY`.
 
 If Phase 2 rejected a concrete alternative, append one `decision`
@@ -398,6 +418,8 @@ Then tell the user:
 
 > Plan written to `.stenswf/$ARGUMENTS/plan-light.md`. Run
 > `/stenswf:ship-light $ARGUMENTS` or `/stenswf:slice-e2e $ARGUMENTS`.
+
+**[Coordinated](../../references/coordination.md):** end with `NEXT_STEP: /stenswf:ship-light $ARGUMENTS` in place of `READY`.
 
 Print exactly one final line: `READY` (or `PARKED: <decision>` /
 `ROUTE_HEAVY: <reason>`).

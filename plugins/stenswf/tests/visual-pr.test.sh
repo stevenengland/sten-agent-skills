@@ -15,6 +15,7 @@
 set -uo pipefail
 
 HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+. "$HERE/lib/sandbox.sh"
 ROOT=$(CDPATH= cd -- "$HERE/.." && pwd)
 REPO_ROOT=$(CDPATH= cd -- "$ROOT/../.." && pwd)
 PRBODY="$ROOT/skills/visual-pr/scripts/pr-body.sh"
@@ -29,7 +30,7 @@ assert_match()   { printf '%s' "$2" | grep -qF -- "$3" && ok "$1" || { fail "$1"
 assert_nomatch() { printf '%s' "$2" | grep -qF -- "$3" && { fail "$1"; printf '    unexpected %q in: %s\n' "$3" "$2"; } || ok "$1"; }
 same()           { cmp -s "$1" "$2" && echo same || echo changed; }
 
-WORK=$(mktemp -d)
+WORK=$(mktemp -d); git init -q "$WORK"
 trap 'rm -rf "$WORK"' EXIT
 
 START='<!-- stenswf:visual-pr:start -->'
@@ -445,7 +446,7 @@ while IFS='|' read -r F CONTEXT CLOSING; do
   assert_match "$F passes the closing line" "$C" "- closing line: \`$CLOSING\`"
   assert_match "$F passes the output path" "$C" '- output: `.stenswf/$ARGUMENTS/pr-description.md`'
   assert_match "$F points PR_BODY_FILE at the visual-pr output" "$C" 'PR_BODY_FILE=".stenswf/$ARGUMENTS/pr-description.md"'
-  assert_match "$F still appends the decisions render" "$C" 'publish-decisions.sh render "$ARGUMENTS" >> "$PR_BODY_FILE"'
+  assert_match "$F still appends the decisions block" "$C" 'publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"'
 done <<'EOF'
 skills/ship-light/SKILL.md|/tmp/slice-$ARGUMENTS.md|Closes #$ARGUMENTS
 skills/ship/post-dispatch.md|.stenswf/$ARGUMENTS/concept.md|Closes #$ARGUMENTS
@@ -461,7 +462,7 @@ assert_match "pr-body.md keeps Notable assumptions" "$PB" '## Notable assumption
 assert_match "pr-body.md keeps the assumptions-vs-decisions paragraph" "$PB" 'is a transient review surface'
 assert_match "pr-body.md names the evidence file" "$PB" '.stenswf/$ARGUMENTS/pr-evidence.md'
 assert_nomatch "pr-body.md drops the superseded Summary template" "$PB" '## Summary'
-E2E=$(grep 'SKILLS TO LOAD: ship-light' "$ROOT/skills/slice-e2e/SKILL.md")
+E2E=$(grep -A1 'READ AND FOLLOW: <SKILLS>/ship-light' "$ROOT/skills/slice-e2e/SKILL.md")
 assert_match "slice-e2e loads visual-pr for ship-light" "$E2E" "visual-pr"
 assert_match "slice-e2e keeps tdd for ship-light" "$E2E" "tdd"
 SH=$(cat "$ROOT/skills/ship/post-dispatch.md")

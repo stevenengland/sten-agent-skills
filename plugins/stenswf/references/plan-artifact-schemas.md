@@ -63,7 +63,9 @@ Materialized under `.stenswf/$ARGUMENTS/` by `plan` Phase 2.
 ```
 
 SHA computation: `sha256sum <file> | cut -d' ' -f1`. `branch` +
-`base_sha` are filled by `ship` at dispatch time.
+`base_sha` are filled by `ship` at dispatch time. `ship` marks
+`refactor_pass` and `review_step` done only once each ran, adding `report`
+when no commit of its own holds it.
 
 Per-task `behavior_change` is `any(acs.behavior_change)`. Per-AC
 `behavior_change` is the boolean form of the issue body's AC tag

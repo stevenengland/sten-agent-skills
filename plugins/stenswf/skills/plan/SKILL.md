@@ -20,6 +20,9 @@ body if one exists, plus a pending
 The final plan approval parks the same way, at the same target, per
 [../../references/interview-lenses.md#unattended-runs](../../references/interview-lenses.md#unattended-runs).
 
+**Coordinated:** follow [coordination](../../references/coordination.md). [Read-only](../../references/coordination.md#single-git-writer); reads code at the [base ref](../../references/coordination.md#base-ref) (also uncoordinated, when one is set).
+Explore and lenses via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request). Heartbeat as `planner` (waits: Explore and lens subagents).
+
 ## Audience
 
 Planner has full codebase context. Implementer (`ship`) is a fresh
@@ -124,8 +127,9 @@ Record:
 - [ ] **Acceptance criteria** — list verbatim. Each must map to at
   least one task. Use `extract_acs` from
   [../../references/extractors.md](../../references/extractors.md)
-  to parse the section into `AC<n>\t<tag>\t<text>` records (IDs are
-  positional). The extractor itself hard-errors and logs
+  on the whole issue body file `/tmp/slice-$ARGUMENTS.md` (not an
+  extracted section; the function finds the heading itself) to get
+  `AC<n>\t<tag>\t<text>` records (IDs are positional). The extractor itself hard-errors and logs
   `contract_violation` on any untagged AC — stop and surface to
   the user. Re-validate each parsed tag against the classifier in
   [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md#heuristic-ladder);
@@ -247,6 +251,7 @@ heavy, leading with your recommendation.
       question needed the user. Unattended, it parks with the digest
       ([../../references/interview-lenses.md#unattended-runs](../../references/interview-lenses.md#unattended-runs))
       and Phase 2 does not run.
+      **[Coordinated](../../references/coordination.md):** `Kind: approval`, `Tier: coordinator`.
 
 **You can't test everything.** Focus testing effort on critical paths and
 complex logic, not every possible edge case.
@@ -339,7 +344,7 @@ When invoked with `--resume`:
 After writing all files, run the externalized validator:
 
 ```bash
-bash plugins/stenswf/skills/plan/scripts/plan-self-review.sh "$ARGUMENTS"
+bash scripts/plan-self-review.sh "$ARGUMENTS"
 ```
 
 Fix any failures and re-run until `OK`. Log `tool_failure` if the

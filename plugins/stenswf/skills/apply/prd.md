@@ -11,6 +11,14 @@ of behavior change is the gate; loading `tdd` is the lens; whether
 to write a test follows from the AC tag, not from this skill. See
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
 
+## In apply-loop
+
+Driven by `apply-loop`, PRD mode fixes on the PR branch and opens
+no `prd/<N>-cleanup` branch or PR. Skip Step 0, the zero-findings
+short-circuit, Phase 2's branch step and Phase 3; findings come from the PR
+threads, and `apply-loop` pushes. The parent PRD body is
+`/tmp/al-prd-$PR.md`. Every other rule holds.
+
 ## Step 0 — Strict gating (mirrors review/prd.md)
 
 Refuse to run while any slice of this PRD is still open. The capstone
@@ -91,6 +99,8 @@ Present the grouping (skipped in YOLO):
 
 This gate does not cover any finding classified `Rollback: yes` — each of
 those needs its own approval per the shared contract, in YOLO too.
+**[Coordinated](../../references/coordination.md):** `Kind: approval`, `Tier: coordinator`; each rollback's own
+approval is `Tier: human`.
 
 ## Phase 2 — Branch and implement
 
@@ -220,7 +230,7 @@ With these substitutions:
 
   ```bash
   PR_BODY_FILE=".stenswf/$ARGUMENTS/pr-description.md"
-  bash ../../scripts/publish-decisions.sh render "$ARGUMENTS" >> "$PR_BODY_FILE"
+  bash ../../scripts/publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
   ```
 - **After PR opened, mirror `<prd-review>` XML onto the PR:**
 

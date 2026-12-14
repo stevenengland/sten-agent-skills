@@ -17,6 +17,9 @@ ASK the user when available, PARK when run unattended
 (`STENSWF_UNATTENDED`); **easy** decisions resolve in-line. `slice-e2e`
 dispatches this skill unattended.
 
+**Coordinated:** follow [coordination](../../references/coordination.md); a heavy decision is a
+`DECISION_NEEDED` with the tier table's tier instead of ASK or PARK. Heartbeat as `shipper` (waits: the suite, `gh pr checks --watch`).
+
 ## Phase 0 — Preflight gate
 
 **Ceremony invariant (TDD-as-lens).** This skill MUST NOT (a)
@@ -56,11 +59,19 @@ HITL_STATE=$(hitl_status /tmp/slice-$ARGUMENTS.md) || {
   echo "aborting — invalid HITL front-matter; see log"; exit 1; }
 ```
 
+Each blocker must be met, as in
+[plan-light](../plan-light/SKILL.md#phase-0--preflight); otherwise end with
+`BLOCKED: blocked by #<n> — re-run /stenswf:ship-light $ARGUMENTS once it is met`:
+
+```bash
+source ../../scripts/pr-threads.sh
+UNMET=$(blockers_unmet "$ARGUMENTS" $BLOCKED) || exit 1
+```
+
 Abort to `/stenswf:plan` + `/stenswf:ship` (one-line reason to user,
 nothing posted to issue) if any:
 
 - Body lacks an `Acceptance criteria` section with ≥1 checkbox. Log `contract_violation`.
-- `BLOCKED` non-empty.
 - `LITE == "false"`. Echo the disqualifier: `aborting — $DISQ`.
   Exception: `TYPE == "slice — spike"` ignores `arch-unknown`.
   Exception: `lite_override` is non-empty AND `DISQ` is `files>15` or
@@ -116,6 +127,8 @@ esac
   echoing its reason.
 - `open`, run **unattended** → abort. Echo:
   `aborting — HITL slice unresolved and run is unattended; re-run attended to resolve, or route heavy`.
+
+**[Coordinated](../../references/coordination.md):** `open` runs the hatch, whose calls go to the human.
 
 When in doubt, proceed — the Phase 3 rubberduck will catch drift.
 
@@ -202,6 +215,10 @@ fires `behavior_change_override`.
   BASE_SHA=$(git rev-parse HEAD)               # branch base — used for scope-drift diff in Phase 3
   ```
 
+  With `prScope=prd`, establish the branch per
+  [PRD scope](../../references/pr-ci-merge.md#prd-scope) in place of the
+  `git checkout -b` above, then set `BASE_SHA` the same way.
+
 ## Phase 1 exit gate — HARD INVARIANT
 
 Before any Phase 2 work (no test, no code, no commit) the following
@@ -209,10 +226,12 @@ MUST hold:
 
 ```bash
 CUR=$(git branch --show-current)
-AHEAD=$(git rev-list HEAD ^"origin/$DEFAULT" --count)
-[ "$CUR" = "impl/$ARGUMENTS-$SLUG" ] && [ "$AHEAD" = "0" ] || {
+UP="origin/$DEFAULT"   # PRD scope: earlier slices already on origin/$BR are not "ahead"
+[ -z "${T:-}" ] || ! git rev-parse -q --verify "origin/$BR" >/dev/null || UP="origin/$BR"
+AHEAD=$(git rev-list HEAD ^"$UP" --count)
+[ "$CUR" = "$BR" ] && [ "$AHEAD" = "0" ] || {
   echo "ROUTE_HEAVY: phase 1 gate failed (on=$CUR, ahead=$AHEAD); recover manually if commits are local-only:"
-  echo "  git branch impl/$ARGUMENTS-$SLUG && git reset --hard origin/$DEFAULT && git checkout impl/$ARGUMENTS-$SLUG"
+  echo "  git branch $BR && git reset --hard $UP && git checkout $BR"
   exit 1
 }
 ```
@@ -289,6 +308,7 @@ as FINAL line) when unattended. Reserve `ROUTE_HEAVY` for a genuine full
 re-plan. Log `ambiguous_instruction`. Minor implementation choices (naming
 within conventions, local helpers, test shape) are easy — record in PR body's
 `## Notable assumptions` and proceed.
+**[Coordinated](../../references/coordination.md):** `Kind: decision`, the tier table's tier.
 
 `## Notable assumptions` is NOT the decision anchor — the anchor
 captures rejected alternatives.
@@ -311,6 +331,8 @@ Same session, no subagent. Orthogonal to `clean-code`:
   `## Conventions (from PRD)` verbatim. Drift → fix or hand off.
 - **Scope drift + ponytail (subtractive).** `git diff $BASE_SHA..HEAD`
   — anything not required by an AC → delete or justify in one sentence.
+  In PRD scope `$BASE_SHA` is Phase 1's branch tip, before this slice's first
+  commit; the delivery checkpoint still runs the full suite.
   Then run the subtractive ladder per
   [../../references/ponytail-pass.md](../../references/ponytail-pass.md).
   A contentious cut is a heavy decision: ASK when available, PARK when
@@ -318,6 +340,7 @@ Same session, no subagent. Orthogonal to `clean-code`:
   [../../references/decision-escalation.md](../../references/decision-escalation.md).
   Broken tests feed the bad-test audit below. The reference owns the
   safe/contentious test and the never-override rule.
+  **[Coordinated](../../references/coordination.md):** `Kind: decision`, the tier table's tier.
 - **Bad-test audit.** Classify any test that broke during the
   rubberduck refactor per the
   [bad-test audit](../../references/behavior-change-signal.md#bad-test-audit-refactor-time-diagnostic).
@@ -406,8 +429,10 @@ with these inputs:
 - issue context: `/tmp/slice-$ARGUMENTS.md`
 - base ref: `origin/$DEFAULT`
 - evidence: `.stenswf/$ARGUMENTS/pr-evidence.md`
-- closing line: `Closes #$ARGUMENTS`
-- output: `.stenswf/$ARGUMENTS/pr-description.md`
+- closing line: `Closes #$ARGUMENTS`; in
+  [PRD scope](../../references/pr-ci-merge.md#prd-scope) one per `.closes[]`
+- output: `.stenswf/$ARGUMENTS/pr-description.md`; with an open PRD-scope PR,
+  the region only ([refreshed](../../references/pr-ci-merge.md#push-and-open-pr) after the push)
 
 visual-pr writes the one-sentence **Why the change**, **Special things to
 note** and the **Change outline** (the change actually delivered) inside
@@ -422,10 +447,10 @@ so the PR carries the decisions from its first render
 
 ```bash
 PR_BODY_FILE=".stenswf/$ARGUMENTS/pr-description.md"
-bash ../../scripts/publish-decisions.sh render "$ARGUMENTS" >> "$PR_BODY_FILE"
+bash ../../scripts/publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
 ```
 
-Empty anchor → nothing appended. See
+Empty anchor or `publishPrBody=false` → nothing appended. See
 [../../references/decision-anchor-link.md](../../references/decision-anchor-link.md).
 
 Then run the shared PR+CI procedure with `CI_MAX_CYCLES=2` and
@@ -434,6 +459,7 @@ Then run the shared PR+CI procedure with `CI_MAX_CYCLES=2` and
 
 ## Phase 5 — CI (via shared procedure)
 
+Per [CI mode](../../references/pr-ci-merge.md#ci-mode); with `watch`:
 `gh pr checks --watch`. Green, with each deferred CI-only check
 confirmed per the [CI loop](../../references/pr-ci-merge.md#ci-loop) →
 done. Red → up to 2 fix cycles there. On cap reached,
@@ -478,7 +504,11 @@ PR_OPENED <pr-url>
 CI_BLOCKER <pr-url>
 PARKED: <one-sentence decision>
 ROUTE_HEAVY: <one-sentence reason>
+BLOCKED: blocked by #<n> — re-run once it is met
 ```
+
+**[Coordinated](../../references/coordination.md):** after `PR_OPENED` or
+`CI_BLOCKER`, end with `NEXT_STEP: /stenswf:review-loop <pr-url>`.
 
 `PARKED` — a heavy decision was hit while unattended; the tension is in
 the PR body (or an issue comment if no PR exists) and a pending `parked` anchor

@@ -1,0 +1,278 @@
+#!/usr/bin/env bash
+# Behavior tests for the coordinated run record (`scripts/run-record.sh`).
+#
+# A replacement worker must resume at the recorded phase, and an answer must be
+# applied exactly once: a repeated or unknown checkpoint ID is refused without
+# touching the record, so a dead worker never loses or repeats a decision. Its
+# external actions replay default-deny: only registered handlers run again.
+#
+# Run: bash plugins/stenswf/tests/run-record.test.sh
+set -uo pipefail
+
+HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+. "$HERE/lib/sandbox.sh"
+. "$HERE/lib/assert.sh"
+SCRIPT="$HERE/../scripts/run-record.sh"
+
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+git init -q "$WORK/repo"
+
+# Each call is a fresh process, as a replacement worker would be.
+rr() { ( cd "$WORK/repo" && bash "$SCRIPT" "$@" ); }
+
+# --- run_start ----------------------------------------------------------------
+RUN=$(rr run_start prd-from-grill-me)
+[[ "$RUN" =~ ^prd-from-grill-me-[0-9]{8}T[0-9]{6}Z$ ]] \
+  && ok "run_start returns <skill>-<yyyymmddThhmmssZ>" \
+  || fail "run_start returns <skill>-<yyyymmddThhmmssZ> (got '$RUN')"
+REC="$WORK/repo/.stenswf/_runs/$RUN/state.md"
+assert_file "run_start creates the run record" "$REC"
+assert_eq "a new run starts at intake" "$(rr run_phase "$RUN")" "intake"
+assert_eq "the run record is ignored by git" \
+  "$(git -C "$WORK/repo" check-ignore -q ".stenswf/_runs/$RUN/state.md" && echo ignored)" "ignored"
+RUN2=$(rr run_start prd-from-grill-me)
+assert_eq "two runs started in the same second get distinct IDs" \
+  "$([ "$RUN" != "$RUN2" ] && [ -f "$WORK/repo/.stenswf/_runs/$RUN2/state.md" ] && echo distinct)" "distinct"
+
+# --- run_phase ----------------------------------------------------------------
+rr run_phase "$RUN" step-2a
+assert_eq "run_phase records the phase" "$(rr run_phase "$RUN")" "step-2a"
+rr run_phase "$RUN" step-3 77
+assert_eq "run_phase records the issue once known" "$(grep '^issue:' "$REC")" "issue: 77"
+
+# --- checkpoint_open ------------------------------------------------------------
+C1=$(rr checkpoint_open "$RUN")
+assert_eq "the first checkpoint is <run>/C1" "$C1" "$RUN/C1"
+C2=$(rr checkpoint_open "$RUN")
+assert_eq "the next checkpoint is <run>/C2" "$C2" "$RUN/C2"
+assert_match "an open checkpoint is pending in the record" "$(read_file "$REC")" "pending: $C1"
+
+# --- checkpoint_answer: resume and answer once ---------------------------------
+assert_eq "a replacement worker resumes at the recorded phase" "$(rr run_phase "$RUN")" "step-3"
+rr checkpoint_answer "$C1" "B: keep the PRD scope" >/dev/null; RC=$?
+assert_eq "an answer to a pending ID is applied" "$RC" "0"
+assert_match "the answered ID is recorded with its answer" "$(read_file "$REC")" "answered: $C1 B: keep the PRD scope"
+assert_nomatch "the answered ID is no longer pending" "$(read_file "$REC")" "pending: $C1"
+assert_match "the other checkpoint stays pending" "$(read_file "$REC")" "pending: $C2"
+
+BEFORE=$(cat "$REC")
+ERR=$(rr checkpoint_answer "$C1" "A: something else" 2>&1); RC=$?
+assert_eq "a repeated answer fails" "$RC" "1"
+assert_match "a repeated answer is reported as ignored" "$ERR" "ignored: $C1 already answered"
+assert_eq "a repeated answer leaves the record untouched" "$(cat "$REC")" "$BEFORE"
+
+ERR=$(rr checkpoint_answer "$RUN/C9" "A" 2>&1); RC=$?
+assert_eq "an unknown checkpoint ID fails" "$RC" "1"
+assert_match "an unknown checkpoint ID is reported as ignored" "$ERR" "ignored: $RUN/C9 unknown"
+assert_eq "an unknown checkpoint ID leaves the record untouched" "$(cat "$REC")" "$BEFORE"
+
+ERR=$(rr checkpoint_answer "nope-20260101T000000Z/C1" "A" 2>&1); RC=$?
+assert_eq "an unknown run fails" "$RC" "1"
+assert_match "an unknown run is reported" "$ERR" "unknown run"
+
+# Answers and phases are recorded verbatim, one line each.
+C3=$(rr checkpoint_open "$RUN")
+rr checkpoint_answer "$C3" "$(printf 'path C:\\temp\\new\nsecond line')" >/dev/null
+assert_match "an answer keeps its backslashes and folds a newline" "$(read_file "$REC")" "answered: $C3 path C:\\temp\\new\\nsecond line"
+rr run_phase "$RUN" 'step-3\t'
+assert_eq "a phase keeps its backslashes" "$(rr run_phase "$RUN")" 'step-3\t'
+rr run_phase "$RUN" step-3
+assert_eq "the record keeps one line per field" "$(grep -c '' "$REC")" "7"
+
+# --- answer once under failure --------------------------------------------------
+# A failed state write propagates: non-zero, no answer output, still pending.
+C4=$(rr checkpoint_open "$RUN" "$(printf 'Which scope?\nA: slice\nB: prd')")
+mkdir "$REC.tmp"
+OUT=$(rr checkpoint_answer "$C4" "B" 2>/dev/null); RC=$?
+rmdir "$REC.tmp"
+assert_eq "a failed write fails the answer and prints nothing" "$([ "$RC" -ne 0 ] && echo failed):$OUT" "failed:"
+assert_match "and the checkpoint stays pending" "$(read_file "$REC")" "pending: $C4"
+
+# A replacement worker of an inline brief reads the question back.
+assert_eq "a checkpoint keeps its question for a replacement worker" \
+  "$(rr checkpoint_question "$C4")" "$(printf 'Which scope?\nA: slice\nB: prd')"
+
+# Competing answers: exactly one is recorded.
+for i in 1 2 3 4 5 6 7 8; do ( rr checkpoint_answer "$C4" "answer-$i" > "$WORK/ans.$i" 2>/dev/null ) & done; wait
+assert_eq "of competing answers exactly one is accepted" "$(cat "$WORK"/ans.* | grep -c "^answered: $C4\$")" "1"
+assert_eq "and the record holds exactly one answer for it" "$(grep -cE "^(pending|answered|applied): $C4( |\$)" "$REC")" "1"
+
+# Answered before the effects, applied after: a replacement worker re-applies
+# what was answered but never applied, then marks it applied once.
+assert_match "an accepted answer is listed as not yet applied" "$(rr checkpoint_unapplied "$RUN")" "$C4 answer-"
+assert_eq "marking it applied reports it" "$(rr checkpoint_applied "$C4")" "applied: $C4"
+assert_eq "marking it again is a no-op" "$(rr checkpoint_applied "$C4"):$(grep -c "^applied: $C4 " "$REC")" "applied: $C4:1"
+assert_nomatch "an applied answer is no longer listed" "$(rr checkpoint_unapplied "$RUN")" "$C4"
+ERR=$(rr checkpoint_answer "$C4" "late" 2>&1); RC=$?
+assert_eq "an answer to an applied checkpoint is ignored" "$RC:$ERR" "1:ignored: $C4 already answered"
+
+# --- the pending anchor --------------------------------------------------------------
+# Given the issue, checkpoint_open writes the pending anchor (Status: parked)
+# in its decisions.md, before any digest; checkpoint_applied resolves it only.
+DEC="$WORK/repo/.stenswf/77/decisions.md"; mkdir -p "${DEC%/*}"
+printf '# Decisions — #77\n\n### D1 — Old fork\n\n- **Category:** decision\n- **Status:** parked\n\n## Decided by coordinator\n\n- x\n' > "$DEC"
+C5=$(rr checkpoint_open "$RUN" "$(printf 'Which origin wins?\nA: env')" 77)
+assert_eq "an issue's checkpoint still prints its ID" "$C5" "$RUN/C5"
+D2=$(between '^### D2 ' "$DEC" '^#')
+assert_match "and writes its pending anchor in the issue's decisions.md" "$D2" "### D2 — Which origin wins?"
+assert_match "parked while open" "$D2" "- **Status:** parked"
+assert_match "naming the checkpoint" "$D2" "$C5"
+assert_eq "before the coordinator digest" "$(grep -n '^##' "$DEC" | tail -1 | cut -d: -f2-)" "## Decided by coordinator"
+rr checkpoint_answer "$C5" A >/dev/null; rr checkpoint_applied "$C5" >/dev/null
+assert_nomatch "applying the answer resolves its anchor" "$(between '^### D2 ' "$DEC" '^#')" "Status:"
+assert_match "and only its own" "$(between '^### D1 ' "$DEC" '^#')" "- **Status:** parked"
+
+# --- default-deny replay of external actions ------------------------------------
+# A worker records an answer's external action (type, stable key, arguments)
+# with the answer, then acts through its handler. A replacement worker replays
+# only registered handlers: idempotent ones run again, verifiable ones run only
+# when their check finds the effect missing, and anything else parks.
+# The fake gh logs every call and keeps a PR body and the PRs per head branch.
+mkdir "$WORK/bin" "$WORK/gh"; printf 'Why.\n' > "$WORK/pr-body"; printf 'Suite green.\n' > "$WORK/ev"
+printf 'Ship it.\n' > "$WORK/body.md"
+cat > "$WORK/bin/gh" <<GHEOF
+#!/usr/bin/env bash
+echo "\$*" >> "$WORK/gh/calls"
+case "\$*" in
+  "pr view 7 --json body -q .body") cat "$WORK/pr-body" ;;
+  "pr view 7 --json body") jq -n --rawfile b "$WORK/pr-body" '{body: \$b}' ;;
+  "pr edit 7 --body-file "*) cp "\$5" "$WORK/pr-body" ;;
+  "pr list --head "*) [ ! -f "$WORK/gh/list-fails" ] || exit 1
+                      cat "$WORK/gh/pr-\${4//\//_}" 2>/dev/null; true ;;
+  "pr create "*) h=\$(sed -n 's/.*--head \([^ ]*\).*/\1/p' <<<"\$*")
+                 echo "https://github.com/o/r/pull/9" | tee "$WORK/gh/pr-\${h//\//_}"
+                 [ ! -f "$WORK/gh/die" ] || { rm "$WORK/gh/die"; kill -9 \$PPID; } ;;
+  "issue list "*) k=\$(sed -n 's/.*stenswf:action:\([^ ]*\) -->.*/\1/p' <<<"\$*")
+                  ! grep -qF "stenswf:action:\$k -->" "$WORK/gh/issues" 2>/dev/null || echo 41 ;;
+  "issue create "*) cat "\$6" >> "$WORK/gh/issues"; echo "https://github.com/o/r/issues/41" ;;
+  *) exit 3 ;;
+esac
+GHEOF
+chmod +x "$WORK/bin/gh"
+worker() { ( cd "$WORK/repo" && PATH="$WORK/bin:$PATH" bash -c ". '$SCRIPT'; $1" ); }
+creates() { grep -c '^pr create ' "$WORK/gh/calls" 2>/dev/null; }
+state() { cat "$WORK/repo/.stenswf/_runs/$1/state.md"; }
+
+# Crash before the action: worker A records the answer and its PR-open action,
+# then dies. Worker B replays it: the PR opens exactly once.
+RUN4=$(worker 'R=$(run_start ship-light); C=$(checkpoint_open "$R" "Open the PR?")
+  checkpoint_answer "$C" yes pr_open impl/53-a master "feat: a (#53)" "'"$WORK/body.md"'" >/dev/null \
+  && echo "$R" && kill -9 $$')
+OUT=$(worker "checkpoint_replay '$RUN4'"); RC=$?
+assert_eq "a crash before the action: the replay opens the PR once" "$RC:$(creates)" "0:1"
+assert_match "and reports the replay" "$OUT" "replayed: $RUN4/C1"
+assert_match "and the replacement marks it applied" "$(state "$RUN4")" "applied: $RUN4/C1 yes"
+worker "checkpoint_replay '$RUN4'" >/dev/null
+assert_eq "a second replay finds nothing to do" "$(creates)" "1"
+
+# Crash after the action, before the ack: worker A opens the PR through the
+# handler, but its ack never lands. Worker B's check finds the PR: no duplicate.
+RUN5=$(worker 'R=$(run_start ship-light); C=$(checkpoint_open "$R" "Open the PR?")
+  checkpoint_answer "$C" yes pr_open impl/53-b master "feat: b (#53)" "'"$WORK/body.md"'" >/dev/null && echo "$R"')
+REC5="$WORK/repo/.stenswf/_runs/$RUN5/state.md"
+mkdir "$REC5.tmp"; worker "checkpoint_act '$RUN5/C1'" >/dev/null 2>&1; RC=$?; rmdir "$REC5.tmp"
+assert_eq "the action ran, but its ack failed" "$([ "$RC" -ne 0 ] && echo failed):$(creates)" "failed:2"
+assert_match "so the answer is still unapplied" "$(state "$RUN5")" "answered: $RUN5/C1 yes"
+OUT=$(worker "checkpoint_replay '$RUN5'"); RC=$?
+assert_eq "a crash after the action: the replay opens no duplicate PR" "$RC:$(creates)" "0:2"
+assert_match "and reports the effect as present" "$OUT" "present: $RUN5/C1"
+assert_match "and marks it applied" "$(state "$RUN5")" "applied: $RUN5/C1 yes"
+
+# A check that cannot read the existing state never acts.
+RUN6=$(worker 'R=$(run_start ship-light); C=$(checkpoint_open "$R" "Open the PR?")
+  checkpoint_answer "$C" yes pr_open impl/53-c master "feat: c (#53)" "'"$WORK/body.md"'" >/dev/null && echo "$R"')
+touch "$WORK/gh/list-fails"; worker "checkpoint_replay '$RUN6'" >/dev/null 2>&1; RC=$?; rm "$WORK/gh/list-fails"
+assert_eq "a failed check fails the replay and opens nothing" "$([ "$RC" -ne 0 ] && echo failed):$(creates)" "failed:2"
+assert_match "and leaves the answer unapplied" "$(state "$RUN6")" "answered: $RUN6/C1 yes"
+
+# run_effect records an effect at its phase and runs it through its handler.
+# Worker A dies right after the PR opens; its replacement replays by handler,
+# and re-running the phase's run_effect finds the PR too: one PR in all.
+N=$(creates); touch "$WORK/gh/die"
+RUN10=$(worker 'R=$(run_start ship-light); echo "$R"; run_phase "$R" phase4-pr
+  run_effect "$R" pr_open impl/53-d master "feat: d (#53)" "'"$WORK/body.md"'"')
+assert_eq "worker A opened the PR and died before its ack" "$(creates):$(rr checkpoint_unapplied "$RUN10" | cut -d' ' -f1)" "$((N + 1)):$RUN10/C1"
+OUT=$(worker "checkpoint_replay '$RUN10'; run_effect '$RUN10' pr_open impl/53-d master 'feat: d (#53)' '$WORK/body.md'")
+assert_eq "a crash after the PR opened: the replacement opens no second PR" "$(creates)" "$((N + 1))"
+assert_match "the replay finds it by handler" "$OUT" "present: $RUN10/C1"
+assert_match "and so does the re-run effect" "$OUT" "present: $RUN10/C2"
+ERR=$(worker "run_effect '$RUN10' deploy prod-1" 2>&1); RC=$?
+assert_eq "an effect without a handler is refused, unrecorded" "$RC:$(rr checkpoint_unapplied "$RUN10")" "3:"
+assert_match "and says so" "$ERR" "refused: deploy has no handler"
+worker "run_effect - pr_open impl/53-e master 'feat: e' '$WORK/body.md'" >/dev/null
+assert_eq "without a run the handler runs unrecorded" "$(creates)" "$((N + 2))"
+
+# A later PRD-scope slice refreshes the shared PR's visual-pr region for the
+# whole PR (pr_region): every evidence block and Closes line stays, and the
+# description on disk is the PR body, each evidence block once.
+printf 'Closes #2\n\n<!-- stenswf:visual-pr:start -->\nOnly #2.\n<!-- stenswf:visual-pr:end -->\n\n## Validation\n- ran #2\n\n<!-- stenswf:evidence:3:start -->\n## Evidence — #3\n\n- ran #3\n<!-- stenswf:evidence:3:end -->\nCloses #3\n' > "$WORK/pr-body"
+printf 'Both #2 and #3.\n' > "$WORK/region.md"
+worker "run_effect - pr_region 7 '$WORK/region.md' '$WORK/desc.md'"
+assert_eq "pr_region replaces only the region of the shared PR" "$(cat "$WORK/pr-body")" \
+  "$(printf 'Closes #2\n\n<!-- stenswf:visual-pr:start -->\nBoth #2 and #3.\n<!-- stenswf:visual-pr:end -->\n\n## Validation\n- ran #2\n\n<!-- stenswf:evidence:3:start -->\n## Evidence — #3\n\n- ran #3\n<!-- stenswf:evidence:3:end -->\nCloses #3')"
+assert_eq "and the description on disk is that body, each evidence block once" \
+  "$(cmp -s "$WORK/desc.md" "$WORK/pr-body" && grep -c 'ran #' "$WORK/desc.md")" "2"
+
+# The same for an issue: the replay finds the issue by the key it carries.
+RUN9=$(worker 'R=$(run_start prd-to-issues); C=$(checkpoint_open "$R" "Create the slice?")
+  checkpoint_answer "$C" yes issue_create "$R/C1" "Slice A" "'"$WORK/body.md"'" >/dev/null && echo "$R"')
+REC9="$WORK/repo/.stenswf/_runs/$RUN9/state.md"
+mkdir "$REC9.tmp"; worker "checkpoint_act '$RUN9/C1'" >/dev/null 2>&1; rmdir "$REC9.tmp"
+worker "checkpoint_replay '$RUN9'" >/dev/null
+assert_eq "a crash after creating an issue: the replay creates no duplicate" "$(grep -c '^issue create ' "$WORK/gh/calls")" "1"
+
+# Idempotent: worker A closes #12 on PR 7 through the handler and dies before
+# the ack; worker B replays the edit. The effect lands once.
+RUN3=$(worker 'R=$(run_start ship); C=$(checkpoint_open "$R" "Close #12 on PR 7?")
+  checkpoint_answer "$C" yes prd_pr_close 7 12 "'"$WORK/ev"'" 12 >/dev/null || exit
+  REC=.stenswf/_runs/$R/state.md; mkdir "$REC.tmp"; checkpoint_act "$C" >/dev/null 2>&1; rmdir "$REC.tmp"
+  echo "$R"; kill -9 $$')
+assert_eq "worker A died with its answer unapplied" "$(rr checkpoint_unapplied "$RUN3")" "$RUN3/C1 yes"
+worker "checkpoint_replay '$RUN3'" >/dev/null
+assert_eq "a replayed idempotent effect lands exactly once" \
+  "$(grep -c '^Closes #12$' "$WORK/pr-body"):$(grep -c '^## Evidence — #12$' "$WORK/pr-body")" "1:1"
+assert_match "and the replacement marks it applied" "$(state "$RUN3")" "applied: $RUN3/C1 yes"
+
+# Unknown action: never replayed; the checkpoint parks for reconciliation.
+: > "$WORK/gh/calls"
+RUN7=$(worker 'R=$(run_start ship); C=$(checkpoint_open "$R" "Deploy?")
+  checkpoint_answer "$C" yes deploy prod-1 v2 >/dev/null && echo "$R" && kill -9 $$')
+ERR=$(worker "checkpoint_replay '$RUN7'" 2>&1 >/dev/null); RC=$?
+assert_eq "an unknown action refuses automatic replay" "$RC:$(grep -c . "$WORK/gh/calls")" "3:0"
+assert_match "and reports it for reconciliation" "$ERR" "parked: $RUN7/C1 deploy prod-1"
+assert_match "the checkpoint is parked in the record" "$(state "$RUN7")" "parked: $RUN7/C1 yes"
+worker "checkpoint_act '$RUN7/C1'" >/dev/null 2>&1; RC=$?
+assert_eq "it has no handler to run it either" "$RC:$(grep -c . "$WORK/gh/calls")" "3:0"
+ERR=$(rr checkpoint_answer "$RUN7/C1" "again" 2>&1); RC=$?
+assert_eq "a parked checkpoint takes no new answer" "$RC:$ERR" "1:ignored: $RUN7/C1 already answered"
+assert_eq "once reconciled by hand it is marked applied" "$(rr checkpoint_applied "$RUN7/C1")" "applied: $RUN7/C1"
+
+# An answer with only local effects is handed back for the worker to redo.
+RUN8=$(worker 'R=$(run_start plan); C=$(checkpoint_open "$R" "Approve?")
+  checkpoint_answer "$C" approve >/dev/null && echo "$R"')
+assert_eq "a local-only answer is listed for redo, not replayed" "$(worker "checkpoint_replay '$RUN8'")" "redo: $RUN8/C1 approve"
+
+# The dispatch directory survives a replacement worker.
+rr run_dispatch "$RUN" /tmp/stenswf-77-dispatch.abc123
+assert_eq "run_dispatch records the dispatch directory" "$(rr run_dispatch "$RUN")" "/tmp/stenswf-77-dispatch.abc123"
+rr run_dispatch "$RUN" -
+assert_eq "run_dispatch - clears it" "$(rr run_dispatch "$RUN")" ""
+
+# A run directory that cannot be created fails instead of retrying for ever.
+timeout 5 bash -c "cd '$WORK/repo' && bash '$SCRIPT' run_start a/b" 2>/dev/null; RC=$?
+assert_eq "run_start fails when it cannot create the run" "$RC" "1"
+
+# --- outside a git repository ---------------------------------------------------
+mkdir "$WORK/plain"
+ERR=$( cd "$WORK/plain" && bash "$SCRIPT" run_start plan 2>&1 ); RC=$?
+assert_eq "outside a git repository it fails" "$RC" "1"
+assert_match "outside a git repository it says so" "$ERR" "not inside a git repository"
+assert_eq "outside a git repository it writes nothing" "$(ls -A "$WORK/plain")" ""
+
+# Sourcing exposes the functions callers use.
+assert_eq "sourcing defines run_phase" \
+  "$( cd "$WORK/repo" && . "$SCRIPT" && run_phase "$RUN" )" "step-3"
+
+printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ]

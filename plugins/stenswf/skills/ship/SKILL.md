@@ -36,6 +36,10 @@ unattended (`STENSWF_UNATTENDED`); dispatched subagents emit
 `DECISION_NEEDED` for the orchestrator to resolve (see [dispatch.md](dispatch.md)).
 Easy decisions are made in-line.
 
+**Coordinated:** follow [coordination](../../references/coordination.md). Work every task inline per [Inline execution](dispatch.md#inline-execution),
+with no per-task worker, so the run keeps one git writer; only read-only passes go via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
+Heartbeat as `shipper` (waits: a task subagent, the suite, `gh pr checks --watch`).
+
 ---
 
 ## Prerequisites
@@ -63,7 +67,10 @@ Easy decisions are made in-line.
 
 - [ ] **Establish the feature branch** (adopt-or-create, resume-safe). On a
   non-default branch, adopt it; on the default branch, create
-  `impl/$ARGUMENTS-$SLUG` off `origin/$DEFAULT`. Never dispatch tasks onto
+  `impl/$ARGUMENTS-$SLUG` off `origin/$DEFAULT`. With `prScope=prd`, a first
+  run establishes the branch per
+  [PRD scope](../../references/pr-ci-merge.md#prd-scope) in place of
+  adopt-or-create, then records it below. Never dispatch tasks onto
   the default branch:
 
   ```bash

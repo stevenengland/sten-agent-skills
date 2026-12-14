@@ -24,6 +24,14 @@ to write a test follows from the AC tag, not from this skill. See
 
 ## Phase 0 — Issue intake (optional)
 
+**Coordinated:** follow [coordination](../../references/coordination.md), opening the run record first, even for an inline brief.
+[Read-only](../../references/coordination.md#single-git-writer); reads code at the [base ref](../../references/coordination.md#base-ref) (also uncoordinated, when one is set). Explore and lenses via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
+
+```bash
+source ../../scripts/run-record.sh
+RUN=$(run_start prd-from-grill-me)   # a replacement worker: RUN=<run ID from its prompt>
+```
+
 If `$ARGUMENTS` is a GitHub issue number, treat it as an existing
 feature/refactor/integration/migration request to convert into a PRD.
 This is the entry mode used when the user runs
@@ -73,6 +81,8 @@ If `$ORIG` is set:
    below) and nothing from Step 3 on. The confirmation parks at the end of Step 2a, together with
    any heavy questions, and the resumed run confirms it first.
 
+   **[Coordinated](../../references/coordination.md):** `Kind: confirm`, `Tier: coordinator`.
+
 3. Use `/tmp/req-$ORIG.md` as the Step-1 long description input —
    skip Step 1's open-ended question.
 
@@ -102,7 +112,8 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
    `BLOCKED: no description — rerun with an issue number or an inline brief`,
    creating nothing.
 
-2. Explore the repo via an Explore subagent (≤300 words, thoroughness: medium).
+2. Explore the repo via an Explore subagent (≤300 words, thoroughness: medium),
+   unless the triage handoff below is current.
    Do NOT read files directly. Start it at `fast/medium` per
    [subagent-tiers.md](../../references/subagent-tiers.md).
 
@@ -112,6 +123,8 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
    > what's missing, risks, and, for each likely open decision, the
    > convention, decision anchor or analog that would settle it, as `path:line`.
    > Thoroughness: medium.
+
+   **Triage handoff.** In a coordinated run with `$ORIG` set, a current [triage handoff](../../references/coordination-triage.md#triage-handoff) is this step's orientation: read it and dispatch no Explore.
 
 2a. **Lens pass.** Before asking anything, run the lens pass per
     [../../references/interview-lenses.md](../../references/interview-lenses.md)
@@ -162,6 +175,9 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
      GitHub, AWS, Shopify) whenever one informs a decision in play — not only
      to break a tie; skip only when none genuinely applies.
 
+   **[Coordinated](../../references/coordination.md):** `Kind: decision`; a `[business]` question is
+   `Tier: human`, any other takes the tier table's.
+
    No code in this phase.
 
 4. Sketch modules to build/modify — with `show-me` views where they clarify
@@ -195,6 +211,8 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
     here — and get the user's approval before Step 4b. A vetoed line becomes
     a question. Unattended, the approval parks with the sketch and the digest
     ([../../references/interview-lenses.md#unattended-runs](../../references/interview-lenses.md#unattended-runs)).
+    **[Coordinated](../../references/coordination.md):** `Kind: approval`, `Tier: coordinator` — or
+    `Tier: human` when approving would settle a human-tier item.
 
 4b. **Step back and reflect before writing the PRD.**
 
@@ -233,17 +251,12 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
    body for manual creation).
 
    **Record the PRD base SHA.** This is the commit the delivered PRD
-   will be reviewed against. Use the current HEAD of the upstream
-   integration branch — portable across branch names:
+   will be reviewed against: origin/<default-branch>, whatever the read
+   ref or the tracking branch ([Base ref](../../references/coordination.md#base-ref)):
 
    ```bash
    git fetch --quiet
-   # Resolve the upstream of the current HEAD if tracked; else repo default.
-   PRD_BASE=$(git rev-parse --verify '@{upstream}' 2>/dev/null || {
-     D=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name 2>/dev/null)
-     [ -n "$D" ] && git rev-parse "origin/$D"
-   })
-   [ -n "$PRD_BASE" ] || { echo "cannot resolve PRD base — set upstream or pass explicitly" >&2; exit 1; }
+   PRD_BASE=$(bash ../../scripts/base-ref.sh integration_base) || exit 1
    echo "PRD base SHA: $PRD_BASE"
    ```
 
@@ -323,6 +336,9 @@ status updates will appear on the PRD and its slices."
    >   [y]es  /  [N]o, I'll review first
    >
    > Default: N
+
+   **[Coordinated](../../references/coordination.md):** skip the prompt; return the `Decided by coordinator` digest and end with
+   `NEXT_STEP: /stenswf:prd-to-issues <N>`.
 
    **HARD STOP.** Do not invoke `prd-to-issues`. Do not draft slices. Do
    not dispatch any subagent. Do not read any further files. End your

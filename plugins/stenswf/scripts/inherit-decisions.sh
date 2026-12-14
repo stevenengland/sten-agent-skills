@@ -7,6 +7,7 @@
 # still hop to the PRD anchor for full rationale.
 set -eu
 
+. "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" && cd "$STENSWF_TOP" || exit 1
 PRD="${1:-}"
 shift || true
 if [ -z "$PRD" ] || [ "$#" -eq 0 ]; then

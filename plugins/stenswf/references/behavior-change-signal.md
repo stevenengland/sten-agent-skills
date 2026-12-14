@@ -141,10 +141,15 @@ A `(behavior)` AC is verified RED-first through the cheapest reliable
 boundary. When no meaningful automated test is feasible, escalate the
 verification decision as a heavy decision per
 [decision-escalation.md](decision-escalation.md): ASK when available,
-PARK when unattended. Never manufacture a test that merely restates the
+PARK when unattended. **[Coordinated](coordination.md):**
+`Kind: approval`, [`Tier: human`](decision-escalation.md#checkpoint-tiers-coordinated-runs).
+Never manufacture a test that merely restates the
 implementation. An explicitly approved alternative is recorded as a
-`decision` anchor and in the PR body, stating what was verified, how,
-and what uncertainty remains. Completion follows
+`decision` anchor and in the PR body's evidence (`pr-evidence.md`),
+stating what was verified, how, and what uncertainty remains. That
+evidence is written whatever `publishPrBody` says (it gates only the
+`## Decisions` block); a later slice on a shared
+[PRD-scope](pr-ci-merge.md#prd-scope) PR appends its own. Completion follows
 [Behavioral completion](#behavioral-completion).
 
 ---

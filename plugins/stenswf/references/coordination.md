@@ -1,0 +1,179 @@
+# Coordination — the coordinated-run contract
+
+What a skill and its coordinator exchange in a **coordinated** run. When a run
+is coordinated, and which tier a checkpoint carries:
+[decision-escalation.md](decision-escalation.md#availability--the-single-switch).
+This file alone defines the envelope tokens; skills and the files below link
+here and never restate them. Read those only when their case arises:
+[recovery](coordination-recovery.md) (resuming a run),
+[dispatch](coordination-dispatch.md) (a request site),
+[triage](coordination-triage.md) (the triage handoff) and, for the
+coordinator only, [monitor](coordination-monitor.md).
+
+## Intake
+
+A coordinated skill never prompts. At intake,
+[scripts/run-record.sh](../scripts/run-record.sh) `run_start <skill>` prints
+the run ID and opens `.stenswf/_runs/<run>/state.md`; a replacement worker
+takes `Run ID:` from its prompt and [recovers](coordination-recovery.md)
+first. At each phase boundary: `run_phase <run> <phase> [<issue>]`, where
+`<phase>` is the same token the [heartbeat](#heartbeat) carries (`phase4`,
+`step-3`). Each external effect (a push, a PR, a PR body edit) runs at its
+phase as `run_effect <run> <type> <key> <arg>...`, which records it and runs
+its [registered handler](coordination-recovery.md#replay-policy) (none: it is
+refused), so a replacement replays it by handler rather than by inspection.
+
+## DECISION_NEEDED in a coordinated run
+
+At every checkpoint the skill runs `checkpoint_open <run> "<question and
+context>" [<issue>]`, which prints its ID `<run>/C<n>`; given the run's issue,
+it also writes the pending anchor (`Status: parked`) in that issue's
+`decisions.md`, which the worker completes on the answer and
+`checkpoint_applied` resolves. It then emits
+one `DECISION_NEEDED` in decision-escalation's wire format, with the ID and
+three more lines, and ends its turn:
+
+```
+DECISION_NEEDED <run>/C<n>
+─────────────────────────────────────────────
+Kind:           decision | confirm | approval
+Tier:           coordinator | human
+Decision:       <one sentence>
+…               (decision-escalation's fields, unchanged)
+Side effects:   <what answering sets in motion>   (optional)
+─────────────────────────────────────────────
+```
+
+Each checkpoint site names its `Kind:` and `Tier:`; the tier rules,
+human-tier precedence included, are decision-escalation's.
+
+- **Answer once.** An answer names its checkpoint ID. Run
+  `checkpoint_answer <id> "<answer>"` before its effects and apply it only
+  when that succeeds; a repeated or unknown ID, or a failed write, fails,
+  changes nothing and is reported, never applied. Then
+  `checkpoint_applied <id>`.
+- **External effects** (a PR, an issue, a PR body or comment edit) are
+  recorded with the answer — `checkpoint_answer <id> "<answer>" <type> <key>
+  <arg>...` — and run by `checkpoint_act <id>`, which marks them applied.
+  Only [registered types](coordination-recovery.md#replay-policy) have
+  handlers; act by hand on any other.
+
+## Decided by coordinator
+
+Every answer the coordinator gives is recorded as an anchor per
+[decision-anchor-link.md](decision-anchor-link.md): `Source:` is the host
+skill and the rationale starts with `Coordinator:`, or with `Human (via
+coordinator):` for a human answer it relays. The anchor schema gains
+no field. Answers given before an issue exists stay in the run record until
+the issue's `decisions.md` is seeded.
+
+The skill lists both, one line each, under `Decided by coordinator` in its
+final report and in a `## Decided by coordinator` section at the end of
+`decisions.md`, which [publish-decisions.sh](../scripts/publish-decisions.sh)
+skips (its entries render already):
+
+    - <run>/C<n> <decision> — <answer> — #<N>/D<n>
+
+It posts the digest as an issue comment only when
+`stenswf_config publishIssueComment` is true.
+
+## NEXT_STEP
+
+A coordinated skill never chains into the next skill. When a next skill
+exists, the skill's result envelope (`PR_OPENED`, `CI_BLOCKER`, …), if it has
+one, is the line before exactly one final line:
+
+```
+NEXT_STEP: /stenswf:<skill> <args>
+```
+
+`ROUTE_HEAVY`, `PARKED` and `BLOCKED: blocked by #<n>` end the turn without one.
+
+Each HARD STOP, y/N handover and approval site carries one coordinated line
+that links this file.
+
+## SUBAGENT_REQUEST
+
+A skill running as a subagent cannot dispatch subagents. At each Explore,
+lens, thermo or deepening site it emits one request for all of the site's
+items and ends its turn; steps: [dispatch](coordination-dispatch.md).
+
+```
+SUBAGENT_REQUEST
+- name:      <name>
+  prompt:    <dir>/<name>.prompt.md
+  output:    <dir>/<name>.out.md
+  agent:     <agent type>
+  read_only: true | false
+  model:     <hint>
+```
+
+- **Atomic results.** Only the rename of `<name>.out.md.tmp` to
+  `<name>.out.md` publishes, so a partial file never counts. The coordinator
+  writes `<name>.failed` for an item that errors, times out or returns
+  nothing.
+- **Wait for all.** The skill resumes only when every item has an `.out.md`
+  or a `.failed`, which it handles as a failed inline dispatch (a failed lens
+  is not retried). Verdicts never land under `.stenswf/` or the work tree.
+
+## Heartbeat
+
+A skill beats at each phase boundary and immediately before each long wait,
+passing the pid (`$!`) of a backgrounded command it waits on; an empty or
+`-` run writes nothing:
+
+```bash
+bash ../../scripts/heartbeat.sh <N> <role> <run> <skill> <phase> [pid]
+```
+
+Roles: `planner`, `shipper`, `applier`, `reviewer`, `driver` (`slice-e2e`),
+one file each.
+
+## Path rule
+
+Script paths resolve against the directory of the SKILL.md that was loaded or
+read; every other relative path, against the repo root, which a dispatch
+prompt names as the working directory beside the absolute SKILL.md path.
+`../../scripts` is the brief's `Scripts:` path when the working directory is
+the repo root.
+Scripts that touch repo state source
+[scripts/repo-root.sh](../scripts/repo-root.sh) and fail outside a git
+repository; an executed one acts on the repo top level, while a sourced
+library never moves its caller.
+
+## Base ref
+
+Reads are pinned in a coordinated run or when `stenswf_config baseRef` is
+non-empty; otherwise the skill reads the working tree. When pinned, the
+parent resolves the read SHA once, at intake, with
+[scripts/base-ref.sh](../scripts/base-ref.sh), which records it in the run
+record (given the run ID; empty outside a coordinated run) so a resumed run
+reads the same SHA:
+
+```bash
+source ../../scripts/base-ref.sh
+READ_SHA=$(base_ref "$RUN") && CODE_ROOT=$(base_tree "$READ_SHA")
+```
+
+A slice with a blocker met only by its PRD's open PR reads that PR's branch:
+`base_ref "$RUN" "origin/$(jq -r .branch <<<"$T")"` (`T=$(prd_scope <N>)`).
+review and apply, loops included, read the PR head they fetch, not `base_ref`.
+
+The parent reads code under `$CODE_ROOT`, and every Explore, lens, thermo or
+deepening prompt starts: "Code root: `<CODE_ROOT>` (snapshot of
+`<READ_SHA>`); read code there, not in the working tree. Working directory
+(repo root): `<repo root>`." Issue, `.stenswf/` and dispatch paths stay put.
+`prd_base_sha` and triage's base are always `integration_base`
+(origin/<default-branch>), never the read SHA.
+
+## Single git writer
+
+A run has exactly one git writer. Read-only skills and passes (triage, PRD,
+planning, lenses, Explore) never switch branches or write git state. A `git fetch`,
+which moves only remote-tracking refs, is allowed.
+
+## Model precedence
+
+A model policy set for the run, by the user or the coordinator, beats a
+skill's default tier ([subagent-tiers.md](subagent-tiers.md)). A skill does
+not choose a model; it passes the run's policy through.

@@ -5,6 +5,7 @@
 set -uo pipefail
 
 HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+. "$HERE/lib/sandbox.sh"
 SCRIPT="$HERE/../scripts/inherit-decisions.sh"
 
 PASS=0
@@ -15,7 +16,7 @@ assert_eq()      { [ "$2" = "$3" ] && ok "$1" || { fail "$1"; printf '    expect
 assert_match()   { printf '%s' "$2" | grep -qF -- "$3" && ok "$1" || { fail "$1"; printf '    missing %q in: %s\n' "$3" "$2"; }; }
 assert_nomatch() { printf '%s' "$2" | grep -qF -- "$3" && { fail "$1"; printf '    unexpected %q in: %s\n' "$3" "$2"; } || ok "$1"; }
 
-WORK=$(mktemp -d)
+WORK=$(mktemp -d); git init -q "$WORK"
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/.stenswf/999"
 

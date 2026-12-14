@@ -17,6 +17,9 @@
 # All GitHub access goes through the `gh` CLI so the host is swappable
 # and the functions are testable by injecting a fake `gh` on PATH.
 
+. "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" || return 1
+. "$(dirname -- "${BASH_SOURCE[0]}")/extractors.sh" || return 1
+. "$(dirname -- "${BASH_SOURCE[0]}")/config.sh" || return 1
 # Stable fingerprint for a finding. Deliberately excludes the line
 # number so the same finding survives a line-shifting diff and is not
 # reposted on a later pass (PRD #12, D6). Inputs are the file path, a
@@ -26,6 +29,18 @@ fingerprint() {
   local path="$1" anchor="$2" message="$3"
   printf '%s\x1f%s\x1f%s' "$path" "$anchor" "$message" \
     | sha256sum | cut -c1-12
+}
+
+# Site and anchor for a finding that spans several places. Each argument is
+# <path>:<line>:<symbol>. Prints <path>\t<line>\t<anchor>: the first site by
+# path then line (where to post the thread), and the sorted, deduplicated
+# symbols joined by commas. Lines choose the site only; the anchor holds none.
+#   cross_anchor <path>:<line>:<symbol>...
+cross_anchor() {
+  local first anchor
+  first=$(printf '%s\n' "$@" | LC_ALL=C sort -t: -k1,1 -k2,2n | head -1)
+  anchor=$(printf '%s\n' "$@" | cut -d: -f3- | LC_ALL=C sort -u | paste -sd, -)
+  printf '%s\t%s\t%s\n' "${first%%:*}" "$(cut -d: -f2 <<<"$first")" "$anchor"
 }
 
 # Resolve the target PR to a NUMBER. An explicit arg (number or URL);
@@ -56,27 +71,287 @@ resolve_pr() {
   printf '%s\n' "$num"
 }
 
-# The issue a PR closes, via GitHub's own link resolution rather than a
-# regex over the body: `closingIssuesReferences` already understands every
-# closing keyword and the qualified `owner/repo#123` form. Ambiguity is an
-# error, not a coin flip — zero or several linked issues both fail loudly
-# so the caller routes heavy instead of writing to the wrong issue.
-resolve_issue() {
-  local pr="$1" nums count
+# The issues a PR closes, one per line, via GitHub's own link resolution
+# rather than a regex over the body: `closingIssuesReferences` already
+# understands every closing keyword and the qualified `owner/repo#123` form.
+# None, or a failed lookup, fails loudly. Internal helper.
+_closing_issues() {
+  local pr="$1" nums
   nums=$(gh pr view "$pr" --json closingIssuesReferences \
-    -q '.closingIssuesReferences[].number')
-  count=$(printf '%s\n' "$nums" | grep -c '^[0-9][0-9]*$' || true)
-  if [ "$count" -eq 0 ]; then
-    printf 'ROUTE_HEAVY: PR #%s closes no issue — add "Closes #<n>" to its body\n' \
-      "$pr" >&2
+    -q '.closingIssuesReferences[].number') || return 1
+  nums=$(grep '^[0-9][0-9]*$' <<<"$nums")
+  [ -n "$nums" ] || {
+    printf 'ROUTE_HEAVY: PR #%s closes no issue — add "Closes #<n>" to its body\n' "$pr" >&2
     return 1
-  fi
-  if [ "$count" -gt 1 ]; then
+  }
+  printf '%s\n' "$nums"
+}
+
+# The one issue a PR closes. Several are an error, not a coin flip, so the
+# caller routes heavy instead of writing to the wrong issue.
+resolve_issue() {
+  local pr="$1" nums
+  nums=$(_closing_issues "$pr") || return 1
+  if [ "$(grep -c . <<<"$nums")" -gt 1 ]; then
     printf 'ROUTE_HEAVY: PR #%s closes several issues (%s) — pass the target explicitly\n' \
       "$pr" "$(printf '%s' "$nums" | tr '\n' ' ')" >&2
     return 1
   fi
   printf '%s\n' "$nums"
+}
+
+# An issue's mode (prd | bug-brief | slice) and parent, space-separated.
+# A PRD or bug-brief is its own parent; a slice's parent is its `prd_ref`
+# (`-` when it has none). A slice whose GitHub sub-issue parent and
+# `prd_ref` name different parents is refused. Internal helper.
+_issue_mode_parent() {
+  local n="$1" body TYPE MODE SLICE_TYPE parent sub
+  body=$(gh api "repos/{owner}/{repo}/issues/$n" -q .body) || return 1
+  TYPE=$(get_fm type /dev/stdin <<<"$body")
+  parse_type || return 1
+  case "$MODE" in
+    slice) parent=$(get_fm prd_ref /dev/stdin <<<"$body")
+           sub=$(gh api "repos/{owner}/{repo}/issues/$n" -q '.parent_issue_url // ""') || return 1
+           sub=${sub##*/}
+           if [ -n "$parent" ] && [ -n "$sub" ] && [ "$sub" != "$parent" ]; then
+             printf 'ROUTE_HEAVY: issue #%s is a sub-issue of #%s, but its prd_ref names #%s\n' \
+               "$n" "$sub" "$parent" >&2
+             return 1
+           fi ;;
+    *)     parent="$n" ;;
+  esac
+  printf '%s %s\n' "$MODE" "${parent:--}"
+}
+
+# The one parent of the issues a PR closes (`-` for a lone issue without
+# one). Several issues of different parents, or without one, are refused.
+#   _shared_parent <pr> <issue>...
+_shared_parent() {
+  local pr="$1" n mp pars="" pairs="" parent; shift
+  for n in "$@"; do
+    mp=$(_issue_mode_parent "$n") || return 1
+    pars="$pars${mp#* }"$'\n'
+    pairs="$pairs #$n→${mp#* }"
+  done
+  parent=$(printf '%s' "$pars" | sort -u)
+  if [ $# -gt 1 ] && { [ "$(printf '%s\n' "$parent" | wc -l)" -gt 1 ] || [ "$parent" = "-" ]; }; then
+    printf 'ROUTE_HEAVY: PR #%s closes issues of different parents (issue→parent:%s)\n' \
+      "$pr" "$pairs" >&2
+    return 1
+  fi
+  printf '%s\n' "$parent"
+}
+
+# The PR's one context, {pr, base, head, target, mode, parent, in_scope,
+# slices}, per ../references/pr-conversation-loop.md#pr-context.
+#   pr_context <pr>
+pr_context() {
+  local pr="$1" nums count base head target mode parent mp slices="[]"
+  nums=$(_closing_issues "$pr") || return 1
+  count=$(grep -c . <<<"$nums")
+  parent=$(_shared_parent "$pr" $nums) || return 1
+  target=$parent; [ "$count" -gt 1 ] || target=$nums
+  mp=$(_issue_mode_parent "$target") || return 1
+  # The mode is the PR's; an explicit target only picks the issue context.
+  mode=${mp% *}
+  [ "$parent" = "-" ] && parent=""
+  if [ -n "${STENSWF_LOOP_TARGET:-}" ]; then
+    if ! printf '%s\n' $nums $parent | grep -qx -- "$STENSWF_LOOP_TARGET"; then
+      printf 'STENSWF_LOOP_TARGET=%s is not a target of PR #%s; allowed: %s\n' \
+        "$STENSWF_LOOP_TARGET" "$pr" "$(printf '%s ' $nums $parent | sed 's/ $//')" >&2
+      return 1
+    fi
+    target=$STENSWF_LOOP_TARGET
+  fi
+  read -r base head < <(gh pr view "$pr" --json baseRefOid,headRefOid \
+    -q '.baseRefOid + " " + .headRefOid')
+  if [ -n "$parent" ]; then
+    slices=$(gh api --paginate "repos/{owner}/{repo}/issues/$parent/sub_issues" \
+      --jq '.[] | {number, state, reason: .state_reason}') || return 1
+    slices=$(jq -sc --argjson scope "$(printf '%s\n' $nums | jq -sc .)" '
+          if . == [] then null else map({number, status: (
+            if .state == "closed" then
+              (if .reason == "not_planned" then "abandoned" else "delivered" end)
+            elif (.number as $n | $scope | index($n)) then "proposed"
+            else "not-in-pr" end)}) end' <<<"$slices") || return 1
+  fi
+  jq -nc --argjson pr "$pr" --arg base "$base" --arg head "$head" \
+    --argjson target "$target" --arg mode "$mode" --arg parent "$parent" \
+    --argjson scope "$(printf '%s\n' $nums | jq -sc .)" --argjson slices "$slices" \
+    '{pr: $pr, base: $base, head: $head, target: $target, mode: $mode,
+      parent: ($parent | if . == "" then null else tonumber end),
+      in_scope: $scope, slices: $slices}'
+}
+
+# The branch and PR a slice ships on with prScope=prd, {prd, branch, pr,
+# closes}, per ../references/pr-ci-merge.md#prd-scope; nothing without a prd_ref.
+#   prd_target <slice>
+prd_target() {
+  local n="$1" prd cur base def prs cands pr="" head="" have="" subs left br="" k=2 closes rc
+  prd=$(gh api "repos/{owner}/{repo}/issues/$n" -q .body | get_fm prd_ref /dev/stdin) || return 1
+  [ -n "$prd" ] || return 0
+  _issue_mode_parent "$n" >/dev/null || return 1
+  cur=$(git branch --show-current)
+  if [[ "$cur" =~ ^impl/([0-9]+)- ]] && [ "${BASH_REMATCH[1]}" != "$prd" ]; then
+    printf 'ROUTE_HEAVY: slice #%s belongs to PRD #%s, but %s belongs to PRD #%s\n' \
+      "$n" "$prd" "$cur" "${BASH_REMATCH[1]}" >&2
+    return 1
+  fi
+  base="impl/$prd-$(gh api "repos/{owner}/{repo}/issues/$prd" -q .title \
+    | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-' | cut -c1-40)"
+  subs=$(gh api --paginate "repos/{owner}/{repo}/issues/$prd/sub_issues" \
+    --jq '.[] | "\(.number) \(.state)"') || return 1
+  def=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name) || return 1
+  prs=$(gh pr list --state open --limit 200 \
+    --json number,headRefName,baseRefName,closingIssuesReferences) || return 1
+  # A candidate is an impl/<PRD>-* PR into the default branch that closes the
+  # PRD or one of its slices.
+  cands=$(jq -r --arg p "impl/$prd-" --arg default_branch "$def" \
+    --argjson own "$( { awk '{ print $1 }' <<<"$subs"; echo "$prd"; } | jq -s 'map(select(. != null))')" '
+    .[] | select((.headRefName | startswith($p)) and .baseRefName == $default_branch
+      and any(.closingIssuesReferences[].number; . as $x | $own | index($x)))
+    | "\(.number) \(.headRefName) \([.closingIssuesReferences[].number] | join(","))"' <<<"$prs") || return 1
+  if [ "$(grep -c . <<<"$cands")" -gt 1 ]; then
+    printf 'ROUTE_HEAVY: PRD #%s has several open PRs (%s); close all but one\n' \
+      "$prd" "$(cut -d' ' -f1 <<<"$cands" | sed 's/^/#/' | paste -sd' ' -)" >&2
+    return 1
+  fi
+  read -r pr head have <<<"$cands"; have=${have//,/ }
+  left=$(awk '$2 == "open" { print $1 }' <<<"$subs" | grep -vxF -f <(printf '%s\n' "$n" $have))
+  # No sub-issues means the slices are unknown: never close the PRD then.
+  closes="$n"; [ -n "$left" ] || [ -z "$subs" ] || closes="$n $prd"
+  printf '%s\n' $have | grep -qx -- "$n" && closes=""
+  if [ -n "$pr" ]; then
+    br=$head
+    if [ "$(printf '%s\n' $have $closes | grep -c .)" -gt 10 ]; then
+      printf 'ROUTE_HEAVY: PR #%s already closes %s issues; GitHub links at most ten — merge it, then the next slice opens the next free %s-<k>\n' \
+        "$pr" "$(printf '%s\n' $have | grep -c .)" "$base" >&2
+      return 1
+    fi
+    _shared_parent "$pr" $have "$n" >/dev/null || return 1
+  else
+    # Reuse the checked-out PRD branch unless its PR merged; otherwise take the
+    # first name neither on origin nor the head of a merged PR.
+    if [[ "$cur" == impl/"$prd"-* ]]; then
+      _head_merged "$cur"; rc=$?; [ "$rc" -ne 2 ] || return 1; [ "$rc" -eq 0 ] || br=$cur
+    fi
+    if [ -z "$br" ]; then
+      br=$base
+      while :; do
+        git ls-remote --exit-code --heads origin "$br" >/dev/null; rc=$?
+        [ "$rc" -eq 0 ] || [ "$rc" -eq 2 ] || return 1
+        if [ "$rc" -eq 2 ]; then _head_merged "$br"; rc=$?; [ "$rc" -ne 2 ] || return 1; [ "$rc" -eq 0 ] || break; fi
+        br="$base-$k"; k=$((k + 1))
+      done
+    fi
+  fi
+  jq -nc --argjson prd "$prd" --arg br "$br" --arg pr "$pr" --arg c "$closes" \
+    '{prd: $prd, branch: $br, pr: ($pr | if . == "" then null else tonumber end),
+      closes: ($c | split(" ") | map(select(. != "") | tonumber))}'
+}
+
+# Whether a merged PR has <branch> as its head: 0 yes, 1 no, 2 lookup failed.
+_head_merged() {
+  local c
+  c=$(gh pr list --state merged --head "$1" --json number -q length) || return 2
+  [ "${c:-0}" -gt 0 ]
+}
+
+# Upsert a slice's `## Evidence — #<slice>` section (when <evidence> is
+# non-empty) and append each missing `Closes #<n>` line to an open PR's body,
+# in one edit. The section sits between `<!-- stenswf:evidence:<slice>:start -->`
+# and `…:end -->` markers, so evidence may hold `##` headings, and the marked
+# block is replaced in place on retry; a start without an end is refused. A failed or empty body read aborts
+# before any edit, so the shared body is never rebuilt from nothing.
+#   prd_pr_close <pr> <slice> <evidence-file> <issue>...
+prd_pr_close() {
+  local pr="$1" slice="$2" ev="$3" f body new n; shift 3
+  [ $# -gt 0 ] || [ -s "$ev" ] || return 0
+  body=$(gh pr view "$pr" --json body -q .body) || return 1
+  [ -n "$body" ] || { printf 'ROUTE_HEAVY: PR #%s body read empty; not editing it\n' "$pr" >&2; return 1; }
+  new=$body
+  if [ -s "$ev" ]; then
+    new=$(awk -v h="## Evidence — #$slice" -v ev="$ev" \
+      -v s="<!-- stenswf:evidence:$slice:start -->" -v e="<!-- stenswf:evidence:$slice:end -->" '
+      function evidence(  l) { print s; print h; print ""; while ((getline l < ev) > 0) print l; print e }
+      skip { if ($0 == e) skip = 0; next }
+      $0 == s && !done { evidence(); skip = done = 1; next }
+      { print }
+      END {
+        if (skip) { print "ROUTE_HEAVY: " s " has no end marker; not editing the PR" > "/dev/stderr"; exit 1 }
+        if (!done) { print ""; evidence() } }' <<<"$body") || return 1
+  fi
+  for n in "$@"; do grep -qxF "Closes #$n" <<<"$new" || new="$new"$'\n'"Closes #$n"; done
+  [ "$new" != "$body" ] || return 0
+  f=$(mktemp)
+  printf '%s\n' "$new" > "$f"
+  gh pr edit "$pr" --body-file "$f"; local rc=$?
+  rm -f "$f"; return $rc
+}
+
+# The PRD-scope procedure of ../references/pr-ci-merge.md#prd-scope, one
+# function per step. <target> is prd_scope's JSON.
+#
+# prd_scope <slice>: prd_target with prScope=prd; nothing in slice scope.
+# Idempotent, so a later step re-runs it instead of keeping state.
+prd_scope() {
+  local s
+  s=$(stenswf_config prScope) || return 1
+  [ "$s" != prd ] || prd_target "$1"
+}
+
+# blockers_unmet <slice> <blocker>...: print each blocker not yet met. A
+# blocker is met when closed as completed or, with prScope=prd, closed by the
+# open PR of the slice's PRD (prd_scope already checks it shares the parent).
+blockers_unmet() {
+  local n=$1 t pr in="" b st; shift
+  [ $# -gt 0 ] || return 0
+  t=$(prd_scope "$n") || return 1
+  pr=$(jq -r '.pr // empty' <<<"${t:-null}") || return 1
+  [ -z "$pr" ] || in=$(_closing_issues "$pr") || return 1
+  for b; do
+    st=$(gh api "repos/{owner}/{repo}/issues/$b" -q '.state + ":" + (.state_reason // "")') || return 1
+    [ "$st" = closed:completed ] || grep -qx -- "$b" <<<"$in" || printf '%s\n' "$b"
+  done
+}
+
+# prd_checkout <target> <default>: check out the target's branch,
+# fast-forwarded to origin when it is there, else a local one, else a new
+# branch from origin/<default>.
+prd_checkout() {
+  local br
+  br=$(jq -r .branch <<<"$1") || return 1
+  git fetch origin "$2"; git fetch origin "$br" 2>/dev/null || true
+  if git rev-parse -q --verify "origin/$br" >/dev/null; then
+    git checkout "$br" && git merge --ff-only "origin/$br"
+  else
+    git checkout "$br" 2>/dev/null || git checkout -b "$br" "origin/$2"
+  fi
+}
+
+# prd_push <target> <slice> <evidence-file> [<run>]: with an open PR, push the
+# branch, add the slice's evidence and closing lines (prd_pr_close), both as
+# the run's effects (run-record.sh run_effect), and print the PR's URL, and
+# only it: git and gh output goes to stderr. Without one, print nothing: the
+# caller opens the PR.
+prd_push() {
+  local pr eff
+  eff="$(dirname -- "${BASH_SOURCE[0]}")/run-record.sh"
+  pr=$(jq -r '.pr // empty' <<<"$1") || return 1
+  [ -n "$pr" ] || return 0
+  bash "$eff" run_effect "${4:--}" push "$(git branch --show-current)" >&2 || return 1
+  # shellcheck disable=SC2046  # one argument per closing issue
+  bash "$eff" run_effect "${4:--}" prd_pr_close "$pr" "$2" "$3" $(jq -r '.closes[]' <<<"$1") >&2 || return 1
+  gh pr view "$pr" --json url -q .url
+}
+
+# prd_waits <target>: 0 when the current branch's PR waits for merge, because
+# it closes the PRD or ten issues; any other slice's PR does not.
+prd_waits() {
+  local prd n
+  prd=$(jq -r .prd <<<"$1") || return 1
+  n=$(gh pr view --json closingIssuesReferences -q '.closingIssuesReferences[].number') || return 1
+  [ "$(grep -c . <<<"$n")" -ge 10 ] || grep -qx -- "$prd" <<<"$n"
 }
 
 # Guard the sole-writer rule at the filesystem level: refuse to act when
@@ -502,6 +777,58 @@ wait_for_change() {
     fi
     sleep "$interval"
   done
+}
+
+# Watch the converged head's required checks plus each deferred CI-only check
+# named (`ciMode=final-only`). Prints one line and returns its status:
+# `ci-green <sha>` (0) only when every one of them concluded SUCCESS,
+# `ci-failed <sha> <check>[, <check>...]` (1),
+# `ci-discarded <sha> head moved to <new>` (2) when a push replaced the head
+# the watch was for, `ci-unknown <sha> <reason>` (3) when the checks cannot
+# be read, or `ci-unconfirmed <sha> <check>: <state>[, ...]` (4) for a check
+# pending, skipped, neutral or missing, or `ci-no-checks <sha>` (5) when there is
+# no required and no deferred check: nothing confirmed. Never cancels a run.
+#   final_checks <pr> <sha> [<deferred-check>...]
+final_checks() {
+  local pr="$1" sha="$2" req all="[]" head unknown="" out; shift 2
+  gh pr checks "$pr" --required --watch >/dev/null 2>&1
+  [ $# -eq 0 ] || gh pr checks "$pr" --watch >/dev/null 2>&1
+  req=$(gh pr checks "$pr" --required --json name,state 2>&1) \
+    || case $req in *"no required checks"*) req="[]" ;; *) unknown=${req%%$'\n'*} ;; esac
+  if [ $# -gt 0 ] && [ -z "$unknown" ]; then
+    all=$(gh pr checks "$pr" --json name,state 2>&1) \
+      || case $all in *"no checks"*) all="[]" ;; *) unknown=${all%%$'\n'*} ;; esac
+  fi
+  head=$(gh pr view "$pr" --json headRefOid -q .headRefOid)
+  if [ "$head" != "$sha" ]; then
+    printf 'ci-discarded %s head moved to %s\n' "$sha" "$head"; return 2
+  fi
+  [ -z "$unknown" ] || { printf 'ci-unknown %s %s\n' "$sha" "$unknown"; return 3; }
+  out=$(jq -rn --argjson req "$req" --argjson all "$all" '
+    def uniq: reduce .[] as $x ([]; if index([$x]) then . else . + [$x] end);
+    def failed: .state | IN("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE");
+    ($req + [$ARGS.positional[] as $n | [$all[] | select(.name == $n)]
+      | if . == [] then {name: $n, state: "MISSING"} else .[] end]) as $c
+    | if $c == [] then "5"
+      elif any($c[]; failed) then "1 " + ([$c[] | select(failed) | .name] | uniq | join(", "))
+      elif any($c[]; .state != "SUCCESS") then
+        "4 " + ([$c[] | select(.state != "SUCCESS") | "\(.name): \(.state | ascii_downcase)"] | uniq | join(", "))
+      else "0" end' --args "$@") || { printf 'ci-unknown %s unreadable check list\n' "$sha"; return 3; }
+  case $out in
+    0)   printf 'ci-green %s\n' "$sha"; return 0 ;;
+    1\ *) printf 'ci-failed %s %s\n' "$sha" "${out#1 }"; return 1 ;;
+    5)   printf 'ci-no-checks %s\n' "$sha"; return 5 ;;
+    *)   printf 'ci-unconfirmed %s %s\n' "$sha" "${out#4 }"; return 4 ;;
+  esac
+}
+
+# Where a PR's first review pass starts: the merge-base of its base and head
+# SHAs (pr_context's `.base`, `.head`), fetching the base when it is missing,
+# so commits merged into the base since the PR branched stay out.
+#   pr_merge_base <base-sha> <head-sha>
+pr_merge_base() {
+  git cat-file -e "$1^{commit}" 2>/dev/null || git fetch -q origin "$1" || return 1
+  git merge-base "$1" "$2"
 }
 
 # Increment the loop's cycle counter and enforce the cap. Prints the new

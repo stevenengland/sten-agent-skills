@@ -24,10 +24,14 @@ The only writes this skill performs are:
   [../../references/decision-anchor-link.md](../../references/decision-anchor-link.md)),
 - a feedback record under `.stenswf/_feedback/<date>.jsonl` (per
   [../../references/feedback-log.md](../../references/feedback-log.md)),
-- scratch files under `/tmp/`.
+- scratch files under `/tmp/`,
+- the run record under `.stenswf/_runs/` (coordinated runs only).
 
 No other writes; no `git add/commit/push/reset/rebase/merge`, no
 `gh issue comment`.
+
+**Coordinated:** follow [coordination](../../references/coordination.md); the digest is never posted.
+Thermo and deepening via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request), in one request.
 
 `review` MAY dispatch **read-only** maintainability subagents (thermo per
 [../../references/thermo-subagent.md](../../references/thermo-subagent.md),
@@ -61,7 +65,8 @@ Detect mode (slice / PRD / bug-brief) per
 [../../references/mode-detection.md](../../references/mode-detection.md),
 then load the matching sub-file:
 
-- `TYPE == "PRD"` → load [prd.md](prd.md).
+- `TYPE == "PRD"` → load [prd.md](prd.md); in `review-loop`, scoped to
+  the PR per [its PR scope](prd.md#pr-scope-review-loop).
 - `TYPE == "bug-brief"` → load [bug-brief.md](bug-brief.md) (gates
   like PRD-mode, then iterates children running slice-mode logic).
 - `TYPE` starts with `slice` → load [slice.md](slice.md).

@@ -54,6 +54,7 @@ keeping the stubs would list every PRD decision twice.
 
 If the excerpt is non-empty, present it and ask for confirmation.
 Skip the commit silently when no qualifying entries exist.
+**[Coordinated](../../references/coordination.md):** `Kind: approval`, `Tier: coordinator`.
 
 ```markdown
 The following major decisions were extracted for permanent

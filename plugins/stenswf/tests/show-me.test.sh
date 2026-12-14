@@ -12,6 +12,7 @@
 set -uo pipefail
 
 HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+. "$HERE/lib/sandbox.sh"
 ENSURE="$HERE/../scripts/ensure-stenswf-dir.sh"
 
 PASS=0

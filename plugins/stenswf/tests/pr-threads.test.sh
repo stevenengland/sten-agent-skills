@@ -13,6 +13,7 @@
 set -uo pipefail
 
 HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+. "$HERE/lib/sandbox.sh"
 SCRIPTS="$HERE/../scripts"
 
 # shellcheck source=../scripts/extractors.sh
@@ -46,6 +47,7 @@ ME="$WORK/me"                     # the login `gh` is authenticated as
 PRCOMMENTS="$WORK/pr-comments"    # top-level PR comment bodies
 BRANCH="$WORK/local-branch"       # the working tree's branch
 LOCALSHA="$WORK/local-sha"        # the working tree's HEAD
+ISSUES="$WORK/issues.json"        # issue number -> {body, state, state_reason, subs}
 
 printf 'REVIEW_REQUIRED' > "$STATE"
 printf 'sha-base\n'      > "$HEADOID"
@@ -85,8 +87,12 @@ JSON
 cat > "$WORK/git" <<GITEOF
 #!/usr/bin/env bash
 case "\$*" in
-  "rev-parse --abbrev-ref HEAD") cat "$BRANCH" ;;
+  "rev-parse --abbrev-ref HEAD"|"branch --show-current") cat "$BRANCH" ;;
+  "ls-remote --exit-code --heads origin "*)   # branches on origin, one per line
+    grep -qx -- "\${!#}" "$WORK/remote-heads" 2>/dev/null || exit 2 ;;
   "rev-parse HEAD")              cat "$LOCALSHA" ;;
+  "rev-parse --show-toplevel")   mkdir -p "$WORK/top"; echo "$WORK/top" ;;
+  "-C "*" check-ignore "*)       exit 0 ;;
   # What the PR ref resolved to. Normally the PR head; the suite can point
   # it elsewhere to stand in for a ref that fetched the wrong commit.
   "rev-parse FETCH_HEAD")        cat "$WORK/fetched" 2>/dev/null || cat "$HEADOID" ;;
@@ -105,6 +111,9 @@ case "\$*" in
   "merge-base --is-ancestor "*)
     # Fast-forwardable exactly when the suite says so.
     [ -f "$WORK/diverged" ] && exit 1 || exit 0 ;;
+  "push -u origin "*)
+    [ -f "$WORK/push-fails" ] && exit 1; printf '%s\n' "\$*" >> "$WORK/pushed"
+    echo "branch '\${!#}' set up to track 'origin/\${!#}'." ;;   # git prints this to stdout
   "merge --ff-only "*)
     target=\${!#}; printf '%s\n' "\$target" > "$LOCALSHA" ;;
   *) echo "fake git: unhandled: \$*" >&2; exit 3 ;;
@@ -118,7 +127,7 @@ cat > "$WORK/gh" <<GHEOF
 STATE="$STATE"; POSTED="$POSTED"; REPLIED="$REPLIED"; RESOLVED="$RESOLVED"
 THREADS="$THREADS"; PAGE0="$PAGE0"; HEADOID="$HEADOID"; HEADREF="$HEADREF"
 CLOSES="$CLOSES"; WORK="$WORK"; AUTHOR="$AUTHOR"; ME="$ME"
-PRCOMMENTS="$PRCOMMENTS"
+PRCOMMENTS="$PRCOMMENTS"; ISSUES="$ISSUES"
 args="\$*"
 
 # Pull a named parameter out of the gh invocation (-f k=v / -F k=v).
@@ -127,12 +136,32 @@ flagval() { local want="\$1" prev=""; shift; for a in "\$@"; do [ "\$prev" = "\$
 
 case "\$1 \$2" in
   "repo view")
-    echo "octo-org octo-repo" ;;                       # owner name (-q)
+    case "\$args" in *defaultBranchRef*) echo main ;; *) echo "octo-org octo-repo" ;; esac ;;
   "api user")
     cat "\$ME" ;;
+  "api repos/"*)                         # one issue's body, title or sub-issue parent
+    n=\${2##*/}; f=body; case "\$args" in *.title*) f=title ;; esac
+    case "\$args" in
+      *state_reason*) jq -r --arg n "\$n" '.[\$n] | .state + ":" + (.state_reason // "")' "\$ISSUES" ;;
+      *parent_issue_url*) jq -r --arg n "\$n" '.[\$n].parent // "" | tostring
+        | if . == "" then . else "https://api.github.com/repos/o/r/issues/" + . end' "\$ISSUES" ;;
+      *) jq -r --arg n "\$n" --arg f "\$f" '.[\$n][\$f]' "\$ISSUES" ;;
+    esac ;;
+  "pr list")                    # open PRs as JSON; merged PRs of one head, counted
+    [ -f "\$WORK/prlist-fail" ] && { echo "HTTP 502" >&2; exit 1; }
+    case "\$args" in
+      *"--state merged"*) grep -cxF -- "\$(flagval --head "\$@")" "\$WORK/merged-heads" || : ;;
+      *) cat "\$WORK/open-prs.json" ;;
+    esac ;;
+  "api --paginate")                                    # a parent's sub-issues
+    [ -f "\$WORK/subs-fail" ] && exit 1; n=\${3%/sub_issues}; n=\${n##*/}
+    jq -c --arg n "\$n" '. as \$all | (.[\$n].subs // []) | map({number: ., state: \$all[tostring].state,
+      state_reason: \$all[tostring].state_reason})' "\$ISSUES" | jq -rc "\$(flagval --jq "\$@")" ;;
   "pr view")
     if printf '%s' "\$args" | grep -q 'reviewDecision'; then
       cat "\$STATE"
+    elif printf '%s' "\$args" | grep -q 'baseRefOid'; then
+      printf 'sha-merge-base %s\n' "\$(cat "\$HEADOID")"
     elif printf '%s' "\$args" | grep -q 'headRefName,headRefOid\|headRefOid,headRefName'; then
       printf '%s %s\n' "\$(cat "\$HEADREF")" "\$(cat "\$HEADOID")"
     elif printf '%s' "\$args" | grep -q 'headRefOid'; then
@@ -141,6 +170,10 @@ case "\$1 \$2" in
       cat "\$HEADREF"
     elif printf '%s' "\$args" | grep -q 'closingIssuesReferences'; then
       cat "\$CLOSES"
+    elif printf '%s' "\$args" | grep -q -- '--json url'; then
+      echo "https://github.com/o/r/pull/\$3"
+    elif printf '%s' "\$args" | grep -q -- '--json body'; then
+      [ -f "\$WORK/body-read-fails" ] && exit 1; cat "\$WORK/pr-body"
     elif printf '%s' "\$args" | grep -q 'author'; then
       cat "\$AUTHOR"
     elif printf '%s' "\$args" | grep -q 'comments'; then
@@ -153,6 +186,9 @@ case "\$1 \$2" in
       [ -f "$WORK/no-such-pr" ] && { echo "no pull requests found" >&2; exit 1; }
       echo "77"                                        # current-branch PR number
     fi ;;
+  "pr edit")
+    touch "\$WORK/edited"; cp "\$(flagval --body-file "\$@")" "\$WORK/pr-body"
+    echo "https://github.com/o/r/pull/\$3" ;;          # gh prints the URL to stdout
   "pr comment")
     flagval --body "\$@" >> "\$PRCOMMENTS"; echo >> "\$PRCOMMENTS" ;;
   "pr review")
@@ -232,6 +268,15 @@ assert_eq "fingerprint is stable across a line-shifting diff" "$fp_line10" "$fp_
 fp_other=$(fingerprint "src/foo.js" "function baz" "unchecked null deref")
 assert_ne "fingerprint discriminates distinct findings" "$fp_line10" "$fp_other"
 [ "${#fp_line10}" -ge 8 ] && ok "fingerprint is a non-trivial hash" || fail "fingerprint is a non-trivial hash"
+
+# --- cross-cutting finding: one site, one anchor, in any order ------------
+# A finding spanning several places is posted once, on the first site by
+# path then line, with the sorted symbol list as its anchor. Lines pick the
+# site; they never reach the hash, so a line shift or a reordering dedupes.
+x1=$(cross_anchor "src/b.sh:40:emit_out" "src/a.sh:90:read_out" "src/a.sh:12:set_out")
+x2=$(cross_anchor "src/a.sh:30:set_out" "src/b.sh:7:emit_out" "src/a.sh:95:read_out")
+assert_eq "cross_anchor picks the first site by path then line" "$x1" $'src/a.sh\t12\temit_out,read_out,set_out'
+assert_eq "cross_anchor's path and anchor survive a reorder and line shift" "$(cut -f1,3 <<<"$x2")" "$(cut -f1,3 <<<"$x1")"
 
 # --- add_thread embeds the fingerprint marker -----------------------------
 fp=$(fingerprint "src/foo.js" "function bar" "unchecked null deref")
@@ -416,6 +461,254 @@ printf '121\n122\n' > "$CLOSES"
 resolve_issue 77 >/dev/null 2>&1 && fail "resolve_issue fails on several linked issues" || ok "resolve_issue fails on several linked issues"
 printf '121\n' > "$CLOSES"
 
+# --- pr_context: one PR context for both loops ----------------------------
+fm() { printf '<!-- stenswf:v1\ntype: %s\nprd_ref: %s\n-->\nbody' "$1" "$2"; }
+jq -n --arg prd "$(fm PRD '')" --arg bb "$(fm bug-brief '')" \
+  --arg s53 "$(fm 'slice — AFK' 53)" --arg s60 "$(fm 'slice — AFK' 60)" --arg s63 "$(fm 'slice — AFK' 63)" \
+  --arg loose "$(fm 'slice — AFK' '')" '{
+  "53": {body: $prd, state: "open", subs: [54, 55, 56, 57, 58]},
+  "54": {body: $s53, state: "open"}, "55": {body: $s53, state: "open"},
+  "56": {body: $s53, state: "closed", state_reason: "completed"},
+  "57": {body: $s53, state: "closed", state_reason: "not_planned"},
+  "58": {body: $s53, state: "open"},
+  "60": {body: $bb, state: "open", subs: [61, 62]},
+  "61": {body: $s60, state: "open"}, "62": {body: $s60, state: "open"},
+  "63": {body: $prd, state: "open", title: "Unlinked"}, "64": {body: $s63, state: "open"},
+  "121": {body: $loose, state: "open"}
+}' > "$ISSUES"
+ctx() { pr_context 77 2>"$WORK/ctx.err"; }
+printf '54\n55\n' > "$CLOSES"
+assert_eq "pr_context resolves the shared PRD parent, SHAs and scope" \
+  "$(ctx | jq -c '[.base, .head, .parent, .mode, .target, .in_scope]')" \
+  '["sha-merge-base","sha-base",53,"prd",53,[54,55]]'
+assert_eq "pr_context reports every slice's delivery status" \
+  "$(ctx | jq -c '[.slices[] | "\(.number):\(.status)"]')" \
+  '["54:proposed","55:proposed","56:delivered","57:abandoned","58:not-in-pr"]'
+printf '53\n54\n55\n' > "$CLOSES"
+assert_eq "closing the PRD itself keeps it as the parent" \
+  "$(ctx | jq -c '[.parent, .mode, .in_scope]')" '[53,"prd",[53,54,55]]'
+printf '61\n62\n' > "$CLOSES"
+assert_eq "a bug-brief parent selects bug-brief mode" "$(ctx | jq -r .mode)" "bug-brief"
+
+printf '54\n55\n' > "$CLOSES"
+assert_eq "STENSWF_LOOP_TARGET may name a closed slice and keeps prd mode" \
+  "$(STENSWF_LOOP_TARGET=55 ctx | jq -c '[.target, .mode, .parent]')" '[55,"prd",53]'
+printf '61\n62\n' > "$CLOSES"
+assert_eq "a bug-brief child as target keeps bug-brief mode" \
+  "$(STENSWF_LOOP_TARGET=61 ctx | jq -c '[.target, .mode]')" '[61,"bug-brief"]'
+printf '54\n' > "$CLOSES"
+assert_eq "a single slice's parent as target keeps slice mode" \
+  "$(STENSWF_LOOP_TARGET=53 ctx | jq -c '[.target, .mode]')" '[53,"slice"]'
+printf '54\n55\n' > "$CLOSES"
+assert_eq "STENSWF_LOOP_TARGET may name the shared parent" "$(STENSWF_LOOP_TARGET=53 ctx | jq -r .target)" "53"
+STENSWF_LOOP_TARGET=58 ctx >/dev/null && fail "STENSWF_LOOP_TARGET outside the PR fails" || ok "STENSWF_LOOP_TARGET outside the PR fails"
+assert_match "and names the allowed set" "$(cat "$WORK/ctx.err")" "allowed: 54 55 53"
+assert_eq "a logging STENSWF_ISSUE is not a loop target" "$(STENSWF_ISSUE=58 ctx | jq -r .target)" "53"
+
+printf '54\n61\n' > "$CLOSES"
+ctx >/dev/null && fail "different parents fail" || ok "different parents fail"
+assert_match "with ROUTE_HEAVY naming issues and parents" "$(cat "$WORK/ctx.err")" \
+  "ROUTE_HEAVY: PR #77 closes issues of different parents (issue→parent: #54→53 #61→60)"
+
+printf '121\n' > "$CLOSES"
+assert_eq "a single closed issue resolves as today" \
+  "$(ctx | jq -c '[.target, .mode, .parent, .in_scope]')" '[121,"slice",null,[121]]'
+assert_eq "and resolve_issue still agrees" "$(resolve_issue 77)" "121"
+
+# --- prd_target: the branch and PR a slice ships on with prScope=prd -------
+# Issues as above, plus titles; PRD 53 has open slices 54, 55, 58.
+jq '."53".title = "One PR per PRD!"' "$ISSUES" > "$ISSUES.t" && mv "$ISSUES.t" "$ISSUES"
+tgt() { prd_target "$1" 2>"$WORK/tgt.err"; }
+# openpr <number> <head> <base> <closes...>: one open PR, appended to the list.
+openpr() { local n=$1 h=$2 b=$3; shift 3
+  jq --argjson n "$n" --arg h "$h" --arg b "$b" --args '. + [{number: $n, headRefName: $h, baseRefName: $b,
+    closingIssuesReferences: [$ARGS.positional[] | {number: tonumber}]}]' "$@" < "$WORK/open-prs.json" > "$WORK/open-prs.t" \
+    && mv "$WORK/open-prs.t" "$WORK/open-prs.json"; }
+printf 'main\n' > "$BRANCH"; echo '[]' > "$WORK/open-prs.json"; : > "$WORK/remote-heads"; : > "$WORK/merged-heads"
+assert_eq "the first slice of a PRD opens a PR on impl/<PRD>-<slug>" \
+  "$(tgt 54)" '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":null,"closes":[54]}'
+assert_eq "a slice with no prd_ref keeps slice scope (no output)" "$(tgt 121)" ""
+
+openpr 90 impl/53-one-pr-per-prd main 54; openpr 91 impl/530-x main 54
+openpr 92 impl/53-elsewhere main 121; openpr 93 impl/53-release release 54
+assert_eq "a later slice reuses the PRD's open PR and adds itself" \
+  "$(tgt 55)" '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":90,"closes":[55]}'
+echo '[]' > "$WORK/open-prs.json"; openpr 90 impl/53-one-pr-per-prd main 54 55
+assert_eq "the last open slice also closes the PRD" \
+  "$(tgt 58)" '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":90,"closes":[58,53]}'
+assert_eq "a slice already in the PR adds nothing" "$(tgt 55 | jq -c .closes)" '[]'
+
+openpr 94 impl/53-one-pr-per-prd-2 main 56
+tgt 55 >/dev/null && fail "two open PRs of one PRD are refused" || ok "two open PRs of one PRD are refused"
+assert_match "as ambiguous, naming both" "$(cat "$WORK/tgt.err")" "ROUTE_HEAVY: PRD #53 has several open PRs (#90 #94)"
+touch "$WORK/prlist-fail"
+tgt 55 >/dev/null && fail "a failed PR lookup is an error, not no PR" || ok "a failed PR lookup is an error, not no PR"
+rm "$WORK/prlist-fail"
+echo '[]' > "$WORK/open-prs.json"; openpr 95 impl/53-mixed main 54 61
+tgt 55 >/dev/null && fail "a PRD PR that also closes another parent's issue is refused" \
+  || ok "a PRD PR that also closes another parent's issue is refused"
+assert_match "with the same message as pr_context, plus the incoming slice" "$(cat "$WORK/tgt.err")" \
+  "ROUTE_HEAVY: PR #95 closes issues of different parents (issue→parent: #54→53 #61→60 #55→53)"
+
+# The incoming slice joins the PR only when it shares the closed issues' parent.
+cp "$ISSUES" "$ISSUES.saved"
+jq '."65" = {body: ."61".body, state: "open"} | ."53".subs += [65]' "$ISSUES.saved" > "$ISSUES"
+echo '[]' > "$WORK/open-prs.json"; openpr 90 impl/53-one-pr-per-prd main 65
+tgt 55 >/dev/null && fail "an incoming slice of another parent than the PR's issues is refused" \
+  || ok "an incoming slice of another parent than the PR's issues is refused"
+assert_match "naming both parents" "$(cat "$WORK/tgt.err")" "#65→60 #55→53"
+# A sub-issue parent that contradicts prd_ref is a conflict, not a choice.
+jq '."55".parent = 60' "$ISSUES.saved" > "$ISSUES"
+echo '[]' > "$WORK/open-prs.json"; openpr 90 impl/53-one-pr-per-prd main 54
+tgt 55 >/dev/null && fail "a slice whose sub-issue parent differs from its prd_ref is refused" \
+  || ok "a slice whose sub-issue parent differs from its prd_ref is refused"
+assert_match "naming both parents" "$(cat "$WORK/tgt.err")" \
+  "ROUTE_HEAVY: issue #55 is a sub-issue of #60, but its prd_ref names #53"
+echo '[]' > "$WORK/open-prs.json"
+tgt 55 >/dev/null && fail "and refused for the first slice too" || ok "and refused for the first slice too"
+printf '54\n55\n' > "$CLOSES"
+ctx >/dev/null && fail "pr_context refuses the same conflict" || ok "pr_context refuses the same conflict"
+jq '."55".parent = 53' "$ISSUES.saved" > "$ISSUES"
+openpr 90 impl/53-one-pr-per-prd main 54
+assert_eq "a sub-issue parent matching prd_ref still passes" \
+  "$(tgt 55)" '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":90,"closes":[55]}'
+mv "$ISSUES.saved" "$ISSUES"; printf '121\n' > "$CLOSES"
+
+echo '[]' > "$WORK/open-prs.json"; openpr 90 impl/53-one-pr-per-prd main 54 101 102 103 104 105 106 107 108 109
+tgt 55 >/dev/null && fail "an eleventh closing reference is refused" || ok "an eleventh closing reference is refused"
+assert_match "naming the merge and the rollover branch" "$(cat "$WORK/tgt.err")" \
+  "PR #90 already closes 10 issues; GitHub links at most ten — merge it, then the next slice opens the next free impl/53-one-pr-per-prd-<k>"
+echo '[]' > "$WORK/open-prs.json"; openpr 90 impl/53-old-runs main 54 101 102 103 104 105 106 107 108 109
+tgt 55 >/dev/null
+assert_match "a PR opened under an older title names the same rollover" "$(cat "$WORK/tgt.err")" \
+  "then the next slice opens the next free impl/53-one-pr-per-prd-<k>"
+echo '[]' > "$WORK/open-prs.json"; openpr 90 impl/53-one-pr-per-prd main 54 55 101 102 103 104 105 106 107
+tgt 58 >/dev/null && fail "the last slice needs room for the PRD as well" || ok "the last slice needs room for the PRD as well"
+
+echo '[]' > "$WORK/open-prs.json"; printf 'impl/53-one-pr-per-prd\nimpl/53-one-pr-per-prd-2\n' > "$WORK/remote-heads"
+assert_eq "after a merge the next slice rolls over to the first free -<k>" \
+  "$(tgt 55 | jq -r .branch)" "impl/53-one-pr-per-prd-3"
+: > "$WORK/remote-heads"; printf 'impl/53-one-pr-per-prd\n' > "$WORK/merged-heads"
+printf 'impl/53-one-pr-per-prd\n' > "$BRANCH"
+assert_eq "still checked out on a merged, deleted branch, the next slice rolls over" \
+  "$(tgt 55 | jq -r .branch)" "impl/53-one-pr-per-prd-2"
+: > "$WORK/merged-heads"
+
+printf 'impl/60-other\n' > "$BRANCH"
+tgt 54 >/dev/null && fail "another PRD's branch is refused" || ok "another PRD's branch is refused"
+assert_match "naming both PRDs" "$(cat "$WORK/tgt.err")" "slice #54 belongs to PRD #53, but impl/60-other belongs to PRD #60"
+printf 'impl/53-anything\n' > "$BRANCH"
+assert_eq "ownership comes from prd_ref, not the branch name" "$(tgt 55 | jq -r .branch)" "impl/53-anything"
+printf 'main\n' > "$BRANCH"; echo '[]' > "$WORK/open-prs.json"
+assert_eq "a slice never closes a PRD that has no sub-issues" "$(tgt 64 | jq -c .closes)" '[64]'
+printf '64\n' > "$CLOSES"
+assert_eq "pr_context reports a parent without sub-issues as slices unknown" "$(ctx | jq -c .slices)" "null"
+touch "$WORK/subs-fail"
+tgt 55 >/dev/null && fail "prd_target fails when sub-issues cannot be read" || ok "prd_target fails when sub-issues cannot be read"
+ctx >/dev/null && fail "pr_context fails when sub-issues cannot be read" || ok "pr_context fails when sub-issues cannot be read"
+rm "$WORK/subs-fail"
+printf 'feature-branch\n' > "$BRANCH"; printf '121\n' > "$CLOSES"
+EV="$WORK/evidence.md"; printf 'ran it\n' > "$EV"
+printf 'Why.\n\nCloses #54\n' > "$WORK/pr-body"
+closed=$(printf 'Why.\n\nCloses #54\n\n<!-- stenswf:evidence:55:start -->\n## Evidence — #55\n\nran it\n<!-- stenswf:evidence:55:end -->\nCloses #55\nCloses #53')
+prd_pr_close 90 55 "$EV" 55 53 >/dev/null
+assert_eq "prd_pr_close appends the slice's evidence and a Closes line per issue" "$(cat "$WORK/pr-body")" "$closed"
+prd_pr_close 90 55 "$EV" 55 53 >/dev/null
+assert_eq "a retry duplicates neither the evidence nor the Closes lines" "$(cat "$WORK/pr-body")" "$closed"
+printf 'ran it again\n' > "$EV"; prd_pr_close 90 55 "$EV" 55 53 >/dev/null
+assert_eq "a retry with new evidence replaces the slice's section in place" \
+  "$(cat "$WORK/pr-body")" "${closed/ran it/ran it again}"
+printf 'Why.\n\nCloses #54\nCloses #55\n' > "$WORK/pr-body"; prd_pr_close 90 55 "$EV" 55 >/dev/null
+assert_eq "an evidence-only retry still appends the missing evidence" "$(cat "$WORK/pr-body")" \
+  "$(printf 'Why.\n\nCloses #54\nCloses #55\n\n<!-- stenswf:evidence:55:start -->\n## Evidence — #55\n\nran it again\n<!-- stenswf:evidence:55:end -->')"
+# Evidence carrying its own `##` headings is one marked block, replaced whole.
+printf 'Why.\n\nCloses #54\n' > "$WORK/pr-body"
+printf 'other run\n' > "$EV"; prd_pr_close 90 58 "$EV" 58 >/dev/null
+printf 'old run\n\n## Validation\n\nold result\n' > "$EV"; prd_pr_close 90 55 "$EV" 55 >/dev/null
+printf 'new run\n\n## Validation\n\nnew result\n' > "$EV"; prd_pr_close 90 55 "$EV" 55 >/dev/null
+assert_eq "a retry replaces exactly the slice's marked block, headings and all" "$(cat "$WORK/pr-body")" \
+  "$(printf 'Why.\n\nCloses #54\n\n<!-- stenswf:evidence:58:start -->\n## Evidence — #58\n\nother run\n<!-- stenswf:evidence:58:end -->\nCloses #58\n\n<!-- stenswf:evidence:55:start -->\n## Evidence — #55\n\nnew run\n\n## Validation\n\nnew result\n<!-- stenswf:evidence:55:end -->\nCloses #55')"
+printf 'Why.\n\n<!-- stenswf:evidence:55:start -->\n## Evidence — #55\n\nCloses #54\n' > "$WORK/pr-body"
+rm -f "$WORK/edited"
+prd_pr_close 90 55 "$EV" 55 2>/dev/null && fail "an evidence block without its end marker is refused" \
+  || ok "an evidence block without its end marker is refused"
+[ ! -e "$WORK/edited" ] && ok "without editing the PR" || fail "without editing the PR"
+touch "$WORK/body-read-fails"; rm -f "$WORK/edited"; before=$(cat "$WORK/pr-body")
+prd_pr_close 90 58 "$EV" 58 2>/dev/null && fail "prd_pr_close fails when the body cannot be read" || ok "prd_pr_close fails when the body cannot be read"
+[ ! -e "$WORK/edited" ] && ok "and never edits the PR, despite evidence to add" || fail "and never edits the PR, despite evidence to add"
+assert_eq "so the PR body stays untouched" "$(cat "$WORK/pr-body")" "$before"
+rm "$WORK/body-read-fails"; : > "$WORK/pr-body"
+prd_pr_close 90 58 "$EV" 58 2>/dev/null && fail "an empty body read is refused" || ok "an empty body read is refused"
+[ ! -e "$WORK/edited" ] && ok "before any edit" || fail "before any edit"
+
+# --- the PRD-scope procedure: scope, checkout, push, merge wait -----------
+# prd_scope is prd_target behind the prScope switch; slice scope prints nothing.
+printf 'main\n' > "$BRANCH"; echo '[]' > "$WORK/open-prs.json"
+assert_eq "slice scope (the default) has no PRD target" "$(STENSWF_PR_SCOPE='' prd_scope 54)" ""
+assert_eq "prScope=prd resolves the slice's PRD target" \
+  "$(STENSWF_PR_SCOPE=prd prd_scope 54 | jq -c .)" '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":null,"closes":[54]}'
+STENSWF_PR_SCOPE=bogus prd_scope 54 2>/dev/null && fail "an invalid prScope fails" || ok "an invalid prScope fails"
+
+# blockers_unmet: a blocker is met when closed as completed or, with
+# prScope=prd, already closed by the open PR of the slice's PRD.
+assert_eq "a blocker closed as completed is met; open or not-planned ones are not" \
+  "$(blockers_unmet 55 56 57 54 | paste -sd' ' -)" "57 54"
+assert_eq "no blockers, nothing unmet" "$(blockers_unmet 55)" ""
+openpr 90 impl/53-one-pr-per-prd main 54
+assert_eq "in slice scope an open blocker on the PRD's PR is still unmet" "$(blockers_unmet 55 54)" "54"
+printf '54\n' > "$CLOSES"
+assert_eq "with prScope=prd a blocker the PRD's open PR closes is met" \
+  "$(STENSWF_PR_SCOPE=prd blockers_unmet 55 54 58 | paste -sd' ' -)" "58"
+touch "$WORK/prlist-fail"
+STENSWF_PR_SCOPE=prd blockers_unmet 55 54 >/dev/null 2>&1 && fail "a failed PR lookup fails blockers_unmet" \
+  || ok "a failed PR lookup fails blockers_unmet"
+rm "$WORK/prlist-fail"; echo '[]' > "$WORK/open-prs.json"; printf '121\n' > "$CLOSES"
+
+# prd_push joins an open PR; without one it leaves opening the PR to the caller.
+: > "$WORK/pushed"; printf 'Why.\n\nCloses #54\n' > "$WORK/pr-body"; printf 'impl/53-one-pr-per-prd\n' > "$BRANCH"
+assert_eq "with no open PR, prd_push pushes nothing and prints nothing" \
+  "$(prd_push '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":null,"closes":[54]}' 54 "$EV"):$(cat "$WORK/pushed")" ":"
+URL=$(prd_push '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":90,"closes":[55,53]}' 55 "$EV" 2>/dev/null)
+assert_eq "with an open PR, prd_push pushes the branch and prints only the PR's URL" \
+  "$(cat "$WORK/pushed")|$URL" "push -u origin impl/53-one-pr-per-prd|https://github.com/o/r/pull/90"
+assert_eq "and closes the slice's issues on it" "$(grep -c '^Closes #5[35]$' "$WORK/pr-body")" "2"
+# In a run, the push and the body edit are effects recorded through run_effect.
+RUN=$(bash "$HERE/../scripts/run-record.sh" run_start ship-light)
+prd_push '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":90,"closes":[55]}' 55 "$EV" "$RUN" >/dev/null 2>&1
+assert_eq "in a run, prd_push records its push and body edit as applied effects" \
+  "$(grep -c "^applied: $RUN/C[12] effect$" "$WORK/top/.stenswf/_runs/$RUN/state.md")" "2"
+touch "$WORK/push-fails"; : > "$WORK/edited.flag"; rm -f "$WORK/edited"
+prd_push '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":90,"closes":[58]}' 58 "$EV" >/dev/null 2>&1 \
+  && fail "a failed push fails prd_push" || ok "a failed push fails prd_push"
+[ ! -e "$WORK/edited" ] && ok "before the PR is edited" || fail "before the PR is edited"
+rm "$WORK/push-fails"; printf 'feature-branch\n' > "$BRANCH"
+
+# prd_waits: only the PR that closes the PRD, or closes ten issues, waits.
+T53='{"prd":53,"branch":"impl/53-x","pr":90,"closes":[58,53]}'
+printf '54\n55\n' > "$CLOSES"; prd_waits "$T53" && fail "a PR that leaves the PRD open does not wait" || ok "a PR that leaves the PRD open does not wait"
+printf '54\n53\n' > "$CLOSES"; prd_waits "$T53" && ok "the PR that closes the PRD waits" || fail "the PR that closes the PRD waits"
+seq 101 110 > "$CLOSES"; prd_waits "$T53" && ok "a PR closing ten issues waits" || fail "a PR closing ten issues waits"
+printf '121\n' > "$CLOSES"
+
+# prd_checkout, with real git: fast-forward a branch on origin, reuse a local
+# one, else branch from origin/<default>.
+(
+  PATH=${PATH#"$WORK:"}; G="$WORK/co"; mkdir -p "$G"; cd "$G" || exit 1
+  c() { git commit -q --allow-empty -m "$1"; }
+  git init -q --bare origin.git && git clone -q origin.git dev 2>/dev/null && cd dev
+  c A; git push -q origin HEAD:main 2>/dev/null; git checkout -q -b impl/53-x; c S1; git push -q origin impl/53-x 2>/dev/null
+  git clone -q "$G/origin.git" "$G/me" 2>/dev/null
+  c S2; git push -q origin impl/53-x 2>/dev/null; cd "$G/me" && git checkout -q main
+  prd_checkout '{"branch":"impl/53-x"}' main >/dev/null 2>&1 || echo "checkout failed"
+  echo "remote: $(git branch --show-current) $(git log -1 --format=%s)"
+  git checkout -q main; prd_checkout '{"branch":"impl/53-new"}' main >/dev/null 2>&1 || echo "checkout failed"
+  echo "new: $(git branch --show-current) $(git log -1 --format=%s)"
+  c L; git checkout -q main; prd_checkout '{"branch":"impl/53-new"}' main >/dev/null 2>&1 || echo "checkout failed"
+  echo "local: $(git branch --show-current) $(git log -1 --format=%s)"
+) > "$WORK/co.out" 2>&1
+assert_eq "prd_checkout fast-forwards to origin, branches from the default, reuses a local branch" \
+  "$(cat "$WORK/co.out")" "$(printf 'remote: impl/53-x S2\nnew: impl/53-new A\nlocal: impl/53-new L')"
+
 # --- assert_pr_branch guards the sole writer ------------------------------
 assert_pr_branch 77 >/dev/null 2>&1 && ok "assert_pr_branch passes on the PR's branch" || fail "assert_pr_branch passes on the PR's branch"
 printf 'some-other-branch\n' > "$HEADREF"
@@ -515,6 +808,26 @@ assert_eq "a resolved thread is visible to a later list" "$(disp_of RT_open)" "r
 assert_nomatch "list_open_threads drops the newly resolved thread" "$(list_open_threads 77)" "RT_open"
 assert_match "its fingerprint survives in the dedup set" "$(list_fingerprints 77)" "deadbeef0001"
 
+# --- pr_merge_base: the first pass starts where the PR branched ----------
+# Real git: D and E land on the default branch after the PR branched at B, and
+# this clone fetched before they did, so the base commit is not local yet.
+(
+  PATH=${PATH#"$WORK:"}; G="$WORK/mb"; mkdir -p "$G"; cd "$G" || exit 1
+  c() { git commit -q --allow-empty -m "$1"; }
+  git init -q --bare origin.git && git clone -q origin.git dev 2>/dev/null && cd dev
+  c A; c B; git push -q origin HEAD:main 2>/dev/null; git checkout -q -b feat; c F; c G; git push -q origin feat 2>/dev/null
+  git clone -q "$G/origin.git" "$G/rev" 2>/dev/null
+  git checkout -q main; c D; c E; git push -q origin main 2>/dev/null
+  BASE=$(git rev-parse main) HEAD_SHA=$(git rev-parse feat); cd "$G/rev"
+  MB=$(pr_merge_base "$BASE" "$HEAD_SHA") || { echo "pr_merge_base failed"; exit 1; }
+  git log --format=%s "$MB..$HEAD_SHA" | tr '\n' ' '
+) > "$WORK/mb.out" 2>&1
+assert_eq "the first-pass range holds the PR's commits, not D and E merged since" "$(cat "$WORK/mb.out")" "G F "
+
 # --- summary ---------------------------------------------------------------
+# macOS ships bash 3.2: no associative arrays in the scripts.
+assert_eq "no script needs bash 4 associative arrays" \
+  "$(grep -rlE '(local|declare|typeset) +-[a-zA-Z]*A' "$SCRIPTS" "$HERE/../skills" --include='*.sh')" ""
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

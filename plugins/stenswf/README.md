@@ -60,6 +60,7 @@ Contains three coordinated workflows plus always-on craft skills.
 | Lite slice, one-shot | `/stenswf:slice-e2e N` | chains both above | — | lite-eligible, walk away |
 | Slice corrective loop | `/stenswf:review N` | — | `/stenswf:apply N` | per-slice suggestions on staged diff |
 | PRD capstone | `/stenswf:review P` (PRD) | — | `/stenswf:apply P` (PRD) | post-delivery cleanup PR |
+| Coordinated run | `/stenswf:coordinate` | another session dispatches the skills above by SKILL.md path | — | a coordinator drives the workers |
 
 ---
 
@@ -82,6 +83,9 @@ narrow PRD-shaped artifact (`type: bug-brief`, `class: bug-brief`),
 with its own decision anchor and base SHA. See
 [references/bug-brief-class.md](references/bug-brief-class.md) and
 [references/out-of-scope-memory.md](references/out-of-scope-memory.md).
+A feature or refactor request exits to `prd-from-grill-me`; in a coordinated
+run it leaves a [triage handoff](references/coordination-triage.md#triage-handoff)
+that the PRD session reads instead of exploring again.
 
 ### Feature inception (idea → PRD → issues)
 
@@ -156,7 +160,9 @@ used anywhere.
 PRD-mode and bug-brief-mode `review` are **gated**: refuse to run
 while any child slice is still open (queried by body reference
 `"Parent PRD" "#N"`, not by labels). Close abandoned slices before
-re-running.
+re-running. `review-loop` and `apply-loop` instead take the mode from the
+[PR context](references/pr-conversation-loop.md#pr-context): PRD mode
+reviews only the PR's diff, ungated, and fixes on the PR branch.
 
 ### Choosing the right path
 
@@ -413,6 +419,11 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   ├── brevity-load.md
 │       │   ├── context-hygiene.md
 │       │   ├── decision-anchor-link.md
+│       │   ├── coordination.md          ← Core contract; on demand:
+│       │   ├── coordination-recovery.md ←   resume, replay policy
+│       │   ├── coordination-dispatch.md ←   SUBAGENT_REQUEST steps
+│       │   ├── coordination-triage.md   ←   triage handoff
+│       │   ├── coordination-monitor.md  ←   coordinator only
 │       │   ├── deliberation-loop.md
 │       │   ├── pr-ci-merge.md
 │       │   ├── feedback-log.md
@@ -429,6 +440,11 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   ├── reasoning-effects.md
 │       │   └── wayfinder-map.md
 │       ├── scripts/                     ← Shared executables
+│       │   ├── config.sh
+│       │   ├── run-record.sh
+│       │   ├── heartbeat.sh
+│       │   ├── base-ref.sh
+│       │   ├── repo-root.sh
 │       │   ├── log-issue.sh
 │       │   ├── inherit-decisions.sh
 │       │   ├── extractors.sh
@@ -468,6 +484,7 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   ├── codebase-design/
 │       │   ├── show-me/
 │       │   ├── visual-pr/
+│       │   ├── coordinate/
 │       │   └── brevity/
 │       └── README.md                    ← This file
 │
@@ -561,8 +578,8 @@ Claude Code discovers and loads it automatically. Reload if already running:
    Skip when the idea already fits a single PRD interview.
 1. **Capture the idea.** `/stenswf:grill-me` → shared understanding.
 2. **Write the PRD.** `/stenswf:prd-from-grill-me` → issue filed with
-   `type: PRD` front-matter; PRD base SHA recorded in front-matter
-   (`prd_base_sha`).
+   `type: PRD` front-matter; PRD base SHA (origin/<default-branch>) recorded
+   in front-matter (`prd_base_sha`).
 3. **Break it down.** `/stenswf:prd-to-issues` → vertical-slice issues,
    each with `type: slice — HITL|AFK|spike` front-matter.
 4. **For each slice:**
@@ -668,6 +685,47 @@ recomputes a sha256 over the issue body's `What to build` ∥
 ignored and `ship-light` proceeds from the issue body — no prompt, no
 deletion. The 4th section is absent (and so contributes nothing) on
 every slice the HITL escape hatch did not touch.
+
+## Coordinated runs
+
+A skill dispatched by a coordinator session runs **coordinated**: it never
+prompts, hands each checkpoint back as a tiered `DECISION_NEEDED`, ends a
+handover with a `NEXT_STEP` line, and a coordinated `ship` works every task
+inline as the run's one git writer. The coordinator loads
+[`/stenswf:coordinate`](skills/coordinate/SKILL.md). Contract:
+[references/coordination.md](references/coordination.md), whose core every
+worker reads, with recovery (resume and the default-deny
+[replay policy](references/coordination-recovery.md#replay-policy)),
+dispatch, triage-handoff and coordinator-only monitoring files read on
+demand; tiers:
+[decision-escalation](references/decision-escalation.md#checkpoint-tiers-coordinated-runs);
+rationale: [decision record](../../docs/stenswf/decisions/2026-12-13-coordinated-runs.md).
+
+## Policy configuration
+
+Personal settings live in git config section `stenswf` (the clone's, then
+your global one), never in a committed file. A non-empty `STENSWF_<KEY>`
+env var overrides both; with nothing set, stenswf behaves as before, apart
+from the [corrections](../../docs/stenswf/decisions/2026-12-13-coordinated-runs.md#corrections).
+Read them with `stenswf_config <key>` from [scripts/config.sh](scripts/config.sh).
+
+| Key | Values | Default | Env override |
+|---|---|---|---|
+| `publishPrBody` | `true`, `false` | `true` | `STENSWF_PUBLISH_PR_BODY` |
+| `publishIssueComment` | `true`, `false` | `true` | `STENSWF_PUBLISH_ISSUE_COMMENT` |
+| `publishTrailers` | `true`, `false` | `true` | `STENSWF_PUBLISH_TRAILERS` |
+| `idLabels` | `true`, `false` | `true` | `STENSWF_ID_LABELS` |
+| `ciMode` | `watch`, `final-only`, `skip` | `watch` | `STENSWF_CI_MODE` |
+| `baseRef` | any ref ([Base ref](references/coordination.md#base-ref)) | unset (read the working tree) | `STENSWF_BASE_REF` |
+| `prScope` | `slice`, `prd` | `slice` | `STENSWF_PR_SCOPE` |
+
+The publishing and `idLabels` keys apply in
+[scripts/publish-decisions.sh](scripts/publish-decisions.sh).
+`ciMode=final-only` leaves CI to `apply-loop`'s final watch of the converged
+head ([CI mode](references/pr-ci-merge.md#ci-mode)); stenswf never cancels a
+run, so give the workflow a `concurrency` group with `cancel-in-progress: true`.
+`prScope=prd` ships a PRD's slices on one branch and PR
+([PRD scope](references/pr-ci-merge.md#prd-scope)).
 
 ## Decision Anchor Contract
 
@@ -989,7 +1047,7 @@ Rules:
   lose exactly the decisions that are hardest to reconstruct — the
   Phase-1 interview calls. No PR exists yet at plan time, hence the
   comment.
-- **Render into `$PR_BODY_FILE` before `gh pr create`**, so the PR
+- **Append `pr-body` to `$PR_BODY_FILE` before `gh pr create`**, so the PR
   carries the block from its first render rather than needing a second
   API call.
 - **The upsert is idempotent.** It replaces its own

@@ -1,0 +1,49 @@
+# Coordination — recovery
+
+On demand from [coordination.md](coordination.md), which defines the
+envelopes: read this when a replacement worker resumes a run, or when a
+recovery step fails or parks.
+
+## Run record
+
+[scripts/run-record.sh](../scripts/run-record.sh) keeps the run's state in
+`.stenswf/_runs/<run>/state.md`, outside any issue tree, so it works before
+an issue exists (for example an inline brief in Phase 0). It holds the
+phase, the issue once known, one line per checkpoint (pending, answered,
+applied or parked), the dispatch directory while one is open and the pinned
+read SHA. Every write holds the run's lock and fails loudly; a failed write
+changes nothing. `checkpoint_question <id>` prints a checkpoint's question
+and context, so a replacement worker of an inline brief can re-ask it.
+
+## Resume
+
+The answer arrives as the next message to the same worker. If that worker is
+gone, the coordinator dispatches a replacement with the run ID. It first
+runs `checkpoint_replay <run>`, then reads `run_phase <run>`, resumes at
+that phase and accepts the matching answer, once. It reads an open dispatch
+directory from `run_dispatch <run>` and the read SHA from the run record.
+
+## Replay policy
+
+Bash cannot give exactly-once across external systems: default-deny bounds duplication, so a recoverable action must go through a handler.
+`checkpoint_replay` replays idempotent types (`push`, `pr_region`, `prd_pr_close`, `publish_pr`, `publish_issue`); verifiable ones (`pr_open`, `issue_create`) only when their check finds the effect missing.
+Any other type is never replayed: it parks (`parked:`, exit 3) for reconciliation, which the worker reports; once reconciled, `checkpoint_applied <id>`.
+A `redo:` line is an answer with local effects only: the worker redoes them, then runs `checkpoint_applied <id>`.
+
+| Type | Kind | Key and arguments | Check |
+|---|---|---|---|
+| `push` | idempotent | `<branch>` | — |
+| `pr_region` | idempotent | `<pr> <region> <description>` | — |
+| `prd_pr_close` | idempotent | `<pr> <slice> <evidence-file> <issue>...` | — |
+| `publish_pr` | idempotent | `<issue> <pr>` | — |
+| `publish_issue` | idempotent | `<issue>` | — |
+| `pr_open` | verifiable | `<head> <base> <title> <body-file>` | a PR exists for `<head>` |
+| `issue_create` | verifiable | `<key> <title> <body-file>` | an issue carries `<key>` |
+
+A check that cannot read the existing state fails and acts on nothing.
+
+## Park
+
+A coordinator that cannot obtain an answer parks the checkpoint through
+decision-escalation's PARK. Without an issue, it first creates the plain
+intake issue that the skill's unattended inline-brief path uses.

@@ -19,6 +19,7 @@ PR state.
 
 Runs in a **fresh session**, not the orchestrator parent. If your
 harness cannot spawn one, `/clear` (or equivalent) and reload manually.
+**[Coordinated](../../references/coordination.md):** it runs inline in this session, the run's one git writer.
 
 **Inputs:**
 
@@ -78,11 +79,13 @@ git commit -m "refactor(<scope>): post-implementation refactor for #$ARGUMENTS" 
            -m "$(printf 'Refs: #%s\n%s' "$ARGUMENTS" "$DEC")"
 ```
 
-Mark manifest:
+Mark the manifest only once the pass ran; a skipped pass stays pending.
+`sha` is the commit that holds it: the refactor commit, or the HEAD it
+reviewed when it changed nothing, with `REPORT` saying so in one line:
 
 ```bash
-jq --arg sha "$(git rev-parse HEAD)" \
-  '.refactor_pass.status="done" | .refactor_pass.sha=$sha' \
+jq --arg sha "$(git rev-parse HEAD)" --arg r "${REPORT:-}" \
+  '.refactor_pass |= (.status="done" | .sha=$sha | if $r == "" then . else .report=$r end)' \
   .stenswf/$ARGUMENTS/manifest.json > /tmp/m.json \
   && mv /tmp/m.json .stenswf/$ARGUMENTS/manifest.json
 ```
@@ -130,9 +133,12 @@ Then work through `$RS`:
   justified absence in PR body.
 - **Self-report Checklist:** execute each item.
 
+Mark the manifest only once the pass ran; `sha` is the HEAD it reviewed and
+`REPORT` names any justified absence:
+
 ```bash
-jq --arg sha "$(git rev-parse HEAD)" \
-  '.review_step.status="done" | .review_step.sha=$sha' \
+jq --arg sha "$(git rev-parse HEAD)" --arg r "${REPORT:-}" \
+  '.review_step |= (.status="done" | .sha=$sha | if $r == "" then . else .report=$r end)' \
   .stenswf/$ARGUMENTS/manifest.json > /tmp/m.json \
   && mv /tmp/m.json .stenswf/$ARGUMENTS/manifest.json
 ```
@@ -140,7 +146,8 @@ jq --arg sha "$(git rev-parse HEAD)" \
 ## Phase 4 — PR, CI Loop, Merge Wait
 
 Run the shared PR+CI+merge procedure with `CI_MAX_CYCLES=3` and
-`WAIT_FOR_MERGE=yes`. Full recipe:
+`WAIT_FOR_MERGE=yes`; the CI loop runs per
+[CI mode](../../references/pr-ci-merge.md#ci-mode). Full recipe:
 [../../references/pr-ci-merge.md](../../references/pr-ci-merge.md).
 
 **PR body — built by `visual-pr`.** Write the evidence sections to
@@ -149,14 +156,17 @@ Run the shared PR+CI+merge procedure with `CI_MAX_CYCLES=3` and
 
 - `## Lint escapes` — every `lint-escape` action, with its rationale.
 - `## Review-step absences` — each justified Review-Step absence.
+- `## Validation` — each [approved verification decision](../../references/behavior-change-signal.md#no-meaningful-automated-test).
 
 Then Load `visual-pr` in body-only mode with these inputs:
 
 - issue context: `.stenswf/$ARGUMENTS/concept.md`
 - base ref: `origin/$DEFAULT` — the PR's target (`DEFAULT` is the repository's default branch, as in pr-ci-merge.md), never the execution checkpoint in `manifest.json`
 - evidence: `.stenswf/$ARGUMENTS/pr-evidence.md`
-- closing line: `Closes #$ARGUMENTS`
-- output: `.stenswf/$ARGUMENTS/pr-description.md`
+- closing line: `Closes #$ARGUMENTS`; in
+  [PRD scope](../../references/pr-ci-merge.md#prd-scope) one per `.closes[]`
+- output: `.stenswf/$ARGUMENTS/pr-description.md`; with an open PRD-scope PR,
+  the region only ([refreshed](../../references/pr-ci-merge.md#push-and-open-pr) after the push)
 
 visual-pr writes the one-sentence **Why the change**, **Special things to
 note** and the **Change outline** (the change actually delivered) inside
@@ -166,7 +176,7 @@ its marker region and appends the evidence byte for byte. Point
 
 ```bash
 PR_BODY_FILE=".stenswf/$ARGUMENTS/pr-description.md"
-bash ../../scripts/publish-decisions.sh render "$ARGUMENTS" >> "$PR_BODY_FILE"
+bash ../../scripts/publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
 ```
 
 `.stenswf/` is gitignored and Phase 5 archives it, so this block plus
@@ -196,12 +206,16 @@ wrap-up would go stale the moment an entry is superseded. Run it either
 side of the archive below — the script resolves the anchor
 live-or-archived.
 
-Archive the local plan tree:
+Archive the local plan tree, unless the
+[merge wait](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only) was
+deferred (then skip to the feedback ping), with every other slice the PR closes:
 
 ```bash
 DATE=$(date +%Y-%m-%d)
 mkdir -p .stenswf/.archive
 mv ".stenswf/$ARGUMENTS" ".stenswf/.archive/$ARGUMENTS-$DATE"
+for n in $(gh pr view --json closingIssuesReferences -q '.closingIssuesReferences[].number'); do
+  [ ! -f ".stenswf/$n/manifest.json" ] || mv ".stenswf/$n" ".stenswf/.archive/$n-$DATE"; done
 ```
 
 If this was the last open slice of a parent PRD:

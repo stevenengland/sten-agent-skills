@@ -14,6 +14,29 @@ to write a test follows from the AC tag, not from this skill. See
 PRD-mode reviews an entire delivered PRD: the union of all merged
 slices since the PRD was recorded. Strategic review, not per-file.
 
+## PR scope (review-loop)
+
+In `review-loop`, PRD mode reviews one PR, read from its
+[PR context](../../references/pr-conversation-loop.md#pr-context) `$CTX`.
+These rules replace Steps 0–3 and Axis 1's anchor loop; Axes 1–5 and the
+findings otherwise run as written.
+
+- **Diff.** The loop's delta from the merge-base to the PR head,
+  never `prd_base_sha..HEAD`. No open-slice gate.
+- **Context.** The parent PRD body (`/tmp/rl-prd-$PR.md`) and the delivered
+  slices, for cross-slice coherence.
+- **Out of scope.** A `not-in-pr` slice is marked "not in this PR" in the
+  coverage matrix, which is not a finding. Abandoned slices leave the review.
+- **Full-delivery gate.** Only when the PR closes the parent
+  (`jq -e '.parent as $p | .in_scope | index($p)'`): each slice from
+  `jq -r '.slices[] | select(.status == "not-in-pr") | .number'` is a
+  **High** alignment finding. Null `.slices` (slices unknown) is itself a
+  **High** finding, "slices unknown".
+- **Output.** The PR threads are the record: Step 5 writes no
+  `prd-review.xml`, which neither loop reads.
+- **Decisions.** Axis 1 reads the anchors of
+  `jq -r '.slices[] | select(.status == "delivered" or .status == "proposed") | .number'`.
+
 ## Step 0 — Strict gating
 
 Refuse to run while any slice of this PRD is still open:

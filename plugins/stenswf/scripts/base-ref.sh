@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Pinned reads. Source it, or run `base-ref.sh <function> <args>`.
+# Contract: plugins/stenswf/references/coordination.md#base-ref.
+#
+#   integration_base  print the SHA of origin/<default-branch> (prd_base_sha, triage's base)
+#   base_ref [<run> [<ref>]]
+#                     print the read SHA: the run's recorded one, else <ref>,
+#                     else STENSWF_BASE_REF, else stenswf.baseRef, else
+#                     origin/<default-branch> (recorded in the run); exit 1
+#                     naming a missing ref
+#   base_tree <sha>   print an export of <sha>, cached per SHA under
+#                     ${TMPDIR:-/tmp}; writes no git state
+
+BR_HOME=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+
+_br_sha() {
+  git rev-parse --verify --quiet "$1^{commit}" || {
+    echo "base_ref: ref '$1' does not exist" >&2; return 1; }
+}
+
+integration_base() {
+  local d
+  d=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null) || d=""
+  d=${d#origin/}
+  [ -n "$d" ] || d=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name 2>/dev/null) || d=""
+  [ -n "$d" ] || { echo "base_ref: cannot resolve the default branch" >&2; return 1; }
+  _br_sha "origin/$d"
+}
+
+base_ref() {
+  local run=${1:-} ref=${2:-} sha=""
+  [ -z "$run" ] || sha=$(bash "$BR_HOME/run-record.sh" run_read_sha "$run") || return 1
+  [ -z "$sha" ] || { printf '%s\n' "$sha"; return; }
+  [ -n "$ref" ] || ref=$(bash "$BR_HOME/config.sh" baseRef) || return 1
+  if [ -n "$ref" ]; then sha=$(_br_sha "$ref"); else sha=$(integration_base); fi || return 1
+  [ -z "$run" ] || bash "$BR_HOME/run-record.sh" run_read_sha "$run" "$sha" || return 1
+  printf '%s\n' "$sha"
+}
+
+base_tree() {
+  local sha dir tmp
+  sha=$(_br_sha "${1:?usage: base_tree <sha>}") || return 1
+  dir="${TMPDIR:-/tmp}/stenswf-base-$sha"
+  if [ ! -d "$dir" ]; then
+    tmp=$(mktemp -d "$dir.XXXXXX") || return 1
+    # A throwaway index, not git archive, which drops export-ignore paths.
+    ( . "$BR_HOME/repo-root.sh" && cd "$STENSWF_TOP" && export GIT_INDEX_FILE="$tmp.idx" \
+      && git read-tree "$sha" && git checkout-index -a --prefix="$tmp/" ) || { rm -rf "$tmp" "$tmp.idx"; return 1; }
+    rm -f "$tmp.idx"
+    # Publish by rename; when a concurrent export won, mv nests ours, so drop it.
+    mv "$tmp" "$dir" 2>/dev/null
+    rm -rf "$tmp" "$dir/${tmp##*/}"
+  fi
+  printf '%s\n' "$dir"
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  case "${1:-}" in
+    base_ref|base_tree|integration_base) "$@" ;;
+    *) echo "usage: base-ref.sh base_ref|base_tree <sha>|integration_base" >&2; exit 2 ;;
+  esac
+fi

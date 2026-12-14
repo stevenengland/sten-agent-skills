@@ -34,7 +34,10 @@ four-line block, nothing else between blocks:
   severity: high | medium | low
   what: <one line — the structural problem>
   why: <one line — maintainability cost, or the code-judo move that removes it>
-  evidence: <file:line(s)>
+  evidence: <path:line(s) — repo path, line in the file at the reviewed head>
+
+Cite the line where it sits in the file at the reviewed head SHA (the
+diff's new side), never a line number inside the patch at <DIFF_PATH>.
 
 Severity rule:
 - high   — presumptive blockers: a file crosses 1000 lines due to this diff;

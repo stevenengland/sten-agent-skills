@@ -16,6 +16,7 @@
 # The plugin root, resolved from this file's own location so the
 # bootstrap can name an installed skill without a hardcoded layout.
 _DELIB_HOME=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]:-.}")/.." 2>/dev/null && pwd -P)
+. "$_DELIB_HOME/scripts/repo-root.sh" || return 1
 
 _DELIB_TERMINAL=' agreed parked escalated cancelled '
 
@@ -224,13 +225,14 @@ delib_bootstrap() {
 }
 
 # Whether `review-loop` can be the peer: the user opted in to a shared
-# checkout, and the reviewer's own state file is present in this tree.
-#   delib_pr_peer_ready <issue>
+# checkout, and the reviewer's own state file for this PR is in this tree.
+#   delib_pr_peer_ready <issue> <pr>
 delib_pr_peer_ready() {
+  local f=".stenswf/$1/pr-$2/loop-state.reviewer.json"
   [ "${STENSWF_DELIB_SHARED_CHECKOUT:-}" = 1 ] || {
     _delib_err "STENSWF_DELIB_SHARED_CHECKOUT is not 1 — review-loop is not known to share this checkout"; return 1; }
-  [ -f ".stenswf/$1/loop-state.reviewer.json" ] || {
-    _delib_err "no .stenswf/$1/loop-state.reviewer.json here — review-loop is not running in this checkout"; return 1; }
+  [ -f "$f" ] || {
+    _delib_err "no $f here — review-loop is not running in this checkout"; return 1; }
 }
 
 # The `## Refs` paths of a proposal, one per line, normalised: list

@@ -19,6 +19,7 @@
 _WF_HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=./extractors.sh
 . "$_WF_HERE/extractors.sh"
+. "$_WF_HERE/repo-root.sh" || return 1
 
 # Repository owner and name, space-separated. Internal helper.
 _wf_repo() {

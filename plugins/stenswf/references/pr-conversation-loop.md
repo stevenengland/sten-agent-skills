@@ -61,7 +61,7 @@ loops safe to run in separate harnesses against the same PR.
 
 **GitHub is authoritative.** Everything the two loops need to agree on —
 which findings exist, which are handled, how — is readable from the PR
-itself via `list_threads`. `.stenswf/<issue>/loop-state.<role>.json` is a
+itself via `list_threads`. `.stenswf/<issue>/pr-<pr>/loop-state.<role>.json` is a
 **disposable cache**: deleting it may cost a pass's worth of work, never
 correctness. Neither loop may depend on it for a decision it could not
 re-derive from GitHub, because the other loop runs in a different harness
@@ -73,7 +73,8 @@ and cannot see it.
 path would merge both loops' bumps into one counter and trip
 `LOOP_MAX_CYCLES` on a count neither loop reached alone. Nothing enforces
 the "no shared working tree" premise above, and `$STATE` is a relative
-path, so one checkout running both harnesses is all it takes.
+path, so one checkout running both harnesses is all it takes. **The
+directory carries the PR**, so two PRs of one PRD never share state.
 
 The consequence is that **every pass is idempotent**. Re-listing a thread
 that is already handled, re-verifying a finding already fixed, or
@@ -122,6 +123,13 @@ disposition:
 `pr-threads.sh`: a 12-hex-char `sha256` over `path`, a stable code
 **anchor** (a symbol name or normalised snippet — **never a line
 number**), and the finding **message**, joined by `\x1f`.
+
+**A cross-cutting finding** (one finding across several places, e.g.
+dynamic-scope out-params shared by two helpers) gets one thread, not one
+per site. `cross_anchor <path>:<line>:<symbol>...` picks its site — the
+first by path, then line — and its anchor: the sites' symbols, sorted,
+deduplicated and joined by commas. Fingerprint that path and anchor, and
+post at that site's line; the line never enters the hash.
 
 Excluding the line number is deliberate: the same finding keeps the
 same fingerprint across a line-shifting diff, so a delta re-review that
@@ -306,6 +314,36 @@ GitHub has already resolved the link, so this handles every closing
 keyword and the qualified `owner/repo#123` form that a regex over the
 body would miss. Zero or several matches are **errors** — the function
 fails loudly rather than picking one and writing to the wrong issue.
+
+### PR context
+
+`pr_context <pr>` resolves identity, scope and delivery status once, into
+one JSON object both loops read:
+
+```json
+{"pr":77,"base":"<sha>","head":"<sha>","target":53,"mode":"prd","parent":53,
+ "in_scope":[54,55],"slices":[{"number":54,"status":"proposed"}]}
+```
+
+- `in_scope` is the issues the PR closes. A slice's parent is its
+  `prd_ref`; a PRD or bug-brief is its own parent. Several closed issues
+  must share one parent, which is the target; different parents fail with
+  `ROUTE_HEAVY` naming each `#issue→parent`. One closed issue is the
+  target, as with `resolve_issue`.
+- `STENSWF_LOOP_TARGET` (not the logging `STENSWF_ISSUE`) overrides the
+  target when it names a closed issue or their parent; any other value fails
+  and names the allowed set.
+- `mode` is the PR's: the parent's (`prd` or `bug-brief`) when it closes
+  several issues, else the closed issue's. The target never changes it.
+- `slices` lists the parent's sub-issues: closed as not planned is
+  `abandoned`, other closed is `delivered`, open and in scope is
+  `proposed`, other open is `not-in-pr`. It is `null` when the parent has
+  no sub-issues: the slices are unknown.
+
+Both loops dispatch on `mode`: `prd` runs PRD mode scoped to the PR
+([review](../skills/review/prd.md#pr-scope-review-loop),
+[apply](../skills/apply/prd.md#in-apply-loop)), `bug-brief` runs slice
+mode on each child the PR closes, `slice` runs slice mode.
 
 **Guard the branch** — `assert_pr_branch <pr>` compares
 `git rev-parse --abbrev-ref HEAD` against the PR's `headRefName` and

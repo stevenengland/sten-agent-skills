@@ -12,6 +12,8 @@ of the [CI loop](#ci-loop) only.
 | `CI_MAX_CYCLES` | 3 | 2 | 3 |
 | `WAIT_FOR_MERGE` | yes | no | yes |
 | `PR_TITLE` | from task | `<type>(<scope>): <subject> (#$ARGUMENTS)` | `PRD #$ARGUMENTS cleanup — capstone findings` |
+
+In [PRD scope](#prd-scope) the PR is titled after the PRD, `<type>(<scope>): <PRD title> (#<PRD>)`.
 | `PR_BODY_FILE` | see caller | see caller | see caller |
 
 `PR_BODY_FILE` is a **path**, not the body text — `gh pr create` below
@@ -24,10 +26,10 @@ Every caller appends the rendered decision block to `$PR_BODY_FILE`
 render instead of needing a follow-up edit:
 
 ```bash
-bash ../../scripts/publish-decisions.sh render "$ARGUMENTS" >> "$PR_BODY_FILE"
+bash ../../scripts/publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
 ```
 
-Empty anchor → nothing appended. Refreshes after the PR exists go
+Empty anchor or `publishPrBody=false` → nothing appended. Refreshes after the PR exists go
 through `publish-decisions.sh pr <issue> <pr>`, which upserts in place.
 Rules: [decision-anchor-link.md](decision-anchor-link.md).
 
@@ -78,9 +80,63 @@ that will actually ship:
    verify: `git diff "$BASE_SHA" HEAD` is the candidate you checked
    and `git status` shows no intended change left out.
 
+## PRD scope
+
+With `stenswf_config prScope` = `prd`, a slice with a `prd_ref` ships on its
+PRD's branch and PR; otherwise nothing below applies. `prd_target`
+(`../../scripts/pr-threads.sh`) resolves `{prd, branch, pr, closes}`: the
+PRD's open PR (an `impl/<PRD>-*` PR into the default branch that closes the PRD
+or a slice of it) or a new `impl/<PRD>-<slug>[-<k>]`, never a branch whose PR
+merged, and the issues this slice
+adds to its closing references: itself, plus the PRD once no other slice is
+open (never when the PRD has no sub-issues), so the PRD's last PR closes it.
+The PR still targets the default branch, the only one whose closing keywords
+GitHub reads. It refuses another PRD's branch and an eleventh closing
+reference (GitHub links at most ten), several open PRs of the PRD, and a PR
+that also closes another parent's issue (the check `pr_context` shares), each
+with a `ROUTE_HEAVY` message before any checkout or push.
+
+Establish the branch in place of the caller's slice-scope one. `prd_scope`
+prints the target in PRD scope and nothing otherwise; `prd_checkout`
+fast-forwards the branch to origin, reuses a local one or branches from
+`origin/$DEFAULT`:
+
+```bash
+source ../../scripts/pr-threads.sh
+T=$(prd_scope "$ARGUMENTS") || exit 1
+[ -z "$T" ] || { BR=$(jq -r .branch <<<"$T") && prd_checkout "$T" "$DEFAULT"; } || exit 1
+```
+
+The PR body's closing lines are one `Closes #<n>` per `.closes[]`. With an
+open PR (`.pr`), the push step below appends them with `prd_pr_close` and
+opens no PR; that PR's decision block stays the first slice's, and the slice
+adds its own [evidence](behavior-change-signal.md#no-meaningful-automated-test)
+as a `## Evidence — #<slice>` section in the same guarded edit (replaced on
+retry; a failed or empty body read aborts before any edit).
+
 ## Push and open PR
 
-Pass the [delivery checkpoint](#delivery-checkpoint) first.
+Pass the [delivery checkpoint](#delivery-checkpoint) first. In
+[PRD scope](#prd-scope), re-run the `T=` line above first (it is
+idempotent); with an open PR, `prd_push` pushes, runs `prd_pr_close` and
+prints the PR's URL. The push, the PR and the body edits are the run's
+[effects](coordination.md#intake) (`$RUN` is empty outside a coordinated run):
+
+```bash
+PR_URL=""; [ -z "${T:-}" ] || PR_URL=$(prd_push "$T" "$ARGUMENTS" ".stenswf/$ARGUMENTS/pr-evidence.md" "${RUN:-}") || exit 1
+```
+
+With an open PR the slice's description covers the whole PR: visual-pr writes
+only `pr-region.md`, from `git diff "origin/$DEFAULT...HEAD"`, and skips its
+compose (`prd_push` already added the evidence). The refresh keeps every
+evidence block and `Closes` line, and saves the PR body as `pr-description.md`:
+
+```bash
+[ -z "$PR_URL" ] || bash ../../scripts/run-record.sh run_effect "${RUN:--}" pr_region "$(jq -r .pr <<<"$T")" \
+  ".stenswf/$ARGUMENTS/pr-region.md" ".stenswf/$ARGUMENTS/pr-description.md" >/dev/null || exit 1
+```
+
+When `$PR_URL` is still empty:
 
 ```bash
 set -euo pipefail
@@ -90,26 +146,19 @@ BR=$(git branch --show-current)
   echo "ROUTE_HEAVY: refusing to push to default branch ($DEFAULT)"
   exit 1
 }
-git push -u origin "$BR" || {
+EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"
+$EFFECT push "$BR" >/dev/null || {
   echo "ROUTE_HEAVY: git push failed (network or branch protection rejected)"
   exit 1
 }
-PR_URL=$(gh pr create --base "$DEFAULT" --title "$PR_TITLE" --body-file "$PR_BODY_FILE") || {
+$EFFECT pr_open "$BR" "$DEFAULT" "$PR_TITLE" "$PR_BODY_FILE" >/dev/null || {
   echo "ROUTE_HEAVY: gh pr create failed"
   exit 1
 }
-[ -n "$PR_URL" ] || {
-  echo "ROUTE_HEAVY: gh pr create returned empty url"
-  exit 1
-}
-# Round-trip validate: $PR_URL must resolve to a real PR via the host CLI.
-# Host-agnostic in spirit: swap `gh pr view` when adding glab/gitea adapters.
-RESOLVED=$(gh pr view "$PR_URL" --json url -q .url 2>/dev/null) || {
-  echo "ROUTE_HEAVY: pr url did not resolve to a PR ($PR_URL)"
-  exit 1
-}
-[ "$RESOLVED" = "$PR_URL" ] || {
-  echo "ROUTE_HEAVY: pr url mismatch (got=$RESOLVED expected=$PR_URL)"
+# $PR_URL comes from the host CLI, never from create's output, which a
+# replayed or skipped pr_open does not print.
+PR_URL=$(gh pr view "$BR" --json url -q .url 2>/dev/null) && [ -n "$PR_URL" ] || {
+  echo "ROUTE_HEAVY: no PR resolves for $BR"
   exit 1
 }
 ```
@@ -123,6 +172,30 @@ Record the PR URL in manifest when a manifest exists:
 jq --arg u "$PR_URL" '.pr.status="open" | .pr.url=$u' \
   "$D/manifest.json" > /tmp/m.json && mv /tmp/m.json "$D/manifest.json"
 ```
+
+## CI mode
+
+`stenswf_config ciMode` (`../../scripts/config.sh`) sets how much CI is watched:
+
+| Mode | `ship`, `ship-light` | `apply-loop` |
+|---|---|---|
+| `watch` (default) | the [CI loop](#ci-loop) | unchanged |
+| `final-only` | no CI loop; the report says CI is watched by `apply-loop` | after convergence, `final_checks "$PR" <head>` (`../../scripts/pr-threads.sh`) |
+| `skip` | no CI loop | no watch |
+
+`final_checks "$PR" <head> [<deferred>...]` watches the converged head's
+required checks and each deferred CI-only check from a `tests:` line
+([CI loop](#ci-loop)). Only `ci-green` is green: every one concluded success
+on that head. Otherwise report the outcome as is: `ci-failed <checks>` (the
+failure outcome, naming them), `ci-unconfirmed <check: state>` (pending,
+skipped, neutral or missing; nothing failed, nothing is confirmed),
+`ci-no-checks` (no required and no deferred check: nothing to confirm),
+`ci-discarded` when the head moved (drop the result), or `ci-unknown <reason>`
+when the checks cannot be read. With `skip`, stenswf never reports green:
+every final report says `CI is left to the caller` and lists the deferred
+checks as unconfirmed, and completion waits for the coordinator to confirm
+them. No mode cancels a workflow run; superseded runs are the
+workflow's `concurrency` to cancel.
 
 ## CI loop
 
@@ -188,6 +261,14 @@ before exit.
 
 ## Merge wait (`WAIT_FOR_MERGE=yes` only)
 
+In [PRD scope](#prd-scope), only the slice whose PR closes the PRD or now
+closes ten issues waits; any other slice returns `PR_OPENED` and defers its
+archive to the slice that waits. Re-run the `T=` line first, then:
+
+```bash
+[ -z "${T:-}" ] || prd_waits "$T" || WAIT_FOR_MERGE=no
+```
+
 ```bash
 while true; do
   state=$(gh pr view --json state -q .state)
@@ -212,6 +293,9 @@ PR_OPENED <pr-url>       # callers with WAIT_FOR_MERGE=no (ship-light)
 CI_BLOCKER <pr-url>
 ROUTE_HEAVY: <one-sentence reason>
 ```
+
+**[Coordinated](coordination.md):** `ship` and `ship-light` end with
+`NEXT_STEP: /stenswf:review-loop <pr-url>` after `PR_OPENED` or `CI_BLOCKER`.
 
 `<pr-url>` MUST be the `$PR_URL` validated above via `gh pr view`
 round-trip. Do not emit an envelope if `$PR_URL` is unset.

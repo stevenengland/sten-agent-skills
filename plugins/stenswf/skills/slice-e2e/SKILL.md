@@ -29,6 +29,8 @@ slice-e2e makes no technical calls itself; the dispatched `plan-light` /
 [../../references/decision-weighting.md](../../references/decision-weighting.md)
 (quality over build cost).
 
+**Coordinated:** heartbeat as `driver` per [coordination](../../references/coordination.md#heartbeat) (waits: each dispatched subagent).
+
 Pipeline for slice issue $ARGUMENTS:
 
 0. Below `standard/medium`: print the `BLOCKED: tier` line and exit.
@@ -43,7 +45,8 @@ Pipeline for slice issue $ARGUMENTS:
    [../../references/hitl-escape-hatch.md](../../references/hitl-escape-hatch.md))
    — then re-running `slice-e2e`. `slice-e2e` itself stays unattended and
    never runs the hatch.
-4. On `PARKED` from either phase: surface the parked decision and where the
+4. On `BLOCKED: blocked by #<n>` from either phase: print it and exit.
+5. On `PARKED` from either phase: surface the parked decision and where the
    tension lives (PR body, or an issue comment if no PR exists, plus a pending
    `parked` anchor in `decisions.md`), tell the user to resume when available,
    exit.
@@ -91,10 +94,12 @@ TYPE=$(get_fm type /tmp/slice-$ARGUMENTS.md)
 
 Dispatch the `plan-light` worker at `standard/medium` per
 [subagent-tiers.md](../../references/subagent-tiers.md). Message template
-(paste verbatim):
+(paste verbatim; `<SKILLS>` is the absolute parent of this skill's base
+directory, per the [path rule](../../references/coordination.md#path-rule)):
 
 ```
-SKILLS TO LOAD: plan-light, brevity
+READ AND FOLLOW: <SKILLS>/plan-light/SKILL.md
+SKILLS TO LOAD: tdd, brevity
 
 Run the plan-light skill for issue #$ARGUMENTS in unattended mode. You are a
 subagent and cannot prompt the user: a heavy decision must PARK, never block
@@ -111,6 +116,7 @@ Your FINAL line of output must be exactly one of:
   READY
   PARKED: <one-sentence decision>
   ROUTE_HEAVY: <one-sentence reason>
+  BLOCKED: blocked by #<n> — re-run once it is met
   ABORT_NOT_SLICE: route to prd-to-issues
 
 Do not ask the user anything. On a heavy decision, PARK: write the tension to an
@@ -207,10 +213,11 @@ the gate; the subagent re-validates per
 
 Dispatch the `ship-light` worker at `standard/medium` per
 [subagent-tiers.md](../../references/subagent-tiers.md). Message template
-(paste verbatim):
+(paste verbatim; `<SKILLS>` as in Phase 1):
 
 ```
-SKILLS TO LOAD: ship-light, visual-pr, tdd, clean-code, lint-escape, brevity
+READ AND FOLLOW: <SKILLS>/ship-light/SKILL.md
+SKILLS TO LOAD: visual-pr, tdd, clean-code, lint-escape, brevity
 
 Run the ship-light skill for issue #$ARGUMENTS in unattended mode. You are a
 subagent and cannot prompt the user: a heavy decision must PARK, never block
@@ -228,6 +235,7 @@ Your FINAL line of output must be exactly one of:
   CI_BLOCKER <pr-url>
   PARKED: <one-sentence decision>
   ROUTE_HEAVY: <one-sentence reason>
+  BLOCKED: blocked by #<n> — re-run once it is met
 
 Do not ask the user anything. On a heavy decision, PARK: write the tension to
 the PR body (or an issue comment if none exists) plus a pending `parked` anchor

@@ -20,7 +20,16 @@ Dev-only. Not packaged for end users.
   repeating D1 ten times) and under-emission (a sibling issue's `D1`
   suppressing this one's, silently) — plus wiring checks that the publishing
   skills call the script, that every commit site records, and that
-  `review-loop` does neither.
+  `review-loop` does neither; and the publishing and `idLabels` keys.
+- [`config.test.sh`](config.test.sh) — the policy reader: precedence, defaults, refusals.
+- [`ci-mode.test.sh`](ci-mode.test.sh) — `final_checks` outcomes and `ciMode` wiring.
+- [`run-record.test.sh`](run-record.test.sh) — run record: IDs, resume, answer once, default-deny replay of external actions.
+- [`base-ref.test.sh`](base-ref.test.sh) — pinned reads: read ref, snapshot, integration base.
+- [`heartbeat.test.sh`](heartbeat.test.sh) — the per-role heartbeat line.
+- [`repo-root.test.sh`](repo-root.test.sh) — scripts called from anywhere in the repo, or outside git.
+- [`dispatch.test.sh`](dispatch.test.sh) — dispatch directories and the wait-all check.
+- [`coordination.test.sh`](coordination.test.sh) — structural guards for coordinated runs.
+- Read-only skills under a coordinator — checked by [`scenarios/coordinated-runs.md`](scenarios/coordinated-runs.md), not a shell test.
 - [`deliberation.test.sh`](deliberation.test.sh) — behavior tests for the peer
   deliberation protocol (`scripts/deliberation.sh`): moves are immutable and
   taken in order, whose move it is, every way a deliberation ends (`agreed`,
@@ -112,6 +121,10 @@ Dev-only. Not packaged for end users.
   check for subagent tiers: the shared reference's rules and the tier link at
   each dispatch point. Whether callers pick sensible tiers, and whether
   quality holds at lower tiers, needs a live run.
+- [`feedback-isolation.test.sh`](feedback-isolation.test.sh) — no suite
+  writes into the repo's real `.stenswf/_feedback`, even with `STENSWF_*`
+  exported: every suite sources `lib/sandbox.sh`, which reruns it from a
+  throwaway repo. Also: no `.stenswf/` directory under `plugins/`.
 - Behavior-change classifier and tdd scope — no shell test. The classifier
   (`references/behavior-change-signal.md`) and the tdd `## Scope` and
   `## Anti-Pattern: Ceremony tests` sections change agent decisions, so
@@ -137,6 +150,14 @@ bash plugins/stenswf/tests/inherit-decisions.test.sh
 bash plugins/stenswf/tests/apply-verification.test.sh
 bash plugins/stenswf/tests/hitl-escape-hatch.test.sh
 bash plugins/stenswf/tests/publish-decisions.test.sh
+bash plugins/stenswf/tests/config.test.sh
+bash plugins/stenswf/tests/ci-mode.test.sh
+bash plugins/stenswf/tests/run-record.test.sh
+bash plugins/stenswf/tests/base-ref.test.sh
+bash plugins/stenswf/tests/dispatch.test.sh
+bash plugins/stenswf/tests/heartbeat.test.sh
+bash plugins/stenswf/tests/repo-root.test.sh
+bash plugins/stenswf/tests/coordination.test.sh
 bash plugins/stenswf/tests/show-me.test.sh
 bash plugins/stenswf/tests/visual-pr.test.sh
 bash plugins/stenswf/tests/strategic-programming.test.sh
@@ -146,6 +167,7 @@ bash plugins/stenswf/tests/deepening-trigger.test.sh
 bash plugins/stenswf/tests/codebase-design.test.sh
 bash plugins/stenswf/tests/interview-lenses.test.sh
 bash plugins/stenswf/tests/subagent-tiers.test.sh
+bash plugins/stenswf/tests/feedback-isolation.test.sh
 ```
 
 The GitHub-facing suites inject a fake `gh` on `PATH` rather than calling

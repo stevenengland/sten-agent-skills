@@ -8,6 +8,7 @@
 #
 # Usage:
 #   publish-decisions.sh render [--excerpt] <issue>   # block on stdout
+#   publish-decisions.sh pr-body <issue>              # block for a new PR body
 #   publish-decisions.sh trailer <issue>              # commit-message trailers
 #   publish-decisions.sh pr <issue> <pr>              # upsert into PR body
 #   publish-decisions.sh issue <issue>                # upsert the decisions comment
@@ -15,6 +16,14 @@
 # render            all active entries, regardless of category or Refs.
 # render --excerpt  the committed docs/ tier: active ∩ {arch, decision} ∩ has
 #                   a file-path Ref, and no markers or heading.
+# pr-body           `render`, for appending to a PR body before `gh pr create`.
+#
+# Destinations check the publishing keys (README.md#policy-configuration):
+# pr-body and pr check publishPrBody, issue publishIssueComment, trailer
+# publishTrailers. A key set to false makes its mode a silent no-op. `render`
+# is never gated, so the committed excerpt renders whatever the keys say.
+# idLabels=false strips D<n>/AC#<n>/T<n> labels from pr-body, pr and trailer
+# output; render and issue keep them.
 # trailer           the repo-durable tier: `Decision:`/`Rationale:`/`Touches:`
 #                   lines for entries not yet recorded in this branch's
 #                   history. Contract: README.md#recording-in-git.
@@ -27,6 +36,42 @@
 # A missing anchor is a silent no-op (exit 0), matching the read contract:
 # absence is a context note, not an error.
 set -eu
+
+. "$(dirname "$0")/config.sh"
+. "$(dirname "$0")/base-ref.sh"
+. "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" && cd "$STENSWF_TOP" || exit 1
+
+# Succeeds when the key allows publishing; an invalid value exits 1.
+publishing() {
+  _on=$(stenswf_config "$1") || exit 1
+  [ "$_on" = "true" ]
+}
+
+# idLabels=false: the composed text drops its labels. Exits on an invalid value.
+labels_off() {
+  _l=$(stenswf_config idLabels) || exit 1
+  [ "$_l" = "false" ]
+}
+
+# Remove D<n>, AC#<n> and T<n> labels from rendered or trailer text, then
+# tidy the punctuation and drop fields left empty. Byte-wise for the em dash.
+strip_labels() {
+  _tok='(^|[^[:alnum:]_])(AC#[0-9]+|[DT][0-9]+)([^[:alnum:]_]|$)'
+  LC_ALL=C sed -E \
+    -e 's@(#[0-9]+)/D[0-9]+@\1@g' \
+    -e 's/^(### (⚠ )?)D[0-9]+ — /\1/' \
+    -e "s/$_tok/\\1\\3/g" -e "s/$_tok/\\1\\3/g" \
+    -e 's/([^[:space:]])[[:space:]]{2,}/\1 /g' \
+    -e 's/,([[:space:]]*,)+/,/g' \
+    -e 's/^(- \*\*[A-Za-z]+:\*\*|[A-Za-z]+:)[[:space:]]*((,|—)[[:space:]]*)+/\1 /' \
+    -e 's/[[:space:]]*,[[:space:]]*$//' \
+    -e '/^(- \*\*(Refs|Supersedes):\*\*|Touches:)[[:space:]]*$/d'
+}
+
+# Composed PR text: labels stripped when idLabels=false.
+compose() {
+  if labels_off; then strip_labels; else cat; fi
+}
 
 MARK_START='<!-- stenswf:decisions:start -->'
 MARK_END='<!-- stenswf:decisions:end -->'
@@ -83,6 +128,9 @@ parse_anchor() {
       }
       next
     }
+    # Any other heading ends the entry: the `## Decided by coordinator` digest
+    # (coordination.md) lists entries that render anyway, so it is skipped.
+    /^##? / { emit(); next }
     id == "" { next }
     # A blank line ends any wrapped value. Nothing legitimately continues
     # across one, and without this a stray paragraph would be swallowed into
@@ -201,7 +249,7 @@ render() {
   return 0
 }
 
-# Decision keys already recorded in this branch's history, one per line.
+# Decision trailer lines already recorded in this branch's history, one per line.
 #
 # The branch history is the record; there is no cache to drift, and `--amend`
 # and rebase re-derive correctly because the rewritten log is what gets
@@ -209,16 +257,7 @@ render() {
 # from the default branch — so a key merged long ago on another branch never
 # suppresses an emission here.
 emitted_keys() {
-  # Local first: this runs once per commit, and a remote round trip per commit
-  # is a real cost on a long apply-loop session for an answer git already has.
-  _def=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null) || _def=""
-  _def="${_def#origin/}"
-  [ -n "$_def" ] || _def=$(gh repo view --json defaultBranchRef \
-                             -q .defaultBranchRef.name 2>/dev/null) || _def=""
-  _base=""
-  if [ -n "$_def" ]; then
-    _base=$(git merge-base HEAD "origin/$_def" 2>/dev/null) || _base=""
-  fi
+  _base=$(git merge-base HEAD "$(integration_base 2>/dev/null)" 2>/dev/null) || _base=""
 
   # No remote, no merge-base, or a branch with no commits yet: fall back to a
   # bounded scan rather than failing. Over-emitting a duplicate trailer is a
@@ -227,7 +266,7 @@ emitted_keys() {
     git log "$_base..HEAD" --format=%B 2>/dev/null
   else
     git log -100 --format=%B 2>/dev/null
-  fi | grep -oE '^Decision: #[0-9]+/D[0-9]+' | sed 's/^Decision: //' | sort -u
+  fi | grep -E '^Decision: ' | sort -u
   return 0
 }
 
@@ -252,6 +291,14 @@ fold_line() {
 # (see references/conventional-commits.md); `$(...)` strips the trailing
 # newline, so an empty emission leaves a bare `Refs: #N` and the commit is
 # unchanged.
+# One trailer line, its labels stripped when idLabels=false; nothing if that
+# leaves it empty.
+emit() {
+  _x="$1"
+  [ "$_off" = 1 ] && _x=$(printf '%s\n' "$_x" | strip_labels)
+  [ -z "$_x" ] || fold_line "$_x"
+}
+
 trailer() {
   _issue="${1:-}"
   [ -n "$_issue" ] || { echo "usage: publish-decisions.sh trailer <issue>" >&2; exit 2; }
@@ -261,6 +308,8 @@ trailer() {
   [ -n "$_records" ] || return 0
 
   _seen=$(emitted_keys)
+  _off=0
+  labels_off && _off=1
 
   printf '%s\n' "$_records" | while IFS="$US" read -r id header cat src rat refs sup parked; do
     # A parked entry is an open question, not a decision. It is recorded when
@@ -271,7 +320,7 @@ trailer() {
     # Anchor IDs are local to an issue (references/local-id-hygiene.md), so a
     # bare D1 is ambiguous the moment two issues' commits share a history.
     _key="#$_issue/$id"
-    if printf '%s\n' "$_seen" | grep -qxF "$_key"; then
+    if printf '%s\n' "$_seen" | grep -qF "Decision: $_key ["; then
       continue
     fi
 
@@ -291,6 +340,7 @@ trailer() {
         _sup_why=$(printf '%s' "${sup#"$_sup_ids"}" \
           | sed -e 's|^[[:space:]]*||' -e 's|^—[[:space:]]*||' -e 's|^-[[:space:]]*||')
         _sup_q=$(printf '%s' "$_sup_ids" | sed "s|\(D[0-9][0-9]*\)|#$_issue/\1|g")
+        [ "$_off" = 1 ] && _sup_q="#$_issue"
         if [ -n "$_sup_why" ]; then
           _title="supersedes $_sup_q ($_sup_why) — $_title"
         else
@@ -299,11 +349,17 @@ trailer() {
       fi
     fi
 
-    fold_line "Decision: $_key [${cat:-decision}] $_title"
-    [ -n "$rat" ]  && fold_line "Rationale: $rat"
+    _dec=$(emit "Decision: $_key [${cat:-decision}] $_title")
+    # Without labels the key is gone, so the recorded first line is the key.
+    if [ "$_off" = 1 ] && printf '%s\n' "$_seen" | grep -qxF "${_dec%%
+*}"; then
+      continue
+    fi
+    printf '%s\n' "$_dec"
+    [ -n "$rat" ]  && emit "Rationale: $rat"
     # `Touches:`, not `Refs:` — the commit convention already spends `Refs:`
     # on `Refs: #<issue> T<id>`, and one token cannot carry two meanings.
-    [ -n "$refs" ] && fold_line "Touches: $refs"
+    [ -n "$refs" ] && emit "Touches: $refs"
     true
   done
   return 0
@@ -343,7 +399,7 @@ upsert_pr() {
     exit 2
   fi
 
-  _block=$(render "$_issue")
+  _block=$(render "$_issue" | compose)
 
   _tmp=$(mktemp)
   trap 'rm -f "$_tmp" "$_tmp.merge"' EXIT
@@ -420,11 +476,12 @@ CMD="${1:-}"
 shift || true
 case "$CMD" in
   render)  render "$@" ;;
-  trailer) trailer "$@" ;;
-  pr)      upsert_pr "$@" ;;
-  issue)   upsert_issue "$@" ;;
+  pr-body) if publishing publishPrBody;       then render "$@" | compose; fi ;;
+  trailer) if publishing publishTrailers;     then trailer "$@"; fi ;;
+  pr)      if publishing publishPrBody;       then upsert_pr "$@"; fi ;;
+  issue)   if publishing publishIssueComment; then upsert_issue "$@"; fi ;;
   *)
-    echo "usage: publish-decisions.sh render [--excerpt] <issue> | trailer <issue> | pr <issue> <pr> | issue <issue>" >&2
+    echo "usage: publish-decisions.sh render [--excerpt] <issue> | pr-body <issue> | trailer <issue> | pr <issue> <pr> | issue <issue>" >&2
     exit 2
     ;;
 esac

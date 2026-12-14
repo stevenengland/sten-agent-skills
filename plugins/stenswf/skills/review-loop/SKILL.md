@@ -18,6 +18,8 @@ sole-writer rule, and the "handled" definition — lives in
 [../../references/pr-conversation-loop.md](../../references/pr-conversation-loop.md).
 Read it before proceeding.
 
+**Coordinated:** follow [coordination](../../references/coordination.md). Heartbeat as `reviewer` (waits: the review engine pass).
+
 ## Constraint — read-only against git, PR-writer only
 
 `review` runs **plan-only** (no writes outside `.stenswf/<issue>/review/`).
@@ -30,7 +32,7 @@ the **sole git writer** (D4). Restate before loading the engine sub-file:
 `reraise_thread` and `signal_convergence` via
 [../../scripts/pr-threads.sh](../../scripts/pr-threads.sh), B's moves in a
 deliberation `apply-loop` opened, and the disposable
-`.stenswf/<issue>/loop-state.reviewer.json` cache.**
+`.stenswf/<issue>/pr-<pr>/loop-state.reviewer.json` cache.**
 
 ## Phase 0 — Resolve target + mode
 
@@ -41,8 +43,10 @@ source ../../scripts/pr-threads.sh
 PR=$(resolve_pr "$ARGUMENTS")          # arg (number/URL) or current branch's PR
 [ -n "$PR" ] || { echo "ROUTE_HEAVY: no PR for arg/current branch"; exit 1; }
 
-ISSUE=$(resolve_issue "$PR") || exit 1  # via closingIssuesReferences; loud on 0 or >1
-STATE=".stenswf/$ISSUE/loop-state.reviewer.json"   # role-partitioned: see reference
+CTX=$(pr_context "$PR") || exit 1      # target, mode, parent, scope, slices
+ISSUE=$(jq -r .target <<<"$CTX")
+MODE=$(jq -r .mode <<<"$CTX")
+STATE=".stenswf/$ISSUE/pr-$PR/loop-state.reviewer.json"   # per PR and role: see reference
 source ../../scripts/deliberation.sh
 
 # GitHub refuses an approval from the PR's own author. Say so once, up
@@ -51,16 +55,17 @@ assert_can_approve "$PR" \
   || echo "note: this identity authored the PR — convergence will be signalled by comment"
 
 gh issue view "$ISSUE" --json body -q .body > /tmp/rl-$ISSUE.md
+[ "$MODE" != prd ] || gh issue view "$(jq -r .parent <<<"$CTX")" --json body -q .body > /tmp/rl-prd-$PR.md
 get_comments "$ISSUE"
-TYPE=$(get_fm type /tmp/rl-$ISSUE.md)
-parse_type                              # sets MODE (prd | slice)
 ```
 
 Load the matching engine sub-file and drive its critique — but redirect
 its output from local artifacts to PR threads (below):
 
-- `MODE == prd` → [../review/prd.md](../review/prd.md).
-- `MODE` is a slice → [../review/slice.md](../review/slice.md).
+- `MODE == prd` → [../review/prd.md](../review/prd.md#pr-scope-review-loop), scoped to this PR.
+- `MODE == bug-brief` → slice mode on each child the PR closes
+  (`jq -r '.parent as $p | .in_scope[] | select(. != $p)' <<<"$CTX"`).
+- `MODE == slice` → [../review/slice.md](../review/slice.md).
 
 ## Phase 1 — Open deliberations first, then the delta pass
 
@@ -90,19 +95,22 @@ HEAD_SHA=$(fetch_pr_head "$PR") || exit 1   # fetches the branch, prints its SHA
 ```
 
 Then review only `<last-reviewed-sha>..$HEAD_SHA` (delta scope; the first
-pass uses the PR base as `<last-reviewed-sha>`). Reading fetched objects
+pass starts at the merge-base, so changes merged into the base stay out:
+`pr_merge_base "$(jq -r .base <<<"$CTX")" "$HEAD_SHA"`). Reading fetched objects
 needs no checkout, so this stays read-only against the working tree.
 Cache `last_reviewed_sha` in `$STATE` — a cache, not the record: the PR is
 the authority, and this pass must be correct with `$STATE` deleted.
 
-**Thermo and deepening run on the first pass only.** The first pass — the one whose delta starts at the PR base, so it covers the whole PR — runs the engine sub-file's thermo and deepening subagent passes as written. Every later pass skips both and writes `Thermo and deepening: skipped (run on the first pass only).` in their place: later deltas are fix-ups, and the first pass already judged the PR's structure.
+**Thermo and deepening run on the first pass only.** The first pass — the one whose delta starts at the merge-base, so it covers the whole PR — runs the engine sub-file's thermo and deepening subagent passes as written. Every later pass skips both and writes `Thermo and deepening: skipped (run on the first pass only).` in their place: later deltas are fix-ups, and the first pass already judged the PR's structure.
 
 Run the engine sub-file's critique over that delta, with
 `DIFF_RANGE=<last-reviewed-sha>..$HEAD_SHA` set so the engine's diff inputs — its patch and its deepening trigger — read that range
 instead of the index. For each finding it produces:
 
 1. Compute `fp=$(fingerprint <path> <anchor> <message>)` — `<anchor>` is
-   a stable symbol/snippet, **never a line number** (D6).
+   a stable symbol/snippet, **never a line number** (D6). A finding that
+   spans several places takes its path, line and anchor from
+   `cross_anchor` ([fingerprint scheme](../../references/pr-conversation-loop.md#fingerprint-scheme)).
 2. Skip the finding if `fp` already appears in `list_fingerprints $PR`.
    That set spans **resolved** threads too, so a finding the implementer
    has already fixed and closed stays deduped rather than being posted
