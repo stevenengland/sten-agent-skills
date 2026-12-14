@@ -11,10 +11,15 @@ of the [CI loop](#ci-loop) only.
 |---|---|---|---|
 | `CI_MAX_CYCLES` | 3 | 2 | 3 |
 | `WAIT_FOR_MERGE` | yes | no | yes |
-| `PR_TITLE` | from task | `<type>(<scope>): <subject> (#$ARGUMENTS)` | `PRD #$ARGUMENTS cleanup — capstone findings` |
-
-In [PRD scope](#prd-scope) the PR is titled after the PRD, `<type>(<scope>): <PRD title> (#<PRD>)`.
+| `PR_TITLE` | `<type>(<scope>): <subject> (#$ARGUMENTS)` | `<type>(<scope>): <subject> (#$ARGUMENTS)` | `PRD #$ARGUMENTS cleanup — capstone findings` |
 | `PR_BODY_FILE` | see caller | see caller | see caller |
+
+The `<subject>` names the whole slice's change, usually its issue title
+reworded to the
+[subject discipline](conventional-commits.md#subject-discipline); `<type>`
+is the type of its main change. In [PRD scope](#prd-scope) the PR is titled
+after the PRD, `<type>(<scope>): <subject> (#<PRD>)`, the subject made the
+same way from the PRD title with any leading `PRD:` dropped.
 
 `PR_BODY_FILE` is a **path**, not the body text — `gh pr create` below
 consumes it via `--body-file`, and the decision block is appended to it.
