@@ -7,6 +7,8 @@
 # 2. scripts/archive-closed.sh, the archive sweep. The archive waited for a
 #    merge that only heavy ship watches, so in PRD scope with lite later
 #    slices no run archived anything (#86 K3).
+# 3. A replay of K3 against the final code: the plan trees stay live after
+#    the PRD's final merge until another shipper starts and sweeps.
 #
 # Run: bash plugins/stenswf/tests/delivery.test.sh
 set -uo pipefail
@@ -86,6 +88,35 @@ for f in skills/ship/SKILL.md skills/ship/post-dispatch.md skills/ship-light/SKI
 done
 assert_nomatch "no slice defers its archive to a slice that may never wait" \
   "$(cat "$HERE/../references/pr-ci-merge.md")" "the slice that waits"
+
+# --- 3. K3 replay: a PRD's final merge with a light last slice -------------------
+# Deferred cleanup, against the final code: after the merge the plan trees stay
+# live until another shipper starts, and that start's sweep archives them
+# (#86 K3, PR #88 review). The sweep line is taken from each SKILL.md's start
+# checklist and run as written, with ../../ resolved against the skill.
+start_sweep() {   # start_sweep <skill>: run that shipper's start-of-run sweep in $R
+  local line
+  line=$(grep -m1 -E '^ *bash \.\./\.\./scripts/archive-closed\.sh$' "$HERE/../skills/$1/SKILL.md") || return 1
+  (cd "$R" && PATH="$WORK/bin:$PATH" eval "${line//..\/..\//$HERE/../skills/$1/../../}")
+}
+R="$WORK/k3"; git init -q "$R"
+for n in 2 3 4 5 9; do mkdir -p "$R/.stenswf/$n"; echo "$n" > "$R/.stenswf/$n/manifest.json"; done
+printf '2 OPEN\n3 OPEN\n4 OPEN\n5 OPEN\n9 OPEN\n' > "$GH_STATES"   # PRD #2, slices #3-#5, unrelated #9
+OUT=$(start_sweep ship-light 2>&1)
+assert_eq "K3 replay: the last slice's ship-light start archives nothing while the PRD is open" \
+  "$OUT:$(cd "$R/.stenswf" && ls -d [0-9]* | tr '\n' ' ')" ":2 3 4 5 9 "
+printf '2 CLOSED\n3 CLOSED\n4 CLOSED\n5 CLOSED\n9 OPEN\n' > "$GH_STATES"   # merge.sh closed #2-#5
+assert_eq "K3 replay: after the final merge, before another shipper starts, the trees stay live" \
+  "$(cd "$R/.stenswf" && ls -d [0-9]* | tr '\n' ' ')" "2 3 4 5 9 "
+OUT=$(start_sweep ship 2>&1)
+for n in 2 3 4 5; do
+  assert_file "K3 replay: a later ship start archives #$n" "$R/.stenswf/.archive/$n-$DATE/manifest.json"
+done
+assert_eq "K3 replay: and keeps the open issue's tree" "$(cd "$R/.stenswf" && ls -d [0-9]*)" "9"
+assert_match "K3 replay: reporting each move" "$OUT" "archived #5 → .stenswf/.archive/5-$DATE"
+rm -rf "$R/.stenswf/.archive"; for n in 2 3 4 5; do mkdir -p "$R/.stenswf/$n"; done
+start_sweep ship-light >/dev/null 2>&1
+assert_eq "K3 replay: a later ship-light start sweeps the same way" "$(cd "$R/.stenswf" && ls -d [0-9]*)" "9"
 
 # The last slice of a PRD prompts its review, whichever shipper ships it (#86 K4).
 for f in skills/ship/post-dispatch.md skills/ship-light/SKILL.md; do
