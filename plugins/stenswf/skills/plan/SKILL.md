@@ -127,8 +127,9 @@ Record:
 - [ ] **Acceptance criteria** — list verbatim. Each must map to at
   least one task. Use `extract_acs` from
   [../../references/extractors.md](../../references/extractors.md)
-  to parse the section into `AC<n>\t<tag>\t<text>` records (IDs are
-  positional). The extractor itself hard-errors and logs
+  on the whole issue body file `/tmp/slice-$ARGUMENTS.md` (not an
+  extracted section; the function finds the heading itself) to get
+  `AC<n>\t<tag>\t<text>` records (IDs are positional). The extractor itself hard-errors and logs
   `contract_violation` on any untagged AC — stop and surface to
   the user. Re-validate each parsed tag against the classifier in
   [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md#heuristic-ladder);

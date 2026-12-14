@@ -215,9 +215,10 @@ starting at `fast/medium` per [subagent-tiers.md](../../references/subagent-tier
 ## Phase 2 — Resolve decisions (easy silently, heavy via ASK/PARK)
 
 **AC-tag validation.** Use `extract_acs` from
-[../../references/extractors.md](../../references/extractors.md) to
-parse the AC section into `AC<n>\t<tag>\t<text>` records (IDs are
-positional). The extractor itself hard-errors and logs
+[../../references/extractors.md](../../references/extractors.md) on
+the whole issue body file `/tmp/slice-$ARGUMENTS.md` (not the
+extracted `-acs.md` section; the function finds the heading itself)
+to get `AC<n>\t<tag>\t<text>` records (IDs are positional). The extractor itself hard-errors and logs
 `contract_violation` on any untagged AC — abort with
 `ROUTE_HEAVY: untagged AC — re-run prd-to-issues / triage-issue`.
 Re-evaluate each parsed tag against the classifier in
