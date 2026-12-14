@@ -15,7 +15,9 @@ to write a test follows from the AC tag, not from this skill. See
 
 Driven by `apply-loop`, PRD mode fixes on the PR branch and opens
 no `prd/<N>-cleanup` branch or PR. Skip Step 0, the zero-findings
-short-circuit, Phase 2's branch step and Phase 3; findings come from the PR
+short-circuit, Phase 1's axis grouping and its "Proceed?" gate (each thread
+is fixed and committed on its own; a rollback still needs its approval, per
+`apply-loop`), Phase 2's branch step and Phase 3; findings come from the PR
 threads, and `apply-loop` pushes. The parent PRD body is
 `/tmp/al-prd-$PR.md`. Every other rule holds.
 
