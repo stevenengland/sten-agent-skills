@@ -4,10 +4,13 @@
 #
 #   integration_base  print the SHA of origin/<default-branch> (prd_base_sha, triage's base)
 #   base_ref [<run> [<ref>]]
-#                     print the read SHA: the run's recorded one, else <ref>,
-#                     else STENSWF_BASE_REF, else stenswf.baseRef, else
-#                     origin/<default-branch> (recorded in the run); exit 1
-#                     naming a missing ref
+#                     print the read SHA: <ref>'s, else the run's recorded one,
+#                     else STENSWF_BASE_REF's, else stenswf.baseRef's, else
+#                     origin/<default-branch>'s; recorded in the run, so an
+#                     explicit <ref> re-pins it; exit 1 naming a missing ref
+#   prd_read_ref <slice>
+#                     print origin/<branch> of the open PR of the slice's PRD
+#                     (prScope=prd), fetched; nothing without one
 #   base_tree <sha>   print an export of <sha>, cached per SHA under
 #                     ${TMPDIR:-/tmp}; writes no git state
 
@@ -29,12 +32,22 @@ integration_base() {
 
 base_ref() {
   local run=${1:-} ref=${2:-} sha=""
-  [ -z "$run" ] || sha=$(bash "$BR_HOME/run-record.sh" run_read_sha "$run") || return 1
+  [ -n "$ref" ] || [ -z "$run" ] || sha=$(bash "$BR_HOME/run-record.sh" run_read_sha "$run") || return 1
   [ -z "$sha" ] || { printf '%s\n' "$sha"; return; }
   [ -n "$ref" ] || ref=$(bash "$BR_HOME/config.sh" baseRef) || return 1
   if [ -n "$ref" ]; then sha=$(_br_sha "$ref"); else sha=$(integration_base); fi || return 1
   [ -z "$run" ] || bash "$BR_HOME/run-record.sh" run_read_sha "$run" "$sha" || return 1
   printf '%s\n' "$sha"
+}
+
+prd_read_ref() {
+  local t br
+  declare -F prd_scope >/dev/null || . "$BR_HOME/pr-threads.sh" || return 1
+  t=$(prd_scope "${1:?usage: prd_read_ref <slice>}") || return 1
+  br=$(jq -r 'select(.pr != null) | .branch' <<<"${t:-null}") || return 1
+  [ -n "$br" ] || return 0
+  git fetch -q origin "$br" || return 1
+  printf 'origin/%s\n' "$br"
 }
 
 base_tree() {
@@ -56,7 +69,7 @@ base_tree() {
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    base_ref|base_tree|integration_base) "$@" ;;
-    *) echo "usage: base-ref.sh base_ref|base_tree <sha>|integration_base" >&2; exit 2 ;;
+    base_ref|base_tree|integration_base|prd_read_ref) "$@" ;;
+    *) echo "usage: base-ref.sh base_ref|base_tree <sha>|integration_base|prd_read_ref <slice>" >&2; exit 2 ;;
   esac
 fi

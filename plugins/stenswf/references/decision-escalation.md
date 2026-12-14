@@ -197,7 +197,11 @@ checkpoint to the human, never lower it.
 **Human-tier content outranks the checkpoint's kind.** A checkpoint whose
 answer would settle a human-tier item is human-tier: a design approval that
 would also settle an open business rule goes to the human, unless that rule is
-split out and asked first as its own human-tier question.
+split out and asked first as its own human-tier question. An approval's context
+lists each value the skill chose that interprets the owner's intent (a
+threshold, a default, what a skip covers), so the coordinator can see such a
+rule. A recorded delegation ("left to the skill") settles the business intent
+within its scope: a later question inside it is the skill's to decide.
 
 A coordinator answer is not *unilateral* (above): the skill recommends after
 research and the coordinator accepts after its own check, a two-agent

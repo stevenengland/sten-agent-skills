@@ -4,10 +4,13 @@
 #
 #   run_start <skill>                    print a new run ID, create its record
 #   run_phase <run> [<phase> [<issue>]]  print the phase, or record it (and the issue)
+#   run_close <run>                      record phase `done`; exit 1, naming each
+#                                        checkpoint not applied, while any is left
 #   checkpoint_open <run> [<question> [<issue>]]
 #                                        print the next <run>/C<n>, recorded pending,
 #                                        and keep its question and context; given the
-#                                        issue, also write its pending anchor there
+#                                        issue, also write its pending anchor there,
+#                                        titled with the question's first line
 #   checkpoint_question <id>             print that question and context
 #   checkpoint_answer <id> [<answer> [<type> <key> [<arg>...]]]
 #                                        mark a pending ID answered (before its
@@ -15,16 +18,23 @@
 #                                        any; otherwise report it ignored,
 #                                        change nothing, exit 1
 #   checkpoint_act <id>                  run the answer's action through its handler,
-#                                        then mark it applied; exit 3 without a handler
-#   checkpoint_applied <id>              mark an answered or parked ID applied (after
-#                                        its effects) and resolve its pending anchor
+#                                        print what the handler prints (or the effect
+#                                        found present), then mark it applied; exit 3
+#                                        without a handler
+#   checkpoint_applied <id> [<rationale>]
+#                                        mark an answered or parked ID applied (after
+#                                        its effects) and resolve its pending anchor;
+#                                        given the rationale, write it there and list
+#                                        the anchor in the `## Decided by coordinator`
+#                                        digest
 #   checkpoint_unapplied <run>           print `<id> <answer>` per answered ID not applied
 #   checkpoint_replay <run>              recover each answered ID not applied: replay a
 #                                        registered action, print `redo: <id> <answer>`
 #                                        for an answer without one, park the rest (exit 3)
-#   run_effect <run>|- <type> <key> [<arg>...]
+#   run_effect <run>|<id>|- <type> <key> [<arg>...]
 #                                        record an external effect at its phase as an
 #                                        answered checkpoint and run it (checkpoint_act);
+#                                        given an answer's <id>, link it to that answer;
 #                                        `-` runs the handler unrecorded; exit 3, doing
 #                                        nothing, for an unregistered type
 #   run_dispatch <run> [<dir>|-]         print, record or clear the dispatch directory
@@ -47,6 +57,8 @@
 #               publish_pr <issue> <pr>, publish_issue <issue>    (publish-decisions.sh)
 #   verifiable  pr_open <head> <base> <title> <body-file>   an existing PR for <head>
 #               issue_create <key> <title> <body-file>        an issue carrying <key>
+#               issue_comment <key> <issue> <body-file>       a comment carrying <key>
+#               issue_close <issue> <reason>                  the issue is closed
 # Bash cannot give exactly-once across external systems: an idempotent action
 # may run twice, a verified one is skipped when its effect exists, and any
 # other type parks for reconciliation by hand.
@@ -106,6 +118,19 @@ run_phase() {
     ENVIRON["V2"] != "" && /^issue: / { $0 = "issue: " ENVIRON["V2"] } { print }' "$2" "${3:-}"
 }
 
+run_close() {
+  local f
+  f=$(_rr_file "${1:?usage: run_close <run>}") || return 1
+  _rr_locked "$f" _rr_close "$f" "$1"
+}
+
+_rr_close() {
+  local open
+  open=$(sed -nE 's/^(pending|answered|parked): ([^ ]*).*/open: \2/p' "$1")
+  [ -z "$open" ] || { printf '%s\n' "$open" >&2; return 1; }
+  _rr_edit "$1" '/^phase: / { $0 = "phase: done" } { print }' "" "" && echo "closed: $2"
+}
+
 checkpoint_open() {
   local f id
   f=$(_rr_file "${1:?usage: checkpoint_open <run> [<question> [<issue>]]}") || return 1
@@ -124,7 +149,7 @@ _rr_anchor() {
   n=$(awk 'match($0, /^### (~~)?D[0-9]+/) { match($0, /D[0-9]+/); v = substr($0, RSTART + 1, RLENGTH - 1) + 0
     if (v > m) m = v } END { print m + 1 }' "$d")
   E=$(printf '### D%s — %s\n\n- **Category:** decision\n- **Source:** %s\n- **Rationale:** Open checkpoint %s.\n- **Refs:** .stenswf/_runs/%s/state.md\n- **Status:** parked' \
-    "$n" "$(head -n1 <<<"$4" | cut -c1-60)" "${id%-*}" "$id" "${id%/C*}") \
+    "$n" "$(head -n1 <<<"$4")" "${id%-*}" "$id" "${id%/C*}") \
     awk '/^## Decided by coordinator/ && !done { print ENVIRON["E"]; print ""; done = 1 } { print }
       END { if (!done) { print ""; print ENVIRON["E"] } }' "$d" > "$d.tmp" && mv "$d.tmp" "$d" \
     && printf '%s D%s\n' "$3" "$n" > "${f%/*}/${id##*/}.anchor"
@@ -172,9 +197,9 @@ _rr_answer() {
 }
 
 checkpoint_applied() {
-  local id=${1:?usage: checkpoint_applied <id>} f
+  local id=${1:?usage: checkpoint_applied <id> [<rationale>]} f
   f=$(_rr_file "${id%/C*}") || return 1
-  _rr_locked "$f" _rr_applied "$f" "$id"
+  _rr_locked "$f" _rr_applied "$f" "$id" "${2:-}"
 }
 
 _rr_applied() {
@@ -184,18 +209,32 @@ _rr_applied() {
   elif ! awk -v id="$2" '$1 == "applied:" && $2 == id { f = 1 } END { exit !f }' "$1"; then
     echo "ignored: $2 not answered" >&2; return 1
   fi
-  _rr_resolve "$1" "$2" || return 1
+  _rr_resolve "$1" "$2" "$3" || return 1
   echo "applied: $2"
 }
 
 # Drop the `Status: parked` line of <id>'s pending anchor, if it has one.
+# Given a rationale, write it in the anchor and list the anchor once in the
+# digest at the end of decisions.md:
+#   - <id> <title> — <answer> — #<issue>/D<n>
 _rr_resolve() {
-  local a="${1%/*}/${2##*/}.anchor" issue dn d
+  local a="${1%/*}/${2##*/}.anchor" issue dn d ans
   [ -s "$a" ] || return 0
   read -r issue dn < "$a"
   d="$(_rr_root)/.stenswf/$issue/decisions.md"
   [ -f "$d" ] || return 0
-  awk -v h="### $dn " '/^#/ { e = index($0, h) == 1 } !(e && /^- \*\*Status:\*\* parked/)' "$d" > "$d.tmp" && mv "$d.tmp" "$d"
+  ans=$(awk -v id="$2" '$1 == "applied:" && $2 == id { sub(/^applied: [^ ]+ ?/, ""); print }' "$1")
+  H="### $dn " W=${3//$'\n'/ } ID=$2 A=$ans REF="#$issue/$dn" awk '
+    /^#/ { e = index($0, ENVIRON["H"]) == 1
+           if (e) { t = substr($0, length(ENVIRON["H"]) + 1); t = substr(t, index(t, " ") + 1) } }
+    e && /^- \*\*Status:\*\* parked/ { next }
+    e && ENVIRON["W"] != "" && /^- \*\*Rationale:\*\* / { $0 = "- **Rationale:** " ENVIRON["W"] }
+    /^## Decided by coordinator/ { dig = 1 }
+    dig && index($0, "- " ENVIRON["ID"] " ") == 1 { listed = 1 }
+    { print }
+    END { if (ENVIRON["W"] == "" || listed) exit
+          if (!dig) { print ""; print "## Decided by coordinator"; print "" }
+          print "- " ENVIRON["ID"] " " t " — " ENVIRON["A"] " — " ENVIRON["REF"] }' "$d" > "$d.tmp" && mv "$d.tmp" "$d"
 }
 
 checkpoint_unapplied() {
@@ -209,21 +248,25 @@ checkpoint_unapplied() {
 _rr_kind() {
   case $1 in
     push|pr_region|prd_pr_close|publish_pr|publish_issue) echo idempotent ;;
-    pr_open|issue_create) echo verifiable ;;
+    pr_open|issue_create|issue_comment|issue_close) echo verifiable ;;
   esac
 }
 
-# _rr_present <type> <key> <arg>...: 0 the effect exists, 1 it is missing,
-# 2 the check could not read the existing state.
+# _rr_present <type> <key> <arg>...: 0 the effect exists (printed), 1 it is
+# missing, 2 the check could not read the existing state.
 _rr_present() {
   local out
   case $1 in
     pr_open) out=$(gh pr list --head "$2" --state all --json url -q '.[0].url // empty') || return 2 ;;
     issue_create)
-      out=$(gh issue list --state all --limit 200 --json number,body \
-        -q ".[] | select(.body | contains(\"<!-- stenswf:action:$2 -->\")) | .number") || return 2 ;;
+      out=$(gh issue list --state all --limit 200 --json url,body \
+        -q ".[] | select(.body | contains(\"<!-- stenswf:action:$2 -->\")) | .url") || return 2 ;;
+    issue_comment)
+      out=$(gh issue view "$3" --json comments \
+        -q ".comments[] | select(.body | contains(\"<!-- stenswf:action:$2 -->\")) | .url") || return 2 ;;
+    issue_close) out=$(gh issue view "$2" --json state,url -q 'select(.state == "CLOSED") | .url') || return 2 ;;
   esac
-  [ -n "$out" ]
+  [ -n "$out" ] && printf '%s\n' "$out"
 }
 
 # _rr_do <type> <key> <arg>...: perform the action.
@@ -236,17 +279,30 @@ _rr_do() {
     publish_pr) bash "$RR_HOME/publish-decisions.sh" pr "$k" "$1" ;;
     publish_issue) bash "$RR_HOME/publish-decisions.sh" issue "$k" ;;
     pr_open) gh pr create --head "$k" --base "$1" --title "$2" --body-file "$3" ;;
-    issue_create)
-      b=$(mktemp) && { cat "$2" && printf '\n<!-- stenswf:action:%s -->\n' "$k"; } > "$b" \
-        && gh issue create --title "$1" --body-file "$b"; local rc=$?; rm -f "$b"; return $rc ;;
+    issue_create) _rr_marked "$k" "$2" gh issue create --title "$1" --body-file ;;
+    issue_comment) _rr_marked "$k" "$2" gh issue comment "$1" --body-file ;;
+    issue_close) gh issue close "$k" --reason "$1" ;;
   esac
 }
 
-# Run <id>'s recorded action through its handler, then mark it applied. Prints
-# `present: <id>` when a verifiable effect already exists, `replayed: <id>` after
-# acting. Exit 2 without a recorded action, 3 for an unregistered type.
-checkpoint_act() {
-  local id=${1:?usage: checkpoint_act <id>} f act kind rc
+# _rr_marked <key> <body-file> <command>...: run the command on a copy of the
+# body that ends with the key's hidden marker, which the check finds.
+_rr_marked() {
+  local k=$1 body=$2 b rc; shift 2
+  b=$(mktemp) || return 1
+  { cat "$body" && printf '\n<!-- stenswf:action:%s -->\n' "$k"; } > "$b" && "$@" "$b"; rc=$?
+  rm -f "$b"; return "$rc"
+}
+
+# Run <id>'s recorded action through its handler, then mark it applied. The
+# handler's output (a new URL) goes to stdout; the status line to stderr:
+# `present: <id>` when a verifiable effect already exists, else `<verb>: <id>`
+# after acting (`acted`, or `replayed` in recovery). Exit 2 without a recorded
+# action, 3 for an unregistered type.
+checkpoint_act() { _rr_act "${1:?usage: checkpoint_act <id>}" acted; }
+
+_rr_act() {
+  local id=$1 verb=$2 f act kind rc
   f=$(_rr_file "${id%/C*}") || return 1
   act="${f%/*}/${id##*/}.action"
   [ -s "$act" ] || { echo "run-record: $id has no recorded action" >&2; return 2; }
@@ -257,8 +313,8 @@ checkpoint_act() {
     _rr_present "${a[@]}"; rc=$?
     [ "$rc" -ne 2 ] || { echo "run-record: $id cannot check ${a[0]} ${a[1]}; not acting" >&2; return 1; }
   else rc=1; fi
-  if [ "$rc" -eq 0 ]; then echo "present: $id"
-  else _rr_do "${a[@]}" >/dev/null || return 1; echo "replayed: $id"; fi
+  if [ "$rc" -eq 0 ]; then echo "present: $id" >&2
+  else _rr_do "${a[@]}" || return 1; echo "$verb: $id" >&2; fi
   checkpoint_applied "$id" >/dev/null
 }
 
@@ -277,17 +333,18 @@ checkpoint_replay() {
       [ "$rc" -ne 0 ] || rc=3
       continue
     fi
-    checkpoint_act "$id" || rc=1
+    _rr_act "$id" replayed || rc=1
   done < <(checkpoint_unapplied "$run")
   return "$rc"
 }
 
 run_effect() {
-  local run=${1:?usage: run_effect <run>|- <type> <key> [<arg>...]} id; shift
-  [ $# -ge 2 ] || { echo "usage: run_effect <run>|- <type> <key> [<arg>...]" >&2; return 2; }
+  local run=${1:?usage: run_effect <run>|<id>|- <type> <key> [<arg>...]} id what=effect; shift
+  [ $# -ge 2 ] || { echo "usage: run_effect <run>|<id>|- <type> <key> [<arg>...]" >&2; return 2; }
   [ -n "$(_rr_kind "$1")" ] || { echo "refused: $1 has no handler; act by hand" >&2; return 3; }
-  if [ "$run" = - ]; then _rr_do "$@" >/dev/null; return; fi
-  id=$(checkpoint_open "$run" "effect: $*") || return 1
+  if [ "$run" = - ]; then _rr_do "$@"; return; fi
+  case $run in */C[0-9]*) what="effect of $run"; run=${run%/C*} ;; esac
+  id=$(checkpoint_open "$run" "$what: $*") || return 1
   checkpoint_answer "$id" effect "$@" >/dev/null && checkpoint_act "$id"
 }
 
@@ -305,7 +362,7 @@ run_read_sha() { _rr_kv read_sha "${1:?usage: run_read_sha <run> [<sha>]}" "${@:
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    run_start|run_phase|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha) "$@" ;;
-    *) echo "usage: run-record.sh run_start|run_phase|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha <args>" >&2; exit 2 ;;
+    run_start|run_phase|run_close|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha) "$@" ;;
+    *) echo "usage: run-record.sh run_start|run_phase|run_close|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha <args>" >&2; exit 2 ;;
   esac
 fi
