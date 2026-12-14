@@ -71,17 +71,22 @@ If `$ORIG` is set:
    `/stenswf:triage-issue $ORIG`."*
 
 2. Print a 5-line summary + the classification. Ask the user to
-   confirm. On disagreement, re-classify and re-confirm.
+   confirm only when the request fits more than one class — a triage
+   `feature/refactor request` record does not pick between `capability`
+   and `refactor`, the request text does. When one class fits, it is
+   decided: list it in the `Decided without asking` digest
+   (`tiebreaker: intake`), where a veto reopens it. On disagreement,
+   re-classify and re-confirm.
 
    **Unattended** (per
    [../../references/interview-lenses.md#unattended-runs](../../references/interview-lenses.md#unattended-runs)):
-   do not ask, and do not settle the class yourself. The one exception to
+   when the class needs confirming, do not ask, and do not settle it yourself. The one exception to
    halting at once: Steps 1–2a (Explore and the lens pass) do not depend on
    the class and may run. Nothing class-dependent runs: no class bias (item 4
    below) and nothing from Step 3 on. The confirmation parks at the end of Step 2a, together with
    any heavy questions, and the resumed run confirms it first.
 
-   **[Coordinated](../../references/coordination.md):** `Kind: confirm`, `Tier: coordinator`.
+   **[Coordinated](../../references/coordination.md):** a class that needs confirming is `Kind: confirm`, `Tier: coordinator`.
 
 3. Use `/tmp/req-$ORIG.md` as the Step-1 long description input —
    skip Step 1's open-ended question.
@@ -161,6 +166,10 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
    cover only what it leaves open.
 
    - Provide a recommended answer and reasoning for each question.
+   - Ask only the part of a question the user owns. Split a heavy question
+     that bundles technical detail (a name, a file layout, a helper's
+     scope) with a business or one-way-door choice: ask the choice, and
+     settle the detail as its own question through the classifier.
    - Delegate codebase questions to targeted Explore subagents, starting at
      `fast/medium` (`fast/low` for a single lookup) per
      [subagent-tiers.md](../../references/subagent-tiers.md).
