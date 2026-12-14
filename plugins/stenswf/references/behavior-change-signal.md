@@ -141,7 +141,7 @@ A `(behavior)` AC is verified RED-first through the cheapest reliable
 boundary. When no meaningful automated test is feasible, escalate the
 verification decision as a heavy decision per
 [decision-escalation.md](decision-escalation.md): ASK when available,
-PARK when unattended. **Coordinated** (per [coordination](coordination.md)):
+PARK when unattended. **[Coordinated](coordination.md):**
 `Kind: approval`, [`Tier: human`](decision-escalation.md#checkpoint-tiers-coordinated-runs).
 Never manufacture a test that merely restates the
 implementation. An explicitly approved alternative is recorded as a

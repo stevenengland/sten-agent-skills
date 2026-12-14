@@ -19,9 +19,7 @@ cadence, and the sole-writer rule — lives in
 [../../references/pr-conversation-loop.md](../../references/pr-conversation-loop.md).
 Read it before proceeding.
 
-**Coordinated runs**: per [coordination](../../references/coordination.md#run-record-and-resume).
-
-**Heartbeat** as `applier` per [coordination](../../references/coordination.md#heartbeat) (waits: the suite, `gh pr checks --watch`, the reviewer's next pass).
+**Coordinated:** follow [coordination](../../references/coordination.md). Heartbeat as `applier` (waits: the suite, `gh pr checks --watch`, the reviewer's next pass).
 
 Read and follow the shared finding-validation contract in
 [../../references/review-finding-validation.md](../../references/review-finding-validation.md).
@@ -150,7 +148,7 @@ For each remaining thread — **regardless of author** (the paired reviewer
 4. **Rollback, or confirmed with no safe remedy.** The thread stays
    unresolved and unhandled — a rollback until the shared approval gate
    decides it, a missing safe remedy as a blocker.
-   **Coordinated** (per [coordination](../../references/coordination.md)): the rollback is `Kind: approval`, `Tier: human`.
+   **[Coordinated](../../references/coordination.md):** `Kind: approval`, `Tier: human`.
 
 A thread is **handled** when it is resolved OR its latest marker is a
 left-open reply — and `list_threads` reports that as its `disposition`, so

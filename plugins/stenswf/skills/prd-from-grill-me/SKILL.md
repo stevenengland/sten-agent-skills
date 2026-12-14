@@ -24,11 +24,8 @@ to write a test follows from the AC tag, not from this skill. See
 
 ## Phase 0 — Issue intake (optional)
 
-**Coordinated runs**: per [coordination](../../references/coordination.md#run-record-and-resume),
-opening the run record before anything else, even for an inline brief.
-Its Explore and lens passes go through [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
-Coordinated or with a base ref set, it reads code per [Base ref](../../references/coordination.md#base-ref).
-It never switches branches or writes git state ([single git writer](../../references/coordination.md#single-git-writer)).
+**Coordinated:** follow [coordination](../../references/coordination.md), opening the run record first, even for an inline brief.
+[Read-only](../../references/coordination.md#single-git-writer); reads code at the [base ref](../../references/coordination.md#base-ref) (also uncoordinated, when one is set). Explore and lenses via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
 
 ```bash
 source ../../scripts/run-record.sh
@@ -84,8 +81,7 @@ If `$ORIG` is set:
    below) and nothing from Step 3 on. The confirmation parks at the end of Step 2a, together with
    any heavy questions, and the resumed run confirms it first.
 
-   **Coordinated** (per [coordination](../../references/coordination.md)):
-   emit `DECISION_NEEDED` with `Kind: confirm`, `Tier: coordinator`.
+   **[Coordinated](../../references/coordination.md):** `Kind: confirm`, `Tier: coordinator`.
 
 3. Use `/tmp/req-$ORIG.md` as the Step-1 long description input —
    skip Step 1's open-ended question.
@@ -128,7 +124,7 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
    > convention, decision anchor or analog that would settle it, as `path:line`.
    > Thoroughness: medium.
 
-   **Triage handoff.** In a coordinated run with `$ORIG` set, a current [triage handoff](../../references/coordination.md#triage-handoff) is this step's orientation: read it and dispatch no Explore.
+   **Triage handoff.** In a coordinated run with `$ORIG` set, a current [triage handoff](../../references/coordination-triage.md#triage-handoff) is this step's orientation: read it and dispatch no Explore.
 
 2a. **Lens pass.** Before asking anything, run the lens pass per
     [../../references/interview-lenses.md](../../references/interview-lenses.md)
@@ -179,9 +175,8 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
      GitHub, AWS, Shopify) whenever one informs a decision in play — not only
      to break a tie; skip only when none genuinely applies.
 
-   **Coordinated** (per [coordination](../../references/coordination.md)):
-   each heavy question is a `DECISION_NEEDED` with `Kind: decision`; a
-   `[business]` question carries `Tier: human`, any other the tier table's.
+   **[Coordinated](../../references/coordination.md):** `Kind: decision`; a `[business]` question is
+   `Tier: human`, any other takes the tier table's.
 
    No code in this phase.
 
@@ -216,8 +211,7 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
     here — and get the user's approval before Step 4b. A vetoed line becomes
     a question. Unattended, the approval parks with the sketch and the digest
     ([../../references/interview-lenses.md#unattended-runs](../../references/interview-lenses.md#unattended-runs)).
-    **Coordinated** (per [coordination](../../references/coordination.md)):
-    emit `DECISION_NEEDED` with `Kind: approval`, `Tier: coordinator` — or
+    **[Coordinated](../../references/coordination.md):** `Kind: approval`, `Tier: coordinator` — or
     `Tier: human` when approving would settle a human-tier item.
 
 4b. **Step back and reflect before writing the PRD.**
@@ -343,8 +337,7 @@ status updates will appear on the PRD and its slices."
    >
    > Default: N
 
-   **Coordinated** (per [coordination](../../references/coordination.md)):
-   skip the prompt; return the `Decided by coordinator` digest and end with
+   **[Coordinated](../../references/coordination.md):** skip the prompt; return the `Decided by coordinator` digest and end with
    `NEXT_STEP: /stenswf:prd-to-issues <N>`.
 
    **HARD STOP.** Do not invoke `prd-to-issues`. Do not draft slices. Do

@@ -30,8 +30,8 @@ The only writes this skill performs are:
 No other writes; no `git add/commit/push/reset/rebase/merge`, no
 `gh issue comment`.
 
-**Coordinated runs**: per [coordination](../../references/coordination.md#run-record-and-resume); the digest is never posted.
-Its thermo and deepening passes go through [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request), in one request.
+**Coordinated:** follow [coordination](../../references/coordination.md); the digest is never posted.
+Thermo and deepening via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request), in one request.
 
 `review` MAY dispatch **read-only** maintainability subagents (thermo per
 [../../references/thermo-subagent.md](../../references/thermo-subagent.md),

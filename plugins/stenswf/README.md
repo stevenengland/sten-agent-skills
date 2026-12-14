@@ -84,7 +84,7 @@ with its own decision anchor and base SHA. See
 [references/bug-brief-class.md](references/bug-brief-class.md) and
 [references/out-of-scope-memory.md](references/out-of-scope-memory.md).
 A feature or refactor request exits to `prd-from-grill-me`; in a coordinated
-run it leaves a [triage handoff](references/coordination.md#triage-handoff)
+run it leaves a [triage handoff](references/coordination-triage.md#triage-handoff)
 that the PRD session reads instead of exploring again.
 
 ### Feature inception (idea → PRD → issues)
@@ -419,7 +419,11 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   ├── brevity-load.md
 │       │   ├── context-hygiene.md
 │       │   ├── decision-anchor-link.md
-│       │   ├── coordination.md
+│       │   ├── coordination.md          ← Core contract; on demand:
+│       │   ├── coordination-recovery.md ←   resume, replay policy
+│       │   ├── coordination-dispatch.md ←   SUBAGENT_REQUEST steps
+│       │   ├── coordination-triage.md   ←   triage handoff
+│       │   ├── coordination-monitor.md  ←   coordinator only
 │       │   ├── deliberation-loop.md
 │       │   ├── pr-ci-merge.md
 │       │   ├── feedback-log.md
@@ -689,7 +693,11 @@ prompts, hands each checkpoint back as a tiered `DECISION_NEEDED`, ends a
 handover with a `NEXT_STEP` line, and a coordinated `ship` works every task
 inline as the run's one git writer. The coordinator loads
 [`/stenswf:coordinate`](skills/coordinate/SKILL.md). Contract:
-[references/coordination.md](references/coordination.md); tiers:
+[references/coordination.md](references/coordination.md), whose core every
+worker reads, with recovery (resume and the default-deny
+[replay policy](references/coordination-recovery.md#replay-policy)),
+dispatch, triage-handoff and coordinator-only monitoring files read on
+demand; tiers:
 [decision-escalation](references/decision-escalation.md#checkpoint-tiers-coordinated-runs);
 rationale: [decision record](../../docs/stenswf/decisions/2026-12-13-coordinated-runs.md).
 

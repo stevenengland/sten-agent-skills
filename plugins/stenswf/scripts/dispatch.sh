@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Coordinated dispatch directory. Source it, or run `dispatch.sh <function> <args>`.
-# Contract: plugins/stenswf/references/coordination.md#subagent_request.
+# Contract: plugins/stenswf/references/coordination-dispatch.md#steps.
 #
 #   dispatch_dir <N>        create and print a new ${TMPDIR:-/tmp}/stenswf-<N>-dispatch.XXXXXX
 #   dispatch_pending <dir>  print each <name>.prompt.md item with neither

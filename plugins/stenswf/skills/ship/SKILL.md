@@ -36,12 +36,9 @@ unattended (`STENSWF_UNATTENDED`); dispatched subagents emit
 `DECISION_NEEDED` for the orchestrator to resolve (see [dispatch.md](dispatch.md)).
 Easy decisions are made in-line.
 
-**Coordinated runs** (per [coordination](../../references/coordination.md)):
-it works every task inline per [Inline execution](dispatch.md#inline-execution),
-with no per-task worker, so the run keeps one git writer.
-Only read-only passes go through [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
-
-**Heartbeat** as `shipper` per [coordination](../../references/coordination.md#heartbeat) (waits: a task subagent, the suite, `gh pr checks --watch`).
+**Coordinated:** follow [coordination](../../references/coordination.md). Work every task inline per [Inline execution](dispatch.md#inline-execution),
+with no per-task worker, so the run keeps one git writer; only read-only passes go via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
+Heartbeat as `shipper` (waits: a task subagent, the suite, `gh pr checks --watch`).
 
 ---
 

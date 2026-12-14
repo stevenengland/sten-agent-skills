@@ -20,12 +20,8 @@ body if one exists, plus a pending
 The final plan approval parks the same way, at the same target, per
 [../../references/interview-lenses.md#unattended-runs](../../references/interview-lenses.md#unattended-runs).
 
-**Coordinated runs**: per [coordination](../../references/coordination.md#run-record-and-resume).
-It never switches branches or writes git state ([single git writer](../../references/coordination.md#single-git-writer)).
-Its Explore and lens passes go through [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
-Coordinated or with a base ref set, it reads code per [Base ref](../../references/coordination.md#base-ref).
-
-**Heartbeat** as `planner` per [coordination](../../references/coordination.md#heartbeat) (waits: Explore and lens subagents).
+**Coordinated:** follow [coordination](../../references/coordination.md). [Read-only](../../references/coordination.md#single-git-writer); reads code at the [base ref](../../references/coordination.md#base-ref) (also uncoordinated, when one is set).
+Explore and lenses via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request). Heartbeat as `planner` (waits: Explore and lens subagents).
 
 ## Audience
 
@@ -254,8 +250,7 @@ heavy, leading with your recommendation.
       question needed the user. Unattended, it parks with the digest
       ([../../references/interview-lenses.md#unattended-runs](../../references/interview-lenses.md#unattended-runs))
       and Phase 2 does not run.
-      **Coordinated** (per [coordination](../../references/coordination.md)):
-      `Kind: approval`, `Tier: coordinator`.
+      **[Coordinated](../../references/coordination.md):** `Kind: approval`, `Tier: coordinator`.
 
 **You can't test everything.** Focus testing effort on critical paths and
 complex logic, not every possible edge case.

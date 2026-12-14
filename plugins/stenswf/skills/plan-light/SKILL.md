@@ -33,10 +33,8 @@ ROUTE_HEAVY: <one-sentence reason>
 ABORT_NOT_SLICE: route to prd-to-issues
 ```
 
-**Coordinated runs**: per [coordination](../../references/coordination.md#run-record-and-resume).
-It never switches branches or writes git state ([single git writer](../../references/coordination.md#single-git-writer)).
-Its Explore passes go through [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
-Coordinated or with a base ref set, it reads code per [Base ref](../../references/coordination.md#base-ref).
+**Coordinated:** follow [coordination](../../references/coordination.md). [Read-only](../../references/coordination.md#single-git-writer); reads code at the [base ref](../../references/coordination.md#base-ref) (also uncoordinated, when one is set).
+Explore via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
 
 ---
 
@@ -181,8 +179,7 @@ esac
   `ROUTE_HEAVY: HITL slice unresolved and run is unattended — re-run /stenswf:plan-light attended to resolve, or route heavy`
   as FINAL line.
 
-**Coordinated** (per [coordination](../../references/coordination.md)): `open` runs the hatch,
-whose calls go to the human.
+**[Coordinated](../../references/coordination.md):** `open` runs the hatch, whose calls go to the human.
 
 ---
 
@@ -407,8 +404,7 @@ Then tell the user:
 > Plan written to `.stenswf/$ARGUMENTS/plan-light.md`. Run
 > `/stenswf:ship-light $ARGUMENTS` or `/stenswf:slice-e2e $ARGUMENTS`.
 
-**Coordinated** (per [coordination](../../references/coordination.md)): end with
-`NEXT_STEP: /stenswf:ship-light $ARGUMENTS` in place of `READY`.
+**[Coordinated](../../references/coordination.md):** end with `NEXT_STEP: /stenswf:ship-light $ARGUMENTS` in place of `READY`.
 
 Print exactly one final line: `READY` (or `PARKED: <decision>` /
 `ROUTE_HEAVY: <reason>`).

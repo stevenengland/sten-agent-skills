@@ -284,9 +284,8 @@ one model family, so their agreement is weak evidence.
   contract. Put the recommended option first, labelled `(Recommended)`; each
   option's description carries that option's own evidence and downsides; name
   the heavy trigger the classifier found.
-  **Coordinated** (per [coordination](coordination.md)): a
-  `DECISION_NEEDED` with `Kind: decision` and the tier table's tier,
-  instead of `AskUserQuestion`.
+  **[Coordinated](coordination.md):** `Kind: decision`, the tier table's
+  tier, in place of `AskUserQuestion`.
 - **Contradictions.** A conflicting alternative that is not chosen is
   rejected without asking; record its conflict as the rejected-alternative
   reason. Ask `Keep` / `Exempt this work` / `Supersede` only when proceeding

@@ -41,7 +41,7 @@ get_comments $ARGUMENTS
 ## `intake_hash <issue>` / `handoff_current <file> <sha> <hash>`
 
 Stamp and freshness check for the
-[triage handoff](coordination.md#triage-handoff).
+[triage handoff](coordination-triage.md#triage-handoff).
 
 ## Version-guard
 

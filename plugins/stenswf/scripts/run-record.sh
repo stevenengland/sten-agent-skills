@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Coordinated run record. Source it, or run `run-record.sh <function> <args>`.
-# Contract: plugins/stenswf/references/coordination.md#run-record-and-resume.
+# Contract: plugins/stenswf/references/coordination-recovery.md#run-record.
 #
 #   run_start <skill>                    print a new run ID, create its record
 #   run_phase <run> [<phase> [<issue>]]  print the phase, or record it (and the issue)

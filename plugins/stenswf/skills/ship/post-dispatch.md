@@ -19,8 +19,7 @@ PR state.
 
 Runs in a **fresh session**, not the orchestrator parent. If your
 harness cannot spawn one, `/clear` (or equivalent) and reload manually.
-**Coordinated** (per [coordination](../../references/coordination.md)): it
-runs inline in this session, the run's one git writer.
+**[Coordinated](../../references/coordination.md):** it runs inline in this session, the run's one git writer.
 
 **Inputs:**
 

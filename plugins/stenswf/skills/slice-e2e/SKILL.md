@@ -29,7 +29,7 @@ slice-e2e makes no technical calls itself; the dispatched `plan-light` /
 [../../references/decision-weighting.md](../../references/decision-weighting.md)
 (quality over build cost).
 
-**Heartbeat** as `driver` per [coordination](../../references/coordination.md#heartbeat) (waits: each dispatched subagent).
+**Coordinated:** heartbeat as `driver` per [coordination](../../references/coordination.md#heartbeat) (waits: each dispatched subagent).
 
 Pipeline for slice issue $ARGUMENTS:
 

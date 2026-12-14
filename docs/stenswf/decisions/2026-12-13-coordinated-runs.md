@@ -3,6 +3,7 @@
 Status: **adopted**.
 Source: PRD #53, slice #55; request #46.
 Refs: `plugins/stenswf/references/coordination.md`,
+`plugins/stenswf/references/coordination-recovery.md`,
 `plugins/stenswf/references/decision-escalation.md`,
 `plugins/stenswf/references/interview-lenses.md`,
 `plugins/stenswf/scripts/run-record.sh`,

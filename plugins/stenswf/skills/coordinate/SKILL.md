@@ -41,10 +41,10 @@ worker's brief adds `Run ID: <run>`.
 - **`SUBAGENT_REQUEST`** — run every item, then answer; write `<name>.failed`
   for one that errors or returns nothing.
 - **`NEXT_STEP`** — dispatch that skill next, or stop.
-- **Dead worker** — dispatch a replacement worker with the same run ID; it
-  resumes from the run record and accepts the pending answer once. Read its
-  [heartbeat](../../references/coordination.md#heartbeat) and the harness's
-  agent status before declaring it dead.
+- **Dead worker** — read its heartbeat and the harness's agent status before
+  declaring it dead, then dispatch a replacement with the same run ID; caps,
+  replacement and reconciling a parked recovery:
+  [coordination-monitor.md](../../references/coordination-monitor.md).
 
 ## Single git writer
 

@@ -14,9 +14,7 @@ When a suggestion offers competing ways to apply it, weigh them per
 [../../references/decision-weighting.md](../../references/decision-weighting.md)
 — quality and maintainability over build cost.
 
-**Coordinated runs**: per [coordination](../../references/coordination.md#run-record-and-resume).
-
-**Heartbeat** as `applier` per [coordination](../../references/coordination.md#heartbeat) (waits: the suite, `gh pr checks --watch`).
+**Coordinated:** follow [coordination](../../references/coordination.md). Heartbeat as `applier` (waits: the suite, `gh pr checks --watch`).
 
 **Finding validation.** Read and follow
 [../../references/review-finding-validation.md](../../references/review-finding-validation.md)

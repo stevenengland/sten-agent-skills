@@ -23,7 +23,7 @@ Dev-only. Not packaged for end users.
   `review-loop` does neither; and the publishing and `idLabels` keys.
 - [`config.test.sh`](config.test.sh) — the policy reader: precedence, defaults, refusals.
 - [`ci-mode.test.sh`](ci-mode.test.sh) — `final_checks` outcomes and `ciMode` wiring.
-- [`run-record.test.sh`](run-record.test.sh) — run record: IDs, resume, answer once.
+- [`run-record.test.sh`](run-record.test.sh) — run record: IDs, resume, answer once, default-deny replay of external actions.
 - [`base-ref.test.sh`](base-ref.test.sh) — pinned reads: read ref, snapshot, integration base.
 - [`heartbeat.test.sh`](heartbeat.test.sh) — the per-role heartbeat line.
 - [`repo-root.test.sh`](repo-root.test.sh) — scripts called from anywhere in the repo, or outside git.

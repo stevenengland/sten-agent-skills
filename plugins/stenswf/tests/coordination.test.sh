@@ -31,11 +31,15 @@ assert_eq "only coordination.md defines the envelope tokens" "$(grep -rlE --incl
 assert_nomatch "interview-lenses no longer says Do not override the model" \
   "$(flat "$(read_file "$ROOT/references/interview-lenses.md")")" "Do not override the model"
 
-# --- every checkpoint site carries the coordinated line and its envelope (#56).
+# --- every checkpoint site carries the coordinated line and its envelope (#56):
+# a [Coordinated](…coordination.md) link plus the site's Kind/Tier tokens
 # Fields: label|file|start|stop|token...
+# (ship-light's heavy-decision site is its intake block, which links the core.)
+site_link='([[]Coordinated[]][(]|Coordinated:[*][*] [^(]*[(])([.][.]/)*(references/)?coordination[.]md[)]'
 while IFS='|' read -r label f start stop rest; do
   body=$(flat "$(between "$start" "$ROOT/$f" "$stop")"); IFS='|' read -ra toks <<<"$rest"
-  assert_match "$label carries the coordinated line" "$body" "(per [coordination]("
+  [[ "$body" =~ $site_link ]] && ok "$label links the coordination core" \
+    || fail "$label links the coordination core"
   has "$label" "$body" "${toks[@]}"
 done <<'EOF'
 PRD class confirmation|skills/prd-from-grill-me/SKILL.md|^2[.] Print a 5-line summary|^3[.] Use |`Kind: confirm`, `Tier: coordinator`
@@ -66,15 +70,42 @@ HITL escape hatch|references/hitl-escape-hatch.md|^## Resolve|^## Commit|`Kind: 
 interview-lenses section 4|references/interview-lenses.md|^## 4[.]|^## 5[.]|`Kind: decision`
 EOF
 
-# --- read-only skills carry the single-git-writer rule (any wording; the
-# behavior is checked by scenarios/coordinated-runs.md); nested passes go
-# through the request.
+# --- one coordinated block at intake per skill (any wording): it links the
+# core, and carries the skill's exceptions by link or token. Read-only skills
+# link the single-git-writer rule (behavior: scenarios/coordinated-runs.md),
+# requesters the request, writers of a heartbeat name their role.
+intake() { awk '/^[*][*]Coordinated:[*][*]/ { on = 1 } on && /^$/ { exit } on' "$SK/$1/SKILL.md"; }
+for f in apply apply-loop plan plan-light prd-from-grill-me prd-to-issues review review-loop ship ship-light slice-e2e triage-issue; do
+  assert_eq "$f has one coordinated block" "$(grep -c '^[*][*]Coordinated:[*][*]' "$SK/$f/SKILL.md")" "1"
+  has "$f intake" "$(intake "$f")" "(../../references/coordination.md"
+  assert_nomatch "$f leaves monitoring to the coordinator" "$(read_file "$SK/$f/SKILL.md")" "coordination-monitor.md"
+done
 for f in triage-issue plan plan-light prd-from-grill-me; do
-  in_file "$SK/$f/SKILL.md" '(../../references/coordination.md#single-git-writer)'
+  has "$f intake" "$(intake "$f")" '(../../references/coordination.md#single-git-writer)' '(../../references/coordination.md#base-ref)'
 done
 for f in triage-issue plan plan-light prd-to-issues review prd-from-grill-me ship; do
-  in_file "$SK/$f/SKILL.md" '[`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request)'
+  has "$f intake" "$(intake "$f")" '[`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request)'
 done
+while read -r f role; do has "$f intake" "$(intake "$f")" "eartbeat as \`$role\`"; done <<'ROLES'
+plan planner
+review-loop reviewer
+apply applier
+apply-loop applier
+ship shipper
+ship-light shipper
+slice-e2e driver
+ROLES
+
+# --- the core and its on-demand files: each on-demand file links back to the
+# core and defines no envelope (checked above); only the coordinator is sent
+# to the monitor file.
+for f in recovery dispatch triage monitor; do
+  in_file "$ROOT/references/coordination-$f.md" "(coordination.md"
+  in_file "$COORD" "(coordination-$f.md)"
+done
+in_file "$SK/coordinate/SKILL.md" "(../../references/coordination-monitor.md)"
+has "the replay policy" "$(read_file "$ROOT/references/coordination-recovery.md")" checkpoint_replay \
+  prd_pr_close publish_pr publish_issue pr_open issue_create "parked:"
 
 # Behavior: the stamps decide currency.
 . "$ROOT/scripts/extractors.sh"

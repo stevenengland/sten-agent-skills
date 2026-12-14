@@ -48,7 +48,7 @@ intake_hash() {
 }
 
 # Succeed only when the handoff file exists and is stamped with both the given
-# code SHA and intake hash (coordination.md § Triage handoff).
+# code SHA and intake hash (coordination-triage.md § Triage handoff).
 handoff_current() {
   local file="$1" sha="$2" hash="$3"
   [ -f "$file" ] && [ -n "$sha" ] && [ -n "$hash" ] \

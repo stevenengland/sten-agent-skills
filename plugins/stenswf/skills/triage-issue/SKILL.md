@@ -10,10 +10,8 @@ disable-model-invocation: true
 Apply context-hygiene per
 [../../references/context-hygiene.md](../../references/context-hygiene.md).
 
-**Coordinated runs**: per [coordination](../../references/coordination.md#run-record-and-resume).
-It never switches branches or writes git state ([single git writer](../../references/coordination.md#single-git-writer)). A coordinator may dispatch it.
-Its Explore passes go through [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
-Coordinated or with a base ref set, it reads code per [Base ref](../../references/coordination.md#base-ref).
+**Coordinated:** follow [coordination](../../references/coordination.md); a coordinator may dispatch it.
+[Read-only](../../references/coordination.md#single-git-writer); reads code at the [base ref](../../references/coordination.md#base-ref) (also uncoordinated, when one is set). Explore via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
 
 Triage a raw GitHub bug-report issue (issue number `$ARGUMENTS`) into
 one of two outcomes:
@@ -142,15 +140,14 @@ Action by class:
 | Class | Action |
 |---|---|
 | `bug` | Continue to Phase 1. |
-| `feature/refactor request` | Print: *"This looks like a feature/refactor request, not a bug. Recommended: `/stenswf:prd-from-grill-me $ARGUMENTS`."* Ask user to confirm class. If confirmed, exit; coordinated, write the [triage handoff](../../references/coordination.md#triage-handoff) first. If user disputes, continue as bug. |
+| `feature/refactor request` | Print: *"This looks like a feature/refactor request, not a bug. Recommended: `/stenswf:prd-from-grill-me $ARGUMENTS`."* Ask user to confirm class. If confirmed, exit; coordinated, write the [triage handoff](../../references/coordination-triage.md#triage-handoff) first. If user disputes, continue as bug. |
 | `support/question` | Suggest the user answer the reporter directly. Ask user to confirm. If confirmed, exit (no derived artifacts, no close — leaves the question to humans). |
 | `noise` | Treat as a candidate REJECT (out-of-scope or duplicate); proceed to Phase 1 to verify. |
 
 The handoff directory is `$(bash ../../scripts/ensure-stenswf-dir.sh "$ARGUMENTS")`; a bug route
 writes no handoff.
 
-**Coordinated** (per [coordination](../../references/coordination.md)): each class confirmation is
-`Kind: confirm`, `Tier: coordinator`.
+**[Coordinated](../../references/coordination.md):** each class confirmation is `Kind: confirm`, `Tier: coordinator`.
 
 ---
 
@@ -376,9 +373,8 @@ Hide outcomes that are not available (e.g. `R-dup` only when Phase 1
 found one; `C-1`/`C-N` only when `repro_status` is `confirmed` or `likely`;
 `R-info` only when it is `cannot-locate`).
 
-**Coordinated** (per [coordination](../../references/coordination.md)): the pick is
-`Kind: confirm`, `Tier: coordinator`, with `Side effects:` naming the outcome's
-comment or close.
+**[Coordinated](../../references/coordination.md):** `Kind: confirm`, `Tier: coordinator`; `Side effects:` names
+the outcome's comment or close.
 
 When a view clarifies the root cause, Load `show-me` and show it directly under the panel
 as one view — a call tree, or a control-flow `diff` marking where the bad
@@ -393,7 +389,7 @@ path diverges.
 | `R-info` | Post the structured needs-info comment (template below). **Do not** close. Exit. |
 | `C-1` | Continue to Phase 5 single-slice. |
 | `C-N` | Continue to Phase 5 fan-out. |
-| `E-prd` | Coordinated, write the [triage handoff](../../references/coordination.md#triage-handoff) first. Print the routing recommendation and exit. Log `user_override` if Phase 0.4 had classified as `bug` and the user disagreed. |
+| `E-prd` | Coordinated, write the [triage handoff](../../references/coordination-triage.md#triage-handoff) first. Print the routing recommendation and exit. Log `user_override` if Phase 0.4 had classified as `bug` and the user disagreed. |
 
 ### 4.3 Needs-info comment template
 
@@ -660,8 +656,7 @@ Do **not** create slices directly. Instead:
    Any other message → exit; original issue stays untouched (the user
    will close it after slicing).
 
-   **Coordinated** (per [coordination](../../references/coordination.md)):
-   skip the prompt and end with `NEXT_STEP: /stenswf:prd-to-issues <BB_NUM>`.
+   **[Coordinated](../../references/coordination.md):** skip the prompt and end with `NEXT_STEP: /stenswf:prd-to-issues <BB_NUM>`.
 
 ### 5.7 Cross-link (`C-1` only)
 
@@ -708,8 +703,8 @@ Default: N
 Do not read further files. End the turn now and wait for the user's
 literal next message.
 
-**Coordinated** (per [coordination](../../references/coordination.md)): skip the prompt
-and end with `NEXT_STEP: /stenswf:plan-light <SLICE_NUM>` (or `plan`).
+**[Coordinated](../../references/coordination.md):** skip the prompt and end with
+`NEXT_STEP: /stenswf:plan-light <SLICE_NUM>` (or `plan`).
 
 **On the next user message:**
 
