@@ -373,15 +373,19 @@ files.
 - [ ] **AC ↔ task coverage.** Every AC maps to exactly one task's `Done when`.
 - [ ] **No placeholders.** No `TODO`, `FIXME`, unreplaced `<...>`.
   A usage argument inside a code span or fence is literal (the reader
-  fills it when running the command, e.g. `stenswf_config <key>`), but
-  every `<...>` from the [artifacts.md](artifacts.md) template stays a
-  placeholder, `<type>(<scope>)` included.
+  fills it when running the command, e.g. `stenswf_config <key>`), and so
+  is a path pattern (`.stenswf/<N>/`) or a field of an illustrative
+  output row there; but every `<...>` from the [artifacts.md](artifacts.md)
+  template stays a placeholder, `<type>(<scope>)` included.
 - [ ] **Task count ≤ 6.** >6 → `ROUTE_HEAVY`.
 
-If Phase 2 rejected a concrete alternative, append one `decision`
-entry (source `plan-light`) to `.stenswf/$ARGUMENTS/decisions.md` per
+If a Phase 2 heavy fork was answered and rejected a concrete alternative,
+append one `decision` entry (source `plan-light`) to
+`.stenswf/$ARGUMENTS/decisions.md` per
 [../../references/decision-anchor-link.md](../../references/decision-anchor-link.md).
-Otherwise skip.
+An easy call — a convention or analog picked the answer (tiers 1–2) — is a
+non-decision even when it rejected an alternative: it stays in
+`## Assumptions`. Otherwise skip.
 
 Then publish, whether or not an entry was added:
 

@@ -71,11 +71,27 @@ done
 DUPES=$(grep -ohE 'id="T[0-9]+"' "$D"/tasks/*.md 2>/dev/null | sort | uniq -d || true)
 [ -z "$DUPES" ] || fail "duplicate task IDs: $DUPES"
 
-# 5. Every AC in acceptance-criteria.md is referenced by at least one task's Done-when.
-if [ -s "$D/acceptance-criteria.md" ]; then
+# 5. AC mapping (plan-task-template.md): each AC of acceptance-criteria.md
+# (positional IDs AC1..ACn) sits on exactly one task, each task has one
+# Done-when line per AC it covers, and the last task is the documentation
+# task with no AC.
+if [ -s "$D/acceptance-criteria.md" ] && jq -e . "$D/manifest.json" >/dev/null 2>&1; then
   AC_COUNT=$(grep -cE '^[-*] ' "$D/acceptance-criteria.md" || true)
-  DONE_COUNT=$(grep -hcE '^\*\*Done when:\*\*' "$D"/tasks/T*.md 2>/dev/null | paste -sd+ | bc || echo 0)
-  [ "$DONE_COUNT" -ge "$AC_COUNT" ] || fail "fewer Done-when lines ($DONE_COUNT) than ACs ($AC_COUNT)"
+  MAPPED=$(jq -r '.tasks[].acs[]?.id' "$D/manifest.json" | sort)
+  UNMAPPED=$(for i in $(seq 1 "$AC_COUNT"); do
+    grep -qx "AC$i" <<<"$MAPPED" || printf 'AC%s ' "$i"
+  done)
+  [ -z "$UNMAPPED" ] || fail "AC on no task: $UNMAPPED"
+  SHARED=$(uniq -d <<<"$MAPPED" | paste -sd' ' -)
+  [ -z "$SHARED" ] || fail "AC on more than one task: $SHARED"
+  jq -e '.tasks[-1].acs == []' "$D/manifest.json" >/dev/null \
+    || fail "last task is not the documentation task (its acs must be [])"
+  SHORT=$(jq -r '.tasks[] | "\(.id) \(.file) \(.acs | length)"' "$D/manifest.json" |
+    while read -r id file n; do
+      DONE=$(grep -cE '^\*\*Done when:\*\*' "$D/$file" 2>/dev/null || true)
+      [ "${DONE:-0}" -ge "$n" ] || printf '%s ' "$id"
+    done)
+  [ -z "$SHORT" ] || fail "fewer Done-when lines than ACs: $SHORT"
 fi
 
 if [ "$FAIL" -eq 0 ]; then

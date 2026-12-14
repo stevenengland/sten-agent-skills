@@ -60,7 +60,9 @@ carry it forward with its remaining uncertainty.
 On a resumed run (`plan --resume`, or a parked run re-invoked), pin only the
 resolved entries in `.stenswf/<N>/decisions.md` — active (not struck through)
 and without `Status: parked`. Each parked entry is an unanswered question:
-draft it as a question and handle it first. Lens verdicts are never persisted.
+draft it as a question and handle it first. Lens verdicts never land under
+`.stenswf/`; a parked block (`### The parked block`) or, coordinated, the lens
+dispatch directory (§2) carries them.
 
 ### Gate before dispatch
 
@@ -117,9 +119,23 @@ model; pass the run's policy through when it sets one
 
 Each dispatch message is three parts pasted verbatim in order — the lens block,
 the shared context block, the return format — with the `<…>` slots
-substituted. When reads are pinned
+substituted. [scripts/lens-prompt.sh](../scripts/lens-prompt.sh) assembles
+one from this file; each file's content replaces its slot line:
+
+```bash
+bash ../../scripts/lens-prompt.sh <design|strategy|precedent> "<subject>" <orientation-file> <questions-file> <pinned-file>
+```
+
+When reads are pinned
 ([coordination.md](coordination.md#base-ref)), the message starts with the
 code-root line.
+
+**Coordinated.** A checkpoint can end the worker, so the verdict files are the
+run's copy of the research: keep the lens site's dispatch directory, and send
+any later request of the run (a §6 Explore) through it, until the caller's
+approval is answered; only then clear it
+([dispatch](coordination-dispatch.md) step 5). A replacement worker reads the
+verdicts from it.
 
 ### Shared context block
 
@@ -367,8 +383,8 @@ wire format, unchanged, filled from the verified verdict:
 A parked checkpoint fills the same fields from the caller's proposal. Below the
 envelopes, in the same tracker write, add the verified verdicts under a
 `Research` heading — the full option lines, `contradicts`, `also_solves`,
-`tiebreaker` and `uncertain`. Verdicts are not persisted anywhere else, so a
-resumed run asks from this block.
+`tiebreaker` and `uncertain`. An unattended run keeps verdicts nowhere else,
+so a resumed run asks from this block.
 
 ## Coordinated runs
 

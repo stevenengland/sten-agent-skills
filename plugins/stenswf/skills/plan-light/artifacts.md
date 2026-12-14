@@ -89,22 +89,22 @@ EOF
 Mirrors `plan-light.md`'s `## Assumptions` block. `ship-light` appends
 its own assumptions later. Slice review reads it as soft constraints.
 
+Write `plan-light.md` first: the block copies its `## Assumptions` bullets.
+
 ```bash
+source ../../scripts/extractors.sh
 cat > ".stenswf/$ARGUMENTS/lite-notes.md" <<EOF
 # Lite Notes — #$ARGUMENTS
 
 <!-- Read by review/slice.md as soft constraints. Not decisions. -->
 
 ## Assumptions (plan-light)
-<!-- one bullet per load-bearing guess resolved silently in Phase 2 -->
+$(extract_section 'Assumptions' ".stenswf/$ARGUMENTS/plan-light.md")
 
 ## Assumptions (ship-light)
 <!-- appended by ship-light on exit; empty until then -->
 EOF
 ```
-
-Populate `## Assumptions (plan-light)` with the same bullets written
-to `plan-light.md`'s `## Assumptions` section.
 
 When the HITL escape hatch ran for this slice, add one more bullet
 pointing `review` at the durable record — the resolutions themselves

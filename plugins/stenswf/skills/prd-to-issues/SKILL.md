@@ -25,6 +25,10 @@ Break a PRD into independently-grabbable issues using vertical slices
 
 ## Process
 
+First capture the feedback baseline per
+[feedback-session.md](../../references/feedback-session.md#at-session-start-capture-baseline);
+Step 8 runs the boundary ping.
+
 ### 1. Locate the PRD (or bug-brief)
 
 **Fast-path:** if chained from `prd-from-grill-me` or `triage-issue`,
@@ -41,10 +45,14 @@ skill. See *§ Bug-brief mode* below — it changes Steps 4–5 behavior.
 
 ### 2. Explore the codebase (optional, via subagent)
 
-**Fast-path:** if module exploration already happened this session, skip.
+**Fast-path:** skip when module exploration already happened this
+session, or when the PRD's `## Implementation Decisions` and
+`## Change outline` already name each module by path — as a PRD from
+`prd-from-grill-me` usually does; a fresh worker sees only the PRD.
 
 Otherwise dispatch an Explore subagent on ONLY the modules named in
-the PRD's **Implementation Decisions** — primary source + most-relevant
+the PRD's **Implementation Decisions** (only those the PRD leaves without
+a path) — primary source + most-relevant
 test file per module. ≤300-word report. No wandering. Start it at
 `fast/medium` per [subagent-tiers.md](../../references/subagent-tiers.md).
 
@@ -87,9 +95,12 @@ List every decision that would trigger a HITL slice. Classify each:
   `hitl-cat3` on a non-HITL slice is a contract violation — both light
   skills abort on it.
 
-Goal: zero HITL slices except irreducible judgment calls. Present the
-triage table to the user for confirmation.
-**[Coordinated](../../references/coordination.md):** `Kind: confirm`, `Tier: coordinator`.
+Goal: zero HITL slices except irreducible judgment calls. A row that the
+PRD's `## Conventions`, a recorded decision or a codebase analog settles
+is decided: show it in the table with that source. Ask the user to confirm
+only the rows that stay open — a novel pattern with no tiebreaker, or a
+genuine judgment call. When none stays open, show the table and continue.
+**[Coordinated](../../references/coordination.md):** an open row is `Kind: confirm`, `Tier: coordinator`.
 Load `show-me` when a triage entry is structural, and show its options as
 views beside the table.
 
@@ -164,9 +175,11 @@ When a view helps, Load `show-me` and lead the list with it — for example
 a Mermaid dependency graph (slices as nodes, blocked-by edges) for a
 multi-slice set. No diagram is mandatory.
 
-Ask: granularity right? dependencies right? correct HITL/AFK? Lite
-flags and disqualifiers correct? AC set + ordering right? Iterate
-until approved.
+Ask one question: does this slice set deliver the PRD — the user stories
+covered and each slice's ACs? Granularity, dependencies, HITL/AFK, Lite
+flags and AC order follow Step 4's rules: show them, and ask about one
+only where those rules leave a real choice (two equally thin cuts, say).
+Iterate until approved.
 **[Coordinated](../../references/coordination.md):** `Kind: confirm`, `Tier: coordinator`.
 
 > *Solo-dev assumption. On mid-batch failure, delete partial slice
@@ -296,6 +309,16 @@ Existing inherited stubs are frozen: reruns never update or remove them
 after a later PRD supersession. Reruns append only active PRD IDs not
 already used by an active or superseded slice entry. See
 [../../references/decision-anchor-link.md](../../references/decision-anchor-link.md).
+
+### 8. Report
+
+After Step 7b, and after bug-brief mode's Step-7+ when it is active, list the
+created slices with their numbers and run the boundary ping per
+[feedback-session.md](../../references/feedback-session.md#at-session-exit-boundary-ping).
+
+**[Coordinated](../../references/coordination.md):** return the `Decided by coordinator` digest and end with
+`NEXT_STEP: /stenswf:plan <N>` for the first unblocked slice when it is
+`lite_eligible: false`, else `NEXT_STEP: /stenswf:plan-light <N>`.
 
 ---
 

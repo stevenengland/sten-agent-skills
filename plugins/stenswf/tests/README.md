@@ -27,6 +27,7 @@ Dev-only. Not packaged for end users.
 - [`base-ref.test.sh`](base-ref.test.sh) — pinned reads: read ref, snapshot, integration base.
 - [`heartbeat.test.sh`](heartbeat.test.sh) — the per-role heartbeat line.
 - [`repo-root.test.sh`](repo-root.test.sh) — scripts called from anywhere in the repo, or outside git.
+- [`plan-self-review.test.sh`](plan-self-review.test.sh) — plan's self-review validator: every AC on exactly one task, one `Done when` per AC, a final docs task.
 - [`dispatch.test.sh`](dispatch.test.sh) — dispatch directories and the wait-all check.
 - [`coordination.test.sh`](coordination.test.sh) — structural guards for coordinated runs.
 - Read-only skills under a coordinator — checked by [`scenarios/coordinated-runs.md`](scenarios/coordinated-runs.md), not a shell test.
@@ -111,7 +112,9 @@ Dev-only. Not packaged for end users.
   blocks exist, the result and summary tokens are present, `plan` and
   `prd-from-grill-me` run the pass in the right place and no longer confirm
   settled decisions unconditionally, `decision-weighting` carries the
-  business-logic question, and out-of-scope files stay off it.
+  business-logic question, and out-of-scope files stay off it. Also runs
+  `scripts/lens-prompt.sh`, which assembles a lens dispatch message from the
+  reference's blocks.
 
   **Not covered — by design:** whether a lens judges well, whether fewer
   questions reach the user, and whether escalation behaves as before. A few
@@ -168,6 +171,7 @@ bash plugins/stenswf/tests/base-ref.test.sh
 bash plugins/stenswf/tests/dispatch.test.sh
 bash plugins/stenswf/tests/heartbeat.test.sh
 bash plugins/stenswf/tests/repo-root.test.sh
+bash plugins/stenswf/tests/plan-self-review.test.sh
 bash plugins/stenswf/tests/coordination.test.sh
 bash plugins/stenswf/tests/show-me.test.sh
 bash plugins/stenswf/tests/visual-pr.test.sh

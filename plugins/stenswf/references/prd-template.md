@@ -1,8 +1,8 @@
 # PRD body template
 
 Used by `prd-from-grill-me` at Step 5. Substitute `<PRD_BASE>` with the
-actual SHA. Issue number `<N>` is assigned on `gh issue create` and
-written back into the front-matter block after creation.
+actual SHA. The issue number is assigned on `gh issue create`; the
+front-matter has no field for it.
 
 ```markdown
 <!-- stenswf:v1
