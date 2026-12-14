@@ -56,6 +56,14 @@ assert_eq "a resumed run reuses its recorded read SHA" "$(br base_ref "$RUN")" "
 assert_eq "without a run base_ref resolves afresh" "$(br base_ref)" "$MAIN"
 git -C "$C" config stenswf.baseRef origin/impl/53-prd
 
+# A slice building on the PRD branch names it explicitly: it beats the
+# configured ref, and a resumed run still reads the SHA it recorded.
+git -C "$C" config stenswf.baseRef origin/main
+assert_eq "an explicit ref beats the configured one" "$(br base_ref "" origin/impl/53-prd)" "$PRD"
+RUN2=$( cd "$C" && bash "$HERE/../scripts/run-record.sh" run_start plan-light )
+assert_eq "a run records the explicit ref's SHA" "$(br base_ref "$RUN2" origin/impl/53-prd):$(br base_ref "$RUN2")" "$PRD:$PRD"
+git -C "$C" config stenswf.baseRef origin/impl/53-prd
+
 # --- integration_base ignores the read ref and the tracking branch ---------------
 assert_eq "integration_base is origin/<default> on a branch tracking another upstream" \
   "$(br integration_base)" "$MAIN"

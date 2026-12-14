@@ -153,6 +153,10 @@ source ../../scripts/base-ref.sh
 READ_SHA=$(base_ref "$RUN") && CODE_ROOT=$(base_tree "$READ_SHA")
 ```
 
+A slice with a blocker met only by its PRD's open PR reads that PR's branch:
+`base_ref "$RUN" "origin/$(jq -r .branch <<<"$T")"` (`T=$(prd_scope <N>)`).
+review and apply, loops included, read the PR head they fetch, not `base_ref`.
+
 The parent reads code under `$CODE_ROOT`, and every Explore or lens prompt
 starts: "Code root: `<CODE_ROOT>` (snapshot of `<READ_SHA>`); read code
 there, not in the working tree." Issue, `.stenswf/` and dispatch paths stay put.
