@@ -109,7 +109,8 @@ case "\$*" in
     # Fast-forwardable exactly when the suite says so.
     [ -f "$WORK/diverged" ] && exit 1 || exit 0 ;;
   "push -u origin "*)
-    [ -f "$WORK/push-fails" ] && exit 1; printf '%s\n' "\$*" >> "$WORK/pushed" ;;
+    [ -f "$WORK/push-fails" ] && exit 1; printf '%s\n' "\$*" >> "$WORK/pushed"
+    echo "branch '\${!#}' set up to track 'origin/\${!#}'." ;;   # git prints this to stdout
   "merge --ff-only "*)
     target=\${!#}; printf '%s\n' "\$target" > "$LOCALSHA" ;;
   *) echo "fake git: unhandled: \$*" >&2; exit 3 ;;
@@ -182,7 +183,8 @@ case "\$1 \$2" in
       echo "77"                                        # current-branch PR number
     fi ;;
   "pr edit")
-    touch "\$WORK/edited"; cp "\$(flagval --body-file "\$@")" "\$WORK/pr-body" ;;
+    touch "\$WORK/edited"; cp "\$(flagval --body-file "\$@")" "\$WORK/pr-body"
+    echo "https://github.com/o/r/pull/\$3" ;;          # gh prints the URL to stdout
   "pr comment")
     flagval --body "\$@" >> "\$PRCOMMENTS"; echo >> "\$PRCOMMENTS" ;;
   "pr review")
@@ -639,7 +641,7 @@ STENSWF_PR_SCOPE=bogus prd_scope 54 2>/dev/null && fail "an invalid prScope fail
 assert_eq "with no open PR, prd_push pushes nothing and prints nothing" \
   "$(prd_push '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":null,"closes":[54]}' 54 "$EV"):$(cat "$WORK/pushed")" ":"
 URL=$(prd_push '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":90,"closes":[55,53]}' 55 "$EV")
-assert_eq "with an open PR, prd_push pushes the branch and prints the PR's URL" \
+assert_eq "with an open PR, prd_push pushes the branch and prints only the PR's URL" \
   "$(cat "$WORK/pushed")|$URL" "push -u origin impl/53-one-pr-per-prd|https://github.com/o/r/pull/90"
 assert_eq "and closes the slice's issues on it" "$(grep -c '^Closes #5[35]$' "$WORK/pr-body")" "2"
 touch "$WORK/push-fails"; : > "$WORK/edited.flag"; rm -f "$WORK/edited"

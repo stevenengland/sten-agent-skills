@@ -304,14 +304,15 @@ prd_checkout() {
 
 # prd_push <target> <slice> <evidence-file>: with an open PR, push the branch,
 # add the slice's evidence and closing lines (prd_pr_close) and print the PR's
-# URL. Without one, print nothing: the caller opens the PR.
+# URL, and only it: git and gh output goes to stderr. Without one, print
+# nothing: the caller opens the PR.
 prd_push() {
   local pr
   pr=$(jq -r '.pr // empty' <<<"$1") || return 1
   [ -n "$pr" ] || return 0
-  git push -u origin "$(git branch --show-current)" || return 1
+  git push -u origin "$(git branch --show-current)" >&2 || return 1
   # shellcheck disable=SC2046  # one argument per closing issue
-  prd_pr_close "$pr" "$2" "$3" $(jq -r '.closes[]' <<<"$1") || return 1
+  prd_pr_close "$pr" "$2" "$3" $(jq -r '.closes[]' <<<"$1") >&2 || return 1
   gh pr view "$pr" --json url -q .url
 }
 
