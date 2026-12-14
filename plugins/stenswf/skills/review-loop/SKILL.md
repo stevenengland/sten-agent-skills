@@ -54,18 +54,22 @@ source ../../scripts/deliberation.sh
 assert_can_approve "$PR" \
   || echo "note: this identity authored the PR — convergence will be signalled by comment"
 
-gh issue view "$ISSUE" --json body -q .body > /tmp/rl-$ISSUE.md
+gh issue view "$ISSUE" --json body -q .body > /tmp/slice-$ISSUE.md   # the engine's issue-body path
 [ "$MODE" != prd ] || gh issue view "$(jq -r .parent <<<"$CTX")" --json body -q .body > /tmp/rl-prd-$PR.md
 get_comments "$ISSUE"
 ```
 
 Load the matching engine sub-file and drive its critique — but redirect
-its output from local artifacts to PR threads (below):
+its output from local artifacts to PR threads (below). The engine's
+`$ARGUMENTS` is the issue under review, never the PR:
 
 - `MODE == prd` → [../review/prd.md](../review/prd.md#pr-scope-review-loop), scoped to this PR.
 - `MODE == bug-brief` → slice mode on each child the PR closes
-  (`jq -r '.parent as $p | .in_scope[] | select(. != $p)' <<<"$CTX"`).
-- `MODE == slice` → [../review/slice.md](../review/slice.md).
+  (`jq -r '.parent as $p | .in_scope[] | select(. != $p)' <<<"$CTX"`),
+  with that child as `$ARGUMENTS` and its body written to
+  `/tmp/slice-<child>.md` as above.
+- `MODE == slice` → [../review/slice.md](../review/slice.md), with `$ISSUE`
+  as `$ARGUMENTS`.
 
 ## Phase 1 — Open deliberations first, then the delta pass
 
