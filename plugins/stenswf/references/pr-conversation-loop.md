@@ -235,6 +235,24 @@ ignored one, and the protocol never converges.
 - Each loop **self-paces** within its own session — the user launches it
   once per harness (D10). It does not wrap `/loop`.
 
+### Terminal line
+
+Each loop's session ends with exactly one final line, after its summary, so
+a coordinator reads the outcome without parsing prose:
+
+```
+LOOP_CONVERGED <pr-url> <head-sha>
+LOOP_CAPPED <pr-url> <head-sha>
+```
+
+`LOOP_CONVERGED` follows a stop on convergence: the reviewer's
+`signal_convergence`, or the implementer's `approved` / `converged`.
+`<head-sha>` is the head the convergence names. `LOOP_CAPPED` follows the
+cap summary comment once `loop_cycle_bump` fails; `<head-sha>` is the PR
+head at that moment. `<pr-url>` is `gh pr view "$PR" --json url -q .url`.
+No `NEXT_STEP` follows either line: merging is a human's call. An exit on
+`ROUTE_HEAVY` ends without a terminal line.
+
 ### The wake-up
 
 A non-converged pass ends by calling:

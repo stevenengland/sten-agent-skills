@@ -180,7 +180,8 @@ loop forever.
   signal_convergence "$PR" "reviewer loop: nothing more to say" "$HEAD_SHA"
   ```
 
-  Then stop. That approves the PR where this identity may, and posts the
+  Then stop and print the [terminal line](../../references/pr-conversation-loop.md#terminal-line)
+  `LOOP_CONVERGED <pr-url> $HEAD_SHA`. That approves the PR where this identity may, and posts the
   convergence marker where GitHub forbids self-approval — the implementer
   reads either. Pass `$HEAD_SHA`, the commit this pass actually read: the
   signal is pinned to it, so if the implementer pushed while you were
@@ -189,7 +190,7 @@ loop forever.
 - Otherwise bump the cycle and wait for the implementer to move:
 
   ```bash
-  loop_cycle_bump "$STATE" || { <post cap summary comment>; exit 0; }
+  loop_cycle_bump "$STATE" || { <post cap summary comment, then LOOP_CAPPED>; exit 0; }
   wait_for_change "$PR" "$HEAD_SHA"     # head-advanced <sha> | threads-changed | timeout
   ```
 
@@ -198,7 +199,8 @@ loop forever.
 
 **Cap.** `loop_cycle_bump` enforces `LOOP_MAX_CYCLES` (default 5) and
 returns non-zero once it is passed; on that signal post a summary comment
-listing still-open threads and stop — never loop forever.
+listing still-open threads and stop with `LOOP_CAPPED <pr-url> <head-sha>` —
+never loop forever.
 
 ## Out of scope (deliberate)
 

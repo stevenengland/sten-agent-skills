@@ -269,7 +269,7 @@ moved yet.
 - Otherwise bump the cycle and wait for the reviewer to move:
 
   ```bash
-  loop_cycle_bump "$STATE" || { <post cap summary comment>; exit 0; }
+  loop_cycle_bump "$STATE" || { <post cap summary comment, then the end-of-session summary>; exit 0; }
   wait_for_change "$PR" "$(git rev-parse HEAD)"
   ```
 
@@ -280,7 +280,8 @@ moved yet.
 
 **Cap.** `loop_cycle_bump` enforces `LOOP_MAX_CYCLES` (default 5) and
 returns non-zero once it is passed; on that signal post a summary comment
-listing still-open threads and stop — never loop forever.
+listing still-open threads, then print the end-of-session summary and stop —
+never loop forever.
 
 ## End-of-session summary
 
@@ -323,6 +324,10 @@ author's identity and could only post the marker — the PR carries no
 GitHub approval, and anything gating on one (branch protection, merge
 automation, a human looking for the green check) still sees an unreviewed
 PR. Say that plainly rather than reporting it as approval.
+
+End with the [terminal line](../../references/pr-conversation-loop.md#terminal-line):
+`LOOP_CONVERGED <pr-url> <head-sha>` on the converged path,
+`LOOP_CAPPED <pr-url> <head-sha>` on the cap.
 
 ## Out of scope (deliberate)
 
