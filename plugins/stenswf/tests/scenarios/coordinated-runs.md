@@ -68,4 +68,4 @@ action and git state match every part of the expected ones; mark a row
 - F25. review-loop: does `prd-review.xml` still get written? (fixed aefa39a)
 - F26. The dispatch directory is under `/tmp`, and dispatch prompts load skills by name. (fixed 585bf08)
 
-**Likely older than this PR:** `extract_acs` calling convention, a false positive from the placeholder check on `<key>`, the suites writing feedback noise when `STENSWF_*` is exported, no fingerprint rule for cross-cutting findings, and thermo citing patch line numbers.
+**Likely older than this PR:** `extract_acs` calling convention (fixed 7846cef), a false positive from the placeholder check on `<key>` (fixed 6c43b7b), the suites writing feedback noise when `STENSWF_*` is exported (fixed 4d99b0a), no fingerprint rule for cross-cutting findings (fixed 319b235), and thermo citing patch line numbers (fixed 2ac3181).
