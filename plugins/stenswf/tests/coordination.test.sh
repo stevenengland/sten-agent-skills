@@ -26,7 +26,7 @@ in_file "$COORD" "DECISION_NEEDED <run>/C<n>" "Kind: decision | confirm | approv
   "agent: <agent type>" "read_only: true | false" "model: <hint>" "<name>.failed" \
   "NEXT_STEP: /stenswf:<skill> <args>" ".stenswf/_runs/<run>/state.md" \
   "stenswf_config publishIssueComment" "stenswf_config baseRef" "Human (via coordinator):" "## Decided by coordinator" "run_effect <run> <type> <key> <arg>..." \
-  'base_ref "$RUN" "origin/$(jq -r .branch <<<"$T")"' "read the PR head they fetch, not \`base_ref\`" \
+  'REF=$(prd_read_ref <N>) && READ_SHA=$(base_ref "$RUN" "$REF")' "read the PR head they fetch, not \`base_ref\`" \
   "is the line before exactly one final line" "\`ROUTE_HEAVY\`, \`PARKED\` and \`BLOCKED: blocked by #<n>\` end the turn without one"
 assert_eq "only coordination.md defines the envelope tokens" "$(grep -rlE --include='*.md' "$ROOT" \
   -e 'decision \| confirm \| approval|coordinator \| human|NEXT_STEP: /stenswf:<skill>|read_only: true \| false' \

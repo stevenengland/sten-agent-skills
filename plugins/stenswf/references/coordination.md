@@ -148,16 +148,18 @@ non-empty; otherwise the skill reads the working tree. When pinned, the
 parent resolves the read SHA once, at intake, with
 [scripts/base-ref.sh](../scripts/base-ref.sh), which records it in the run
 record (given the run ID; empty outside a coordinated run) so a resumed run
-reads the same SHA:
+reads the same SHA with `base_ref "$RUN"`. A slice's planner passes its PRD
+branch: in PRD scope, while the PRD has an open PR, the slice reads that PR's
+branch, where it will ship (`prd_read_ref` prints nothing otherwise):
 
 ```bash
 source ../../scripts/base-ref.sh
-READ_SHA=$(base_ref "$RUN") && CODE_ROOT=$(base_tree "$READ_SHA")
+REF=$(prd_read_ref <N>) && READ_SHA=$(base_ref "$RUN" "$REF") && CODE_ROOT=$(base_tree "$READ_SHA")
 ```
 
-A slice with a blocker met only by its PRD's open PR reads that PR's branch:
-`base_ref "$RUN" "origin/$(jq -r .branch <<<"$T")"` (`T=$(prd_scope <N>)`).
-review and apply, loops included, read the PR head they fetch, not `base_ref`.
+Other skills pass no ref. An explicit ref re-pins the run. The git writer
+(ship, ship-light) reads its own checkout and pins nothing; review and apply,
+loops included, read the PR head they fetch, not `base_ref`.
 
 The parent reads code under `$CODE_ROOT`, and every Explore, lens, thermo or
 deepening prompt starts: "Code root: `<CODE_ROOT>` (snapshot of
