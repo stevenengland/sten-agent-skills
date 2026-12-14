@@ -119,6 +119,18 @@ adds its own [evidence](behavior-change-signal.md#no-meaningful-automated-test)
 as a `## Evidence — #<slice>` section in the same guarded edit (replaced on
 retry; a failed or empty body read aborts before any edit).
 
+With an open PR the caller's PR step runs in this order, in place of its
+own body build:
+
+1. Write `.stenswf/<slice>/pr-evidence.md`.
+2. Pass the [delivery checkpoint](#delivery-checkpoint).
+3. [Push](#push-and-open-pr): `prd_push` adds the evidence and `Closes` lines.
+4. visual-pr writes `pr-region.md` only, and the `pr_region` refresh
+   publishes it.
+
+No `PR_BODY_FILE` is built and no decision block is appended; this slice's
+decisions reach its issue comment instead.
+
 ## Push and open PR
 
 Pass the [delivery checkpoint](#delivery-checkpoint) first. In

@@ -427,6 +427,10 @@ EOF
 fi
 ```
 
+With an open [PRD-scope](../../references/pr-ci-merge.md#prd-scope) PR
+(`.pr` set in `T`), follow its open-PR order instead of the body and
+decision-block steps below.
+
 **Build the PR body with `visual-pr`.** Write this run's evidence to
 `.stenswf/$ARGUMENTS/pr-evidence.md` using [pr-body.md](pr-body.md) —
 verbatim, no brevity compression. Then Load `visual-pr` in body-only mode

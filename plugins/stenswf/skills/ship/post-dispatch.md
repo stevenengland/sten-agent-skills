@@ -150,6 +150,10 @@ Run the shared PR+CI+merge procedure with `CI_MAX_CYCLES=3` and
 [CI mode](../../references/pr-ci-merge.md#ci-mode). Full recipe:
 [../../references/pr-ci-merge.md](../../references/pr-ci-merge.md).
 
+With an open [PRD-scope](../../references/pr-ci-merge.md#prd-scope) PR
+(`.pr` set in `T`), follow its open-PR order instead of the body and
+decision-block steps below.
+
 **PR body — built by `visual-pr`.** Write the evidence sections to
 `.stenswf/$ARGUMENTS/pr-evidence.md`, omitting any that would be empty
 (create the file even when both are; empty evidence is skipped):
