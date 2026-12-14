@@ -132,7 +132,10 @@ For each remaining thread — **regardless of author** (the paired reviewer
 1. **Verify (mandatory — D7).** Apply
    [../../references/review-finding-validation.md](../../references/review-finding-validation.md).
    A behavior thread MUST NOT be marked applied without a reproducing
-   failing test written first.
+   failing test written first when its remedy changes behaviour. When the
+   safe remedy only brings a doc or comment in line with what the code
+   does, no test can fail first: reproduce the claim (a run, or a test
+   pinning the current behaviour) and cite that as the evidence.
 
 2. **Confirmed, safe, non-rollback remedy.** Fix it autonomously →
    conventional commit → note `<node-id> <sha>` for *End of pass* below.
