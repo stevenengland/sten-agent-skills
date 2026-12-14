@@ -25,6 +25,8 @@ its [registered handler](coordination-recovery.md#replay-policy) (none: it is
 refused), so a replacement replays it by handler rather than by inspection.
 It prints what the handler prints, such as a new issue's URL, and reports
 `acted: <id>` (`present: <id>` when the effect already exists) on stderr.
+Before its final line the skill runs `run_close <run>`, which records phase
+`done` and fails, naming them, while any checkpoint is not applied.
 
 ## DECISION_NEEDED in a coordinated run
 

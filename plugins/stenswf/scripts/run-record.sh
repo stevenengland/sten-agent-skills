@@ -4,6 +4,8 @@
 #
 #   run_start <skill>                    print a new run ID, create its record
 #   run_phase <run> [<phase> [<issue>]]  print the phase, or record it (and the issue)
+#   run_close <run>                      record phase `done`; exit 1, naming each
+#                                        checkpoint not applied, while any is left
 #   checkpoint_open <run> [<question> [<issue>]]
 #                                        print the next <run>/C<n>, recorded pending,
 #                                        and keep its question and context; given the
@@ -114,6 +116,19 @@ run_phase() {
   if [ $# -eq 1 ]; then sed -n 's/^phase: //p' "$f"; return; fi
   _rr_locked "$f" _rr_edit "$f" '/^phase: / { $0 = "phase: " ENVIRON["V1"] }
     ENVIRON["V2"] != "" && /^issue: / { $0 = "issue: " ENVIRON["V2"] } { print }' "$2" "${3:-}"
+}
+
+run_close() {
+  local f
+  f=$(_rr_file "${1:?usage: run_close <run>}") || return 1
+  _rr_locked "$f" _rr_close "$f" "$1"
+}
+
+_rr_close() {
+  local open
+  open=$(sed -nE 's/^(pending|answered|parked): ([^ ]*).*/open: \2/p' "$1")
+  [ -z "$open" ] || { printf '%s\n' "$open" >&2; return 1; }
+  _rr_edit "$1" '/^phase: / { $0 = "phase: done" } { print }' "" "" && echo "closed: $2"
 }
 
 checkpoint_open() {
@@ -347,7 +362,7 @@ run_read_sha() { _rr_kv read_sha "${1:?usage: run_read_sha <run> [<sha>]}" "${@:
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    run_start|run_phase|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha) "$@" ;;
-    *) echo "usage: run-record.sh run_start|run_phase|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha <args>" >&2; exit 2 ;;
+    run_start|run_phase|run_close|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha) "$@" ;;
+    *) echo "usage: run-record.sh run_start|run_phase|run_close|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha <args>" >&2; exit 2 ;;
   esac
 fi

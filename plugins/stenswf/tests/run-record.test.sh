@@ -315,6 +315,13 @@ RUN8=$(worker 'R=$(run_start plan); C=$(checkpoint_open "$R" "Approve?")
   checkpoint_answer "$C" approve >/dev/null && echo "$R"')
 assert_eq "a local-only answer is listed for redo, not replayed" "$(worker "checkpoint_replay '$RUN8'")" "redo: $RUN8/C1 approve"
 
+# A run closes only when nothing is left to recover (#86 K40).
+ERR=$(rr run_close "$RUN8" 2>&1); RC=$?
+assert_eq "a run with an unapplied answer does not close" "$RC:$(rr run_phase "$RUN8")" "1:intake"
+assert_match "and names it" "$ERR" "open: $RUN8/C1"
+rr checkpoint_applied "$RUN8/C1" >/dev/null
+assert_eq "once applied it closes" "$(rr run_close "$RUN8"):$(rr run_phase "$RUN8")" "closed: $RUN8:done"
+
 # The dispatch directory survives a replacement worker.
 rr run_dispatch "$RUN" /tmp/stenswf-77-dispatch.abc123
 assert_eq "run_dispatch records the dispatch directory" "$(rr run_dispatch "$RUN")" "/tmp/stenswf-77-dispatch.abc123"
