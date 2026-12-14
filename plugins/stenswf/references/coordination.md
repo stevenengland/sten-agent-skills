@@ -29,12 +29,12 @@ It prints what the handler prints, such as a new issue's URL, and reports
 ## DECISION_NEEDED in a coordinated run
 
 At every checkpoint the skill runs `checkpoint_open <run> "<question and
-context>" [<issue>]`, which prints its ID `<run>/C<n>`; given the run's issue,
-it also writes the pending anchor (`Status: parked`) in that issue's
-`decisions.md`, which the worker completes on the answer and
-`checkpoint_applied` resolves. It then emits
-one `DECISION_NEEDED` in decision-escalation's wire format, with the ID and
-three more lines, and ends its turn:
+context>" [<issue>]`, which prints its ID `<run>/C<n>`. Given the run's
+issue, it also writes the pending anchor (`Status: parked`) in that issue's
+`decisions.md`, titled with the question's first line: that line names the
+decision in a few words, and the context follows below it. The skill then
+emits one `DECISION_NEEDED` in decision-escalation's wire format, with the
+ID and three more lines, and ends its turn:
 
 ```
 DECISION_NEEDED <run>/C<n>
@@ -50,11 +50,21 @@ Side effects:   <what answering sets in motion>   (optional)
 Each checkpoint site names its `Kind:` and `Tier:`; the tier rules,
 human-tier precedence included, are decision-escalation's.
 
+- **Batch what is independent.** When the skill reaches several checkpoints
+  and none needs another's answer, it opens each and emits their envelopes
+  in one turn, one after another, with at most one
+  [`SUBAGENT_REQUEST`](#subagent_request) whose items need none of those
+  answers. It resumes once every envelope is answered. A checkpoint that
+  needs another's answer waits for the next turn.
 - **Answer once.** An answer names its checkpoint ID. Run
   `checkpoint_answer <id> "<answer>"` before its effects and apply it only
   when that succeeds; a repeated or unknown ID, or a failed write, fails,
   changes nothing and is reported, never applied. Then
-  `checkpoint_applied <id>`.
+  `checkpoint_applied <id> "<rationale>"`, which completes the pending
+  anchor ([Decided by coordinator](#decided-by-coordinator)).
+- **Partial answers.** When one clause of an answer contradicts the record,
+  the skill applies the rest, records it as the answer, and opens a
+  human-tier checkpoint for that clause alone.
 - **External effects** (a PR, an issue, a PR body or comment edit) are
   recorded with the answer — `checkpoint_answer <id> "<answer>" <type> <key>
   <arg>...` — and run by `checkpoint_act <id>`, which marks them applied.
@@ -69,20 +79,31 @@ human-tier precedence included, are decision-escalation's.
 Every answer the coordinator gives is recorded as an anchor per
 [decision-anchor-link.md](decision-anchor-link.md): `Source:` is the host
 skill and the rationale starts with `Coordinator:`, or with `Human (via
-coordinator):` for a human answer it relays. The anchor schema gains
-no field. Answers given before an issue exists stay in the run record until
-the issue's `decisions.md` is seeded.
+coordinator):` for a human answer it relays. A human answer that hands the
+choice back ("your call") is a delegation, not a choice: its rationale
+starts `Human (via coordinator): delegated to <skill>.` and goes on with the
+skill's own reason for what it chose. The anchor schema gains no field.
 
-The skill lists both, one line each, under `Decided by coordinator` in its
-final report and in a `## Decided by coordinator` section at the end of
-`decisions.md`, which [publish-decisions.sh](../scripts/publish-decisions.sh)
-skips (its entries render already):
+`checkpoint_applied <id> "<rationale>"` writes the rationale in the issue's
+pending anchor and lists the anchor, once, in a `## Decided by coordinator`
+section at the end of `decisions.md`, which
+[publish-decisions.sh](../scripts/publish-decisions.sh) skips (its entries
+render already). The skill lists the same lines under `Decided by
+coordinator` in its final report:
 
     - <run>/C<n> <decision> — <answer> — #<N>/D<n>
 
 It posts the digest as an issue comment only when
 `stenswf_config publishIssueComment` is true, as `run_effect <run>
 issue_comment <run>/digest <N> <file>`.
+
+**Carry-over.** Answers given before an issue exists stay in the run record
+until the issue's `decisions.md` is seeded. A skill that seeds a new issue
+from another (a PRD from its intake issue) carries every answer recorded
+there or in the run record into the new `decisions.md`, each as its own
+anchor with `Refs:` naming its source (`#1/D5`). It may merge anchors but
+never drops a clause, a delegation included: slices inherit only the new
+issue's decisions.
 
 ## NEXT_STEP
 
