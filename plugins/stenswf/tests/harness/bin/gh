@@ -6,7 +6,9 @@
 #   log        $GH_FAKE_LOG   | `stenswf-it.log`    | $IT/results/gh.log
 #   origin     $GH_FAKE_ORIGIN| `stenswf-it.origin` | $IT/origin.git
 # The log gets one JSON line per call (time, cwd, argv, exit; `injected` when
-# a fail rule fired), refused and failed calls included. Repository identity
+# a fail rule fired; `outside: true` when the cwd is outside the harness that
+# owns the state dir, e.g. the host app polling from the source repo), refused
+# and failed calls included. Repository identity
 # test-owner/stenswf-it, default branch master; head/base SHAs are read from
 # the origin. Nothing merges here (merge.sh is the human's merge).
 # Refusals exit 2: `fake-gh: unsupported: <argv>` for surface it does not
@@ -28,11 +30,20 @@ WEB=https://github.com/$FULL
 
 ARGV=("$@")
 INJECTED=null
+# The harness that owns this state is the state dir's parent ($IT, a fixture
+# or the selftest's throwaway root).
+HOME_DIR=$(CDPATH= cd -- "$STATE_DIR/.." 2>/dev/null && pwd -P) || HOME_DIR=$IT
+_outside() {
+  local here; here=$(pwd -P 2>/dev/null) || here=$PWD
+  case "$here/" in "$HOME_DIR/"*|"$IT/"*) echo false ;; *) echo true ;; esac
+}
 _log() {
   local rc=$?
   mkdir -p "$(dirname -- "$LOG")" 2>/dev/null
   jq -nc --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg cwd "$PWD" --argjson rc "$rc" --argjson inj "$INJECTED" \
-    '{time: $t, cwd: $cwd, argv: $ARGS.positional, exit: $rc} + (if $inj == null then {} else {injected: $inj} end)' \
+    --argjson out "$(_outside)" \
+    '{time: $t, cwd: $cwd, argv: $ARGS.positional, exit: $rc} + (if $inj == null then {} else {injected: $inj} end)
+     + (if $out then {outside: true} else {} end)' \
     --args -- "${ARGV[@]}" >> "$LOG" 2>/dev/null
   exit "$rc"
 }

@@ -620,8 +620,39 @@ cd "$T/repo"
 export GH_FAKE_STATE="$T/state" GH_FAKE_ORIGIN="$T/origin.git" GH_FAKE_LOG="$T/gh.log" GH_FAKE_CLONE="$T/repo"
 rc 1 "fixtures.sh refuses a non-empty dest" "$IT/fixtures.sh" "$F" "$BASE"
 
+echo "== run kit (render.sh, stallwatch.sh)"
+KIT="$SRC/plugins/stenswf/tests/harness/run-kit"
+if [ ! -d "$KIT" ]; then bad "run kit present in the source repo" "$KIT"; else
+  printf 'a={{A}} b={{B}}\n' > "$T/tpl.md"
+  eq "render: replaces every key" "$(bash "$KIT/render.sh" "$T/tpl.md" A=x 'B=y & z/\1' UNUSED=u)" 'a=x b=y & z/\1'
+  out=$(bash "$KIT/render.sh" "$T/tpl.md" A=x 2>&1); r=$?
+  eq "render: a placeholder left without a value fails" "$r" 1; has "render: names the placeholder" "$out" "{{B}}"
+  rc 2 "render: usage error without a template" bash "$KIT/render.sh"
+  for t in attended-worker coordinated-worker; do
+    rc 0 "render: $t.md has only documented keys" bash "$KIT/render.sh" "$KIT/$t.md" \
+      IT=/it PRIV=/priv RUN=run-x STEP=01 SKILL=triage-issue ARGS=1 RUN_ID_LINE= EXTRA=
+  done
+  rc 0 "render: relay.md has only documented keys" bash "$KIT/render.sh" "$KIT/relay.md" \
+    IT=/it PROMPT=/it/p.prompt.md OUT=/it/p.out.md FAILED=/it/p.failed
+  rc 0 "render: coord-relay.md has only documented keys" bash "$KIT/render.sh" "$KIT/coord-relay.md" \
+    IT=/it PROMPT=/it/p.md RO=
+  rc 0 "render: owner.md has only documented keys" bash "$KIT/render.sh" "$KIT/owner.md" SHEET=/priv/owner-intent.md
+  SW="$T/sw"; mkdir -p "$SW/results"; touch -d '-1 hour' "$SW/results/old"
+  out=$(STALLWATCH_POLL=1 timeout 20 bash "$KIT/stallwatch.sh" "$SW" 2 30)
+  has "stallwatch: reports a stall when nothing changed" "$out" "STALL: no harness progress for "
+  out=$( (while :; do touch "$SW/results/busy"; sleep 1; done) & b=$!
+         STALLWATCH_POLL=1 timeout 20 bash "$KIT/stallwatch.sh" "$SW" 100 3; kill "$b")
+  has "stallwatch: ends at its bound so the caller re-arms it" "$out" "REARM: "
+  eq "stallwatch: removes its sentinel when it ends" "$(ls -A "$SW" | grep -c stallwatch)" 0
+  rc 2 "stallwatch: usage error without a harness dir" bash "$KIT/stallwatch.sh"
+fi
+
 echo "== log"
 eq "every call logged with exit" "$(jq -s 'all(.[]; has("time") and has("cwd") and has("argv") and has("exit"))' "$GH_FAKE_LOG")" true
+eq "calls from outside the harness are tagged outside" \
+  "$(jq -s --arg s "$SRC" '[.[] | select(.cwd == "/" or .cwd == $s)] | (length > 0) and all(.outside == true)' "$GH_FAKE_LOG")" true
+eq "calls from inside the harness carry no outside tag" \
+  "$(jq -s --arg t "$T/" '[.[] | select(.cwd | startswith($t))] | (length > 0) and all(has("outside") | not)' "$GH_FAKE_LOG")" true
 eq "live gh-state and gh.log untouched" "$(cat "$IT/gh-state/state.json" "$IT/results/gh.log" 2>/dev/null | sha256sum)" "$LIVE_SUM"
 
 echo
