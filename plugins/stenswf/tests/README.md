@@ -152,7 +152,8 @@ Dev-only. Not packaged for end users.
   skills' `gh` calls to the fake;
   [`harness/run-kit/RUNBOOK.md`](harness/run-kit/RUNBOOK.md) runs the
   workflow on it (worker, relay and owner briefs, stall watch, acceptance
-  and audit prompts).
+  and audit prompts); [`harness/MANUAL.md`](harness/MANUAL.md) says how to
+  ask for a run and what to provide.
 - [`fixtures/`](fixtures/) — hand-authored issue bodies exercising the
   front-matter parser (`references/extractors.md`) and the
   route-selection gates in `plan-light`, `ship-light`, `plan`,
