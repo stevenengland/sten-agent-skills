@@ -75,15 +75,11 @@ It does:
 export STENSWF_SKILL=triage-issue
 export STENSWF_ISSUE=$ARGUMENTS
 export STENSWF_PHASE=preflight
-
-FB_LOG=".stenswf/_feedback/$(date -u +%F).jsonl"
-mkdir -p "$(dirname "$FB_LOG")"
-SESSION_START_N=$( { wc -l < "$FB_LOG"; } 2>/dev/null || echo 0)   # braces: the < redirect fails before 2> applies
-export SESSION_START_N
 ```
 
-(Boundary ping at exit per
-[../../references/feedback-session.md](../../references/feedback-session.md).)
+Capture the feedback baseline per
+[feedback-session.md](../../references/feedback-session.md#at-session-start-capture-baseline);
+the boundary ping at exit uses it.
 
 ### 0.1 Tooling check
 

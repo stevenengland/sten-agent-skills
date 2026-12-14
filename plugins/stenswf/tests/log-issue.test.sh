@@ -50,6 +50,8 @@ FS=$(cat "$HERE/../references/feedback-session.md")
 assert_nomatch "feedback-session no longer counts log lines" "$FS" "wc -l"
 assert_match "feedback-session pings via log-issue.sh --ping" "$FS" 'bash ../../scripts/log-issue.sh --ping'
 assert_nomatch "feedback-log no longer restates the ping" "$(cat "$HERE/../references/feedback-log.md")" "SESSION_START_N"
+assert_eq "no skill counts feedback log lines itself" \
+  "$(grep -rlE 'SESSION_START_N|wc -l < "\$FB_LOG"' "$HERE/../skills" "$HERE/../references")" ""
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
