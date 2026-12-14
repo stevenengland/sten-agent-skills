@@ -112,7 +112,9 @@ Dev-only. Not packaged for end users.
   blocks exist, the result and summary tokens are present, `plan` and
   `prd-from-grill-me` run the pass in the right place and no longer confirm
   settled decisions unconditionally, `decision-weighting` carries the
-  business-logic question, and out-of-scope files stay off it.
+  business-logic question, and out-of-scope files stay off it. Also runs
+  `scripts/lens-prompt.sh`, which assembles a lens dispatch message from the
+  reference's blocks.
 
   **Not covered — by design:** whether a lens judges well, whether fewer
   questions reach the user, and whether escalation behaves as before. A few
