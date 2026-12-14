@@ -996,6 +996,9 @@ git commit -m "<type>(<scope>): <subject>" \
 - **Keys are issue-qualified** (`#<issue>/D<n>`). Anchor ids are local to an
   issue, so a bare `D1` would be ambiguous the moment two issues' commits
   share a history — and the failure mode is silent under-emission.
+- **An inherited stub keeps its PRD's key** (`#<PRD>/D<n>`). It is recorded
+  once: not when the branch or any commit it reaches (a sibling slice merged
+  first) already holds that key.
 - **Same paragraph as `Refs:`.** Git parses only the last paragraph, so a
   blank line between them demotes `Refs:` to body text.
 - **Query with grep, not `git interpret-trailers`.** Individual commits parse

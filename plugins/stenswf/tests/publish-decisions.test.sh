@@ -580,15 +580,29 @@ assert_match "a newly appended entry is emitted" "$T900B" "Decision: #900/D3"
 assert_nomatch "an appended entry does not drag the recorded ones back" \
   "$T900B" "Decision: #900/D1"
 
-# Ids are local to an issue. #900/D1 is recorded; #901/D1 must still emit.
-T901=$(trailer 901)
-assert_match "a sibling issue's identical id is not suppressed" "$T901" "Decision: #901/D1"
+# Ids are local to an issue. #900/D1 is recorded; #909/D1 must still emit.
+assert_match "a sibling issue's identical id is not suppressed" "$(trailer 909)" "Decision: #909/D1"
 
+# An inherited stub is the PRD's decision, recorded once under the PRD's key
+# (#86 K36): a slice never copies a PRD decision the branch already holds.
+T901=$(trailer 901)
+assert_nomatch "an inherited decision the branch recorded for the PRD is not copied" "$T901" "#900/D1"
+assert_nomatch "nor re-keyed under the slice" "$T901" "Decision: #901/D1"
+T902=$(trailer 902)
+assert_match "an inherited stub is keyed by the PRD it came from" "$T902" "Decision: #905/D1"
 assert_match "trailer resolves an inherited stub's rationale from the PRD" \
-  "$T901" "Rationale: Polling costs a round trip"
+  "$T902" "Rationale: Archived but still the authority for this stub."
 assert_nomatch "trailer never writes a local-file pointer into git history" \
-  "$T901" ".stenswf/"
-assert_nomatch "trailer never leaves a raw stub pointer" "$T901" "#900/D1 —"
+  "$T902$T901" ".stenswf/"
+assert_nomatch "trailer never leaves a raw stub pointer" "$T902" "#905/D1 —"
+# A sibling slice merged first and recorded it: the next slice's branch,
+# cut from that base, holds it already.
+git -C "$GWORK" checkout -q -b sibling
+gcommit "feat: the sibling slice" "$(printf 'Refs: #907\n%s' "$T902")"
+git -C "$GWORK" push -q origin sibling:master
+git -C "$GWORK" checkout -q -b next-slice
+assert_eq "a PRD decision a merged sibling recorded is not copied again" "$(trailer 902)" ""
+git -C "$GWORK" checkout -q slice
 
 assert_match "a superseding entry names what it retires" "$T901" "supersedes #901/D2"
 assert_nomatch "a superseded entry is never emitted" "$T901" "Decision: #901/D2"
