@@ -92,6 +92,16 @@ threads, not a local artifact:
 
 ## Phase 1 — Per-thread pass
 
+**Wait for the reviewer's first move.** `apply-loop` usually starts with
+`review-loop`, whose first pass is the long one. While the PR has no thread
+and no convergence there is nothing to verify, so wait once before the first
+pass; this wait is not a cycle:
+
+```bash
+[ -n "$(list_threads "$PR")" ] || [ "$(read_convergence "$PR")" != pending ] \
+  || wait_for_change "$PR" "$(jq -r .head <<<"$CTX")"
+```
+
 **Start every pass on the PR's head.** Not once at startup — *every pass*.
 The loop spends most of its life waiting, and `wait_for_change` reports
 `head-advanced` precisely because someone else can push while it waits;
