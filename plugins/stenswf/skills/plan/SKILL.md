@@ -276,7 +276,8 @@ Running log at the top of your response:
 > 10 entries before interview completes → likely multi-subsystem. Stop
 and suggest splitting.
 
-For each Design Decision passing the grep-blame + surfaces test,
+For each Design Decision passing the
+[grep-blame + surfaces test](../../README.md#what-qualifies-as-an-entry),
 append one entry to `.stenswf/$ARGUMENTS/decisions.md` (category
 `decision`|`arch`, source `plan`) per
 [../../references/decision-anchor-link.md](../../references/decision-anchor-link.md).

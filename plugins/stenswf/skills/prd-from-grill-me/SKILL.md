@@ -27,6 +27,8 @@ to write a test follows from the AC tag, not from this skill. See
 **Coordinated:** follow [coordination](../../references/coordination.md), opening the run record first, even for an inline brief.
 [Read-only](../../references/coordination.md#single-git-writer); reads code at the [base ref](../../references/coordination.md#base-ref) (also uncoordinated, when one is set). Explore and lenses via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
 
+Coordinated runs only — open the run record:
+
 ```bash
 source ../../scripts/run-record.sh
 RUN=$(run_start prd-from-grill-me)   # a replacement worker: RUN=<run ID from its prompt>
@@ -119,7 +121,8 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
 
 2. Explore the repo via an Explore subagent (≤300 words, thoroughness: medium),
    unless the triage handoff below is current.
-   Do NOT read files directly. Start it at `fast/medium` per
+   Do NOT explore by reading files directly; the lens pass's gate and
+   verdict checks read the lines they cite, ranged. Start it at `fast/medium` per
    [subagent-tiers.md](../../references/subagent-tiers.md).
 
    > Explore the codebase to verify these claims and map the current
@@ -327,8 +330,8 @@ status updates will appear on the PRD and its slices."
    - `## Conventions` item → category `decision`.
    - `## Implementation Decisions` item → category `arch`.
 
-   Apply the grep-blame + surfaces test per
-   [../../references/decision-anchor-link.md](../../references/decision-anchor-link.md).
+   Apply the
+   [grep-blame + surfaces test](../../README.md#what-qualifies-as-an-entry).
    Skip routine defaults already documented. Typical count: 5–15.
 
    Use the canonical append snippet from the Decision Anchor Contract

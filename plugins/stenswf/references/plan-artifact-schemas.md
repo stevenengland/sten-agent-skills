@@ -172,8 +172,8 @@ exactly one task's `Done when` line, per the
 
 Bootstrap with the canonical snippet from
 [Decision Anchor Contract](../README.md#decision-anchor-contract).
-Append one entry per Design Decision that passes grep-blame + surfaces
-test, category `decision`|`arch`, source `plan`.
+Append one entry per Design Decision that passes the
+[grep-blame + surfaces test](../README.md#what-qualifies-as-an-entry), category `decision`|`arch`, source `plan`.
 
 Inherited PRD stubs (from `prd-to-issues`) stay untouched.
 
