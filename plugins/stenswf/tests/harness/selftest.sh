@@ -83,7 +83,7 @@ rc 0 "uninstall-shim with no shim is a no-op" env STENSWF_IT_SHIM="$SH" "$IT/uni
 
 echo "== seed"
 eq "one issue, next number 2" "$(jq -c '[(.issues | keys), .next_number, (.pulls | length)]' "$S")" '[["1"],2,0]'
-eq "seed title file is one line" "$(wc -l < "$IT/seed/issue-1.title")" 1
+eq "seed title file is one line" "$(awk 'END {print NR}' "$IT/seed/issue-1.title")" 1
 eq "issue 1 title = seed/issue-1.title" "$(gh issue view 1 --json title -q .title)" "$(cat "$IT/seed/issue-1.title")"
 eq "issue 1 author, state, labels" "$(gh issue view 1 --json author,state,labels,stateReason -q '[.author.login, .state, (.labels | length), .stateReason] | @tsv')" "$(printf 'alex-user\tOPEN\t0\t')"
 if gh issue view 1 --json body | jq -j .body | cmp -s - "$IT/seed/issue-1.md"; then ok "issue 1 body = seed/issue-1.md"
@@ -610,6 +610,11 @@ has "reseed: missing title file says why" "$out" "seed/issue-1.title"
 printf 'one\ntwo\n' > "$H/seed/issue-1.title"
 out=$("$H/reset.sh" --reseed 2>&1); r=$?
 eq "reseed: two-line title file fails" "$r" 1
+printf 'first\nsecond' > "$H/seed/issue-1.title"
+out=$("$H/reset.sh" --reseed 2>&1); r=$?
+eq "reseed: two lines without a final newline fail" "$r" 1
+has "reseed: two-line title file says why" "$out" "must hold one line"
+eq "reseed: two-line title keeps the last seed" "$(jq -r '.issues["1"].title' "$H/gh-seed/state.json")" "Add a dark mode"
 
 echo "== fixtures.sh"
 F="$T/fx"
