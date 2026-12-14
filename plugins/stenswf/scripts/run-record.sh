@@ -5,32 +5,38 @@
 #   run_start <skill>                    print a new run ID, create its record
 #   run_phase <run> [<phase> [<issue>]]  print the phase, or record it (and the issue)
 #   run_close <run>                      record phase `done`; exit 1, naming each
-#                                        checkpoint not applied, while any is left
+#                                        checkpoint not applied (`open:`) or applied
+#                                        but its anchor not finalized (`unfinalized:`)
 #   checkpoint_open <run> [<question> [<issue>]]
 #                                        print the next <run>/C<n>, recorded pending,
 #                                        and keep its question and context; given the
 #                                        issue, also write its pending anchor there,
 #                                        titled with the question's first line
 #   checkpoint_question <id>             print that question and context
-#   checkpoint_answer <id> [<answer> [<type> <key> [<arg>...]]]
+#   checkpoint_answer <id> [<answer> [<rationale> [<type> <key> [<arg>...]]]]
 #                                        mark a pending ID answered (before its
-#                                        effects), with its external action if
-#                                        any; otherwise report it ignored,
-#                                        change nothing, exit 1
+#                                        effects), with its rationale and its
+#                                        external action if any; otherwise report
+#                                        it ignored, change nothing, exit 1
 #   checkpoint_act <id>                  run the answer's action through its handler,
 #                                        print what the handler prints (or the effect
-#                                        found present), then mark it applied; exit 3
-#                                        without a handler
+#                                        found present), then mark it applied and
+#                                        finalize its anchor with the recorded
+#                                        rationale; exit 3 without a handler
 #   checkpoint_applied <id> [<rationale>]
 #                                        mark an answered or parked ID applied (after
 #                                        its effects) and resolve its pending anchor;
-#                                        given the rationale, write it there and list
-#                                        the anchor in the `## Decided by coordinator`
-#                                        digest
+#                                        with a rationale (given, or recorded with the
+#                                        answer), finalize it: write the rationale
+#                                        there and list the anchor in the
+#                                        `## Decided by coordinator` digest
 #   checkpoint_unapplied <run>           print `<id> <answer>` per answered ID not applied
 #   checkpoint_replay <run>              recover each answered ID not applied: replay a
 #                                        registered action, print `redo: <id> <answer>`
-#                                        for an answer without one, park the rest (exit 3)
+#                                        for an answer without one, park the rest (exit 3);
+#                                        then finalize each applied anchor from its
+#                                        recorded rationale, or print
+#                                        `finalize: <id> <answer>` when none is recorded
 #   run_effect <run>|<id>|- <type> <key> [<arg>...]
 #                                        record an external effect at its phase as an
 #                                        answered checkpoint and run it (checkpoint_act);
@@ -45,9 +51,10 @@
 # or `applied: <id> <answer>` line per checkpoint, `dispatch: <dir>` while set,
 # and `read_sha: <sha>` once reads are pinned; a `parked: <id> <answer>` line
 # replaces `answered:` when recovery refuses to replay. C<n>.md beside it holds
-# a checkpoint's question, C<n>.action its external action: type, key and
-# arguments, one per line; C<n>.anchor `<issue> D<n>`, its pending anchor. Every
-# write holds the run's lock and fails loudly.
+# a checkpoint's question, C<n>.why its rationale, C<n>.action its external
+# action: type, key and arguments, one per line; C<n>.anchor `<issue> D<n>`, its
+# pending anchor. An anchored checkpoint is finalized once the digest lists it.
+# Every write holds the run's lock and fails loudly.
 #
 # Replay is default-deny (coordination-recovery.md#replay-policy). Only the
 # types registered below run again on recovery:
@@ -125,8 +132,11 @@ run_close() {
 }
 
 _rr_close() {
-  local open
+  local open id
   open=$(sed -nE 's/^(pending|answered|parked): ([^ ]*).*/open: \2/p' "$1")
+  for id in $(sed -nE 's/^applied: ([^ ]*).*/\1/p' "$1"); do
+    _rr_final "$1" "$id" || open+=${open:+$'\n'}"unfinalized: $id"
+  done
   [ -z "$open" ] || { printf '%s\n' "$open" >&2; return 1; }
   _rr_edit "$1" '/^phase: / { $0 = "phase: done" } { print }' "" "" && echo "closed: $2"
 }
@@ -170,25 +180,27 @@ checkpoint_question() {
 }
 
 checkpoint_answer() {
-  local id=${1:?usage: checkpoint_answer <id> [<answer> [<type> <key> [<arg>...]]]} f a
+  local id=${1:?usage: checkpoint_answer <id> [<answer> [<rationale> [<type> <key> [<arg>...]]]]} f a
   f=$(_rr_file "${id%/C*}") || return 1
-  if [ $# -gt 2 ]; then
-    [ $# -ge 4 ] || { echo "run-record: an action needs a type and a key" >&2; return 2; }
-    for a in "${@:3}"; do
+  local -a act=("${@:4}")
+  if [ ${#act[@]} -gt 0 ]; then
+    [ ${#act[@]} -ge 2 ] || { echo "run-record: an action needs a type and a key" >&2; return 2; }
+    for a in "${act[@]}"; do
       case $a in *$'\n'*) echo "run-record: an action field holds a newline" >&2; return 2 ;; esac
     done
   fi
-  _rr_locked "$f" _rr_answer "$f" "$id" "${@:2}"
+  _rr_locked "$f" _rr_answer "$f" "$id" "${2:-}" "${3:-}" "${act[@]}"
 }
 
 _rr_answer() {
-  local f=$1 id=$2 ans=${3:-} act
+  local f=$1 id=$2 ans=$3 why=$4 act wf
   if grep -qxF "pending: $id" "$f"; then
-    act="${f%/*}/${id##*/}.action"
-    if [ $# -gt 3 ]; then printf '%s\n' "${@:4}" > "$act" || { rm -f "$act"; return 1; }; fi
+    act="${f%/*}/${id##*/}.action"; wf="${f%/*}/${id##*/}.why"
+    if [ $# -gt 4 ]; then printf '%s\n' "${@:5}" > "$act" || { rm -f "$act"; return 1; }; fi
+    if [ -n "$why" ]; then printf '%s\n' "$why" > "$wf" || { rm -f "$act" "$wf"; return 1; }; fi
     _rr_edit "$f" '$0 == "pending: " ENVIRON["V1"] {
       $0 = "answered: " ENVIRON["V1"] (ENVIRON["V2"] == "" ? "" : " " ENVIRON["V2"]) } { print }' "$id" "$ans" \
-      && echo "answered: $id" || { rm -f "$act"; return 1; }
+      && echo "answered: $id" || { rm -f "$act" "$wf"; return 1; }
   elif awk -v id="$id" '($1 == "answered:" || $1 == "applied:" || $1 == "parked:") && $2 == id { f = 1 } END { exit !f }' "$f"; then
     echo "ignored: $id already answered" >&2; return 1
   else
@@ -209,8 +221,26 @@ _rr_applied() {
   elif ! awk -v id="$2" '$1 == "applied:" && $2 == id { f = 1 } END { exit !f }' "$1"; then
     echo "ignored: $2 not answered" >&2; return 1
   fi
-  _rr_resolve "$1" "$2" "$3" || return 1
+  _rr_resolve "$1" "$2" "${3:-$(_rr_why "$1" "$2")}" || return 1
   echo "applied: $2"
+}
+
+# The rationale recorded with <id>'s answer, if any.
+_rr_why() {
+  local w="${1%/*}/${2##*/}.why"
+  [ ! -s "$w" ] || cat "$w"
+}
+
+# Is <id> finalized? True without a pending anchor, or once the digest of its
+# issue's decisions.md lists it.
+_rr_final() {
+  local a="${1%/*}/${2##*/}.anchor" issue dn d
+  [ -s "$a" ] || return 0
+  read -r issue dn < "$a"
+  d="$(_rr_root)/.stenswf/$issue/decisions.md"
+  [ -f "$d" ] || return 0
+  awk -v id="$2" '/^## Decided by coordinator/ { dig = 1 }
+    dig && index($0, "- " id " ") == 1 { f = 1 } END { exit !f }' "$d"
 }
 
 # Drop the `Status: parked` line of <id>'s pending anchor, if it has one.
@@ -335,6 +365,14 @@ checkpoint_replay() {
     fi
     _rr_act "$id" replayed || rc=1
   done < <(checkpoint_unapplied "$run")
+  while read -r id ans; do
+    _rr_final "$f" "$id" && continue
+    if [ -n "$(_rr_why "$f" "$id")" ]; then
+      _rr_locked "$f" _rr_resolve "$f" "$id" "$(_rr_why "$f" "$id")" || rc=1
+    else
+      printf 'finalize: %s%s\n' "$id" "${ans:+ $ans}"
+    fi
+  done < <(sed -n 's/^applied: //p' "$f")
   return "$rc"
 }
 
@@ -345,7 +383,7 @@ run_effect() {
   if [ "$run" = - ]; then _rr_do "$@"; return; fi
   case $run in */C[0-9]*) what="effect of $run"; run=${run%/C*} ;; esac
   id=$(checkpoint_open "$run" "$what: $*") || return 1
-  checkpoint_answer "$id" effect "$@" >/dev/null && checkpoint_act "$id"
+  checkpoint_answer "$id" effect "" "$@" >/dev/null && checkpoint_act "$id"
 }
 
 # Print the record's <key> line, or set it (`-` clears it).

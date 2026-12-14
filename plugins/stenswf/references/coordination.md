@@ -62,21 +62,22 @@ human-tier precedence included, are decision-escalation's.
   answers. It resumes once every envelope is answered. A checkpoint that
   needs another's answer waits for the next turn.
 - **Answer once.** An answer names its checkpoint ID. Run
-  `checkpoint_answer <id> "<answer>"` before its effects and apply it only
-  when that succeeds; a repeated or unknown ID, or a failed write, fails,
-  changes nothing and is reported, never applied. Then
-  `checkpoint_applied <id> "<rationale>"`, which completes the pending
-  anchor ([Decided by coordinator](#decided-by-coordinator)).
+  `checkpoint_answer <id> "<answer>" "<rationale>"` before its effects and
+  apply it only when that succeeds; a repeated or unknown ID, or a failed
+  write, fails, changes nothing and is reported, never applied. The
+  rationale is recorded with the answer, so a replacement worker can finish
+  the decision. Then `checkpoint_applied <id>`, which completes the pending
+  anchor with that rationale ([Decided by coordinator](#decided-by-coordinator)).
 - **Partial answers.** When one clause of an answer contradicts the record,
   the skill applies the rest, records it as the answer, and opens a
   human-tier checkpoint for that clause alone.
 - **External effects** (a PR, an issue, a PR body or comment edit) are
-  recorded with the answer — `checkpoint_answer <id> "<answer>" <type> <key>
-  <arg>...` — and run by `checkpoint_act <id>`, which marks them applied;
-  `checkpoint_applied <id> "<rationale>"` follows it.
+  recorded with the answer — `checkpoint_answer <id> "<answer>" "<rationale>"
+  <type> <key> <arg>...` — and run by `checkpoint_act <id>`, which marks them
+  applied and completes the anchor.
   An answer that sets several effects in motion (four issues) records none
   itself: each runs as `run_effect <id> <type> <key> <arg>...`, which links
-  it to that answer, and `checkpoint_applied <id> "<rationale>"` follows the last.
+  it to that answer, and `checkpoint_applied <id>` follows the last.
   Only [registered types](coordination-recovery.md#replay-policy) have
   handlers; act by hand on any other.
 
@@ -90,11 +91,14 @@ choice back ("your call") is a delegation, not a choice: its rationale
 starts `Human (via coordinator): delegated to <skill>.` and goes on with the
 skill's own reason for what it chose. The anchor schema gains no field.
 
-`checkpoint_applied <id> "<rationale>"` writes the rationale in the issue's
-pending anchor and lists the anchor, once, in a `## Decided by coordinator`
-section at the end of `decisions.md`, which
-[publish-decisions.sh](../scripts/publish-decisions.sh) skips (its entries
-render already). The skill lists the same lines under `Decided by
+`checkpoint_applied <id>` (or `checkpoint_act <id>`) writes the rationale
+recorded with the answer in the issue's pending anchor and lists the anchor,
+once, in a `## Decided by coordinator` section at the end of `decisions.md`;
+a rationale passed as `checkpoint_applied <id> "<rationale>"` takes its place.
+Until the digest lists it, an applied checkpoint is not finalized and
+`run_close` refuses the run.
+[publish-decisions.sh](../scripts/publish-decisions.sh) skips the digest
+section (its entries render already). The skill lists the same lines under `Decided by
 coordinator` in its final report:
 
     - <run>/C<n> <decision> — <answer> — #<N>/D<n>
