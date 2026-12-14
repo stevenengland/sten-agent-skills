@@ -107,7 +107,11 @@ for f in recovery dispatch triage monitor; do
   in_file "$ROOT/references/coordination-$f.md" "(coordination.md"
   in_file "$COORD" "(coordination-$f.md)"
 done
-in_file "$SK/coordinate/SKILL.md" "(../../references/coordination-monitor.md)"
+in_file "$SK/coordinate/SKILL.md" "(../../references/coordination-monitor.md)" "Scripts: <PLUGIN>/scripts" \
+  "READ AND FOLLOW: <PLUGIN>/skills/<skill>/SKILL.md" "SKILLS TO LOAD: <PLUGIN>/skills/tdd/SKILL.md" "Run ID:" "run_start"
+in_file "$COORD" "\`../../scripts\` is the brief's \`Scripts:\` path"
+in_file "$ROOT/references/coordination-dispatch.md" "absolute SKILL.md path" '${TMPDIR:-/tmp}'
+in_file "$COORD" "Working directory (repo root):"
 has "the replay policy" "$(read_file "$ROOT/references/coordination-recovery.md")" checkpoint_replay \
   push prd_pr_close publish_pr publish_issue pr_open issue_create "parked:"
 

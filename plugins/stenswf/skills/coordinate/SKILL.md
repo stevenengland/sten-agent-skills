@@ -13,23 +13,25 @@ does not drive the pipeline (#50).
 
 ## Live copy
 
-The skill loader's base directory for this skill names the live plugin copy.
-Its parent holds every skill: `<SKILLS>/<skill>/SKILL.md`. Never use a
-cached or repo-local copy.
+The skill loader's base directory for this skill names the live plugin copy,
+`<PLUGIN>/skills/coordinate`: every skill is `<PLUGIN>/skills/<skill>/SKILL.md`.
+Never use a cached or repo-local copy.
 
 ## Brief
 
 ```
-You are running coordinated per references/coordination.md.
+You are running coordinated per <PLUGIN>/references/coordination.md.
 Working directory: <absolute repo root>
-READ AND FOLLOW: <SKILLS>/<skill>/SKILL.md with $ARGUMENTS=<args>
-SKILLS TO LOAD: tdd, brevity
+Scripts: <PLUGIN>/scripts
+READ AND FOLLOW: <PLUGIN>/skills/<skill>/SKILL.md with $ARGUMENTS=<args>
+SKILLS TO LOAD: <PLUGIN>/skills/tdd/SKILL.md, <PLUGIN>/skills/brevity/SKILL.md
 ```
 
 Workflow skills keep `disable-model-invocation`, so a worker reads them by
 path, never loads them by name; script paths in them resolve against that
 file's directory, everything else against the repo root
-([path rule](../../references/coordination.md#path-rule)). A replacement
+([path rule](../../references/coordination.md#path-rule)). A worker whose
+brief has no `Run ID:` starts its own run (`run_start`); a replacement
 worker's brief adds `Run ID: <run>`.
 
 ## Envelopes

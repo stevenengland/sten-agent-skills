@@ -134,6 +134,8 @@ one file each.
 Script paths resolve against the directory of the SKILL.md that was loaded or
 read; every other relative path, against the repo root, which a dispatch
 prompt names as the working directory beside the absolute SKILL.md path.
+`../../scripts` is the brief's `Scripts:` path when the working directory is
+the repo root.
 Scripts that touch repo state source
 [scripts/repo-root.sh](../scripts/repo-root.sh) and fail outside a git
 repository; an executed one acts on the repo top level, while a sourced
@@ -157,9 +159,10 @@ A slice with a blocker met only by its PRD's open PR reads that PR's branch:
 `base_ref "$RUN" "origin/$(jq -r .branch <<<"$T")"` (`T=$(prd_scope <N>)`).
 review and apply, loops included, read the PR head they fetch, not `base_ref`.
 
-The parent reads code under `$CODE_ROOT`, and every Explore or lens prompt
-starts: "Code root: `<CODE_ROOT>` (snapshot of `<READ_SHA>`); read code
-there, not in the working tree." Issue, `.stenswf/` and dispatch paths stay put.
+The parent reads code under `$CODE_ROOT`, and every Explore, lens, thermo or
+deepening prompt starts: "Code root: `<CODE_ROOT>` (snapshot of
+`<READ_SHA>`); read code there, not in the working tree. Working directory
+(repo root): `<repo root>`." Issue, `.stenswf/` and dispatch paths stay put.
 `prd_base_sha` and triage's base are always `integration_base`
 (origin/<default-branch>), never the read SHA.
 

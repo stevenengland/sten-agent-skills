@@ -12,7 +12,7 @@ this at a request site.
 
    ```bash
    source ../../scripts/dispatch.sh
-   DIR=$(dispatch_dir <N>)   # <N>: the issue, or the run ID before one exists
+   DIR=$(dispatch_dir <N>)   # under ${TMPDIR:-/tmp}; <N>: the issue, or the run ID before one exists
    bash ../../scripts/run-record.sh run_dispatch "$RUN" "$DIR"
    ```
 
@@ -20,7 +20,9 @@ this at a request site.
    dispatch message, ending: "Write your full return to
    `<dir>/<name>.out.md.tmp`, rename it to `<dir>/<name>.out.md`, and reply
    with only that path, your return's summary line if it has one, and at most
-   five bullets." `model` is free text, from the run's policy.
+   five bullets." It names each skill to load by its absolute SKILL.md path
+   (`<PLUGIN>/skills/<name>/SKILL.md`, beside the worker's own), never by
+   name. `model` is free text, from the run's policy.
 3. Emit one request for all of the site's items and end the turn.
 4. On resume, wait for all: `dispatch_pending "$DIR"` prints nothing and
    exits zero once every item has an `.out.md` or a `.failed` (a missing or
