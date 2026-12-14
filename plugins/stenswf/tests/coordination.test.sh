@@ -163,6 +163,12 @@ has "review PR scope" "$(between '^## PR scope [(]review-loop[)]$' "$SK/review/p
   "never \`prd_base_sha..HEAD\`" '"not in this PR"' ".parent as \$p | .in_scope | index(\$p)" 'select(.status == "not-in-pr")'
 in_file "$ROOT/references/pr-ci-merge.md" 'stenswf_config prScope'
 
+# --- live-run findings older than PR #85 -------------------------------------
+# The placeholder check: usage text in code is literal, template text is not.
+has "plan-light no-placeholder check" "$(between '^- [[] []] [*][*]No placeholders' "$SK/plan-light/SKILL.md" '^- [[] []] [*][*]Task count')" \
+  "usage argument inside a code span or fence is literal" "\`stenswf_config <key>\`" \
+  "every \`<...>\` from the [artifacts.md](artifacts.md) template stays a placeholder" "\`<type>(<scope>)\`"
+
 # --- links --------------------------------------------------------------------
 ADR="$REPO/docs/stenswf/decisions/2026-12-13-coordinated-runs.md"
 # Every relative link resolves, anchors included (GitHub heading slugs).

@@ -372,6 +372,10 @@ files.
 
 - [ ] **AC ↔ task coverage.** Every AC maps to exactly one task's `Done when`.
 - [ ] **No placeholders.** No `TODO`, `FIXME`, unreplaced `<...>`.
+  A usage argument inside a code span or fence is literal (the reader
+  fills it when running the command, e.g. `stenswf_config <key>`), but
+  every `<...>` from the [artifacts.md](artifacts.md) template stays a
+  placeholder, `<type>(<scope>)` included.
 - [ ] **Task count ≤ 6.** >6 → `ROUTE_HEAVY`.
 
 If Phase 2 rejected a concrete alternative, append one `decision`
