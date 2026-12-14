@@ -1,6 +1,6 @@
 # Run B (coordinated) — journal
 
-Plugin f5838a2 (frozen), repo master f5838a2, harness 68dadd3. Policy: prScope=prd (local git config), ciMode=watch (default).
+Plugin f5838a2 (frozen), repo master f5838a2, harness 056e96b. Policy: prScope=prd (local git config), ciMode=watch (default).
 Coordinator: main session, per skills/coordinate. Workers: general-purpose subagents, model opus, effort medium. Human tier: separate simulated-owner subagent with the owner-intent sheet.
 
 | time (UTC) | step | event | detail | agent |

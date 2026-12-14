@@ -1,6 +1,6 @@
 # Run A (attended) — journal
 
-Plugin f5838a2 (frozen), repo master f5838a2, harness 68dadd3. Policy: defaults (prScope=slice, ciMode=watch).
+Plugin f5838a2 (frozen), repo master f5838a2, harness 056e96b. Policy: defaults (prScope=slice, ciMode=watch).
 Workers: general-purpose subagents, model opus, effort medium. Owner: separate subagent with the owner-intent sheet.
 
 | time (UTC) | step | event | detail | agent | tokens | tool uses | ms |
