@@ -266,9 +266,17 @@ listing still-open threads and stop — never loop forever.
 the converged and the cap-reached path:
 
 ```bash
-bash ../../scripts/publish-decisions.sh pr "$ISSUE" "$PR"
+jq -e '.in_scope == [.target]' <<<"$CTX" >/dev/null \
+  && bash ../../scripts/publish-decisions.sh pr "$ISSUE" "$PR"
 bash ../../scripts/publish-decisions.sh issue "$ISSUE"
 ```
+
+The PR body is refreshed only when the PR closes `$ISSUE` alone. A PR
+that closes several slices carries the first slice's block
+([PRD scope](../../references/pr-ci-merge.md#prd-scope)) while `$ISSUE` is
+their parent, so rendering from `$ISSUE` would replace the slices'
+decisions with the parent's. There the loop's decisions reach the
+parent's issue comment and the commit trailers instead.
 
 Refreshing only the PR body would leave the issue comment asserting a
 decision this session superseded — correct on the PR, wrong on the
