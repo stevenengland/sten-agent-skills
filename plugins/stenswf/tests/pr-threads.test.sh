@@ -392,6 +392,44 @@ assert_match "the marker names the reviewed commit, not the current head" \
 assert_eq "and a head the reviewer never read stays pending" "$(read_convergence 77)" "pending"
 printf 'sha-base' > "$HEADOID"
 
+# --- convergence without approval: claims that still need a human ---------
+# A claim the reviewer could not prove (references/review-proof.md) is not a
+# finding, but the PR must not look reviewed while it stands. --no-approve
+# converges the loop and withholds the approval, even from an identity that
+# could give one.
+printf 'reviewer-bot\n' > "$ME"; : > "$PRCOMMENTS"; printf 'REVIEW_REQUIRED' > "$STATE"
+assert_eq "no claims recorded yet" "$(list_unverified 77)" ""
+note_unverified 77 "abc123def456" "Unverified (environment): stale read under failover — needs a replica set"
+note_unverified 77 "abc123def456" "Unverified (environment): stale read under failover — needs a replica set"
+assert_eq "a claim is recorded once per fingerprint" \
+  "$(grep -c 'stenswf-unverified: abc123def456' "$PRCOMMENTS")" "1"
+assert_eq "list_unverified prints the fingerprint and the claim" "$(list_unverified 77)" \
+  "$(printf 'abc123def456\tUnverified (environment): stale read under failover — needs a replica set')"
+signal_convergence --no-approve 77 "reviewer loop: nothing more to say, but not approved.
+
+## Needs a human
+- Unverified (environment): stale read under failover — needs a replica set" "sha-base"
+assert_eq "--no-approve submits no approval, even for an identity that may approve" \
+  "$(read_review_decision 77)" "REVIEW_REQUIRED"
+assert_match "--no-approve still posts the marker for the reviewed head" \
+  "$(cat "$PRCOMMENTS")" "<!-- stenswf-converged: sha-base -->"
+assert_match "the marker comment lists the claims under Needs a human" \
+  "$(cat "$PRCOMMENTS")" "## Needs a human"
+assert_eq "the implementer reads converged, not approved" "$(read_convergence 77)" "converged"
+printf 'REVIEW_REQUIRED' > "$STATE"; : > "$PRCOMMENTS"
+
+# --- proof_details: the proof travels with the thread ----------------------
+printf 'curl -s localhost:8080/orders?limit=-1\n```\n' > "$WORK/proof.sh"
+PD=$(proof_details "$WORK/proof.sh")
+assert_match "proof_details opens a collapsed block" "$PD" "<details><summary>Proof:"
+assert_match "proof_details embeds the proof" "$PD" "curl -s localhost:8080/orders?limit=-1"
+assert_match "the fence outlasts a fence inside the proof" "$PD" "\`\`\`\`"
+assert_nomatch "a short proof is not truncated" "$PD" "Truncated"
+head -c 70000 /dev/zero | tr '\0' 'x' > "$WORK/big-proof.sh"
+PD=$(proof_details "$WORK/big-proof.sh")
+assert_match "a long proof is truncated with a note" "$PD" "_Truncated: the first 60000 of 70000 bytes are shown._"
+assert_eq "a truncated block stays under GitHub's comment limit" "$([ "${#PD}" -lt 65536 ] && echo yes)" "yes"
+
 # --- remote head synchronisation ------------------------------------------
 # The loops wake on the REMOTE head moving; a pass that then reads a stale
 # working tree reviews the very commit it already reviewed.

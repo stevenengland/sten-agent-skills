@@ -29,7 +29,8 @@ cap on every single run.
 
 `read_convergence` prints **`approved`** (converged, with a formal
 GitHub approval), **`converged`** (marker only — `reviewDecision` is
-still `REVIEW_REQUIRED`) or **`pending`**. The two positive states stay
+still `REVIEW_REQUIRED`, because the reviewer could not approve or
+[withheld approval](#needs-a-human)) or **`pending`**. The two positive states stay
 distinct on purpose: a marker satisfies *this protocol*, not branch
 protection, not merge automation, and not a human scanning the PR for a
 green check. A loop may stop on either; its summary must say which.
@@ -54,7 +55,8 @@ only party that commits, pushes, and resolves threads. The **reviewer
 (`review-loop`) is read-only against git**: it fetches, reads, posts
 review threads, re-raises a left-open thread it still disputes, and submits
 approvals — it never edits code, commits, pushes, or resolves a thread
-(PRD #12, D4). This is what makes the two
+(PRD #12, D4). Its proofs run in a temporary detached worktree it removes
+after the pass, never in the implementer's checkout. This is what makes the two
 loops safe to run in separate harnesses against the same PR.
 
 ## Where the state lives
@@ -103,8 +105,21 @@ marker on its own trailing line:
 ```
 <human-readable finding text>
 
+Class: <class>
+Proof: <command> → <observed output>
+
+<details><summary>Proof: <code><proof file></code></summary> … </details>
+
 <!-- stenswf-fp: <hash> -->
 ```
+
+Every finding carries its class and proof per
+[review-proof.md](review-proof.md). An executed proof is also embedded in a
+collapsed `<details>` block, built by `proof_details`, because the
+implementer may run in another harness and the PR is the only record both
+share. `proof_details` truncates a long proof, with a note, below GitHub's
+65,536-character comment limit. The fingerprint covers the finding text
+only, never the proof.
 
 The implementer may append a reply and (when it acts as sole writer)
 resolve the thread, or leave it open with a disposition marker. Three
@@ -222,7 +237,9 @@ ignored one, and the protocol never converges.
 
 - **Reviewer stops** by calling `signal_convergence` when a fresh delta
   pass yields **zero new findings** and every thread it raised is
-  handled — the cross-harness "nothing more to say" signal (D5).
+  handled — the cross-harness "nothing more to say" signal (D5). With
+  unverified claims on the PR it converges without approval; see
+  [Needs a human](#needs-a-human).
 - **Implementer stops** when every open thread is handled and
   `read_convergence` is `approved` **or** `converged` — both mean "for
   this head, the reviewer has nothing more to say"; the summary reports
@@ -234,6 +251,24 @@ ignored one, and the protocol never converges.
   summary comment listing still-open threads and stop.
 - Each loop **self-paces** within its own session — the user launches it
   once per harness (D10). It does not wrap `/loop`.
+
+### Needs a human
+
+A claim the reviewer could not prove because the environment lacks
+something is not a finding ([review-proof.md](review-proof.md#when-the-environment-blocks-a-proof)):
+it gets no thread and nothing fixes it. `note_unverified <pr> <fp> <claim>`
+records it as a plain PR comment ending in
+`<!-- stenswf-unverified: <fp> -->`, once per fingerprint, and
+`list_unverified <pr>` prints `<fp>\t<claim>` for each.
+
+When a pass would otherwise converge and `list_unverified` prints anything,
+the reviewer calls `signal_convergence --no-approve`. The marker comment
+lists the claims under a `Needs a human` heading, and no approval is
+submitted, even by an identity that could give one. `apply-loop` reads
+`converged`, stops, and repeats the claims in its summary. The PR stays
+unapproved, so a person must look before merging. A coordinated reviewer
+also opens a human-tier checkpoint for them. The terminal line is still
+`LOOP_CONVERGED`.
 
 ### Terminal line
 
@@ -393,9 +428,10 @@ mutation($prId:ID!,$body:String!,$path:String!,$line:Int!){
 The `<!-- stenswf-fp: <hash> -->` marker is appended to `$body` before
 the mutation runs.
 
-**Signal / read convergence** — `signal_convergence <pr> [body] [reviewed-sha]` and
+**Signal / read convergence** — `signal_convergence [--no-approve] <pr> [body] [reviewed-sha]` and
 `read_convergence <pr>` (`approved` | `converged` | `pending`, gated on
-the current head SHA). These wrap the two primitives below and pick
+the current head SHA). `--no-approve` posts the marker alone
+([Needs a human](#needs-a-human)). These wrap the two primitives below and pick
 between them on identity; see
 [Prerequisite — reviewer identity](#prerequisite--reviewer-identity).
 
@@ -412,6 +448,10 @@ gh pr view "$pr" --json reviewDecision -q .reviewDecision
 
 **Re-raise a thread** — `reraise_thread <thread-id> <fp> <body>`, the
 reviewer's only reply: the body ends in `<!-- stenswf-reraise: <fp> -->`.
+
+**Embed a proof** — `proof_details <file> [max-bytes]` prints the
+collapsed block for a thread body. **Record an unverified claim** —
+`note_unverified <pr> <fp> <claim>` and `list_unverified <pr>`.
 
 The next two are **implementer-side** (`apply-loop`) — the sole writer.
 The reviewer never calls them directly.

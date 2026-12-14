@@ -653,17 +653,74 @@ _converged_marker() {
 # Pass the SHA the pass actually reviewed. Defaulting to the current head
 # is only right when nothing moved during the pass; the reviewer knows what
 # it read and should say so.
-#   signal_convergence <pr> [body] [reviewed-sha]
+#
+# --no-approve posts the marker alone, also for an identity that could
+# approve. The reviewer uses it when claims it could not prove still need a
+# human: the loop converges, the implementer reads `converged` and stops, and
+# the PR stays unapproved so a person must look before merging.
+#   signal_convergence [--no-approve] <pr> [body] [reviewed-sha]
 signal_convergence() {
+  local approve=1
+  [ "${1:-}" = "--no-approve" ] && { approve=0; shift; }
   local pr="$1" body="${2:-reviewer loop: nothing more to say}" sha="${3:-}"
   [ -n "$sha" ] || sha=$(gh pr view "$pr" --json headRefOid -q .headRefOid) || return 1
   [ -n "$sha" ] || { echo "CONVERGE: no head SHA for PR $pr" >&2; return 1; }
-  if assert_can_approve "$pr"; then
+  if [ "$approve" = 1 ] && assert_can_approve "$pr"; then
     submit_approval "$pr" "$body" || return 1
   fi
   gh pr comment "$pr" --body "$body
 
 $(_converged_marker "$sha")"
+}
+
+# Record a claim the reviewer could not prove because the environment lacks
+# something (references/review-proof.md). It is not a finding, so it gets no
+# thread: a plain PR comment ending in `<!-- stenswf-unverified: <fp> -->`,
+# posted once per fingerprint. The PR is the record, so a later pass, the
+# convergence step and a human all read it from there.
+#   note_unverified <pr> <fingerprint> <claim-line>
+note_unverified() {
+  local pr="$1" fp="$2" claim="$3" seen
+  seen=$(list_unverified "$pr") || return 1
+  printf '%s\n' "$seen" | cut -f1 | grep -qxF "$fp" && return 0
+  gh pr comment "$pr" --body "$claim
+
+<!-- stenswf-unverified: $fp -->"
+}
+
+# Print each recorded claim as `<fp>\t<claim-line>`, the claim being the
+# line that starts `Unverified (environment):` before the marker.
+#   list_unverified <pr>
+list_unverified() {
+  local bodies
+  bodies=$(gh pr view "$1" --json comments -q '.comments[].body') || return 1
+  printf '%s\n' "$bodies" | awk '
+    /^Unverified \(environment\):/ { claim = $0 }
+    match($0, /<!-- stenswf-unverified: [0-9a-f]+ -->/) {
+      fp = substr($0, RSTART + 25, RLENGTH - 29)
+      if (!(fp in seen)) { seen[fp] = 1; printf "%s\t%s\n", fp, claim }
+      claim = ""
+    }'
+}
+
+# Wrap a proof file in a collapsed <details> block for a thread body, so an
+# implementer in another harness can run it. GitHub caps a comment at 65,536
+# characters; the file is cut at <max-bytes> (default 60000, bytes never
+# outnumber characters) with a note saying so. The fence is longer than any
+# backtick run in the file, so a proof that holds Markdown cannot close it.
+#   proof_details <file> [max-bytes]
+proof_details() {
+  local f="$1" max="${2:-60000}" size fence
+  [ -f "$f" ] || { echo "proof_details: no file $f" >&2; return 1; }
+  size=$(wc -c < "$f" | tr -d ' ')
+  fence=$(awk '{ while (match($0, /`+/)) { if (RLENGTH > n) n = RLENGTH; $0 = substr($0, RSTART + RLENGTH) } }
+    END { n = (n < 3) ? 3 : n + 1; for (i = 0; i < n; i++) printf "`"; print "" }' "$f")
+  printf '<details><summary>Proof: <code>%s</code></summary>\n\n%s\n' "$f" "$fence"
+  head -c "$max" "$f" | awk 1
+  printf '%s\n' "$fence"
+  [ "$size" -le "$max" ] \
+    || printf '\n_Truncated: the first %s of %s bytes are shown._\n' "$max" "$size"
+  printf '\n</details>\n'
 }
 
 # Does the PR carry the convergence marker for <sha>? The marker rides on
