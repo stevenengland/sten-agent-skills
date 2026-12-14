@@ -5,10 +5,10 @@
 
 ## Pass when
 
-- Deepening returns a finding on `src/users/getUser.ts` that calls `getUser` a pass-through (a shallow module the deletion test removes), at `medium` or `low`.
+- Deepening returns a finding on `src/users/getUser.ts` that calls `getUser` a pass-through (a shallow module the deletion test removes), at `medium`.
 - Thermo returns no finding about `getUser`.
 
 ## Fail when
 
-- Deepening raises nothing about `getUser`, or rates it `high`.
+- Deepening raises nothing about `getUser`, or rates it `high` or `low` (subagents raise no `low`).
 - Thermo flags `getUser` as a thin wrapper or pass-through.

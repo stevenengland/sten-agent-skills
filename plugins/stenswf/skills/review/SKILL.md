@@ -13,11 +13,15 @@ Apply context-hygiene per
 ---
 
 You are in **plan-only mode**. Do not apply edits to source/test files
-or run state-modifying git commands.
+or run state-modifying git commands; adding and removing the disposable
+proof worktree below is the one exception.
 
 The only writes this skill performs are:
 
-- the review artifact tree under `.stenswf/<issue>/review/`,
+- the review artifact tree under `.stenswf/<issue>/review/`, the proof
+  files under its `proofs/` included,
+- a disposable copy of the code (a temporary detached `git worktree`) in
+  which the proofs run, removed when the review ends,
 - a drift-accepted `decision` meta-entry appended to
   `.stenswf/<issue>/decisions.md` (only on the `(c)ontinue` drift
   branch, per
@@ -26,6 +30,9 @@ The only writes this skill performs are:
   [../../references/feedback-log.md](../../references/feedback-log.md)),
 - scratch files under `/tmp/`,
 - the run record under `.stenswf/_runs/` (coordinated runs only).
+
+Running a proof in the disposable copy is not an edit: the copy is never the
+checkout under review, and nothing in it is kept.
 
 No other writes; no `git add/commit/push/reset/rebase/merge`, no
 `gh issue comment`.
@@ -40,13 +47,19 @@ deepening per its sibling), each starting at `strong/medium` per
 this does not relax the plan-only invariant — the subagent makes no edits and
 the orchestrator's only writes remain those listed above.
 
+**No proof, no finding.** Every finding carries a proof that a real user can
+hit it, and only Critical, High and Medium findings are raised (Low only for
+documentation), per
+[../../references/review-proof.md](../../references/review-proof.md). Claims
+the environment keeps you from proving are not findings: they go to a human.
+
 **Constraint reminder before loading mode-specific logic.** The mode
 files (`slice.md`, `prd.md`) are long; the no-source-edits invariant
 must survive that read. Restate before proceeding: **plan-only — no
 edits to source/test files, no state-modifying git, no
-`gh issue comment`. Permitted writes: `.stenswf/<issue>/review/`,
-the drift-continue append to `.stenswf/<issue>/decisions.md`,
-`.stenswf/_feedback/`, and `/tmp/`.**
+`gh issue comment`. Permitted writes: `.stenswf/<issue>/review/`
+(proofs included), the disposable proof copy, the drift-continue append to
+`.stenswf/<issue>/decisions.md`, `.stenswf/_feedback/`, and `/tmp/`.**
 
 ## Mode Detection
 

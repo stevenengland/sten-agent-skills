@@ -35,6 +35,7 @@ Excluded per-clone by the `.stenswf/` rule in `.git/info/exclude` (see `bootstra
 | `tool_failure` | External tool exit != 0 (gh, git, jq, CI). |
 | `user_override` | User chose `(c)ontinue` on drift, or rejected rubberduck. |
 | `behavior_change_override` | Re-detection at `plan`, `ship` pre-dispatch, subagent pre-test, or rubberduck disagreed with the manifest's AC tag. Evidence: `<ac> <old>\u2192<new> <reason>`, where `<old>` and `<new>` are each `behavior` or `structural`. See [behavior-change-signal.md](behavior-change-signal.md). |
+| `env_blocked` | A reviewer could not prove a suspicion because the environment lacked something it needs, after provisioning and faking the boundary. Evidence: `<claim> — needs <X>`. See [review-proof.md](review-proof.md#when-the-environment-blocks-a-proof). |
 
 ## Write path
 
@@ -69,6 +70,7 @@ The 8 workflow skills: `prd-from-grill-me`, `prd-to-issues`, `plan`,
 - Re-detection re-tagged an AC against the manifest →
   `behavior_change_override`.
 - CI cap reached → `tool_failure`.
+- A review proof the environment blocks → `env_blocked`.
 
 Routine "happy path" operations do not log. Logging on every dispatch
 turns the log into noise and defeats its purpose.

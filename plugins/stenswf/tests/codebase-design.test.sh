@@ -97,16 +97,17 @@ DST=$(read_file "$DS"); TCT=$(read_file "$TC")
 assert_match "deepening loads codebase-design" "$DST" "SKILLS TO LOAD: codebase-design, brevity"
 assert_match "thermo loads its skill" "$TCT" "SKILLS TO LOAD: thermo-nuclear-code-quality-review, brevity"
 for t in "$DST" "$TCT"; do
-  assert_match "a finding block starts with its severity" "$t" "  severity: high | medium | low"
+  assert_match "a finding block starts with its severity" "$t" "  severity: high | medium"
+  assert_nomatch "a subagent raises no low finding" "$t" "  severity: high | medium | low"
 done
-assert_match "deepening ends with its summary line" "$DST" "DEEPENING_SUMMARY: <H> high | <M> medium | <L> low"
-assert_match "thermo ends with its summary line" "$TCT" "THERMO_SUMMARY: <H> high | <M> medium | <L> low"
+assert_match "deepening ends with its summary line" "$DST" "DEEPENING_SUMMARY: <H> high | <M> medium"
+assert_match "thermo ends with its summary line" "$TCT" "THERMO_SUMMARY: <H> high | <M> medium"
 assert_match "the follow-up line format" "$DST" "follow-up: <module> — <friction> — /stenswf:improve-codebase-architecture <module>"
 assert_match "slice: the deepening skip line" "$SLT" "\`Deepening: skipped (no production code in diff).\`"
 assert_match "slice: the uncounted follow-ups section" "$SLT" "## Follow-ups (not counted)"
 assert_match "slice: the Summary schema" "$SLT" "Close with: \`Summary: N high | M medium | K low\`."
 assert_match "slice: the Priority schema" "$SLT" "\`**Priority:** <level>\`"
-assert_match "PRD: the finding schema" "$PRT" "<finding id=\"F<n>\" severity=\"high|medium|low\">"
+assert_match "PRD: the finding schema" "$PRT" "<finding id=\"F<n>\" severity=\"high|medium\" class=\"maintainability\">"
 assert_match "PRD: the follow-up element" "$PRT" "<follow-up module=\"<module>\">"
 assert_match "review-loop: the specialists' skip line" "$RLT" "\`Thermo and deepening: skipped (run on the first pass only).\`"
 # codebase-design's glossary is the vocabulary the deepening dispatch requires.

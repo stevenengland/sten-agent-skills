@@ -17,7 +17,7 @@
 #
 # Fixed categories: contract_violation | ambiguous_instruction |
 #                   missing_artifact  | tool_failure | user_override |
-#                   behavior_change_override
+#                   behavior_change_override | env_blocked
 
 set -eu
 
@@ -52,7 +52,7 @@ if [ -z "$CATEGORY" ] || [ -z "$SUMMARY" ]; then
 fi
 
 case "$CATEGORY" in
-  contract_violation|ambiguous_instruction|missing_artifact|tool_failure|user_override|behavior_change_override) ;;
+  contract_violation|ambiguous_instruction|missing_artifact|tool_failure|user_override|behavior_change_override|env_blocked) ;;
   *)
     echo "unknown category: $CATEGORY (see references/feedback-log.md)" >&2
     exit 2
