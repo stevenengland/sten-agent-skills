@@ -83,7 +83,8 @@ rc 0 "uninstall-shim with no shim is a no-op" env STENSWF_IT_SHIM="$SH" "$IT/uni
 
 echo "== seed"
 eq "one issue, next number 2" "$(jq -c '[(.issues | keys), .next_number, (.pulls | length)]' "$S")" '[["1"],2,0]'
-eq "issue 1 title" "$(gh issue view 1 --json title -q .title)" 'Clean up `.stenswf/` folders of closed issues'
+eq "seed title file is one line" "$(wc -l < "$IT/seed/issue-1.title")" 1
+eq "issue 1 title = seed/issue-1.title" "$(gh issue view 1 --json title -q .title)" "$(cat "$IT/seed/issue-1.title")"
 eq "issue 1 author, state, labels" "$(gh issue view 1 --json author,state,labels,stateReason -q '[.author.login, .state, (.labels | length), .stateReason] | @tsv')" "$(printf 'alex-user\tOPEN\t0\t')"
 if gh issue view 1 --json body | jq -j .body | cmp -s - "$IT/seed/issue-1.md"; then ok "issue 1 body = seed/issue-1.md"
 else bad "issue 1 body = seed/issue-1.md"; fi
@@ -587,6 +588,28 @@ eq "reset: no stenswf.* config" "$(git -C "$H/repo" config --get-regexp '^stensw
 eq "reset: only master branch" "$(git -C "$H/repo" for-each-ref --format='%(refname)' refs/heads)" refs/heads/master
 eq "reset: clone isolation restored" "$(git -C "$H/repo" config commit.gpgsign)/$(git -C "$H/repo" remote get-url origin)" "false/$H/origin.git"
 rc 2 "capture.sh refuses a bad run name" "$H/capture.sh" ../x
+
+echo "== reseed from seed/issue-1.title and seed/issue-1.md (nested harness)"
+eq "setup.sh copies the title file" "$(cat "$H/seed/issue-1.title")" "$(cat "$IT/seed/issue-1.title")"
+printf 'Add a dark mode\n' > "$H/seed/issue-1.title"
+printf 'Please add a dark mode.\n\nOpen question: per user or global?\n' > "$H/seed/issue-1.md"
+rc 0 "reset.sh --reseed --clear-log after swapping the request" "$H/reset.sh" --reseed --clear-log
+eq "reseed: new title" "$(jq -r '.issues["1"].title' "$H/gh-state/state.json")" "Add a dark mode"
+eq "reseed: new body" "$(jq -j '.issues["1"].body' "$H/gh-state/state.json")" "$(printf 'Please add a dark mode.\n\nOpen question: per user or global?\n')"
+rc 0 "a plain reset keeps the new title" "$H/reset.sh" --fake-only
+eq "reset: title survives" "$(jq -r '.issues["1"].title' "$H/gh-state/state.json")" "Add a dark mode"
+: > "$H/seed/issue-1.title"
+out=$("$H/reset.sh" --reseed 2>&1); r=$?
+eq "reseed: empty title file fails" "$r" 1
+has "reseed: empty title file says why" "$out" "seed/issue-1.title"
+eq "reseed: failed reseed keeps the last seed" "$(jq -r '.issues["1"].title' "$H/gh-seed/state.json")" "Add a dark mode"
+rm -f "$H/seed/issue-1.title"
+out=$("$H/reset.sh" --reseed 2>&1); r=$?
+eq "reseed: missing title file fails" "$r" 1
+has "reseed: missing title file says why" "$out" "seed/issue-1.title"
+printf 'one\ntwo\n' > "$H/seed/issue-1.title"
+out=$("$H/reset.sh" --reseed 2>&1); r=$?
+eq "reseed: two-line title file fails" "$r" 1
 
 echo "== fixtures.sh"
 F="$T/fx"

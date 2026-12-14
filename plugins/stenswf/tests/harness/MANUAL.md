@@ -60,18 +60,16 @@ The assistant then asks, in one message, for whatever is missing.
 ### (a) The feature request
 
 The raw request as a user would file it: the problem, what they want, the
-open questions. It need not be stenswf-shaped; triage-issue does that. It
-replaces the harness seed `seed/issue-1.md` (inside the built harness), the
-seed is rebuilt with `reset.sh --reseed`, and the issue title is set in the
-rebuilt seed. Give a title too, or the assistant derives one from the
-request.
+open questions. It need not be stenswf-shaped; triage-issue does that. Give
+a title too, or the assistant derives one from the request. The body
+replaces the harness seed `seed/issue-1.md` and the title replaces
+`seed/issue-1.title` (one line), both inside the built harness; then the
+seed is rebuilt:
 
 ```bash
 cp <request.md> "$IT/seed/issue-1.md"
+printf '%s\n' "<title>" > "$IT/seed/issue-1.title"
 "$IT/reset.sh" --reseed --clear-log
-S=$IT/gh-seed/state.json
-jq --arg t "<title>" '.issues["1"].title = $t' "$S" > "$S.t" && mv "$S.t" "$S"
-"$IT/reset.sh" --fake-only        # later resets keep the title; --reseed drops it
 ```
 
 ### (b) The owner-intent sheet

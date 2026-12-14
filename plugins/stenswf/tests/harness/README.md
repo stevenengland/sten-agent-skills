@@ -31,18 +31,28 @@ of `setup.sh` remembers the source repo. Setup installs nothing outside
 | `preflight.sh` | fails loudly unless `gh` in the calling environment is `bin/gh` |
 | `bin/gh` | the fake GitHub CLI (bash + jq), repo `test-owner/stenswf-it`, viewer `stenswf-it-bot` |
 | `gh-state/state.json` | live fake GitHub state; `gh-state/.lock` is the one state lock |
-| `gh-seed/state.json` | the seed, built by `seed/build-seed.sh` from `seed/issue-1.md` |
+| `gh-seed/state.json` | the seed, built by `seed/build-seed.sh` from `seed/issue-1.title` (one line) and `seed/issue-1.md` |
 | `results/gh.log` | one JSON line per call: `time` (UTC), `cwd`, `argv`, `exit`, `injected` when a fail rule fired, and `outside: true` when the cwd is outside the harness (the host app polling from the source repo, for example). `merge.sh` adds lines whose `argv` starts with `merge.sh`; the push hook adds `__sync` lines |
 | `results/<run>/` | snapshots from `capture.sh` |
 | `.base-sha`, `.src` | the commit `reset.sh` returns to; the source repo |
 
 ## Seed
 
-One issue, #1, a raw feature request (not stenswf-shaped): "Clean up
-`.stenswf/` folders of closed issues", body = `seed/issue-1.md`, reported by
-`alex-user`. No labels, parent or sub-issues. New issues and PRs share one
-counter, starting at #2. CI default: a required `test` check, green on every
-head.
+One issue, #1, a raw feature request (not stenswf-shaped): title =
+`seed/issue-1.title` (one line; by default "Clean up `.stenswf/` folders of
+closed issues"), body = `seed/issue-1.md`, reported by `alex-user`. No
+labels, parent or sub-issues. New issues and PRs share one counter, starting
+at #2. CI default: a required `test` check, green on every head.
+
+To seed another request, overwrite both files in the built harness and
+rebuild the seed; a missing, empty or multi-line title file fails the
+rebuild and leaves the old seed in place:
+
+```bash
+cp <request.md> "$IT/seed/issue-1.md"
+printf '%s\n' "<title>" > "$IT/seed/issue-1.title"
+"$IT/reset.sh" --reseed --clear-log
+```
 
 ## Routing: harness-local PATH, checked before dispatch
 

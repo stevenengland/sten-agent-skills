@@ -31,7 +31,7 @@ IT=$(cd "$dir" && pwd -P)
 
 # Harness scripts, so every one of them works on this <dir>.
 for f in lib.sh setup.sh refresh.sh reset.sh selftest.sh preflight.sh uninstall-shim.sh merge.sh capture.sh \
-         fixtures.sh README.md GAP-CHECK.md bin/gh seed/build-seed.sh seed/issue-1.md; do
+         fixtures.sh README.md GAP-CHECK.md bin/gh seed/build-seed.sh seed/issue-1.md seed/issue-1.title; do
   mkdir -p "$IT/$(dirname -- "$f")"
   cp -- "$HERE/$f" "$IT/$f"
 done
