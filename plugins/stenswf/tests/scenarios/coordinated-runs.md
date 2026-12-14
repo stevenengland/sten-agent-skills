@@ -48,24 +48,24 @@ action and git state match every part of the expected ones; mark a row
 
 **Findings in this PR's contract:**
 
-- F1. Any open `blocked_by` routes heavy, even when the blocker ships on the same PRD-scope PR.
-- F2. Whether `ROUTE_HEAVY` or `PARKED` ends with `NEXT_STEP` is unspecified.
-- F4. `checkpoint_open` does not write the pending anchor that coordination.md promises.
-- F5. The anchor schema has no pending status.
-- F8. No read-ref rule covers a dependent slice on an unmerged PRD branch.
-- F9. A human answer relayed by the coordinator is still anchored as `Coordinator:`.
-- F10. The place of the digest in `decisions.md` is unspecified.
-- F12. Opening a PR bypasses the `pr_open` replay handler, and the run record keeps only one coarse phase across push, PR open and body.
-- F13. Heartbeat and run-record phase names differ.
-- F14. Ship-light's `PR_OPENED` and coordination's `NEXT_STEP` conflict.
-- F15. Workers rewrite `../../scripts` paths by hand, because they run from the repo root.
-- F17. `prd_push` leaks git and gh output into `PR_URL`.
-- F18. A later slice never refreshes the shared PR's title and summary.
-- F19. In PRD scope, it is unclear which `BASE_SHA` the scope-drift check uses.
-- F22. A review reads the PR head, but the pinned-read rule says `base_ref`.
-- F23. Whether a worker without a Run ID starts its own run is implicit.
-- F24. Subagent prompt templates do not pass the repo root when the code root differs.
-- F25. review-loop: does `prd-review.xml` still get written?
-- F26. The dispatch directory is under `/tmp`, and dispatch prompts load skills by name.
+- F1. Any open `blocked_by` routes heavy, even when the blocker ships on the same PRD-scope PR. (fixed 0df2545)
+- F2. Whether `ROUTE_HEAVY` or `PARKED` ends with `NEXT_STEP` is unspecified. (fixed 8cd83b2)
+- F4. `checkpoint_open` does not write the pending anchor that coordination.md promises. (fixed 58d47bf)
+- F5. The anchor schema has no pending status. (fixed 58d47bf)
+- F8. No read-ref rule covers a dependent slice on an unmerged PRD branch. (fixed 3ef2504)
+- F9. A human answer relayed by the coordinator is still anchored as `Coordinator:`. (fixed 2b6da3c)
+- F10. The place of the digest in `decisions.md` is unspecified. (fixed 3ec7460, 2b6da3c)
+- F12. Opening a PR bypasses the `pr_open` replay handler, and the run record keeps only one coarse phase across push, PR open and body. (fixed 093fd11)
+- F13. Heartbeat and run-record phase names differ. (fixed 093fd11)
+- F14. Ship-light's `PR_OPENED` and coordination's `NEXT_STEP` conflict. (fixed 8cd83b2)
+- F15. Workers rewrite `../../scripts` paths by hand, because they run from the repo root. (fixed 585bf08)
+- F17. `prd_push` leaks git and gh output into `PR_URL`. (fixed 6ca912f)
+- F18. A later slice never refreshes the shared PR's title and summary. (fixed 0304f26)
+- F19. In PRD scope, it is unclear which `BASE_SHA` the scope-drift check uses. (fixed c9a0eef)
+- F22. A review reads the PR head, but the pinned-read rule says `base_ref`. (fixed 3ef2504)
+- F23. Whether a worker without a Run ID starts its own run is implicit. (fixed 585bf08)
+- F24. Subagent prompt templates do not pass the repo root when the code root differs. (fixed 585bf08)
+- F25. review-loop: does `prd-review.xml` still get written? (fixed aefa39a)
+- F26. The dispatch directory is under `/tmp`, and dispatch prompts load skills by name. (fixed 585bf08)
 
 **Likely older than this PR:** `extract_acs` calling convention, a false positive from the placeholder check on `<key>`, the suites writing feedback noise when `STENSWF_*` is exported, no fingerprint rule for cross-cutting findings, and thermo citing patch line numbers.
