@@ -634,6 +634,14 @@ signal_convergence() {
 $(_converged_marker "$sha")"
 }
 
+# Does the PR carry the convergence marker for <sha>? The marker rides on
+# both routes (see signal_convergence), so this is the one freshness test.
+#   _converged_on <pr> <sha>
+_converged_on() {
+  gh pr view "$1" --json comments -q '.comments[].body' 2>/dev/null \
+    | grep -qF "$(_converged_marker "$2")"
+}
+
 # Has the reviewer said "nothing more to say" ABOUT THE CURRENT HEAD?
 # Prints one of:
 #
@@ -652,8 +660,7 @@ $(_converged_marker "$sha")"
 read_convergence() {
   local pr="$1" sha
   sha=$(gh pr view "$pr" --json headRefOid -q .headRefOid) || return 1
-  if ! gh pr view "$pr" --json comments -q '.comments[].body' 2>/dev/null \
-       | grep -qF "$(_converged_marker "$sha")"; then
+  if ! _converged_on "$pr" "$sha"; then
     printf 'pending\n'
     return 0
   fi
@@ -745,7 +752,12 @@ _thread_digest() {
 }
 
 # Block until the PR has something new to say, then print ONE line:
-#   head-advanced <sha> | threads-changed | timeout
+#   head-advanced <sha> | converged <sha> | threads-changed | timeout
+#
+# `converged` means the reviewer's convergence marker for `since-sha`, still
+# the head, is on the PR. The marker is a plain PR comment, not a thread, so
+# without this check an implementer waiting after its last push idles to the
+# timeout every time the reviewer converges.
 #
 # This is the loops' wake-up. It waits on a *condition* rather than a
 # duration, so a pass never wakes to find nothing changed, and every byte
@@ -764,6 +776,10 @@ wait_for_change() {
     head=$(gh pr view "$pr" --json headRefOid -q .headRefOid)
     if [ -n "$head" ] && [ "$head" != "$since" ]; then
       printf 'head-advanced %s\n' "$head"
+      return 0
+    fi
+    if [ -n "$since" ] && _converged_on "$pr" "$since"; then
+      printf 'converged %s\n' "$since"
       return 0
     fi
     digest=$(_thread_digest "$pr")

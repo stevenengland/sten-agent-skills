@@ -253,7 +253,8 @@ would cite a SHA the reviewer cannot see.
 
   Between passes the reviewer may post new threads and HEAD may advance;
   the next pass re-lists and re-verifies. Pass the SHA you just pushed as
-  `<since-sha>` so the wait ends on the reviewer's move, not on your own.
+  `<since-sha>` so the wait ends on the reviewer's move, not on your own:
+  a new thread, or `converged <sha>` when it converges on that head.
 
 **Cap.** `loop_cycle_bump` enforces `LOOP_MAX_CYCLES` (default 5) and
 returns non-zero once it is passed; on that signal post a summary comment

@@ -238,16 +238,18 @@ A non-converged pass ends by calling:
 
 ```bash
 wait_for_change "$PR" "$LAST_SHA" "${WAIT_TIMEOUT:-600}" "${WAIT_INTERVAL:-20}"
-# => head-advanced <sha> | threads-changed | timeout
+# => head-advanced <sha> | converged <sha> | threads-changed | timeout
 ```
 
 It blocks on a **condition**, not a duration, and prints exactly one
 short line naming what woke it. Two properties matter:
 
 - **It does not wake for nothing.** A fixed sleep usually returns to find
-  the other side has not moved; this returns the moment HEAD advances or
-  a thread appears or changes, and only falls back to `timeout` when the
-  PR has genuinely been quiet.
+  the other side has not moved; this returns the moment HEAD advances, the
+  convergence marker for `$LAST_SHA` appears, or a thread appears or
+  changes, and only falls back to `timeout` when the PR has genuinely been
+  quiet. The marker is a plain PR comment, not a thread, so it needs its
+  own check; `converged` is what ends the implementer's last wait.
 - **It costs one line of context per cycle.** Everything it polls stays
   inside the subprocess. A loop that re-listed the PR itself each tick
   would spend its context on unchanged data and run out of room long
