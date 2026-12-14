@@ -76,6 +76,8 @@ review drift|references/drift-check.md|^Actions:|^## Check [(]lite|`Kind: decisi
 alternative verification approval|references/behavior-change-signal.md|^### No meaningful automated test|^---$|`Kind: approval`|`Tier: human`
 HITL escape hatch|references/hitl-escape-hatch.md|^## Resolve|^## Commit|`Kind: decision`|`Tier: human`
 interview-lenses section 4|references/interview-lenses.md|^## 4[.]|^## 5[.]|`Kind: decision`
+review unverified claims|references/review-proof.md|^[*][*]Routing in .review.[.]|^[*][*]Routing in .review-loop|`Kind: decision`|`Tier: human`
+review-loop unverified claims|skills/review-loop/SKILL.md|^  [*][*]Unverified claims withhold|^- Otherwise bump|`Kind: confirm`|`Tier: human`
 EOF
 
 # The PR loops end with the one terminal line pr-conversation-loop.md defines
