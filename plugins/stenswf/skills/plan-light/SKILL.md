@@ -390,7 +390,7 @@ non-decision even when it rejected an alternative: it stays in
 Then publish, whether or not an entry was added:
 
 ```bash
-bash ../../scripts/publish-decisions.sh issue "$ARGUMENTS"
+bash ../../scripts/run-record.sh run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
 ```
 
 Empty anchor → nothing posted. The plan artifact is gitignored, so a

@@ -113,6 +113,9 @@ in_file "$SK/coordinate/SKILL.md" "(../../references/coordination-monitor.md)" "
 in_file "$COORD" "\`../../scripts\` is the brief's \`Scripts:\` path"
 in_file "$ROOT/references/coordination-dispatch.md" "absolute SKILL.md path" '${TMPDIR:-/tmp}'
 in_file "$COORD" "Working directory (repo root):"
+# Issue comments, closes and creates a skill runs go through run_effect (#86 K13, K14).
+assert_eq "no skill runs gh issue comment, close or create outside run_effect" \
+  "$(grep -rnE '^\s*([A-Z_]+=\$\()?gh issue (comment|close|create)' --include='*.md' "$SK")" ""
 has "the replay policy" "$(read_file "$ROOT/references/coordination-recovery.md")" checkpoint_replay \
   push prd_pr_close publish_pr publish_issue pr_open issue_create "parked:"
 

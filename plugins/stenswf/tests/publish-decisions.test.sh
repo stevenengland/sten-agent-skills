@@ -813,21 +813,23 @@ assert_nomatch "ship commits no hard-wired task-id trailer" "$DISP" '-m "Refs: #
 
 # --- 7. Wiring -------------------------------------------------------------
 # The skills must actually call the script; a correct script wired nowhere
-# publishes nothing.
+# publishes nothing. A skill calls it directly or as the run effect of the
+# same name (publish_issue, publish_pr), whose handler runs it.
+# calls <file> <sub>: the file runs `publish-decisions.sh <sub>` or its effect.
+calls() { grep -qE "publish-decisions\.sh $2|(run_effect.*|\\\$EFFECT) publish_$2 " "$ROOT/$1"; }
 
 for F in skills/plan/SKILL.md skills/plan-light/SKILL.md \
          skills/ship-light/SKILL.md skills/ship/post-dispatch.md \
          skills/apply/slice.md skills/apply/decisions-excerpt.md \
          skills/apply-loop/SKILL.md; do
-  assert_match "$F invokes publish-decisions.sh" \
-    "$(cat "$ROOT/$F")" "publish-decisions.sh"
+  grep -qE 'publish-decisions\.sh|publish_(issue|pr) ' "$ROOT/$F" \
+    && ok "$F invokes publish-decisions.sh" || fail "$F invokes publish-decisions.sh"
 done
 
 # Planners have no PR, so they must reach the issue via the comment
 # subcommand — never `gh issue edit`, which would perturb concept_sha256.
 for F in skills/plan/SKILL.md skills/plan-light/SKILL.md; do
-  assert_match "$F publishes via the issue subcommand" \
-    "$(cat "$ROOT/$F")" "publish-decisions.sh issue"
+  calls "$F" issue && ok "$F publishes via the issue subcommand" || fail "$F publishes via the issue subcommand"
 done
 
 assert_nomatch "review-loop never publishes (reviewers do not write anchors)" \
@@ -838,10 +840,8 @@ assert_nomatch "review never publishes" \
 # Every skill that supersedes entries must refresh BOTH surfaces, or the
 # issue comment keeps asserting a decision the PR body already retired.
 for F in skills/apply/slice.md skills/apply-loop/SKILL.md; do
-  assert_match "$F refreshes the PR body" \
-    "$(cat "$ROOT/$F")" "publish-decisions.sh pr"
-  assert_match "$F refreshes the issue comment" \
-    "$(cat "$ROOT/$F")" "publish-decisions.sh issue"
+  calls "$F" pr && ok "$F refreshes the PR body" || fail "$F refreshes the PR body"
+  calls "$F" issue && ok "$F refreshes the issue comment" || fail "$F refreshes the issue comment"
 done
 
 assert_nomatch "decisions-excerpt no longer carries its own curation awk" \

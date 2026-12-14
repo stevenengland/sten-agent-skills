@@ -314,7 +314,7 @@ anchor), task bodies, commands, file paths, or `review-step.md`.
 **Publish the interview decisions.** Last step of this phase:
 
 ```bash
-bash ../../scripts/publish-decisions.sh issue "$ARGUMENTS"
+bash ../../scripts/run-record.sh run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
 ```
 
 The plan tree is gitignored, so without this the Phase-1 interview

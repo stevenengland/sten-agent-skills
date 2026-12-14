@@ -287,9 +287,9 @@ never loop forever.
 the converged and the cap-reached path:
 
 ```bash
-jq -e '.in_scope == [.target]' <<<"$CTX" >/dev/null \
-  && bash ../../scripts/publish-decisions.sh pr "$ISSUE" "$PR"
-bash ../../scripts/publish-decisions.sh issue "$ISSUE"
+EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"   # effects: coordination.md#intake
+jq -e '.in_scope == [.target]' <<<"$CTX" >/dev/null && $EFFECT publish_pr "$ISSUE" "$PR"
+$EFFECT publish_issue "$ISSUE"
 ```
 
 The PR body is refreshed only when the PR closes `$ISSUE` alone. A PR

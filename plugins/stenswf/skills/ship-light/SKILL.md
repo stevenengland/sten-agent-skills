@@ -496,7 +496,7 @@ post `CI_BLOCKER (ship-light cap reached)` and log `tool_failure`.
 ## Phase 6 — Decision comment
 
 ```bash
-bash ../../scripts/publish-decisions.sh issue "$ARGUMENTS"
+bash ../../scripts/run-record.sh run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
 ```
 
 Upserts the issue's single decisions comment — creating it, or updating

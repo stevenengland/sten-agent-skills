@@ -238,13 +238,15 @@ be referenced in `blocked_by` front-matter.
 
 **Sub-issue linkage (default).** By default each slice is created as a
 **sub-issue of the PRD**. `gh` has no native sub-issue command, so use the
-REST sub-issues endpoint — two lines after `gh issue create`:
+REST sub-issues endpoint — two lines after the create. The create is an
+[effect](../../references/coordination.md#intake), and its output is the
+new slice's URL:
 
 ```bash
 PRD=<prd-number>
 ORD=<1-based position in the approved Step-5 list>
-SLICE_URL=$(gh issue create --title "$PRD/$ORD: <slice title>" \
-  --body-file /tmp/slice-body.md)
+SLICE_URL=$(bash ../../scripts/run-record.sh run_effect "${RUN:--}" issue_create \
+  "prd-$PRD-slice-$ORD" "$PRD/$ORD: <slice title>" /tmp/slice-body.md)
 SLICE_NUM=$(basename "$SLICE_URL")
 
 # Link as a sub-issue. sub_issue_id is the child's DB id, NOT its number.
@@ -382,13 +384,16 @@ bug-brief's `bug_ref`):
 ORIG_BUG=$(jq -r '.bug_ref // empty' ".stenswf/$BB_NUM/manifest.json")
 if [ -n "$ORIG_BUG" ]; then
   SLICES_LIST=$(printf '#%s, ' $SLICES | sed 's/, $//')
-  gh issue comment "$ORIG_BUG" --body \
-"Triaged → bug-brief #$BB_NUM, slices: $SLICES_LIST.
+  EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"
+  printf '%s\n' "Triaged → bug-brief #$BB_NUM, slices: $SLICES_LIST.
 The original report is preserved here as the durable intake record.
-Status updates will appear on the slices."
-  gh issue close "$ORIG_BUG" --reason completed
+Status updates will appear on the slices." > "/tmp/bug-$ORIG_BUG-closed.md"
+  $EFFECT issue_comment "bug-$ORIG_BUG-closed" "$ORIG_BUG" "/tmp/bug-$ORIG_BUG-closed.md" >/dev/null
+  $EFFECT issue_close "$ORIG_BUG" completed >/dev/null
 fi
 ```
+
+Both are [effects](../../references/coordination.md#intake).
 
 (For single-slice triage, `triage-issue` already closed the original;
 this step is a no-op when `bug_ref` is absent or already closed.)

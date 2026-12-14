@@ -25,6 +25,8 @@ as `run_effect <run> <type> <key> <arg>...`, which records it and runs its
 refused), so a replacement replays it by handler rather than by inspection.
 It prints what the handler prints, such as a new issue's URL, and reports
 `acted: <id>` (`present: <id>` when the effect already exists) on stderr.
+A site that also runs attended passes `"${RUN:--}"`: with `-` the handler
+runs unrecorded, the same `gh` call an attended run makes.
 Before its final line a finished skill runs `run_close <run>`, which records
 phase `done` and fails, naming them, while any checkpoint is not applied; a
 turn that ends waiting for an answer, or `PARKED`, leaves the run open.
