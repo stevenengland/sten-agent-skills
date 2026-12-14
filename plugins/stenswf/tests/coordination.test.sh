@@ -24,7 +24,8 @@ in_file "$COORD" "DECISION_NEEDED <run>/C<n>" "Kind: decision | confirm | approv
   "Side effects:" "SUBAGENT_REQUEST" "prompt: <dir>/<name>.prompt.md" "output: <dir>/<name>.out.md" \
   "agent: <agent type>" "read_only: true | false" "model: <hint>" "<name>.failed" \
   "NEXT_STEP: /stenswf:<skill> <args>" ".stenswf/_runs/<run>/state.md" \
-  "stenswf_config publishIssueComment" "stenswf_config baseRef" "Human (via coordinator):" "## Decided by coordinator" "run_effect <run> <type> <key> <arg>..."
+  "stenswf_config publishIssueComment" "stenswf_config baseRef" "Human (via coordinator):" "## Decided by coordinator" "run_effect <run> <type> <key> <arg>..." \
+  "is the line before exactly one final line" "\`ROUTE_HEAVY\`, \`PARKED\` and \`BLOCKED: blocked by #<n>\` end the turn without one"
 assert_eq "only coordination.md defines the envelope tokens" "$(grep -rlE --include='*.md' "$ROOT" \
   -e 'decision \| confirm \| approval|coordinator \| human|NEXT_STEP: /stenswf:<skill>|read_only: true \| false' \
   -e 'DECISION_NEEDED <run>/C<n>|^(SUBAGENT_REQUEST$|Kind: |Tier: +(coordinator|human))' | grep -vxF "$COORD")" ""
@@ -52,6 +53,8 @@ triage fan-out handover|skills/triage-issue/SKILL.md|^#### Fan-out path|^### 5[.
 triage planning handover|skills/triage-issue/SKILL.md|^## Phase 6|^[*][*]On the next user message|NEXT_STEP: /stenswf:plan-light <SLICE_NUM>
 plan approval|skills/plan/SKILL.md|^### Interface and behavior interview|^### Design Decisions Log|`Kind: approval`|`Tier: coordinator`
 plan-light handover|skills/plan-light/SKILL.md|^Then tell the user:|^---$|NEXT_STEP: /stenswf:ship-light $ARGUMENTS
+ship-light envelope|skills/ship-light/SKILL.md|^## Envelope form|^---$|NEXT_STEP: /stenswf:review-loop <pr-url>
+ship envelope|references/pr-ci-merge.md|^## Envelope|^`<pr-url>` MUST|NEXT_STEP: /stenswf:review-loop <pr-url>
 plan-light HITL gate|skills/plan-light/SKILL.md|^[*][*]HITL gate|^## 
 prd-to-issues HITL triage table|skills/prd-to-issues/SKILL.md|^### 3[.]|^### 4[.]|`Kind: confirm`|`Tier: coordinator`
 prd-to-issues slice titles|skills/prd-to-issues/SKILL.md|^### 5[.]|^### 5b[.]|`Kind: confirm`|`Tier: coordinator`

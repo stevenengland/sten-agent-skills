@@ -79,12 +79,15 @@ It posts the digest as an issue comment only when
 
 ## NEXT_STEP
 
-A coordinated skill never chains into the next skill. A handover ends with
-exactly one final line:
+A coordinated skill never chains into the next skill. When a next skill
+exists, the skill's result envelope (`PR_OPENED`, `CI_BLOCKER`, …), if it has
+one, is the line before exactly one final line:
 
 ```
 NEXT_STEP: /stenswf:<skill> <args>
 ```
+
+`ROUTE_HEAVY`, `PARKED` and `BLOCKED: blocked by #<n>` end the turn without one.
 
 Each HARD STOP, y/N handover and approval site carries one coordinated line
 that links this file.
