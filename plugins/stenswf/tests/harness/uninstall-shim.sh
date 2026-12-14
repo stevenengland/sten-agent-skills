@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Remove the gh routing shim, only if it is a stenswf-it shim. After this,
-# gh is the real one again.
+# Remove the global gh routing shim an older setup.sh installed at
+# /root/.local/bin/gh, only if it is a stenswf-it shim. The harness no longer
+# installs one (routing is $IT/env.sh, checked by $IT/preflight.sh); this
+# only cleans up after an older harness.
 set -euo pipefail
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$HERE/lib.sh"

@@ -1,20 +1,18 @@
 #!/usr/bin/env bash
-# Build a stenswf-it harness into an empty directory and install the
-# fail-closed gh routing shim for it.
-#   setup.sh [--no-shim] <dir> [<sha>]
+# Build a stenswf-it harness into an empty directory. Nothing is installed
+# outside it: <dir>/env.sh routes gh to the harness's fake for the shells that
+# source it, and <dir>/preflight.sh checks that routing.
+#   setup.sh <dir> [<sha>]
 # <sha> (default HEAD) is a commit of the source repo: $STENSWF_IT_SRC, else
 # the repo this script was recorded from (.src next to an installed copy),
 # else the git top level that contains this script. The repo under test
 # (origin.git master, repo/) and the frozen plugin copy both come from <sha>.
-# --no-shim leaves /root/.local/bin/gh alone (the selftest uses it).
 set -euo pipefail
 unset GIT_DIR GIT_WORK_TREE
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$HERE/lib.sh"
 
-usage() { echo "usage: setup.sh [--no-shim] <dir> [<sha>]" >&2; exit 2; }
-shim=1
-[ "${1:-}" != --no-shim ] || { shim=0; shift; }
+usage() { echo "usage: setup.sh <dir> [<sha>]" >&2; exit 2; }
 [ $# -ge 1 ] && [ $# -le 2 ] || usage
 dir=$1 want=${2:-HEAD}
 
@@ -27,13 +25,12 @@ else SRC=$(git -C "$HERE" rev-parse --show-toplevel)
 fi
 SRC=$(cd "$SRC" && pwd -P)
 sha=$(git -C "$SRC" rev-parse --verify "$want^{commit}")
-[ "$shim" = 0 ] || it_check_shim
 
 mkdir -p "$dir"
 IT=$(cd "$dir" && pwd -P)
 
 # Harness scripts, so every one of them works on this <dir>.
-for f in lib.sh setup.sh refresh.sh reset.sh selftest.sh uninstall-shim.sh merge.sh capture.sh \
+for f in lib.sh setup.sh refresh.sh reset.sh selftest.sh preflight.sh uninstall-shim.sh merge.sh capture.sh \
          fixtures.sh README.md GAP-CHECK.md bin/gh seed/build-seed.sh seed/issue-1.md; do
   mkdir -p "$IT/$(dirname -- "$f")"
   cp -- "$HERE/$f" "$IT/$f"
@@ -68,5 +65,8 @@ mkdir -p "$IT/gh-state" "$IT/results"
 cp "$IT/gh-seed/state.json" "$IT/gh-state/state.json"
 : > "$IT/results/gh.log"
 
-if [ "$shim" = 1 ]; then it_install_shim "$IT"; s="shim installed at $IT_SHIM"; else s="no shim installed"; fi
-echo "stenswf-it harness at $IT (sha $sha); $s"
+it_write_env "$IT"
+echo "stenswf-it harness at $IT (sha $sha); route gh with: . $IT/env.sh && $IT/preflight.sh"
+if [ -f "$IT_SHIM" ] && grep -q "$IT_SHIM_MARKER" "$IT_SHIM"; then
+  echo "note: an older harness's global gh shim is still at $IT_SHIM; remove it with $IT/uninstall-shim.sh" >&2
+fi

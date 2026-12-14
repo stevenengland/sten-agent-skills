@@ -5,7 +5,8 @@
 # own fake GitHub state and log. Never the live gh-state, log or repo/.
 #   fixtures.sh [--outage] <dest> <sha>
 # --outage adds a fail rule that makes every gh call fail (total outage).
-# Prints the env line to use it on stdout (eval-able); the rest goes to stderr.
+# Prints the env line to use it on stdout (eval-able; it sources this
+# harness's env.sh first, so gh is the fake); the rest goes to stderr.
 # The fake also finds the fixture state by itself from the clone's local
 # stenswf-it.* config, so a call from the fixture clone without the env
 # still lands in the fixture.
@@ -94,5 +95,5 @@ printf '# Notes\n\nIdeas that are not issues yet.\n' > "$S/notes/ideas.md"
 mode=per-issue; [ "$outage" = 0 ] || mode="outage (every gh call fails)"
 { echo "fixture at $D (master $sha; fail mode: $mode)"
   echo "use it with the env below, from $D/repo"; } >&2
-printf 'export GH_FAKE_STATE=%q GH_FAKE_LOG=%q GH_FAKE_ORIGIN=%q GH_FAKE_CLONE=%q\n' \
-  "$D/gh-state" "$D/gh.log" "$D/origin.git" "$D/repo"
+printf '. %q && export GH_FAKE_STATE=%q GH_FAKE_LOG=%q GH_FAKE_ORIGIN=%q GH_FAKE_CLONE=%q\n' \
+  "$IT/env.sh" "$D/gh-state" "$D/gh.log" "$D/origin.git" "$D/repo"

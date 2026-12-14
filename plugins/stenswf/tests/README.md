@@ -144,7 +144,8 @@ Dev-only. Not packaged for end users.
   verdict a good reviewer should reach. Not part of the bash suite: run them
   by hand, per their README, whenever the reviewer instructions change.
 - [`harness/`](harness/README.md) — a manual acceptance tool for full-run
-  dry runs: a fake `gh` with a fail-closed routing shim, a local bare remote
+  dry runs: a fake `gh` that only shells sourcing the harness's `env.sh`
+  reach (checked by `preflight.sh` before every dispatch), a local bare remote
   and clone, a frozen plugin copy, plus `merge.sh`, `capture.sh` and
   acceptance fixtures (`fixtures.sh`). Not a per-commit test and not part of
   the bash suite: build it with `setup.sh <dir>` and check it with its own

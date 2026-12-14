@@ -3,9 +3,10 @@
 IT_SLUG=test-owner/stenswf-it
 IT_NAME="stenswf IT"
 IT_EMAIL=it@example.invalid
+# The global gh shim an older setup.sh installed; uninstall-shim.sh removes it.
+# Routing no longer uses it: see it_write_env.
 IT_SHIM=${STENSWF_IT_SHIM:-/root/.local/bin/gh}   # override for the selftest only
 IT_SHIM_MARKER='stenswf-it routing shim'
-IT_REAL_GH=/usr/local/bin/gh
 
 # it_configure_clone <clone> <origin-path>: pin the test identity, turn
 # signing off, make origin the local bare repo only, and exclude .stenswf/
@@ -42,27 +43,23 @@ EOF
   chmod +x "$1/hooks/post-receive"
 }
 
-# it_check_shim: refuse (exit 1) when IT_SHIM exists and is not ours.
-it_check_shim() {
-  if [ -e "$IT_SHIM" ] && ! grep -q "$IT_SHIM_MARKER" "$IT_SHIM" 2>/dev/null; then
-    echo "refusing: $IT_SHIM exists and is not a $IT_SHIM_MARKER" >&2
-    return 1
-  fi
-}
-
-# it_install_shim <harness-dir>: fail-closed routing shim.
-it_install_shim() {
-  it_check_shim || return 1
-  mkdir -p "$(dirname -- "$IT_SHIM")"
-  cat > "$IT_SHIM.tmp.$$" <<EOF
-#!/usr/bin/env bash
-# $IT_SHIM_MARKER (installed by $1/setup.sh; remove with $1/uninstall-shim.sh).
-# Fail closed: every gh call goes to the fake gh of the harness below,
-# whatever the cwd. Only GH_REAL=1 reaches the real gh at $IT_REAL_GH.
-IT=$1
-if [ "\${GH_REAL:-}" = 1 ]; then exec $IT_REAL_GH "\$@"; fi
-exec "\$IT/bin/gh" "\$@"
+# it_write_env <harness-dir>: write <harness-dir>/env.sh, the harness-local
+# routing every worker and relay command sources first. It puts the fake gh
+# first on PATH and fails (status 1) unless gh then resolves to it. Nothing
+# outside the harness changes: a shell that does not source it keeps its gh.
+it_write_env() {
+  local q; q=$(printf '%q' "$1")
+  cat > "$1/env.sh" <<EOF
+# stenswf-it harness environment. Source it at the start of every worker and
+# relay command:  . $q/env.sh && <command>
+# It puts this harness's fake gh first on PATH and fails unless gh then
+# resolves to it. Shells that do not source it are untouched.
+export STENSWF_IT=$q
+export PATH="\$STENSWF_IT/bin:\$PATH"
+hash -r
+if [ "\$(command -v gh)" != "\$STENSWF_IT/bin/gh" ]; then
+  echo "stenswf-it: gh resolves to '\$(command -v gh)', not \$STENSWF_IT/bin/gh; run nothing, report a harness failure" >&2
+  return 1 2>/dev/null || exit 1
+fi
 EOF
-  chmod +x "$IT_SHIM.tmp.$$"
-  mv -f "$IT_SHIM.tmp.$$" "$IT_SHIM"
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Selftest for the stenswf-it harness. Everything that writes runs against
 # throwaway copies under $IT/.selftest (seeded state, origin.git, a clone, a
-# nested harness built with setup.sh --no-shim, fixtures); the live
+# nested harness built with setup.sh, fixtures); the live
 # gh-state, origin.git, repo/ and results/ are only read. Exit 0 = all passed;
 # .selftest is removed on success.
 set -u
@@ -23,8 +23,9 @@ it_configure_clone "$T/repo" "$T/origin.git"
 export GH_FAKE_STATE="$T/state" GH_FAKE_ORIGIN="$T/origin.git" GH_FAKE_LOG="$T/gh.log" GH_FAKE_CLONE="$T/repo"
 export GH_FAKE_WATCH_MAX=0
 unset STENSWF_IT_SHIM GH_FAKE GH_REAL GH_REPO GH_HOST GH_FAKE_USER GH_FAKE_LOCK_INHERITED STENSWF_PR_SCOPE STENSWF_LOOP_TARGET
-export PATH="/root/.local/bin:$PATH"   # the routing shim, as agents see it
-hash -r
+# PATH without this harness's bin: what a shell that never sourced env.sh has.
+ORIG_PATH=$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF "$IT/bin" | paste -sd: -)
+. "$IT/env.sh" || exit 1   # the harness-local routing, as workers get it
 cd "$T/repo" || exit 1
 S="$T/state/state.json"
 FAKE_VER="gh version 0.0.0-fake (stenswf-it harness)"
@@ -40,36 +41,45 @@ rc()  { local want=$1 name=$2; shift 2; local out; out=$("$@" 2>&1); local r=$?
 setst() { jq "$@" "$S" > "$S.t" && mv "$S.t" "$S"; }   # edit throwaway state (no gh call runs)
 lastlog() { tail -n 1 "$GH_FAKE_LOG"; }
 
-echo "== routing shim (fail closed)"
-eq "shim carries the marker and this harness" \
-  "$(grep -c "$IT_SHIM_MARKER" "$IT_SHIM" 2>/dev/null)/$(sed -n 's/^IT=//p' "$IT_SHIM" 2>/dev/null)" "1/$IT"
-eq "gh resolves to the shim" "$(command -v gh)" "$IT_SHIM"
+echo "== routing (harness-local PATH, checked by preflight)"
+eq "env.sh puts this harness's bin first on PATH" "${PATH%%:*}" "$IT/bin"
+eq "with the harness env, gh is the fake" "$(command -v gh)" "$IT/bin/gh"
 eq "from the throwaway clone -> fake" "$(gh --version)" "$FAKE_VER"
 eq "from / -> fake" "$(cd / && gh --version 2>&1)" "$FAKE_VER"
 eq "from the source repo -> fake" "$(cd "$SRC" && gh --version 2>&1)" "$FAKE_VER"
 eq "from the live repo/ -> fake" "$(cd "$IT/repo" && gh --version 2>&1)" "$FAKE_VER"
-eq "GH_FAKE=1 changes nothing" "$(cd / && GH_FAKE=1 gh --version)" "$FAKE_VER"
+eq "GH_REAL=1 does not escape the fake" "$(cd / && GH_REAL=1 gh --version 2>&1)" "$FAKE_VER"
 eq "call from / was logged with its cwd" "$(jq -sr '[.[] | select(.cwd == "/")] | length > 0' "$GH_FAKE_LOG")" true
-out=$(cd / && GH_REAL=1 gh --version 2>&1 | head -1)
-case $out in "gh version 0.0.0-fake"*|"") bad "GH_REAL=1 -> real gh" "$out" ;;
-  "gh version "*) ok "GH_REAL=1 -> real gh ($out)" ;; *) bad "GH_REAL=1 -> real gh" "$out" ;; esac
-sed "s#^IT=.*#IT=$T/no-such-harness#" "$IT_SHIM" > "$T/shim-copy"
-out=$(cd / && bash "$T/shim-copy" --version 2>&1); r=$?
-if [ "$r" != 0 ] && [ "${out#gh version}" = "$out" ]; then ok "shim with a missing harness fails closed (exit $r)"
-else bad "shim with a missing harness fails closed" "$r $out"; fi
+out=$("$IT/preflight.sh" 2>&1); r=$?
+eq "preflight passes with the harness env" "$r/$out" "0/preflight ok: gh is $IT/bin/gh"
+STAND="$T/standin"; mkdir -p "$STAND"
+printf '#!/bin/sh\necho stand-in gh\n' > "$STAND/gh"; chmod +x "$STAND/gh"
+out=$(PATH="$STAND:$PATH" "$IT/preflight.sh" 2>&1); r=$?
+eq "a stand-in gh earlier on PATH fails preflight" "$r" 1
+has "and preflight names it, loudly" "$out" "preflight FAILED: gh resolves to $STAND/gh, not $IT/bin/gh"
+out=$(PATH="$ORIG_PATH" "$IT/preflight.sh" 2>&1); r=$?
+eq "without the harness env preflight fails" "$r" 1
+out=$(PATH="$STAND:$ORIG_PATH" bash -c ". '$IT/env.sh' && gh --version" 2>&1)
+eq "sourcing env.sh puts the fake ahead of the stand-in" "$out" "$FAKE_VER"
+out=$(bash -c "gh() { echo shell function; }; . '$IT/env.sh' && echo routed" 2>&1); r=$?
+eq "env.sh fails when a gh function would shadow the fake" "$r" 1
+has "and says what gh resolves to" "$out" "stenswf-it: gh resolves to 'gh'"
+eq "an unrelated shell without the env runs its own gh untouched" \
+  "$(env PATH="$STAND:$ORIG_PATH" bash -c 'gh --version' 2>&1)" "stand-in gh"
+out=$(env PATH="$ORIG_PATH" bash -c 'command -v gh || echo none')
+case $out in "$IT"/*) bad "a shell without the env never reaches the harness's gh" "$out" ;;
+  *) ok "a shell without the env never reaches the harness's gh ($out)" ;; esac
+mkdir -p "$T/bare-it/gh-state"; cp "$IT/preflight.sh" "$T/bare-it/"; cp "$S" "$T/bare-it/gh-state/"
+rc 1 "a harness without its fake gh fails preflight" env PATH="$T/bare-it/bin:$STAND:$ORIG_PATH" "$T/bare-it/preflight.sh"
 
 SH="$T/shim-test"
 printf '#!/bin/sh\necho someone else\n' > "$SH"
-rc 1 "setup refuses to replace a foreign shim" env STENSWF_IT_SHIM="$SH" bash "$IT/setup.sh" "$T/never" "$BASE"
-eq "foreign shim kept, nothing built" "$(tail -n 1 "$SH")/$(test -e "$T/never" && echo built)" "echo someone else/"
-rc 1 "uninstall-shim refuses a foreign shim" env STENSWF_IT_SHIM="$SH" "$IT/uninstall-shim.sh"
-rm -f "$SH"
-rc 0 "install a shim" env STENSWF_IT_SHIM="$SH" bash -c ". '$IT/lib.sh'; it_install_shim '$T/other'"
-eq "installed shim carries the marker" "$(grep -c "$IT_SHIM_MARKER" "$SH")" 1
-rc 0 "a marked shim may be replaced" env STENSWF_IT_SHIM="$SH" bash -c ". '$IT/lib.sh'; it_install_shim '$T/other2'"
-eq "replaced shim points at the new harness" "$(sed -n 's/^IT=//p' "$SH")" "$T/other2"
-rc 0 "uninstall-shim removes a marked shim" env STENSWF_IT_SHIM="$SH" "$IT/uninstall-shim.sh"
+rc 1 "uninstall-shim refuses a foreign file" env STENSWF_IT_SHIM="$SH" "$IT/uninstall-shim.sh"
+eq "foreign file kept" "$(tail -n 1 "$SH")" "echo someone else"
+printf '#!/bin/sh\n# %s (an older harness)\n' "$IT_SHIM_MARKER" > "$SH"
+rc 0 "uninstall-shim removes an older harness's marked shim" env STENSWF_IT_SHIM="$SH" "$IT/uninstall-shim.sh"
 eq "shim gone" "$(test -e "$SH" && echo present)" ""
+rc 0 "uninstall-shim with no shim is a no-op" env STENSWF_IT_SHIM="$SH" "$IT/uninstall-shim.sh"
 
 echo "== seed"
 eq "one issue, next number 2" "$(jq -c '[(.issues | keys), .next_number, (.pulls | length)]' "$S")" '[["1"],2,0]'
@@ -532,14 +542,17 @@ eq "live repo/: no stenswf.* key from outside the clone" \
   "$(git -C "$IT/repo" config --show-scope --get-regexp '^stenswf\.' | grep -v '^local' || true)" ""
 eq "live master and plugin at the base" "$(git -C "$IT/origin.git" rev-parse master | cut -c1-12)/$(cut -c1-12 "$IT/plugin/.frozen-sha")" "$(cut -c1-12 <<<"$BASE")/$(cut -c1-12 <<<"$BASE")"
 
-echo "== setup.sh, capture.sh and reset.sh (nested harness, no shim)"
+echo "== setup.sh, capture.sh and reset.sh (nested harness)"
 H="$T/h"
 mkdir -p "$H"; touch "$H/x"
-rc 1 "setup.sh refuses a non-empty dir" bash "$IT/setup.sh" --no-shim "$H" "$BASE"
+rc 1 "setup.sh refuses a non-empty dir" bash "$IT/setup.sh" "$H" "$BASE"
 rm -f "$H/x"
-shim_sum=$(sha256sum < "$IT_SHIM")
-rc 0 "setup.sh --no-shim into a fresh dir" env STENSWF_IT_SRC="$SRC" bash "$IT/setup.sh" --no-shim "$H" "$BASE"
-eq "--no-shim left the shim alone" "$(sha256sum < "$IT_SHIM")" "$shim_sum"
+gh_before=$(env PATH="$ORIG_PATH" bash -c 'type -ap gh')
+rc 0 "setup.sh into a fresh dir" env STENSWF_IT_SRC="$SRC" bash "$IT/setup.sh" "$H" "$BASE"
+eq "setup installs no gh outside the harness" "$(env PATH="$ORIG_PATH" bash -c 'type -ap gh')" "$gh_before"
+eq "nested: env.sh routes gh to the nested fake" "$(env PATH="$ORIG_PATH" bash -c ". '$H/env.sh' && command -v gh")" "$H/bin/gh"
+rc 0 "nested: preflight passes with its env" env PATH="$ORIG_PATH" bash -c ". '$H/env.sh' && '$H/preflight.sh'"
+rc 1 "nested: this harness's env does not pass the nested preflight" "$H/preflight.sh"
 eq "nested: master, frozen sha" "$(git -C "$H/repo" rev-parse master)/$(cat "$H/plugin/.frozen-sha")" "$BASE/$BASE"
 eq "nested: plugin is the plugin tree" "$(ls "$H/plugin" | tr '\n' ' ')" "README.md plugin.json references scripts skills tests "
 (

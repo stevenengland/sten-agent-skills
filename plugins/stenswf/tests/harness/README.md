@@ -17,8 +17,8 @@ bash plugins/stenswf/tests/harness/setup.sh <dir> [<sha>]   # default sha: HEAD
 copy both come from `<sha>` of the source repo: `$STENSWF_IT_SRC` if set,
 else the git top level that holds `setup.sh`. Setup copies the harness
 scripts into `<dir>`, so from then on use them there (`$IT` below); the copy
-of `setup.sh` remembers the source repo. `--no-shim` (first argument) builds
-without installing the shim.
+of `setup.sh` remembers the source repo. Setup installs nothing outside
+`<dir>`.
 
 ## Layout
 
@@ -27,6 +27,8 @@ without installing the shim.
 | `origin.git` | bare remote; `master` = `<sha>`. Its `post-receive` hook keeps fake PR heads and `refs/pull/<n>/head` current after each push |
 | `repo/` | the clone the skills run in. Local config pins the test identity and turns commit and tag signing off; `origin` is `origin.git` for fetch and push; `.stenswf/` is excluded in `.git/info/exclude`, as `bootstrap` does |
 | `plugin/` | frozen copy of `plugins/stenswf` at `<sha>` (`git archive`); `plugin/.frozen-sha` records it. Workers read their skills here |
+| `env.sh` | the harness-local routing: source it to put `bin/` first on PATH (see [Routing](#routing-harness-local-path-checked-before-dispatch)) |
+| `preflight.sh` | fails loudly unless `gh` in the calling environment is `bin/gh` |
 | `bin/gh` | the fake GitHub CLI (bash + jq), repo `test-owner/stenswf-it`, viewer `stenswf-it-bot` |
 | `gh-state/state.json` | live fake GitHub state; `gh-state/.lock` is the one state lock |
 | `gh-seed/state.json` | the seed, built by `seed/build-seed.sh` from `seed/issue-1.md` |
@@ -42,13 +44,28 @@ One issue, #1, a raw feature request (not stenswf-shaped): "Clean up
 counter, starting at #2. CI default: a required `test` check, green on every
 head.
 
-## The shim fails closed
+## Routing: harness-local PATH, checked before dispatch
 
-`setup.sh` installs `/root/.local/bin/gh`. While it is there, **every** `gh`
-call goes to `$IT/bin/gh`, from any directory. Only `GH_REAL=1 gh ...` reaches
-the real `/usr/local/bin/gh`. If `$IT` is deleted, `gh` fails rather than
-falling through. Setup replaces an existing shim only if it carries the
-`stenswf-it routing shim` marker, and refuses otherwise.
+Nothing on the host is rerouted. A shell reaches the fake only by sourcing
+`$IT/env.sh`, which puts `$IT/bin` first on PATH and fails (status 1) unless
+`command -v gh` is then `$IT/bin/gh`, so a `gh` shell function also stops
+it. `$IT/preflight.sh` checks the same in the environment it inherits and
+exits 1 with a `preflight FAILED` message otherwise; it fixes nothing.
+
+```bash
+. "$IT/env.sh" && "$IT/preflight.sh"      # coordinator: before every dispatch
+```
+
+Every brief in the [run kit](run-kit/RUNBOOK.md) makes its agent run that line
+first and start every later command with `. $IT/env.sh && `. Any shell that
+does not source it, the host app's own `gh` polls included, runs whatever
+`gh` it always ran. If `$IT` is deleted, sourcing fails, so the `&&` stops the
+command before any `gh` runs.
+
+Older versions of `setup.sh` installed a global shim at
+`/root/.local/bin/gh`; `$IT/uninstall-shim.sh` removes such a shim (only one
+that carries the `stenswf-it routing shim` marker), and `setup.sh` warns
+while one is there.
 
 ## Supported gh surface
 
@@ -140,10 +157,10 @@ cd <dest>/repo
 
 Each fixture is separate: a bare clone of `$IT/origin.git` with `master` =
 `<sha>` (for example the delivered `master`), its own clone, fake state and
-log. The printed line exports `GH_FAKE_STATE`, `GH_FAKE_LOG`, `GH_FAKE_ORIGIN`
-and `GH_FAKE_CLONE`. The fixture clone's local `stenswf-it.*` config points
-the fake there too, so a call made from it without the env still lands in the
-fixture. The live `gh-state/`, log and `repo/` are never used.
+log. The printed line sources `$IT/env.sh` and exports `GH_FAKE_STATE`,
+`GH_FAKE_LOG`, `GH_FAKE_ORIGIN` and `GH_FAKE_CLONE`. The fixture clone's local
+`stenswf-it.*` config points the fake there too, so a fake call made from it
+without the `GH_FAKE_*` variables still lands in the fixture. The live `gh-state/`, log and `repo/` are never used.
 
 | Folder in `.stenswf/` | Issue in the fixture's fake |
 |---|---|
@@ -180,9 +197,10 @@ Edit `state.json` only under the lock, as above.
 bash $IT/selftest.sh
 ```
 
-It needs the shim installed for `$IT`, and it writes only to throwaway
-copies under `$IT/.selftest`, which it removes when everything passes. It
-checks routing, refusals, the lock under parallel writers, git isolation,
+It sources `$IT/env.sh` itself and installs nothing; it writes only to
+throwaway copies under `$IT/.selftest`, which it removes when everything
+passes. It checks routing (a stand-in `gh` earlier on PATH fails preflight,
+the env routes past it, a shell without the env keeps its own `gh`), refusals, the lock under parallel writers, git isolation,
 `merge.sh`, `capture.sh` with `reset.sh`, failure injection, `fixtures.sh`,
 every skill `gh` form from the gap check, and the run kit's `render.sh` and
 `stallwatch.sh` (read from the source repo; the kit is not copied into `$IT`,
@@ -191,6 +209,5 @@ so workers never see the owner's sheet or the runbook).
 ## Teardown
 
 ```bash
-$IT/uninstall-shim.sh    # gh is the real one again
-rm -rf "$IT"
+rm -rf "$IT"             # nothing outside it to undo
 ```

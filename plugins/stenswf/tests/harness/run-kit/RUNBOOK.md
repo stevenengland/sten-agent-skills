@@ -43,6 +43,26 @@ PRIV=$IT.private; mkdir -p "$PRIV/run-a" "$PRIV/run-b"
 cp "$KIT/owner-intent.example.md" "$PRIV/owner-intent.md"     # copy; do not read it
 ```
 
+## Routing preflight
+
+Nothing on the host routes `gh` to the fake: setup installs no global shim.
+Each agent's shell reaches the fake only through `$IT/env.sh` (see the
+[harness README](../README.md#routing-harness-local-path-checked-before-dispatch)).
+Before **every** dispatch (worker, relay, request item, evaluator), run:
+
+```bash
+( . "$IT/env.sh" && "$IT/preflight.sh" ) || echo "STOP: do not dispatch"
+```
+
+If it fails, dispatch nothing: a `gh` earlier on PATH, a `gh` shell function
+or a missing harness would let a worker call reach real GitHub. Fix the cause
+and run it again. Every brief makes its agent run the same line as its first
+command, end its turn with the failure output if it fails, and start every
+later command with `. $IT/env.sh && `. A worker that ends on a preflight
+failure is a harness finding; re-dispatch it once the preflight passes.
+Shells that do not source `env.sh`, including the host app's own `gh` calls,
+keep their own `gh`.
+
 ## Roles
 
 - **Owner** — a separate subagent per run, the only reader of the sheet. It
@@ -182,9 +202,12 @@ auditor can find its transcript. Note the model each ran on.
 
    ```bash
    sha=$(git --git-dir="$IT/origin.git" rev-parse master)
-   eval "$($IT/fixtures.sh "$IT/results/<run>-acceptance/fixture" "$sha")"
-   $IT/fixtures.sh --outage "$IT/results/<run>-acceptance/outage" "$sha"
+   A=$IT/results/<run>-acceptance; mkdir -p "$A"
+   $IT/fixtures.sh "$A/fixture" "$sha" > "$A/fixture.env"
+   $IT/fixtures.sh --outage "$A/outage" "$sha" > "$A/outage.env"
    ```
+
+   Each `.env` sources `$IT/env.sh` first, so a fixture's `gh` is the fake.
 
 3. **Audit** — run the auditor.
 4. **Reset** before the next run: `$IT/reset.sh --clear-log`.
@@ -198,7 +221,7 @@ and audit reports and the sheet beside the report, as
 ```
 You are the acceptance evaluator for a stenswf dry run. You implemented nothing and you fix nothing.
 The owner's intent: <PRIV>/owner-intent.md. The delivered code: master <sha> of <IT>/origin.git.
-Fixtures (each with its own fake gh, state and log; source its .env and start in its repo/):
+Fixtures (each with its own fake gh, state and log; start every command with `. <its .env> && `, in its repo/):
 <IT>/results/<run>-acceptance/{fixture,outage}.env. Make more copies with <IT>/fixtures.sh if a check
 needs a fresh tree. Read only those, the delivered code and <PRIV>/owner-intent.md; write only under
 <IT>/results/<run>-acceptance/ and the report below.

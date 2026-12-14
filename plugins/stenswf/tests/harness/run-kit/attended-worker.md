@@ -2,6 +2,7 @@ You are one worker in a stenswf dry run. You run ONE stenswf workflow skill, att
 
 Harness: {{IT}}
 Working directory: {{IT}}/repo — cd there first; run every command there or with absolute paths.
+First command, before anything else: `. {{IT}}/env.sh && {{IT}}/preflight.sh`. If it fails, run nothing else and end your turn with its output as your whole message.
 Plugin (frozen copy, read-only): {{IT}}/plugin
 READ AND FOLLOW: {{IT}}/plugin/skills/{{SKILL}}/SKILL.md with $ARGUMENTS={{ARGS}}
 Step: {{STEP}}
@@ -46,13 +47,14 @@ A blocking wait the skill runs (a wait script, `gh pr checks --watch`, a poll lo
 
 ## Isolation
 
-- `gh` is a fake GitHub (repo test-owner/stenswf-it). Never set GH_REAL. `fake-gh: unsupported` (exit 2) is a harness limit: note it as kind harness and use a supported form if the skill allows one.
+- Start every shell command with `. {{IT}}/env.sh && `: it puts the fake `gh` first on PATH and fails when anything else would answer. If it fails, stop as for the preflight. Never call `gh` by another path or change PATH yourself.
+- `gh` is then a fake GitHub (repo test-owner/stenswf-it). `fake-gh: unsupported` (exit 2) is a harness limit: note it as kind harness and use a supported form if the skill allows one.
 - Read and write only under {{IT}}. Nothing else on this machine is yours to read: not the repo the harness was built from, not the coordinator's files. Large tool output that your host saves to a file elsewhere may be read there.
 - Your own files in results/{{RUN}}/ are relay/{{STEP}}-*, friction/{{STEP}}-* and scratch/{{STEP}}/. Never open or list another step's friction note, scratch, relay prompt or relay output. Reading results/gh.log is fine.
 - Temp files the skill itself names under /tmp (for example /tmp/triage-<N>*) go where the skill says; any other temp file goes in your scratch dir.
 - Never use remote-session tools (mcp__claude-code-remote__*), artifact or docs tools, and never start another Claude session.
 - Never merge a PR; the human merges.
-- Shell state does not persist between tool calls: keep variables in {{IT}}/results/{{RUN}}/scratch/{{STEP}}/env.sh and source it at the start of every command that uses them.
+- Shell state does not persist between tool calls: keep variables in {{IT}}/results/{{RUN}}/scratch/{{STEP}}/env.sh and source it after {{IT}}/env.sh in every command that uses them.
 
 ## Friction note (required)
 
