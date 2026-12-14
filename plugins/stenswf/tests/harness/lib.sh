@@ -63,3 +63,27 @@ if [ "\$(command -v gh)" != "\$STENSWF_IT/bin/gh" ]; then
 fi
 EOF
 }
+
+# merge.sh merges diverged PRs with `git merge-tree --write-tree --name-only`,
+# which Git gained in 2.38. Older Git prints merge-tree usage instead.
+IT_GIT_MIN=2.38
+IT_GIT_NEED="git merge-tree --write-tree --name-only"
+
+# it_git_check: status 0 when this git supports $IT_GIT_NEED; otherwise say
+# so on stderr, naming the minimum, and return 1. It probes a throwaway bare
+# repo, so it needs no harness and leaves nothing behind.
+it_git_check() {
+  local d t c ok=1
+  d=$(mktemp -d) || return 1
+  if git init -q --bare "$d" 2>/dev/null \
+     && t=$(git --git-dir="$d" mktree </dev/null) \
+     && c=$(git --git-dir="$d" -c user.name=probe -c user.email=probe@example.invalid \
+              commit-tree --no-gpg-sign -m probe "$t") \
+     && git --git-dir="$d" merge-tree --write-tree --name-only "$c" "$c" >/dev/null 2>&1; then
+    ok=0
+  fi
+  rm -rf "$d"
+  [ "$ok" = 0 ] && return 0
+  echo "stenswf-it: $(git --version 2>/dev/null || echo 'git') lacks '$IT_GIT_NEED'; the harness needs Git $IT_GIT_MIN or later (merge.sh uses it to merge diverged PRs)" >&2
+  return 1
+}

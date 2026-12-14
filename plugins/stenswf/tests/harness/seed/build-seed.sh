@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build gh-seed/state.json: one raw (not stenswf-shaped) feature request, #1,
-# title = seed/issue-1.title (exactly one non-empty line), body =
+# title = seed/issue-1.title (exactly one non-empty line, counted as records
+# so a missing final newline does not hide a second line), body =
 # seed/issue-1.md byte for byte, reported by alex-user (not the viewer).
 #   seed/build-seed.sh
 set -euo pipefail
@@ -8,7 +9,7 @@ IT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 t=2026-12-14T09:00:00Z
 tf="$IT/seed/issue-1.title"
 [ -f "$tf" ] || { echo "build-seed: missing $tf (one line: the issue title)" >&2; exit 1; }
-[ "$(wc -l < "$tf")" -le 1 ] || { echo "build-seed: $tf must hold one line, the issue title" >&2; exit 1; }
+[ "$(awk 'END {print NR}' "$tf")" -le 1 ] || { echo "build-seed: $tf must hold one line, the issue title" >&2; exit 1; }
 title=$(cat "$tf")
 [ -n "${title//[[:space:]]/}" ] || { echo "build-seed: $tf is empty (one line: the issue title)" >&2; exit 1; }
 mkdir -p "$IT/gh-seed"

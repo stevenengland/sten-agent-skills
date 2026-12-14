@@ -69,8 +69,30 @@ eq "an unrelated shell without the env runs its own gh untouched" \
 out=$(env PATH="$ORIG_PATH" bash -c 'command -v gh || echo none')
 case $out in "$IT"/*) bad "a shell without the env never reaches the harness's gh" "$out" ;;
   *) ok "a shell without the env never reaches the harness's gh ($out)" ;; esac
-mkdir -p "$T/bare-it/gh-state"; cp "$IT/preflight.sh" "$T/bare-it/"; cp "$S" "$T/bare-it/gh-state/"
+mkdir -p "$T/bare-it/gh-state"; cp "$IT/preflight.sh" "$IT/lib.sh" "$T/bare-it/"; cp "$S" "$T/bare-it/gh-state/"
 rc 1 "a harness without its fake gh fails preflight" env PATH="$T/bare-it/bin:$STAND:$ORIG_PATH" "$T/bare-it/preflight.sh"
+
+# A stand-in for a Git older than 2.38: its merge-tree knows no --write-tree
+# and prints usage (exit 129); every other command goes to the real git.
+OLDGIT="$T/oldgit"; mkdir -p "$OLDGIT"
+cat > "$OLDGIT/git" <<OLD
+#!/bin/sh
+mt=
+for a; do
+  [ "\$a" = merge-tree ] && mt=1
+  if [ -n "\$mt" ] && [ "\$a" = --write-tree ]; then
+    echo "usage: git merge-tree <base-tree> <branch1> <branch2>" >&2; exit 129
+  fi
+done
+exec $(printf '%q' "$(command -v git)") "\$@"
+OLD
+chmod +x "$OLDGIT/git"
+eq "the old-git stand-in rejects merge-tree --write-tree" \
+  "$(PATH="$OLDGIT:$PATH" git --git-dir="$T/origin.git" merge-tree --write-tree master master >/dev/null 2>&1; echo $?)" 129
+out=$(PATH="$OLDGIT:$PATH" "$IT/preflight.sh" 2>&1); r=$?
+eq "a Git without merge-tree --write-tree fails preflight" "$r" 1
+has "and preflight names the minimum Git" "$out" "needs Git 2.38 or later"
+has "and the missing capability" "$out" "git merge-tree --write-tree --name-only"
 
 SH="$T/shim-test"
 printf '#!/bin/sh\necho someone else\n' > "$SH"
@@ -83,7 +105,7 @@ rc 0 "uninstall-shim with no shim is a no-op" env STENSWF_IT_SHIM="$SH" "$IT/uni
 
 echo "== seed"
 eq "one issue, next number 2" "$(jq -c '[(.issues | keys), .next_number, (.pulls | length)]' "$S")" '[["1"],2,0]'
-eq "seed title file is one line" "$(wc -l < "$IT/seed/issue-1.title")" 1
+eq "seed title file is one line" "$(awk 'END {print NR}' "$IT/seed/issue-1.title")" 1
 eq "issue 1 title = seed/issue-1.title" "$(gh issue view 1 --json title -q .title)" "$(cat "$IT/seed/issue-1.title")"
 eq "issue 1 author, state, labels" "$(gh issue view 1 --json author,state,labels,stateReason -q '[.author.login, .state, (.labels | length), .stateReason] | @tsv')" "$(printf 'alex-user\tOPEN\t0\t')"
 if gh issue view 1 --json body | jq -j .body | cmp -s - "$IT/seed/issue-1.md"; then ok "issue 1 body = seed/issue-1.md"
@@ -463,6 +485,12 @@ git checkout -q nonff-b
 echo "wip" > wip.txt
 rc 0 "merge.sh PR A" "$M" "$PA"
 HB=$(git --git-dir="$T/origin.git" rev-parse nonff-b); MA=$(git --git-dir="$T/origin.git" rev-parse master)
+out=$(PATH="$OLDGIT:$PATH" "$M" "$PB" 2>&1); r=$?
+eq "old git: merge.sh PR B fails" "$r" 1
+has "old git: reported as a git failure" "$out" "git merge-tree failed (exit 129), not a conflict"
+has "old git: names the minimum Git" "$out" "needs Git 2.38 or later"
+case $out in *conflicts*) bad "old git: not reported as a conflict" "$out" ;; *) ok "old git: not reported as a conflict" ;; esac
+eq "old git: master and PR B untouched" "$(git --git-dir="$T/origin.git" rev-parse master)/$(gh pr view "$PB" --json state -q .state)" "$MA/OPEN"
 out=$("$M" "$PB" 2>&1); r=$?
 eq "merge.sh PR B (merge commit) exit" "$r" 0
 has "merge.sh reports merge-commit" "$out" "(merge-commit)"
@@ -548,6 +576,10 @@ H="$T/h"
 mkdir -p "$H"; touch "$H/x"
 rc 1 "setup.sh refuses a non-empty dir" bash "$IT/setup.sh" "$H" "$BASE"
 rm -f "$H/x"
+out=$(PATH="$OLDGIT:$PATH" STENSWF_IT_SRC="$SRC" bash "$IT/setup.sh" "$H" "$BASE" 2>&1); r=$?
+eq "setup.sh refuses a Git without merge-tree --write-tree" "$r" 1
+has "and names the minimum Git" "$out" "needs Git 2.38 or later"
+eq "and builds nothing" "$(ls -A "$H")" ""
 gh_before=$(env PATH="$ORIG_PATH" bash -c 'type -ap gh')
 rc 0 "setup.sh into a fresh dir" env STENSWF_IT_SRC="$SRC" bash "$IT/setup.sh" "$H" "$BASE"
 eq "setup installs no gh outside the harness" "$(env PATH="$ORIG_PATH" bash -c 'type -ap gh')" "$gh_before"
@@ -610,6 +642,11 @@ has "reseed: missing title file says why" "$out" "seed/issue-1.title"
 printf 'one\ntwo\n' > "$H/seed/issue-1.title"
 out=$("$H/reset.sh" --reseed 2>&1); r=$?
 eq "reseed: two-line title file fails" "$r" 1
+printf 'first\nsecond' > "$H/seed/issue-1.title"
+out=$("$H/reset.sh" --reseed 2>&1); r=$?
+eq "reseed: two lines without a final newline fail" "$r" 1
+has "reseed: two-line title file says why" "$out" "must hold one line"
+eq "reseed: two-line title keeps the last seed" "$(jq -r '.issues["1"].title' "$H/gh-seed/state.json")" "Add a dark mode"
 
 echo "== fixtures.sh"
 F="$T/fx"

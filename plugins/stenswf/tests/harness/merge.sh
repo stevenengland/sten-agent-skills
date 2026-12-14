@@ -3,7 +3,9 @@
 #   merge.sh [--as <login>] <pr>        (default login: test-owner)
 # Refuses unless the PR is open. In origin.git, merges the PR head into its
 # base branch: a fast-forward when possible, else a merge commit (merge-tree
-# + commit-tree, test identity, unsigned); refuses on a conflict. Then marks
+# + commit-tree, test identity, unsigned; needs Git 2.38 or later). Refuses
+# on a conflict; a git failure (too old a Git, say) is reported as a git
+# failure, never as a conflict. Then marks
 # the PR MERGED and closes every open issue it closes, as completed. Logs one
 # line to the gh log (argv starts with "merge.sh"). Finally brings repo/ along:
 # its base branch ref is fast-forwarded when that branch is not checked out,
@@ -59,8 +61,12 @@ if [ "$h" = "$b" ] || g merge-base --is-ancestor "$h" "$b"; then
 elif g merge-base --is-ancestor "$b" "$h"; then
   m=$h method=fast-forward
 else
-  tree=$(g merge-tree --write-tree --name-only "$b" "$h") \
-    || die 1 "PR #$n conflicts with $base_ref; not merged. Conflicting files:$(printf '\n%s' "$tree" | sed -n '3,/^$/p')"
+  # Exit 1 is a conflict; any other failure is git itself (too old, say).
+  tree=$(g merge-tree --write-tree --name-only "$b" "$h") || {
+    r=$?
+    [ "$r" = 1 ] || die 1 "PR #$n not merged: git merge-tree failed (exit $r), not a conflict. Unsupported git? $IT_GIT_NEED needs Git $IT_GIT_MIN or later; this is $(git --version)."
+    die 1 "PR #$n conflicts with $base_ref; not merged. Conflicting files:$(printf '\n%s' "$tree" | sed -n '3,/^$/p')"
+  }
   title=$(jq -r .title <<<"$pr")
   m=$(GIT_AUTHOR_NAME="$IT_NAME" GIT_AUTHOR_EMAIL="$IT_EMAIL" GIT_COMMITTER_NAME="$IT_NAME" GIT_COMMITTER_EMAIL="$IT_EMAIL" \
       git --git-dir="$O" -c commit.gpgsign=false commit-tree --no-gpg-sign "$tree" -p "$b" -p "$h" \

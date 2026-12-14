@@ -20,6 +20,11 @@ scripts into `<dir>`, so from then on use them there (`$IT` below); the copy
 of `setup.sh` remembers the source repo. Setup installs nothing outside
 `<dir>`.
 
+It needs Git 2.38 or later: `merge.sh` merges a PR that is not a
+fast-forward with `git merge-tree --write-tree --name-only`, which older Git
+lacks. `setup.sh` and `preflight.sh` probe for it and refuse an older Git
+with a message naming the minimum, so a long run never starts on one.
+
 ## Layout
 
 | Path | What |
@@ -28,7 +33,7 @@ of `setup.sh` remembers the source repo. Setup installs nothing outside
 | `repo/` | the clone the skills run in. Local config pins the test identity and turns commit and tag signing off; `origin` is `origin.git` for fetch and push; `.stenswf/` is excluded in `.git/info/exclude`, as `bootstrap` does |
 | `plugin/` | frozen copy of `plugins/stenswf` at `<sha>` (`git archive`); `plugin/.frozen-sha` records it. Workers read their skills here |
 | `env.sh` | the harness-local routing: source it to put `bin/` first on PATH (see [Routing](#routing-harness-local-path-checked-before-dispatch)) |
-| `preflight.sh` | fails loudly unless `gh` in the calling environment is `bin/gh` |
+| `preflight.sh` | fails loudly unless `gh` in the calling environment is `bin/gh` and `git` is 2.38 or later |
 | `bin/gh` | the fake GitHub CLI (bash + jq), repo `test-owner/stenswf-it`, viewer `stenswf-it-bot` |
 | `gh-state/state.json` | live fake GitHub state; `gh-state/.lock` is the one state lock |
 | `gh-seed/state.json` | the seed, built by `seed/build-seed.sh` from `seed/issue-1.title` (one line) and `seed/issue-1.md` |
@@ -59,8 +64,9 @@ printf '%s\n' "<title>" > "$IT/seed/issue-1.title"
 Nothing on the host is rerouted. A shell reaches the fake only by sourcing
 `$IT/env.sh`, which puts `$IT/bin` first on PATH and fails (status 1) unless
 `command -v gh` is then `$IT/bin/gh`, so a `gh` shell function also stops
-it. `$IT/preflight.sh` checks the same in the environment it inherits and
-exits 1 with a `preflight FAILED` message otherwise; it fixes nothing.
+it. `$IT/preflight.sh` checks the same in the environment it inherits, and
+that its `git` has `merge-tree --write-tree --name-only` (Git 2.38 or later),
+and exits 1 with a `preflight FAILED` message otherwise; it fixes nothing.
 
 ```bash
 . "$IT/env.sh" && "$IT/preflight.sh"      # coordinator: before every dispatch
@@ -139,7 +145,9 @@ $IT/reset.sh --clear-log       # back to the clean seed
 
 - `merge.sh` refuses unless the PR is open. It merges the PR head into the
   base in `origin.git`: a fast-forward when it can, otherwise a merge commit
-  with the test identity, unsigned. It refuses on a conflict. It marks the PR
+  with the test identity, unsigned. It refuses on a conflict. If `git
+  merge-tree` itself fails (an older Git, say), it says so with the exit
+  status and the minimum Git, not as a conflict. It marks the PR
   `MERGED` and closes each issue the PR closes as `COMPLETED`, with
   `closedAt`. It logs one line and then updates `repo/`. When the base branch
   is not checked out, only its ref moves. When it is checked out and clean,
@@ -210,7 +218,9 @@ bash $IT/selftest.sh
 It sources `$IT/env.sh` itself and installs nothing; it writes only to
 throwaway copies under `$IT/.selftest`, which it removes when everything
 passes. It checks routing (a stand-in `gh` earlier on PATH fails preflight,
-the env routes past it, a shell without the env keeps its own `gh`), refusals, the lock under parallel writers, git isolation,
+the env routes past it, a shell without the env keeps its own `gh`), the Git
+check (a stand-in `git` without `merge-tree --write-tree` fails preflight and
+`setup.sh`, and `merge.sh` reports it as a git failure, not a conflict), refusals, the lock under parallel writers, git isolation,
 `merge.sh`, `capture.sh` with `reset.sh`, failure injection, `fixtures.sh`,
 every skill `gh` form from the gap check, and the run kit's `render.sh` and
 `stallwatch.sh` (read from the source repo; the kit is not copied into `$IT`,

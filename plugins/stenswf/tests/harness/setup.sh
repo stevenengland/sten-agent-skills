@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build a stenswf-it harness into an empty directory. Nothing is installed
+# Build a stenswf-it harness into an empty directory; refuses a Git older than
+# 2.38 (see it_git_check in lib.sh). Nothing is installed
 # outside it: <dir>/env.sh routes gh to the harness's fake for the shells that
 # source it, and <dir>/preflight.sh checks that routing.
 #   setup.sh <dir> [<sha>]
@@ -15,6 +16,7 @@ HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 usage() { echo "usage: setup.sh <dir> [<sha>]" >&2; exit 2; }
 [ $# -ge 1 ] && [ $# -le 2 ] || usage
 dir=$1 want=${2:-HEAD}
+it_git_check || exit 1
 
 if [ -e "$dir" ] && { [ ! -d "$dir" ] || [ -n "$(ls -A -- "$dir")" ]; }; then
   echo "refusing: $dir exists and is not an empty directory" >&2; exit 1

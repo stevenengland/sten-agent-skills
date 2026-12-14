@@ -152,6 +152,13 @@ Both modes together cost roughly 300 M tokens and most of an afternoon. The
 main session must stay up for the whole run: it relays, coordinates and
 merges.
 
+## Host requirements
+
+Git 2.38 or later (the harness merges diverged PRs with `git merge-tree
+--write-tree --name-only`), plus the tools in the runbook's
+[prerequisites](run-kit/RUNBOOK.md#prerequisites). The harness's setup and
+preflight refuse an older Git with a message naming the minimum.
+
 ## Cleanup
 
 After the evidence is committed, remove the harness and the assistant's
@@ -178,7 +185,10 @@ rules before you build the harness.
    before the run, that the coordinator is not blind.
 6. Do not start until the user has answered or accepted the stated defaults.
    Silence on a question is not acceptance.
-7. Then follow the [runbook](run-kit/RUNBOOK.md).
+7. Check the [host requirements](#host-requirements) (`git --version` at
+   least 2.38) before you build the harness; if they are not met, say so in
+   the intake message instead of starting.
+8. Then follow the [runbook](run-kit/RUNBOOK.md).
 
 The questions:
 
