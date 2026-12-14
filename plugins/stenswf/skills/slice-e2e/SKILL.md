@@ -45,7 +45,8 @@ Pipeline for slice issue $ARGUMENTS:
    [../../references/hitl-escape-hatch.md](../../references/hitl-escape-hatch.md))
    — then re-running `slice-e2e`. `slice-e2e` itself stays unattended and
    never runs the hatch.
-4. On `PARKED` from either phase: surface the parked decision and where the
+4. On `BLOCKED: blocked by #<n>` from either phase: print it and exit.
+5. On `PARKED` from either phase: surface the parked decision and where the
    tension lives (PR body, or an issue comment if no PR exists, plus a pending
    `parked` anchor in `decisions.md`), tell the user to resume when available,
    exit.
@@ -115,6 +116,7 @@ Your FINAL line of output must be exactly one of:
   READY
   PARKED: <one-sentence decision>
   ROUTE_HEAVY: <one-sentence reason>
+  BLOCKED: blocked by #<n> — re-run once it is met
   ABORT_NOT_SLICE: route to prd-to-issues
 
 Do not ask the user anything. On a heavy decision, PARK: write the tension to an
@@ -233,6 +235,7 @@ Your FINAL line of output must be exactly one of:
   CI_BLOCKER <pr-url>
   PARKED: <one-sentence decision>
   ROUTE_HEAVY: <one-sentence reason>
+  BLOCKED: blocked by #<n> — re-run once it is met
 
 Do not ask the user anything. On a heavy decision, PARK: write the tension to
 the PR body (or an issue comment if none exists) plus a pending `parked` anchor

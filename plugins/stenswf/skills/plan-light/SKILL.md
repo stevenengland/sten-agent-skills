@@ -30,6 +30,7 @@ Final line of output must be exactly one of:
 READY
 PARKED: <one-sentence decision>
 ROUTE_HEAVY: <one-sentence reason>
+BLOCKED: blocked by #<n> — re-run once it is met
 ABORT_NOT_SLICE: route to prd-to-issues
 ```
 
@@ -126,10 +127,19 @@ fi
 [ "$DISQ" = "hitl-cat3" ] && LITE=true
 ```
 
+Blockers: each must be [met](../../scripts/pr-threads.sh) (closed as
+completed or, with `prScope=prd`, closed by the PRD's open PR). Otherwise end
+with `BLOCKED: blocked by #<n> — re-run /stenswf:plan-light $ARGUMENTS once it is met`,
+never `ROUTE_HEAVY`: heavy waits on the same blocker.
+
+```bash
+source ../../scripts/pr-threads.sh
+UNMET=$(blockers_unmet "$ARGUMENTS" $BLOCKED) || exit 1
+```
+
 Lite envelope check — emit `ROUTE_HEAVY` as FINAL line and exit if any:
 
 - `LITE == "false"` → `ROUTE_HEAVY: lite-ineligible — $DISQ`.
-- `BLOCKED` non-empty → `ROUTE_HEAVY: blocked — $BLOCKED`.
 - Scope plausibly exceeds the Lite envelope:
   - > 15 files likely changed.
   - Crosses >1 top-level module directory.

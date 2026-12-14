@@ -59,11 +59,19 @@ HITL_STATE=$(hitl_status /tmp/slice-$ARGUMENTS.md) || {
   echo "aborting — invalid HITL front-matter; see log"; exit 1; }
 ```
 
+Each blocker must be met, as in
+[plan-light](../plan-light/SKILL.md#phase-0--preflight); otherwise end with
+`BLOCKED: blocked by #<n> — re-run /stenswf:ship-light $ARGUMENTS once it is met`:
+
+```bash
+source ../../scripts/pr-threads.sh
+UNMET=$(blockers_unmet "$ARGUMENTS" $BLOCKED) || exit 1
+```
+
 Abort to `/stenswf:plan` + `/stenswf:ship` (one-line reason to user,
 nothing posted to issue) if any:
 
 - Body lacks an `Acceptance criteria` section with ≥1 checkbox. Log `contract_violation`.
-- `BLOCKED` non-empty.
 - `LITE == "false"`. Echo the disqualifier: `aborting — $DISQ`.
   Exception: `TYPE == "slice — spike"` ignores `arch-unknown`.
   Exception: `lite_override` is non-empty AND `DISQ` is `files>15` or
@@ -493,6 +501,7 @@ PR_OPENED <pr-url>
 CI_BLOCKER <pr-url>
 PARKED: <one-sentence decision>
 ROUTE_HEAVY: <one-sentence reason>
+BLOCKED: blocked by #<n> — re-run once it is met
 ```
 
 `PARKED` — a heavy decision was hit while unattended; the tension is in

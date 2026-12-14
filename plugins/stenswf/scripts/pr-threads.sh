@@ -288,6 +288,21 @@ prd_scope() {
   [ "$s" != prd ] || prd_target "$1"
 }
 
+# blockers_unmet <slice> <blocker>...: print each blocker not yet met. A
+# blocker is met when closed as completed or, with prScope=prd, closed by the
+# open PR of the slice's PRD (prd_scope already checks it shares the parent).
+blockers_unmet() {
+  local n=$1 t pr in="" b st; shift
+  [ $# -gt 0 ] || return 0
+  t=$(prd_scope "$n") || return 1
+  pr=$(jq -r '.pr // empty' <<<"${t:-null}") || return 1
+  [ -z "$pr" ] || in=$(_closing_issues "$pr") || return 1
+  for b; do
+    st=$(gh api "repos/{owner}/{repo}/issues/$b" -q '.state + ":" + (.state_reason // "")') || return 1
+    [ "$st" = closed:completed ] || grep -qx -- "$b" <<<"$in" || printf '%s\n' "$b"
+  done
+}
+
 # prd_checkout <target> <default>: check out the target's branch,
 # fast-forwarded to origin when it is there, else a local one, else a new
 # branch from origin/<default>.

@@ -139,6 +139,7 @@ case "\$1 \$2" in
   "api repos/"*)                         # one issue's body, title or sub-issue parent
     n=\${2##*/}; f=body; case "\$args" in *.title*) f=title ;; esac
     case "\$args" in
+      *state_reason*) jq -r --arg n "\$n" '.[\$n] | .state + ":" + (.state_reason // "")' "\$ISSUES" ;;
       *parent_issue_url*) jq -r --arg n "\$n" '.[\$n].parent // "" | tostring
         | if . == "" then . else "https://api.github.com/repos/o/r/issues/" + . end' "\$ISSUES" ;;
       *) jq -r --arg n "\$n" --arg f "\$f" '.[\$n][\$f]' "\$ISSUES" ;;
@@ -598,21 +599,21 @@ printf 'feature-branch\n' > "$BRANCH"; printf '121\n' > "$CLOSES"
 EV="$WORK/evidence.md"; printf 'ran it\n' > "$EV"
 printf 'Why.\n\nCloses #54\n' > "$WORK/pr-body"
 closed=$(printf 'Why.\n\nCloses #54\n\n<!-- stenswf:evidence:55:start -->\n## Evidence — #55\n\nran it\n<!-- stenswf:evidence:55:end -->\nCloses #55\nCloses #53')
-prd_pr_close 90 55 "$EV" 55 53
+prd_pr_close 90 55 "$EV" 55 53 >/dev/null
 assert_eq "prd_pr_close appends the slice's evidence and a Closes line per issue" "$(cat "$WORK/pr-body")" "$closed"
-prd_pr_close 90 55 "$EV" 55 53
+prd_pr_close 90 55 "$EV" 55 53 >/dev/null
 assert_eq "a retry duplicates neither the evidence nor the Closes lines" "$(cat "$WORK/pr-body")" "$closed"
-printf 'ran it again\n' > "$EV"; prd_pr_close 90 55 "$EV" 55 53
+printf 'ran it again\n' > "$EV"; prd_pr_close 90 55 "$EV" 55 53 >/dev/null
 assert_eq "a retry with new evidence replaces the slice's section in place" \
   "$(cat "$WORK/pr-body")" "${closed/ran it/ran it again}"
-printf 'Why.\n\nCloses #54\nCloses #55\n' > "$WORK/pr-body"; prd_pr_close 90 55 "$EV" 55
+printf 'Why.\n\nCloses #54\nCloses #55\n' > "$WORK/pr-body"; prd_pr_close 90 55 "$EV" 55 >/dev/null
 assert_eq "an evidence-only retry still appends the missing evidence" "$(cat "$WORK/pr-body")" \
   "$(printf 'Why.\n\nCloses #54\nCloses #55\n\n<!-- stenswf:evidence:55:start -->\n## Evidence — #55\n\nran it again\n<!-- stenswf:evidence:55:end -->')"
 # Evidence carrying its own `##` headings is one marked block, replaced whole.
 printf 'Why.\n\nCloses #54\n' > "$WORK/pr-body"
-printf 'other run\n' > "$EV"; prd_pr_close 90 58 "$EV" 58
-printf 'old run\n\n## Validation\n\nold result\n' > "$EV"; prd_pr_close 90 55 "$EV" 55
-printf 'new run\n\n## Validation\n\nnew result\n' > "$EV"; prd_pr_close 90 55 "$EV" 55
+printf 'other run\n' > "$EV"; prd_pr_close 90 58 "$EV" 58 >/dev/null
+printf 'old run\n\n## Validation\n\nold result\n' > "$EV"; prd_pr_close 90 55 "$EV" 55 >/dev/null
+printf 'new run\n\n## Validation\n\nnew result\n' > "$EV"; prd_pr_close 90 55 "$EV" 55 >/dev/null
 assert_eq "a retry replaces exactly the slice's marked block, headings and all" "$(cat "$WORK/pr-body")" \
   "$(printf 'Why.\n\nCloses #54\n\n<!-- stenswf:evidence:58:start -->\n## Evidence — #58\n\nother run\n<!-- stenswf:evidence:58:end -->\nCloses #58\n\n<!-- stenswf:evidence:55:start -->\n## Evidence — #55\n\nnew run\n\n## Validation\n\nnew result\n<!-- stenswf:evidence:55:end -->\nCloses #55')"
 printf 'Why.\n\n<!-- stenswf:evidence:55:start -->\n## Evidence — #55\n\nCloses #54\n' > "$WORK/pr-body"
@@ -636,11 +637,26 @@ assert_eq "prScope=prd resolves the slice's PRD target" \
   "$(STENSWF_PR_SCOPE=prd prd_scope 54 | jq -c .)" '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":null,"closes":[54]}'
 STENSWF_PR_SCOPE=bogus prd_scope 54 2>/dev/null && fail "an invalid prScope fails" || ok "an invalid prScope fails"
 
+# blockers_unmet: a blocker is met when closed as completed or, with
+# prScope=prd, already closed by the open PR of the slice's PRD.
+assert_eq "a blocker closed as completed is met; open or not-planned ones are not" \
+  "$(blockers_unmet 55 56 57 54 | paste -sd' ' -)" "57 54"
+assert_eq "no blockers, nothing unmet" "$(blockers_unmet 55)" ""
+openpr 90 impl/53-one-pr-per-prd main 54
+assert_eq "in slice scope an open blocker on the PRD's PR is still unmet" "$(blockers_unmet 55 54)" "54"
+printf '54\n' > "$CLOSES"
+assert_eq "with prScope=prd a blocker the PRD's open PR closes is met" \
+  "$(STENSWF_PR_SCOPE=prd blockers_unmet 55 54 58 | paste -sd' ' -)" "58"
+touch "$WORK/prlist-fail"
+STENSWF_PR_SCOPE=prd blockers_unmet 55 54 >/dev/null 2>&1 && fail "a failed PR lookup fails blockers_unmet" \
+  || ok "a failed PR lookup fails blockers_unmet"
+rm "$WORK/prlist-fail"; echo '[]' > "$WORK/open-prs.json"; printf '121\n' > "$CLOSES"
+
 # prd_push joins an open PR; without one it leaves opening the PR to the caller.
 : > "$WORK/pushed"; printf 'Why.\n\nCloses #54\n' > "$WORK/pr-body"; printf 'impl/53-one-pr-per-prd\n' > "$BRANCH"
 assert_eq "with no open PR, prd_push pushes nothing and prints nothing" \
   "$(prd_push '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":null,"closes":[54]}' 54 "$EV"):$(cat "$WORK/pushed")" ":"
-URL=$(prd_push '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":90,"closes":[55,53]}' 55 "$EV")
+URL=$(prd_push '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":90,"closes":[55,53]}' 55 "$EV" 2>/dev/null)
 assert_eq "with an open PR, prd_push pushes the branch and prints only the PR's URL" \
   "$(cat "$WORK/pushed")|$URL" "push -u origin impl/53-one-pr-per-prd|https://github.com/o/r/pull/90"
 assert_eq "and closes the slice's issues on it" "$(grep -c '^Closes #5[35]$' "$WORK/pr-body")" "2"
