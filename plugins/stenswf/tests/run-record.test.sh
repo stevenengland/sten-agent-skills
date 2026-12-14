@@ -143,6 +143,14 @@ C7=$(rr checkpoint_open "$RUN" "Keep it?" 78); rr checkpoint_answer "$C7" yes >/
 rr checkpoint_applied "$C7" "Human (via coordinator): keep it." >/dev/null
 assert_eq "a decisions.md without a digest gains one at its end" \
   "$(tail -n3 "$DEC2")" "$(printf '## Decided by coordinator\n\n- %s Keep it? — yes — #78/D1' "$C7")"
+# checkpoint_act marks an answer's effect applied without a rationale; the
+# skill passes it next, as checkpoint_applied does for any answer (#86 K9).
+C8=$(rr checkpoint_open "$RUN" "Close it?" 78); rr checkpoint_answer "$C8" yes >/dev/null
+rr checkpoint_applied "$C8" >/dev/null
+rr checkpoint_applied "$C8" "Coordinator: nothing left on it." >/dev/null
+assert_match "a rationale after the effect still completes the anchor" \
+  "$(between '^### D2 ' "$DEC2" '^#')" "- **Rationale:** Coordinator: nothing left on it."
+assert_match "and lists it in the digest" "$(tail -n1 "$DEC2")" "- $C8 Close it? — yes — #78/D2"
 
 # --- default-deny replay of external actions ------------------------------------
 # A worker records an answer's external action (type, stable key, arguments)

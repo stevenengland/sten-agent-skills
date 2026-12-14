@@ -27,8 +27,8 @@ directory from `run_dispatch <run>` and the read SHA from the run record.
 
 Bash cannot give exactly-once across external systems: default-deny bounds duplication, so a recoverable action must go through a handler.
 `checkpoint_replay` replays idempotent types (`push`, `pr_region`, `prd_pr_close`, `publish_pr`, `publish_issue`); verifiable ones (`pr_open`, `issue_create`, `issue_comment`, `issue_close`) only when their check finds the effect missing.
-Any other type is never replayed: it parks (`parked:`, exit 3) for reconciliation, which the worker reports; once reconciled, `checkpoint_applied <id>`.
-A `redo:` line is an answer with local effects only: the worker redoes them, then runs `checkpoint_applied <id>`.
+Any other type is never replayed: it parks (`parked:`, exit 3) for reconciliation, which the worker reports; once reconciled, `checkpoint_applied <id> "<rationale>"`.
+A `redo:` line is an answer with local effects only: the worker redoes them, then runs `checkpoint_applied <id> "<rationale>"`.
 
 | Type | Kind | Key and arguments | Check |
 |---|---|---|---|

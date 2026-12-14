@@ -70,10 +70,11 @@ human-tier precedence included, are decision-escalation's.
   human-tier checkpoint for that clause alone.
 - **External effects** (a PR, an issue, a PR body or comment edit) are
   recorded with the answer — `checkpoint_answer <id> "<answer>" <type> <key>
-  <arg>...` — and run by `checkpoint_act <id>`, which marks them applied.
+  <arg>...` — and run by `checkpoint_act <id>`, which marks them applied;
+  `checkpoint_applied <id> "<rationale>"` follows it.
   An answer that sets several effects in motion (four issues) records none
   itself: each runs as `run_effect <id> <type> <key> <arg>...`, which links
-  it to that answer, and `checkpoint_applied <id>` follows the last.
+  it to that answer, and `checkpoint_applied <id> "<rationale>"` follows the last.
   Only [registered types](coordination-recovery.md#replay-policy) have
   handlers; act by hand on any other.
 
