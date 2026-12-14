@@ -18,8 +18,9 @@ the run ID and opens `.stenswf/_runs/<run>/state.md`; a replacement worker
 takes `Run ID:` from its prompt and [recovers](coordination-recovery.md)
 first. At each phase boundary: `run_phase <run> <phase> [<issue>]`, where
 `<phase>` is the same token the [heartbeat](#heartbeat) carries (`phase4`,
-`step-3`). Each external effect (a push, a PR, a PR body edit) runs at its
-phase as `run_effect <run> <type> <key> <arg>...`, which records it and runs
+`step-3`). Each external effect (a push, a PR, a PR body edit, an issue, and every
+`gh issue comment` or `gh issue close` a skill names) runs at its phase as
+`run_effect <run> <type> <key> <arg>...`, which records it and runs
 its [registered handler](coordination-recovery.md#replay-policy) (none: it is
 refused), so a replacement replays it by handler rather than by inspection.
 It prints what the handler prints, such as a new issue's URL, and reports
@@ -77,7 +78,8 @@ skips (its entries render already):
     - <run>/C<n> <decision> — <answer> — #<N>/D<n>
 
 It posts the digest as an issue comment only when
-`stenswf_config publishIssueComment` is true.
+`stenswf_config publishIssueComment` is true, as `run_effect <run>
+issue_comment <run>/digest <N> <file>`.
 
 ## NEXT_STEP
 

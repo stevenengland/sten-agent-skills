@@ -146,6 +146,12 @@ case "\$*" in
   "issue list "*) k=\$(sed -n 's/.*stenswf:action:\([^ ]*\) -->.*/\1/p' <<<"\$*")
                   ! grep -qF "stenswf:action:\$k -->" "$WORK/gh/issues" 2>/dev/null || echo 41 ;;
   "issue create "*) cat "\$6" >> "$WORK/gh/issues"; echo "https://github.com/o/r/issues/41" ;;
+  "issue comment 12 --body-file "*) cat "\$5" >> "$WORK/gh/comments-12"; echo "https://github.com/o/r/issues/12#issuecomment-1" ;;
+  "issue view 12 --json comments "*) [ -f "$WORK/gh/comments-12" ] || exit 0
+    k=\$(sed -n 's/.*stenswf:action:\([^ ]*\) -->.*/\1/p' <<<"\$*")
+    ! grep -qF "stenswf:action:\$k -->" "$WORK/gh/comments-12" || echo "https://github.com/o/r/issues/12#issuecomment-1" ;;
+  "issue close 12 --reason completed") touch "$WORK/gh/closed-12" ;;
+  "issue view 12 --json state,url "*) [ ! -f "$WORK/gh/closed-12" ] || echo "https://github.com/o/r/issues/12" ;;
   *) exit 3 ;;
 esac
 GHEOF
@@ -231,6 +237,21 @@ REC9="$WORK/repo/.stenswf/_runs/$RUN9/state.md"
 mkdir "$REC9.tmp"; worker "checkpoint_act '$RUN9/C1'" >/dev/null 2>&1; rmdir "$REC9.tmp"
 worker "checkpoint_replay '$RUN9'" >/dev/null 2>&1
 assert_eq "a crash after creating an issue: the replay creates no duplicate" "$(grep -c '^issue create ' "$WORK/gh/calls")" "$((NI + 1))"
+
+# Issue comments and closes are registered effects too (#86 K13): a comment
+# carries its key, so the replay after a lost ack posts no second one; a
+# close is present once the issue is closed.
+RUN11=$(worker 'R=$(run_start plan); C=$(checkpoint_open "$R" "Post the digest?")
+  checkpoint_answer "$C" yes issue_comment "$R/digest" 12 "'"$WORK/body.md"'" >/dev/null && echo "$R"')
+REC11="$WORK/repo/.stenswf/_runs/$RUN11/state.md"
+mkdir "$REC11.tmp"; worker "checkpoint_act '$RUN11/C1'" >/dev/null 2>&1; rmdir "$REC11.tmp"
+OUT=$(worker "checkpoint_replay '$RUN11'" 2>&1)
+assert_eq "a commented issue: the replay posts no second comment" "$(grep -c '^issue comment 12 ' "$WORK/gh/calls")" "1"
+assert_match "and finds the comment by its key" "$OUT" "present: $RUN11/C1"
+assert_match "the comment carries its key" "$(cat "$WORK/gh/comments-12")" "<!-- stenswf:action:$RUN11/digest -->"
+OUT=$(worker "R=\$(run_start plan); run_effect \"\$R\" issue_close 12 completed; run_effect \"\$R\" issue_close 12 completed" 2>&1)
+assert_eq "an issue closes once" "$(grep -c '^issue close 12 ' "$WORK/gh/calls")" "1"
+assert_match "and a second close finds it closed" "$OUT" "present: plan-"
 
 # Idempotent: worker A closes #12 on PR 7 through the handler and dies before
 # the ack; worker B replays the edit. The effect lands once.

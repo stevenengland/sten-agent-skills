@@ -49,6 +49,8 @@
 #               publish_pr <issue> <pr>, publish_issue <issue>    (publish-decisions.sh)
 #   verifiable  pr_open <head> <base> <title> <body-file>   an existing PR for <head>
 #               issue_create <key> <title> <body-file>        an issue carrying <key>
+#               issue_comment <key> <issue> <body-file>       a comment carrying <key>
+#               issue_close <issue> <reason>                  the issue is closed
 # Bash cannot give exactly-once across external systems: an idempotent action
 # may run twice, a verified one is skipped when its effect exists, and any
 # other type parks for reconciliation by hand.
@@ -211,7 +213,7 @@ checkpoint_unapplied() {
 _rr_kind() {
   case $1 in
     push|pr_region|prd_pr_close|publish_pr|publish_issue) echo idempotent ;;
-    pr_open|issue_create) echo verifiable ;;
+    pr_open|issue_create|issue_comment|issue_close) echo verifiable ;;
   esac
 }
 
@@ -224,6 +226,10 @@ _rr_present() {
     issue_create)
       out=$(gh issue list --state all --limit 200 --json url,body \
         -q ".[] | select(.body | contains(\"<!-- stenswf:action:$2 -->\")) | .url") || return 2 ;;
+    issue_comment)
+      out=$(gh issue view "$3" --json comments \
+        -q ".comments[] | select(.body | contains(\"<!-- stenswf:action:$2 -->\")) | .url") || return 2 ;;
+    issue_close) out=$(gh issue view "$2" --json state,url -q 'select(.state == "CLOSED") | .url') || return 2 ;;
   esac
   [ -n "$out" ] && printf '%s\n' "$out"
 }
@@ -238,10 +244,19 @@ _rr_do() {
     publish_pr) bash "$RR_HOME/publish-decisions.sh" pr "$k" "$1" ;;
     publish_issue) bash "$RR_HOME/publish-decisions.sh" issue "$k" ;;
     pr_open) gh pr create --head "$k" --base "$1" --title "$2" --body-file "$3" ;;
-    issue_create)
-      b=$(mktemp) && { cat "$2" && printf '\n<!-- stenswf:action:%s -->\n' "$k"; } > "$b" \
-        && gh issue create --title "$1" --body-file "$b"; local rc=$?; rm -f "$b"; return $rc ;;
+    issue_create) _rr_marked "$k" "$2" gh issue create --title "$1" --body-file ;;
+    issue_comment) _rr_marked "$k" "$2" gh issue comment "$1" --body-file ;;
+    issue_close) gh issue close "$k" --reason "$1" ;;
   esac
+}
+
+# _rr_marked <key> <body-file> <command>...: run the command on a copy of the
+# body that ends with the key's hidden marker, which the check finds.
+_rr_marked() {
+  local k=$1 body=$2 b rc; shift 2
+  b=$(mktemp) || return 1
+  { cat "$body" && printf '\n<!-- stenswf:action:%s -->\n' "$k"; } > "$b" && "$@" "$b"; rc=$?
+  rm -f "$b"; return "$rc"
 }
 
 # Run <id>'s recorded action through its handler, then mark it applied. The
