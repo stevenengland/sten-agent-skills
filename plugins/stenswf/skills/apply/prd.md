@@ -78,7 +78,9 @@ for axis in alignment scope architectural-coherence test-strategy ops-readiness;
 done
 ```
 
-Parse each `<finding>`: id, severity, axis, what, why, evidence.
+Parse each `<finding>`: id, severity, class, axis, what, why, evidence,
+proof. `<unverified>` elements are not findings; `apply` lists them first
+(see [SKILL.md](SKILL.md)).
 
 **Validate before grouping.** For every explicit or implicit finding, follow
 [../../references/review-finding-validation.md](../../references/review-finding-validation.md).

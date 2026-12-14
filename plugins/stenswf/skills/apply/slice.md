@@ -120,6 +120,8 @@ Implement all approved suggestions in a single pass.
   guarantee no AC names.
 - Behavioral finding → follow `tdd` RED-first until
   [Behavioral completion](../../references/behavior-change-signal.md#behavioral-completion).
+  The reviewer's proof, re-run and adapted to the repo's test conventions,
+  may be the first failing test.
 - Otherwise meet
   [Structural completion](../../references/behavior-change-signal.md#structural-completion).
 - Authorization, not the tag, decides escalation. A fix that restores

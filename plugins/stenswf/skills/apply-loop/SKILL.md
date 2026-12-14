@@ -154,7 +154,10 @@ For each remaining thread — **regardless of author** (the paired reviewer
 3. **Rejected or inconclusive after verification (D8).** Leave the thread
    **open**: note `<node-id>` with the verification result and its
    `<!-- stenswf-left-open: <reason> -->` marker for *End of pass*. Do
-   **not** resolve. Collect it for the end-of-session summary.
+   **not** resolve. Collect it for the end-of-session summary. A claim
+   that reproduces only through internals is left open with the reason
+   `rejected — not user-reachable` and the evidence; the reviewer may
+   re-raise it with a user-reachable proof.
 
 4. **Rollback, or confirmed with no safe remedy.** The thread stays
    unresolved and unhandled — a rollback until the shared approval gate
@@ -317,11 +320,15 @@ Then, whether the loop converged or hit the cap, print every thread
 the disputes. A converged run with nothing left open says so
 explicitly.
 
-State **how** it converged. `converged` means the reviewer shared the PR
-author's identity and could only post the marker — the PR carries no
-GitHub approval, and anything gating on one (branch protection, merge
+State **how** it converged. `converged` means the reviewer posted only
+the marker — it shared the PR author's identity, or it withheld approval
+because claims it could not prove need a human. The PR carries no GitHub
+approval, and anything gating on one (branch protection, merge
 automation, a human looking for the green check) still sees an unreviewed
-PR. Say that plainly rather than reporting it as approval.
+PR. Say that plainly rather than reporting it as approval. List every claim
+`list_unverified "$PR"` prints under `Needs a human`
+([pr-conversation-loop.md](../../references/pr-conversation-loop.md#needs-a-human));
+they are not threads, and this loop never fixes them.
 
 End with the [terminal line](../../references/pr-conversation-loop.md#terminal-line):
 `LOOP_CONVERGED <pr-url> <head-sha>` on the converged path,

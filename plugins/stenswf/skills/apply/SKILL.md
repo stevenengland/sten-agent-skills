@@ -20,6 +20,13 @@ When a suggestion offers competing ways to apply it, weigh them per
 [../../references/review-finding-validation.md](../../references/review-finding-validation.md)
 before evaluating any suggestion or finding.
 
+**Needs a human first.** Before any suggestion, list every claim in the
+review artifact's unverified section (slice: `## Unverified (environment,
+not counted)`; PRD: `<unverified>` elements) not marked dismissed, under
+`Needs a human`, and repeat them in the final report. They are not findings:
+never fix them. Each waits for a human, per
+[../../references/review-proof.md](../../references/review-proof.md#when-the-environment-blocks-a-proof).
+
 ---
 
 ## Mode Detection
