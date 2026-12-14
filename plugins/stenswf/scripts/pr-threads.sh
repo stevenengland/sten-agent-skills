@@ -317,17 +317,19 @@ prd_checkout() {
   fi
 }
 
-# prd_push <target> <slice> <evidence-file>: with an open PR, push the branch,
-# add the slice's evidence and closing lines (prd_pr_close) and print the PR's
-# URL, and only it: git and gh output goes to stderr. Without one, print
-# nothing: the caller opens the PR.
+# prd_push <target> <slice> <evidence-file> [<run>]: with an open PR, push the
+# branch, add the slice's evidence and closing lines (prd_pr_close), both as
+# the run's effects (run-record.sh run_effect), and print the PR's URL, and
+# only it: git and gh output goes to stderr. Without one, print nothing: the
+# caller opens the PR.
 prd_push() {
-  local pr
+  local pr eff
+  eff="$(dirname -- "${BASH_SOURCE[0]}")/run-record.sh"
   pr=$(jq -r '.pr // empty' <<<"$1") || return 1
   [ -n "$pr" ] || return 0
-  git push -u origin "$(git branch --show-current)" >&2 || return 1
+  bash "$eff" run_effect "${4:--}" push "$(git branch --show-current)" >&2 || return 1
   # shellcheck disable=SC2046  # one argument per closing issue
-  prd_pr_close "$pr" "$2" "$3" $(jq -r '.closes[]' <<<"$1") >&2 || return 1
+  bash "$eff" run_effect "${4:--}" prd_pr_close "$pr" "$2" "$3" $(jq -r '.closes[]' <<<"$1") >&2 || return 1
   gh pr view "$pr" --json url -q .url
 }
 

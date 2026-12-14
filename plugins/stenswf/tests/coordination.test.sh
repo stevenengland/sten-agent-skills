@@ -24,7 +24,7 @@ in_file "$COORD" "DECISION_NEEDED <run>/C<n>" "Kind: decision | confirm | approv
   "Side effects:" "SUBAGENT_REQUEST" "prompt: <dir>/<name>.prompt.md" "output: <dir>/<name>.out.md" \
   "agent: <agent type>" "read_only: true | false" "model: <hint>" "<name>.failed" \
   "NEXT_STEP: /stenswf:<skill> <args>" ".stenswf/_runs/<run>/state.md" \
-  "stenswf_config publishIssueComment" "stenswf_config baseRef" "Human (via coordinator):" "## Decided by coordinator"
+  "stenswf_config publishIssueComment" "stenswf_config baseRef" "Human (via coordinator):" "## Decided by coordinator" "run_effect <run> <type> <key> <arg>..."
 assert_eq "only coordination.md defines the envelope tokens" "$(grep -rlE --include='*.md' "$ROOT" \
   -e 'decision \| confirm \| approval|coordinator \| human|NEXT_STEP: /stenswf:<skill>|read_only: true \| false' \
   -e 'DECISION_NEEDED <run>/C<n>|^(SUBAGENT_REQUEST$|Kind: |Tier: +(coordinator|human))' | grep -vxF "$COORD")" ""
@@ -105,7 +105,7 @@ for f in recovery dispatch triage monitor; do
 done
 in_file "$SK/coordinate/SKILL.md" "(../../references/coordination-monitor.md)"
 has "the replay policy" "$(read_file "$ROOT/references/coordination-recovery.md")" checkpoint_replay \
-  prd_pr_close publish_pr publish_issue pr_open issue_create "parked:"
+  push prd_pr_close publish_pr publish_issue pr_open issue_create "parked:"
 
 # Behavior: the stamps decide currency.
 . "$ROOT/scripts/extractors.sh"

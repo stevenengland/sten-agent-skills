@@ -139,7 +139,8 @@ case "\$*" in
   "pr list --head "*) [ ! -f "$WORK/gh/list-fails" ] || exit 1
                       cat "$WORK/gh/pr-\${4//\//_}" 2>/dev/null; true ;;
   "pr create "*) h=\$(sed -n 's/.*--head \([^ ]*\).*/\1/p' <<<"\$*")
-                 echo "https://github.com/o/r/pull/9" | tee "$WORK/gh/pr-\${h//\//_}" ;;
+                 echo "https://github.com/o/r/pull/9" | tee "$WORK/gh/pr-\${h//\//_}"
+                 [ ! -f "$WORK/gh/die" ] || { rm "$WORK/gh/die"; kill -9 \$PPID; } ;;
   "issue list "*) k=\$(sed -n 's/.*stenswf:action:\([^ ]*\) -->.*/\1/p' <<<"\$*")
                   ! grep -qF "stenswf:action:\$k -->" "$WORK/gh/issues" 2>/dev/null || echo 41 ;;
   "issue create "*) cat "\$6" >> "$WORK/gh/issues"; echo "https://github.com/o/r/issues/41" ;;
@@ -182,6 +183,23 @@ RUN6=$(worker 'R=$(run_start ship-light); C=$(checkpoint_open "$R" "Open the PR?
 touch "$WORK/gh/list-fails"; worker "checkpoint_replay '$RUN6'" >/dev/null 2>&1; RC=$?; rm "$WORK/gh/list-fails"
 assert_eq "a failed check fails the replay and opens nothing" "$([ "$RC" -ne 0 ] && echo failed):$(creates)" "failed:2"
 assert_match "and leaves the answer unapplied" "$(state "$RUN6")" "answered: $RUN6/C1 yes"
+
+# run_effect records an effect at its phase and runs it through its handler.
+# Worker A dies right after the PR opens; its replacement replays by handler,
+# and re-running the phase's run_effect finds the PR too: one PR in all.
+N=$(creates); touch "$WORK/gh/die"
+RUN10=$(worker 'R=$(run_start ship-light); echo "$R"; run_phase "$R" phase4-pr
+  run_effect "$R" pr_open impl/53-d master "feat: d (#53)" "'"$WORK/body.md"'"')
+assert_eq "worker A opened the PR and died before its ack" "$(creates):$(rr checkpoint_unapplied "$RUN10" | cut -d' ' -f1)" "$((N + 1)):$RUN10/C1"
+OUT=$(worker "checkpoint_replay '$RUN10'; run_effect '$RUN10' pr_open impl/53-d master 'feat: d (#53)' '$WORK/body.md'")
+assert_eq "a crash after the PR opened: the replacement opens no second PR" "$(creates)" "$((N + 1))"
+assert_match "the replay finds it by handler" "$OUT" "present: $RUN10/C1"
+assert_match "and so does the re-run effect" "$OUT" "present: $RUN10/C2"
+ERR=$(worker "run_effect '$RUN10' deploy prod-1" 2>&1); RC=$?
+assert_eq "an effect without a handler is refused, unrecorded" "$RC:$(rr checkpoint_unapplied "$RUN10")" "3:"
+assert_match "and says so" "$ERR" "refused: deploy has no handler"
+worker "run_effect - pr_open impl/53-e master 'feat: e' '$WORK/body.md'" >/dev/null
+assert_eq "without a run the handler runs unrecorded" "$(creates)" "$((N + 2))"
 
 # The same for an issue: the replay finds the issue by the key it carries.
 RUN9=$(worker 'R=$(run_start prd-to-issues); C=$(checkpoint_open "$R" "Create the slice?")

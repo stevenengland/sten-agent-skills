@@ -117,10 +117,11 @@ retry; a failed or empty body read aborts before any edit).
 Pass the [delivery checkpoint](#delivery-checkpoint) first. In
 [PRD scope](#prd-scope), re-run the `T=` line above first (it is
 idempotent); with an open PR, `prd_push` pushes, runs `prd_pr_close` and
-prints the PR's URL:
+prints the PR's URL. The push, the PR and the body edits are the run's
+[effects](coordination.md#intake) (`$RUN` is empty outside a coordinated run):
 
 ```bash
-PR_URL=""; [ -z "${T:-}" ] || PR_URL=$(prd_push "$T" "$ARGUMENTS" ".stenswf/$ARGUMENTS/pr-evidence.md") || exit 1
+PR_URL=""; [ -z "${T:-}" ] || PR_URL=$(prd_push "$T" "$ARGUMENTS" ".stenswf/$ARGUMENTS/pr-evidence.md" "${RUN:-}") || exit 1
 ```
 
 When `$PR_URL` is still empty:
@@ -133,26 +134,19 @@ BR=$(git branch --show-current)
   echo "ROUTE_HEAVY: refusing to push to default branch ($DEFAULT)"
   exit 1
 }
-git push -u origin "$BR" || {
+EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"
+$EFFECT push "$BR" >/dev/null || {
   echo "ROUTE_HEAVY: git push failed (network or branch protection rejected)"
   exit 1
 }
-PR_URL=$(gh pr create --base "$DEFAULT" --title "$PR_TITLE" --body-file "$PR_BODY_FILE") || {
+$EFFECT pr_open "$BR" "$DEFAULT" "$PR_TITLE" "$PR_BODY_FILE" >/dev/null || {
   echo "ROUTE_HEAVY: gh pr create failed"
   exit 1
 }
-[ -n "$PR_URL" ] || {
-  echo "ROUTE_HEAVY: gh pr create returned empty url"
-  exit 1
-}
-# Round-trip validate: $PR_URL must resolve to a real PR via the host CLI.
-# Host-agnostic in spirit: swap `gh pr view` when adding glab/gitea adapters.
-RESOLVED=$(gh pr view "$PR_URL" --json url -q .url 2>/dev/null) || {
-  echo "ROUTE_HEAVY: pr url did not resolve to a PR ($PR_URL)"
-  exit 1
-}
-[ "$RESOLVED" = "$PR_URL" ] || {
-  echo "ROUTE_HEAVY: pr url mismatch (got=$RESOLVED expected=$PR_URL)"
+# $PR_URL comes from the host CLI, never from create's output, which a
+# replayed or skipped pr_open does not print.
+PR_URL=$(gh pr view "$BR" --json url -q .url 2>/dev/null) && [ -n "$PR_URL" ] || {
+  echo "ROUTE_HEAVY: no PR resolves for $BR"
   exit 1
 }
 ```

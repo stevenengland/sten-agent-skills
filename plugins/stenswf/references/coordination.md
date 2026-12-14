@@ -16,7 +16,12 @@ A coordinated skill never prompts. At intake,
 [scripts/run-record.sh](../scripts/run-record.sh) `run_start <skill>` prints
 the run ID and opens `.stenswf/_runs/<run>/state.md`; a replacement worker
 takes `Run ID:` from its prompt and [recovers](coordination-recovery.md)
-first. At each phase boundary: `run_phase <run> <phase> [<issue>]`.
+first. At each phase boundary: `run_phase <run> <phase> [<issue>]`, where
+`<phase>` is the same token the [heartbeat](#heartbeat) carries (`phase4`,
+`step-3`). Each external effect (a push, a PR, a PR body edit) runs at its
+phase as `run_effect <run> <type> <key> <arg>...`, which records it and runs
+its [registered handler](coordination-recovery.md#replay-policy) (none: it is
+refused), so a replacement replays it by handler rather than by inspection.
 
 ## DECISION_NEEDED in a coordinated run
 

@@ -22,6 +22,11 @@
 #   checkpoint_replay <run>              recover each answered ID not applied: replay a
 #                                        registered action, print `redo: <id> <answer>`
 #                                        for an answer without one, park the rest (exit 3)
+#   run_effect <run>|- <type> <key> [<arg>...]
+#                                        record an external effect at its phase as an
+#                                        answered checkpoint and run it (checkpoint_act);
+#                                        `-` runs the handler unrecorded; exit 3, doing
+#                                        nothing, for an unregistered type
 #   run_dispatch <run> [<dir>|-]         print, record or clear the dispatch directory
 #   run_read_sha <run> [<sha>]           print or record the pinned read SHA
 #
@@ -36,7 +41,8 @@
 #
 # Replay is default-deny (coordination-recovery.md#replay-policy). Only the
 # types registered below run again on recovery:
-#   idempotent  prd_pr_close <pr> <slice> <evidence> <issue>...  (pr-threads.sh)
+#   idempotent  push <branch>                                     (git push -u origin)
+#               prd_pr_close <pr> <slice> <evidence> <issue>...  (pr-threads.sh)
 #               publish_pr <issue> <pr>, publish_issue <issue>    (publish-decisions.sh)
 #   verifiable  pr_open <head> <base> <title> <body-file>   an existing PR for <head>
 #               issue_create <key> <title> <body-file>        an issue carrying <key>
@@ -201,7 +207,7 @@ checkpoint_unapplied() {
 # _rr_kind <type>: idempotent | verifiable, or nothing for an unregistered type.
 _rr_kind() {
   case $1 in
-    prd_pr_close|publish_pr|publish_issue) echo idempotent ;;
+    push|prd_pr_close|publish_pr|publish_issue) echo idempotent ;;
     pr_open|issue_create) echo verifiable ;;
   esac
 }
@@ -223,6 +229,7 @@ _rr_present() {
 _rr_do() {
   local t=$1 k=$2 b; shift 2
   case $t in
+    push) git push -u origin "$k" >&2 ;;
     prd_pr_close) ( . "$RR_HOME/pr-threads.sh" && prd_pr_close "$k" "$@" ) ;;
     publish_pr) bash "$RR_HOME/publish-decisions.sh" pr "$k" "$1" ;;
     publish_issue) bash "$RR_HOME/publish-decisions.sh" issue "$k" ;;
@@ -273,6 +280,15 @@ checkpoint_replay() {
   return "$rc"
 }
 
+run_effect() {
+  local run=${1:?usage: run_effect <run>|- <type> <key> [<arg>...]} id; shift
+  [ $# -ge 2 ] || { echo "usage: run_effect <run>|- <type> <key> [<arg>...]" >&2; return 2; }
+  [ -n "$(_rr_kind "$1")" ] || { echo "refused: $1 has no handler; act by hand" >&2; return 3; }
+  if [ "$run" = - ]; then _rr_do "$@" >/dev/null; return; fi
+  id=$(checkpoint_open "$run" "effect: $*") || return 1
+  checkpoint_answer "$id" effect "$@" >/dev/null && checkpoint_act "$id"
+}
+
 # Print the record's <key> line, or set it (`-` clears it).
 _rr_kv() {
   local key=$1 f
@@ -287,7 +303,7 @@ run_read_sha() { _rr_kv read_sha "${1:?usage: run_read_sha <run> [<sha>]}" "${@:
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    run_start|run_phase|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_dispatch|run_read_sha) "$@" ;;
-    *) echo "usage: run-record.sh run_start|run_phase|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_dispatch|run_read_sha <args>" >&2; exit 2 ;;
+    run_start|run_phase|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha) "$@" ;;
+    *) echo "usage: run-record.sh run_start|run_phase|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha <args>" >&2; exit 2 ;;
   esac
 fi

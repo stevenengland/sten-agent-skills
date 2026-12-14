@@ -90,6 +90,8 @@ case "\$*" in
   "ls-remote --exit-code --heads origin "*)   # branches on origin, one per line
     grep -qx -- "\${!#}" "$WORK/remote-heads" 2>/dev/null || exit 2 ;;
   "rev-parse HEAD")              cat "$LOCALSHA" ;;
+  "rev-parse --show-toplevel")   mkdir -p "$WORK/top"; echo "$WORK/top" ;;
+  "-C "*" check-ignore "*)       exit 0 ;;
   # What the PR ref resolved to. Normally the PR head; the suite can point
   # it elsewhere to stand in for a ref that fetched the wrong commit.
   "rev-parse FETCH_HEAD")        cat "$WORK/fetched" 2>/dev/null || cat "$HEADOID" ;;
@@ -660,6 +662,11 @@ URL=$(prd_push '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":90,"closes":[55
 assert_eq "with an open PR, prd_push pushes the branch and prints only the PR's URL" \
   "$(cat "$WORK/pushed")|$URL" "push -u origin impl/53-one-pr-per-prd|https://github.com/o/r/pull/90"
 assert_eq "and closes the slice's issues on it" "$(grep -c '^Closes #5[35]$' "$WORK/pr-body")" "2"
+# In a run, the push and the body edit are effects recorded through run_effect.
+RUN=$(bash "$HERE/../scripts/run-record.sh" run_start ship-light)
+prd_push '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":90,"closes":[55]}' 55 "$EV" "$RUN" >/dev/null 2>&1
+assert_eq "in a run, prd_push records its push and body edit as applied effects" \
+  "$(grep -c "^applied: $RUN/C[12] effect$" "$WORK/top/.stenswf/_runs/$RUN/state.md")" "2"
 touch "$WORK/push-fails"; : > "$WORK/edited.flag"; rm -f "$WORK/edited"
 prd_push '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":90,"closes":[58]}' 58 "$EV" >/dev/null 2>&1 \
   && fail "a failed push fails prd_push" || ok "a failed push fails prd_push"
