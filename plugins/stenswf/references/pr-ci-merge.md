@@ -310,9 +310,12 @@ bash ../../scripts/archive-closed.sh
 ```
 
 `ship` runs it after the merge wait, and `ship` and `ship-light` at their
-start, so a tree whose merge no run waited for (a `ship-light` slice, a
-PRD-scope slice that did not wait) is archived by the next shipping run
-after that merge. A tree holding `review/` stays: its review and apply own
+start. A tree whose merge no run waited for (a `ship-light` slice, a
+PRD-scope slice that did not wait) is therefore **deferred cleanup**: it
+stays live after the merge, until the next `ship` or `ship-light` starts and
+its sweep archives it. After a PRD's final merge with a light last slice,
+that is the next shipping run of any issue; until then the plan trees stay
+in `.stenswf/`. A tree holding `review/` stays: its review and apply own
 it.
 
 ## Last slice of a PRD
