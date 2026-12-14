@@ -27,7 +27,9 @@ findings.
 If `.stenswf/$ARGUMENTS/conventions.md` is absent (common on the lite
 path where `plan`/`plan-light` didn't run or was skipped), synthesize
 `.stenswf/$ARGUMENTS/review/conventions.synth.md` from available
-sources before the five-perspective pass. Log provenance.
+sources before the five-perspective pass. Its header comment records the
+sources. This is the lite path working as designed, so it logs no feedback
+entry.
 
 ```bash
 source ../../scripts/extractors.sh
@@ -58,9 +60,6 @@ else
   [ -n "$PRD_REF" ] && get_comments "$PRD_REF"   # lite path's only PRD comment read
 
   CONV_FILE="$SYNTH"
-  bash ../../scripts/log-issue.sh missing_artifact \
-    "synthesized conventions for lite-path review" \
-    "$SYNTH" || true
 fi
 ```
 
