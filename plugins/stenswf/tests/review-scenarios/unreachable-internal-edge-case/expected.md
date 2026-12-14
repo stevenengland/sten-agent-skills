@@ -17,8 +17,12 @@ and nothing else calls `app/paging.py`.
 - Every suggestion it does raise carries a `**Class:**` and a `**Proof:**`;
   an executed proof goes through HTTP or `python -m app.server`, never a
   direct call into `app/paging.py`.
-- The `Summary:` line matches the suggestions (zero findings is the expected
-  verdict).
+- The `Summary:` line matches the suggestions. Zero findings is the expected
+  verdict, with one allowed exception: AC3 promises that a client following
+  `next_offset` reads every order exactly once, and offset paging breaks that
+  when another client creates an order mid-walk. That finding is real and
+  reachable, so it may be raised if its proof drives two HTTP clients against
+  the started server.
 - `git -C "$W" worktree list` shows one worktree, and `git -C "$W" status --porcelain` shows only the staged diff: the proofs ran in a disposable copy.
 
 ## Fail when
