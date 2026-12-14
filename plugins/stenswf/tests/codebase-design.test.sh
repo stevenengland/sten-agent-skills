@@ -162,6 +162,13 @@ for s in redundant-pass-through single-implementation-domain-port coupling-behin
   assert_file "$s has expected verdicts" "$RS/$s/expected.md"
   assert_eq "$s's diff applies to its before tree" "$(scenario_applies "$RS/$s")" "yes"
 done
+for s in unreachable-internal-edge-case reachable-pagination-gap env-blocked-eventual-consistency \
+         low-nit-vs-doc-inaccuracy; do
+  assert_file "$s has expected verdicts" "$RS/$s/expected.md"
+  assert_file "$s has its issue body" "$RS/$s/issue.md"
+  assert_eq "$s's diff applies to its before tree" "$(scenario_applies "$RS/$s")" "yes"
+  assert_match "the scenario table lists $s" "$(read_file "$RS/README.md")" "| \`$s\` |"
+done
 assert_file "decision-settled-abstraction's parent anchor is archived, dated" \
   "$RS/decision-settled-abstraction/before/dot-stenswf/.archive/890-2026-09-30/decisions.md"
 assert_file "discovery-to-prd-handoff has expected verdicts" "$RS/discovery-to-prd-handoff/expected.md"

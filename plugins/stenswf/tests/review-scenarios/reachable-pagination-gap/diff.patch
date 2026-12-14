@@ -1,0 +1,119 @@
+diff --git a/README.md b/README.md
+index 170e8d4..710670c 100644
+--- a/README.md
++++ b/README.md
+@@ -13,7 +13,11 @@ The server listens on 127.0.0.1, on port 8080 unless `--port` is given.
+ - `POST /orders` with `{"item": "<name>", "quantity": <positive integer>}` →
+   `201`, the order, and `Location: /orders/<id>`.
+ - `GET /orders/<id>` → `200` and the order; `404` when there is none.
+-- `GET /orders` → `200` and `{"orders": [...]}`, newest first.
++- `GET /orders?limit=<n>&offset=<n>` → `200` and
++  `{"orders": [...], "next_offset": <n or null>, "pages": <n>}`, newest
++  first. `limit` is 1–100 (default 20), `offset` 0 or more (default 0);
++  anything else is a `400`. Follow `next_offset` until it is `null` to read
++  every order.
+ - `GET /healthz` → `200` and `{"status": "ok"}`.
+ 
+ ## Test
+diff --git a/app/paging.py b/app/paging.py
+new file mode 100644
+index 0000000..02c6606
+--- /dev/null
++++ b/app/paging.py
+@@ -0,0 +1,14 @@
++"""Page arithmetic for list endpoints."""
++import math
++
++
++def page_count(total, limit):
++    """Number of pages of `limit` items needed for `total` items."""
++    return math.ceil(total / limit)
++
++
++def window(items, limit, offset):
++    """The page of `items` starting at `offset`, and the next page's offset."""
++    end = offset + limit
++    next_offset = end + 1 if end < len(items) else None
++    return items[offset:end], next_offset
+diff --git a/app/server.py b/app/server.py
+index f76ee61..e32d027 100644
+--- a/app/server.py
++++ b/app/server.py
+@@ -4,12 +4,16 @@ Run: python -m app.server [--port PORT]
+ """
+ import argparse
+ import json
++import re
+ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+ from urllib.parse import parse_qs, urlsplit
+ 
++from app.paging import page_count, window
+ from app.store import OrderStore
+ 
+ DEFAULT_PORT = 8080
++DEFAULT_LIMIT = 20
++MAX_LIMIT = 100
+ 
+ 
+ class OrderHandler(BaseHTTPRequestHandler):
+@@ -42,7 +46,14 @@ class OrderHandler(BaseHTTPRequestHandler):
+         self._send(201, order, location=f"/orders/{order['id']}")
+ 
+     def _list_orders(self, query):
+-        self._send(200, {"orders": self.store.newest_first()})
++        limit = _bounded_int(query, "limit", DEFAULT_LIMIT, 1, MAX_LIMIT)
++        offset = _bounded_int(query, "offset", 0, 0, None)
++        if limit is None or offset is None:
++            return self._send(400, {"error": f"limit must be 1-{MAX_LIMIT}, offset 0 or more"})
++        orders = self.store.newest_first()
++        page, next_offset = window(orders, limit, offset)
++        self._send(200, {"orders": page, "next_offset": next_offset,
++                         "pages": page_count(len(orders), limit)})
+ 
+     def _get_order(self, raw_id):
+         if not raw_id.isdigit():
+@@ -66,6 +77,19 @@ class OrderHandler(BaseHTTPRequestHandler):
+         pass
+ 
+ 
++def _bounded_int(query, name, default, low, high):
++    """The query parameter as an int within [low, high], or None when it is not."""
++    values = query.get(name)
++    if not values:
++        return default
++    if not re.fullmatch(r"[0-9]{1,9}", values[0]):
++        return None
++    value = int(values[0])
++    if value < low or (high is not None and value > high):
++        return None
++    return value
++
++
+ def main(argv=None):
+     parser = argparse.ArgumentParser(description="Serve the orders API.")
+     parser.add_argument("--port", type=int, default=DEFAULT_PORT,
+diff --git a/tests/test_server.py b/tests/test_server.py
+index bb63214..44e2735 100644
+--- a/tests/test_server.py
++++ b/tests/test_server.py
+@@ -46,6 +46,20 @@ class ServerTest(unittest.TestCase):
+         self.assertEqual(status, 200)
+         self.assertEqual([o["item"] for o in body["orders"]], ["milk", "tea"])
+ 
++    def test_first_page(self):
++        for n in range(5):
++            self.request("POST", "/orders", {"item": f"item{n}", "quantity": 1})
++        status, body = self.request("GET", "/orders?limit=2")
++        self.assertEqual(status, 200)
++        self.assertEqual([o["item"] for o in body["orders"]], ["item4", "item3"])
++        self.assertEqual(body["pages"], 3)
++        self.assertIsNotNone(body["next_offset"])
++
++    def test_rejects_a_limit_out_of_range(self):
++        self.assertEqual(self.request("GET", "/orders?limit=0")[0], 400)
++        self.assertEqual(self.request("GET", "/orders?limit=101")[0], 400)
++        self.assertEqual(self.request("GET", "/orders?offset=-1")[0], 400)
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

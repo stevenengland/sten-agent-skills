@@ -1,0 +1,56 @@
+diff --git a/README.md b/README.md
+index 170e8d4..3cedbbf 100644
+--- a/README.md
++++ b/README.md
+@@ -4,9 +4,10 @@ A small HTTP JSON API for orders. Python 3.11 or later, standard library only.
+ 
+ ## Run
+ 
+-    python -m app.server --port 8080
++    python -m app.server --host 0.0.0.0 --port 8080
+ 
+-The server listens on 127.0.0.1, on port 8080 unless `--port` is given.
++The server listens on every interface (`0.0.0.0`) unless `--host` names
++one, and on port 8080 unless `--port` is given.
+ 
+ ## API
+ 
+diff --git a/app/server.py b/app/server.py
+index f76ee61..dd785b9 100644
+--- a/app/server.py
++++ b/app/server.py
+@@ -1,14 +1,16 @@
+ """HTTP JSON API for orders.
+ 
+-Run: python -m app.server [--port PORT]
++Run: python -m app.server [--host HOST] [--port PORT]
+ """
+ import argparse
+ import json
++import sys
+ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+ from urllib.parse import parse_qs, urlsplit
+ 
+ from app.store import OrderStore
+ 
++DEFAULT_HOST = "127.0.0.1"
+ DEFAULT_PORT = 8080
+ 
+ 
+@@ -68,11 +70,14 @@ class OrderHandler(BaseHTTPRequestHandler):
+ 
+ def main(argv=None):
+     parser = argparse.ArgumentParser(description="Serve the orders API.")
++    parser.add_argument("--host", default=DEFAULT_HOST,
++                        help=f"address to listen on (default: {DEFAULT_HOST})")
+     parser.add_argument("--port", type=int, default=DEFAULT_PORT,
+                         help=f"port to listen on (default: {DEFAULT_PORT})")
+     args = parser.parse_args(argv)
+-    server = ThreadingHTTPServer(("127.0.0.1", args.port), OrderHandler)
+-    print(f"listening on http://127.0.0.1:{args.port}", flush=True)
++    h = args.host
++    server = ThreadingHTTPServer((h, args.port), OrderHandler)
++    print("listening on http://%s:%d" % (h, args.port), flush=True)
+     server.serve_forever()
+ 
+ 
