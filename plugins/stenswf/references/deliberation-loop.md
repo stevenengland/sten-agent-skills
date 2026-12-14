@@ -342,7 +342,7 @@ approval. Hence:
   by then → `cancelled`, then ASK / PARK.
 - **Wake-up:** the reviewer waits on the PR, which is quiet while A argues, so A
   replies on the thread with a `<!-- stenswf-delib: <id> -->` marker. That wakes
-  `wait_for_change` and leaves the deliberation visible on the PR. It is a
+  `wait_for_implementer` and leaves the deliberation visible on the PR. It is a
   signal, not transport — the moves stay in files.
 - **Host skill filter:** the reviewer takes only deliberations whose tension
   names `apply-loop` as the host skill, so it never answers one opened for

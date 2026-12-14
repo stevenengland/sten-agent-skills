@@ -165,6 +165,7 @@ case "\$1 \$2" in
     elif printf '%s' "\$args" | grep -q 'headRefName,headRefOid\|headRefOid,headRefName'; then
       printf '%s %s\n' "\$(cat "\$HEADREF")" "\$(cat "\$HEADOID")"
     elif printf '%s' "\$args" | grep -q 'headRefOid'; then
+      [ -f "\$WORK/head-read-fails" ] && { echo "HTTP 502" >&2; exit 1; }
       cat "\$HEADOID"
     elif printf '%s' "\$args" | grep -q 'headRefName'; then
       cat "\$HEADREF"
@@ -798,6 +799,27 @@ assert_eq "wait_for_change wakes on the convergence marker for the head" \
 signal_convergence 77 "reviewer loop: nothing more to say" "sha-older" >/dev/null
 assert_eq "a marker for another head does not wake it" \
   "$(wait_for_change 77 "sha-base" 0 1)" "timeout"
+: > "$PRCOMMENTS"
+# A failed head read proves nothing about the head: a marker for the SHA the
+# caller last saw must not be read as convergence on the current head.
+signal_convergence 77 "reviewer loop: nothing more to say" "sha-old" >/dev/null
+touch "$WORK/head-read-fails"
+assert_eq "a failed head read does not accept an old marker" \
+  "$(wait_for_change 77 "sha-old" 0 1)" "timeout"
+rm -f "$WORK/head-read-fails"
+: > "$PRCOMMENTS"
+# The reviewer's own wait never ends on a marker: a convergence left by an
+# earlier review of the same head (a restart at that SHA) must not end a
+# pass that found something. It wakes on the head or the threads only.
+signal_convergence 77 "reviewer loop: nothing more to say" "sha-base" >/dev/null
+assert_eq "wait_for_implementer ignores a convergence marker for the head" \
+  "$(wait_for_implementer 77 "sha-base" 0 1)" "timeout"
+printf '0\n' > "$PAGE0"; touch "$WORK/mutate-on-next-sweep"
+assert_eq "wait_for_implementer reports a new thread on a converged head (same-head restart)" \
+  "$(wait_for_implementer 77 "sha-base" 0 1)" "threads-changed"
+rm -f "$WORK/mutate-on-next-sweep"
+assert_eq "wait_for_implementer reports an advanced HEAD" \
+  "$(wait_for_implementer 77 "sha-stale" 0 1)" "head-advanced sha-base"
 : > "$PRCOMMENTS"
 
 # --- add_reply posts a reply body (e.g. the fixing commit SHA) ------------

@@ -786,33 +786,54 @@ _thread_digest() {
 # Block until the PR has something new to say, then print ONE line:
 #   head-advanced <sha> | converged <sha> | threads-changed | timeout
 #
-# `converged` means the reviewer's convergence marker for `since-sha`, still
-# the head, is on the PR. The marker is a plain PR comment, not a thread, so
-# without this check an implementer waiting after its last push idles to the
-# timeout every time the reviewer converges.
+# This is the implementer's wake-up. `converged` means the reviewer's
+# convergence marker for `since-sha` is on the PR and a successful head read
+# in the same poll shows `since-sha` is still the head. The marker is a
+# plain PR comment, not a thread, so without this check an implementer
+# waiting after its last push idles to the timeout every time the reviewer
+# converges. A failed head read proves nothing about the head, so it never
+# lets a marker through.
 #
-# This is the loops' wake-up. It waits on a *condition* rather than a
-# duration, so a pass never wakes to find nothing changed, and every byte
-# it polls stays inside this subprocess — the caller pays one short line
-# of context per cycle no matter how large the PR is.
+# It waits on a *condition* rather than a duration, so a pass never wakes
+# to find nothing changed, and every byte it polls stays inside this
+# subprocess — the caller pays one short line of context per cycle no
+# matter how large the PR is.
 #
 # `since-sha` is the head the caller last reviewed: if HEAD has already
 # moved past it the function returns at once rather than sleeping.
 #   wait_for_change <pr> <since-sha> [timeout-seconds] [interval-seconds]
 wait_for_change() {
-  local pr="$1" since="$2" timeout="${3:-600}" interval="${4:-20}"
+  _wait_for_pr marker "$@"
+}
+
+# The reviewer's wake-up: like `wait_for_change`, but it never reports
+# `converged`. A marker on the PR may come from an earlier review of the
+# same head (a restart at that SHA), and a reviewer that waits only after a
+# pass with findings or unhandled threads must not let it end the loop. The
+# reviewer converges only through its own zero-findings, handled-thread
+# check. Prints one line:
+#   head-advanced <sha> | threads-changed | timeout
+#   wait_for_implementer <pr> <since-sha> [timeout-seconds] [interval-seconds]
+wait_for_implementer() {
+  _wait_for_pr no-marker "$@"
+}
+
+#   _wait_for_pr marker|no-marker <pr> <since-sha> [timeout] [interval]
+_wait_for_pr() {
+  local marker="$1" pr="$2" since="$3" timeout="${4:-600}" interval="${5:-20}"
   local deadline base head digest
   deadline=$(( $(date +%s) + timeout ))
   base=$(_thread_digest "$pr")
   while :; do
-    head=$(gh pr view "$pr" --json headRefOid -q .headRefOid)
-    if [ -n "$head" ] && [ "$head" != "$since" ]; then
-      printf 'head-advanced %s\n' "$head"
-      return 0
-    fi
-    if [ -n "$since" ] && _converged_on "$pr" "$since"; then
-      printf 'converged %s\n' "$since"
-      return 0
+    if head=$(gh pr view "$pr" --json headRefOid -q .headRefOid) && [ -n "$head" ]; then
+      if [ "$head" != "$since" ]; then
+        printf 'head-advanced %s\n' "$head"
+        return 0
+      fi
+      if [ "$marker" = marker ] && _converged_on "$pr" "$since"; then
+        printf 'converged %s\n' "$since"
+        return 0
+      fi
     fi
     digest=$(_thread_digest "$pr")
     if [ "$digest" != "$base" ]; then
