@@ -233,6 +233,11 @@ reason on the relevant pre-change state** (an isolated worktree at
 the base commit, or the change stashed) **and pass on the
 implementation**. A merely green test is not evidence.
 
+When the test protects a branch of code the same change adds, there is
+no older version of that code to run: the pre-change state is the new
+code with only that branch removed or neutralised (e.g. `|| return` made
+`|| :`). Show the failure there, restore the branch, and show the pass.
+
 This recovers from a missed RED step. It never replaces writing the
 test first.
 
