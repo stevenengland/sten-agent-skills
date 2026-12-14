@@ -137,6 +137,13 @@ Dev-only. Not packaged for end users.
 - [`review-scenarios/`](review-scenarios/README.md) — sample diffs with the
   verdict a good reviewer should reach. Not part of the bash suite: run them
   by hand, per their README, whenever the reviewer instructions change.
+- [`harness/`](harness/README.md) — a manual acceptance tool for full-run
+  dry runs: a fake `gh` with a fail-closed routing shim, a local bare remote
+  and clone, a frozen plugin copy, plus `merge.sh`, `capture.sh` and
+  acceptance fixtures (`fixtures.sh`). Not a per-commit test and not part of
+  the bash suite: build it with `setup.sh <dir>` and check it with its own
+  `selftest.sh`. [`harness/GAP-CHECK.md`](harness/GAP-CHECK.md) maps the
+  skills' `gh` calls to the fake.
 - [`fixtures/`](fixtures/) — hand-authored issue bodies exercising the
   front-matter parser (`references/extractors.md`) and the
   route-selection gates in `plan-light`, `ship-light`, `plan`,
