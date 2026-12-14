@@ -18,15 +18,16 @@ the run ID and opens `.stenswf/_runs/<run>/state.md`; a replacement worker
 takes `Run ID:` from its prompt and [recovers](coordination-recovery.md)
 first. At each phase boundary: `run_phase <run> <phase> [<issue>]`, where
 `<phase>` is the same token the [heartbeat](#heartbeat) carries (`phase4`,
-`step-3`). Each external effect (a push, a PR, a PR body edit, an issue, and every
-`gh issue comment` or `gh issue close` a skill names) runs at its phase as
-`run_effect <run> <type> <key> <arg>...`, which records it and runs
-its [registered handler](coordination-recovery.md#replay-policy) (none: it is
+`step-3`). Each external effect (a push, a PR, a PR body edit, an issue, and
+every `gh issue comment` or `gh issue close` a skill names) runs at its phase
+as `run_effect <run> <type> <key> <arg>...`, which records it and runs its
+[registered handler](coordination-recovery.md#replay-policy) (none: it is
 refused), so a replacement replays it by handler rather than by inspection.
 It prints what the handler prints, such as a new issue's URL, and reports
 `acted: <id>` (`present: <id>` when the effect already exists) on stderr.
-Before its final line the skill runs `run_close <run>`, which records phase
-`done` and fails, naming them, while any checkpoint is not applied.
+Before its final line a finished skill runs `run_close <run>`, which records
+phase `done` and fails, naming them, while any checkpoint is not applied; a
+turn that ends waiting for an answer, or `PARKED`, leaves the run open.
 
 ## DECISION_NEEDED in a coordinated run
 
