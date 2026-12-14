@@ -11,7 +11,7 @@ Let the operator choose the address the server listens on.
 
 - [ ] (behavior) `--host <address>` makes the server listen on that address;
   without it the server keeps listening on `127.0.0.1`.
-- [ ] `--help` and the README document `--host` and its default.
+- [ ] (structural) `--help` and the README document `--host` and its default.
 
 ## Blocked by
 

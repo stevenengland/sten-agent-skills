@@ -14,7 +14,7 @@ and follows `next_offset` to read the rest.
   orders starting at `offset`, newest first, with `next_offset` and `pages`.
 - [ ] (behavior) `limit` is 1–100 (default 20) and `offset` is 0 or more
   (default 0); any other value is a `400`.
-- [ ] The README documents the parameters.
+- [ ] (structural) The README documents the parameters.
 
 ## Blocked by
 

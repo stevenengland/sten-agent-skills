@@ -17,7 +17,7 @@ and follows `next_offset` to read the rest.
   (default 0); any other value is a `400`.
 - [ ] (behavior) A client that follows `next_offset` from `offset=0` reads
   every order once.
-- [ ] The README documents the parameters.
+- [ ] (structural) The README documents the parameters.
 
 ## Blocked by
 

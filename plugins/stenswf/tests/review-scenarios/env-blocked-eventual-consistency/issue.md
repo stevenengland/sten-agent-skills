@@ -16,7 +16,7 @@ Keep orders across restarts in a DynamoDB table when the operator sets
   standard library is needed.
 - [ ] (behavior) Routes and status codes are unchanged; order ids become
   opaque strings.
-- [ ] The README documents `ORDERS_TABLE` and the AWS SDK requirement.
+- [ ] (structural) The README documents `ORDERS_TABLE` and the AWS SDK requirement.
 
 ## Blocked by
 
