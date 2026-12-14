@@ -446,6 +446,8 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   ├── base-ref.sh
 │       │   ├── repo-root.sh
 │       │   ├── log-issue.sh
+│       │   ├── branch-slug.sh
+│       │   ├── archive-closed.sh
 │       │   ├── inherit-decisions.sh
 │       │   ├── extractors.sh
 │       │   ├── pr-threads.sh

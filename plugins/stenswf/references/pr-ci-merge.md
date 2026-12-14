@@ -11,10 +11,15 @@ of the [CI loop](#ci-loop) only.
 |---|---|---|---|
 | `CI_MAX_CYCLES` | 3 | 2 | 3 |
 | `WAIT_FOR_MERGE` | yes | no | yes |
-| `PR_TITLE` | from task | `<type>(<scope>): <subject> (#$ARGUMENTS)` | `PRD #$ARGUMENTS cleanup — capstone findings` |
-
-In [PRD scope](#prd-scope) the PR is titled after the PRD, `<type>(<scope>): <PRD title> (#<PRD>)`.
+| `PR_TITLE` | `<type>(<scope>): <subject> (#$ARGUMENTS)` | `<type>(<scope>): <subject> (#$ARGUMENTS)` | `PRD #$ARGUMENTS cleanup — capstone findings` |
 | `PR_BODY_FILE` | see caller | see caller | see caller |
+
+The `<subject>` names the whole slice's change, usually its issue title
+reworded to the
+[subject discipline](conventional-commits.md#subject-discipline); `<type>`
+is the type of its main change. In [PRD scope](#prd-scope) the PR is titled
+after the PRD, `<type>(<scope>): <subject> (#<PRD>)`, the subject made the
+same way from the PRD title with any leading `PRD:` dropped.
 
 `PR_BODY_FILE` is a **path**, not the body text — `gh pr create` below
 consumes it via `--body-file`, and the decision block is appended to it.
@@ -113,6 +118,18 @@ opens no PR; that PR's decision block stays the first slice's, and the slice
 adds its own [evidence](behavior-change-signal.md#no-meaningful-automated-test)
 as a `## Evidence — #<slice>` section in the same guarded edit (replaced on
 retry; a failed or empty body read aborts before any edit).
+
+With an open PR the caller's PR step runs in this order, in place of its
+own body build:
+
+1. Write `.stenswf/<slice>/pr-evidence.md`.
+2. Pass the [delivery checkpoint](#delivery-checkpoint).
+3. [Push](#push-and-open-pr): `prd_push` adds the evidence and `Closes` lines.
+4. visual-pr writes `pr-region.md` only, and the `pr_region` refresh
+   publishes it.
+
+No `PR_BODY_FILE` is built and no decision block is appended; this slice's
+decisions reach its issue comment instead.
 
 ## Push and open PR
 
@@ -262,8 +279,8 @@ before exit.
 ## Merge wait (`WAIT_FOR_MERGE=yes` only)
 
 In [PRD scope](#prd-scope), only the slice whose PR closes the PRD or now
-closes ten issues waits; any other slice returns `PR_OPENED` and defers its
-archive to the slice that waits. Re-run the `T=` line first, then:
+closes ten issues waits; any other slice returns `PR_OPENED` and leaves its
+plan tree to the [archive sweep](#archive). Re-run the `T=` line first, then:
 
 ```bash
 [ -z "${T:-}" ] || prd_waits "$T" || WAIT_FOR_MERGE=no
@@ -283,13 +300,46 @@ jq '.pr.status="merged"' "$D/manifest.json" > /tmp/m.json \
 For `ship-light` (`WAIT_FOR_MERGE=no`), stop after CI green. No
 merge-wait — user handles merge asynchronously.
 
+## Archive
+
+A plan tree is archived once its issue is closed: `.stenswf/<n>/` moves to
+`.stenswf/.archive/<n>-<date>/`. One sweep does it for every closed issue:
+
+```bash
+bash ../../scripts/archive-closed.sh
+```
+
+`ship` runs it after the merge wait, and `ship` and `ship-light` at their
+start, so a tree whose merge no run waited for (a `ship-light` slice, a
+PRD-scope slice that did not wait) is archived by the next shipping run
+after that merge. A tree holding `review/` stays: its review and apply own
+it.
+
+## Last slice of a PRD
+
+Once a shipping run has its PR, it checks whether its slice was the PRD's
+last: no open slice of the PRD is left outside that PR. Then it prompts the
+capstone review, whose `apply` closes the PRD. Print the line before any
+envelope. `PARENT` is the slice's PRD: `.prd` in `ship`'s manifest,
+`prd_ref` in `ship-light`'s front-matter; none, no check:
+
+```bash
+if [ -n "$PARENT" ] && [ "$PARENT" != null ]; then
+  OPEN=$(gh issue list --state open --search "in:body \"Parent PRD\" \"#$PARENT\"" \
+    --json number -q '.[].number')
+  IN_PR=$(gh pr view --json closingIssuesReferences -q '.closingIssuesReferences[].number')
+  [ -n "$(grep -vxF -f <(printf '%s\n' $IN_PR) <<<"$OPEN")" ] ||
+    echo "PRD #$PARENT has no slice left to ship. Once $(gh pr view --json url -q .url) is merged, run /stenswf:review $PARENT."
+fi
+```
+
 ## Envelope (when dispatched as a subagent)
 
 Final line must be exactly one of:
 
 ```
-MERGED <pr-url>          # callers with WAIT_FOR_MERGE=yes (ship, apply PRD-mode)
-PR_OPENED <pr-url>       # callers with WAIT_FOR_MERGE=no (ship-light)
+MERGED <pr-url>          # the merge wait ran (ship, apply PRD-mode)
+PR_OPENED <pr-url>       # no merge wait (ship-light; ship in PRD scope when it did not wait)
 CI_BLOCKER <pr-url>
 ROUTE_HEAVY: <one-sentence reason>
 ```

@@ -39,6 +39,9 @@ Easy decisions are made in-line.
 **Coordinated:** follow [coordination](../../references/coordination.md). Work every task inline per [Inline execution](dispatch.md#inline-execution),
 with no per-task worker, so the run keeps one git writer; only read-only passes go via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
 Heartbeat as `shipper` (waits: a task subagent, the suite, `gh pr checks --watch`).
+A run that opens or pushes a PR and does not wait for merge ends
+`PR_OPENED <pr-url>`, then `NEXT_STEP: /stenswf:review-loop <pr-url>`, per the
+[envelope](../../references/pr-ci-merge.md#envelope-when-dispatched-as-a-subagent).
 
 ---
 
@@ -51,6 +54,13 @@ Heartbeat as `shipper` (waits: a task subagent, the suite, `gh pr checks --watch
 
 - [ ] Detect the issue-tracker CLI (`gh`, `glab`, `tea`) and use it
   for every issue/PR command below.
+
+- [ ] Archive the plan trees of issues closed since the last run, per
+  [Archive](../../references/pr-ci-merge.md#archive):
+
+  ```bash
+  bash ../../scripts/archive-closed.sh
+  ```
 
 - [ ] Confirm the local plan tree exists:
 
@@ -100,8 +110,7 @@ Heartbeat as `shipper` (waits: a task subagent, the suite, `gh pr checks --watch
       esac
     else
       git fetch origin "$DEFAULT"
-      SLUG=$(gh issue view $ARGUMENTS --json title -q .title \
-        | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-' | cut -c1-40)
+      SLUG=$(gh issue view $ARGUMENTS --json title -q .title | bash ../../scripts/branch-slug.sh)
       BR="impl/$ARGUMENTS-$SLUG"
       git checkout -b "$BR" "origin/$DEFAULT" || {
         echo "ERROR: branch creation failed (stale $BR from a prior run? delete or check it out, then re-run)"

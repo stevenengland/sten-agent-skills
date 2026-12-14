@@ -150,6 +150,10 @@ Run the shared PR+CI+merge procedure with `CI_MAX_CYCLES=3` and
 [CI mode](../../references/pr-ci-merge.md#ci-mode). Full recipe:
 [../../references/pr-ci-merge.md](../../references/pr-ci-merge.md).
 
+With an open [PRD-scope](../../references/pr-ci-merge.md#prd-scope) PR
+(`.pr` set in `T`), follow its open-PR order instead of the body and
+decision-block steps below.
+
 **PR body — built by `visual-pr`.** Write the evidence sections to
 `.stenswf/$ARGUMENTS/pr-evidence.md`, omitting any that would be empty
 (create the file even when both are; empty evidence is skipped):
@@ -206,30 +210,31 @@ wrap-up would go stale the moment an entry is superseded. Run it either
 side of the archive below — the script resolves the anchor
 live-or-archived.
 
-Archive the local plan tree, unless the
-[merge wait](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only) was
-deferred (then skip to the feedback ping), with every other slice the PR closes:
+Read the parent PRD before the archive moves the manifest:
+
+```bash
+PARENT=$(jq -r '.prd // empty' ".stenswf/$ARGUMENTS/manifest.json")
+```
+
+Archive the local plan tree, then sweep every other closed one, per
+[Archive](../../references/pr-ci-merge.md#archive). When the
+[merge wait](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only)
+was deferred, skip this block: a later sweep archives the tree after the merge.
 
 ```bash
 DATE=$(date +%Y-%m-%d)
 mkdir -p .stenswf/.archive
 mv ".stenswf/$ARGUMENTS" ".stenswf/.archive/$ARGUMENTS-$DATE"
-for n in $(gh pr view --json closingIssuesReferences -q '.closingIssuesReferences[].number'); do
-  [ ! -f ".stenswf/$n/manifest.json" ] || mv ".stenswf/$n" ".stenswf/.archive/$n-$DATE"; done
+bash ../../scripts/archive-closed.sh
 ```
 
-If this was the last open slice of a parent PRD:
-
-```bash
-PARENT=$(jq -r .prd ".stenswf/.archive/$ARGUMENTS-$DATE/manifest.json")
-OPEN=$(gh issue list --state open \
-  --search "in:body \"Parent PRD\" \"#$PARENT\"" --json number -q 'length')
-if [ "$OPEN" = "0" ]; then
-  echo "All slices of PRD #$PARENT shipped. Run /stenswf:review $PARENT."
-fi
-```
+Run the [last-slice check](../../references/pr-ci-merge.md#last-slice-of-a-prd)
+with that `PARENT`, deferred merge wait or not.
 
 Emit the feedback boundary ping per
 [../../references/feedback-session.md](../../references/feedback-session.md).
 
-Tell the user the issue shipped and where the archive lives.
+Tell the user the issue shipped and where the archive lives, or, when the
+merge wait was deferred, that the PR is open. End with the
+[envelope](../../references/pr-ci-merge.md#envelope-when-dispatched-as-a-subagent)
+(coordinated: as [SKILL.md](SKILL.md) says).

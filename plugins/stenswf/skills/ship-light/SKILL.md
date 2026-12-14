@@ -196,6 +196,13 @@ fires `behavior_change_override`.
 
   If content is `None — slice-local decisions only.`, no cross-cutting
   conventions — proceed normally.
+- Archive the plan trees of issues closed since the last run, per
+  [Archive](../../references/pr-ci-merge.md#archive):
+
+  ```bash
+  bash ../../scripts/archive-closed.sh
+  ```
+
 - Load exactly: `tdd`, `clean-code`, `lint-escape`.
 - Branch off default (portable across branch names):
 
@@ -205,8 +212,7 @@ fires `behavior_change_override`.
   DEFAULT=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)
   [ -n "$DEFAULT" ] || { echo "ROUTE_HEAVY: could not resolve default branch"; exit 1; }
   git fetch origin "$DEFAULT"
-  SLUG=$(gh issue view $ARGUMENTS --json title -q .title \
-    | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-' | cut -c1-40)
+  SLUG=$(gh issue view $ARGUMENTS --json title -q .title | bash ../../scripts/branch-slug.sh)
   BR="impl/$ARGUMENTS-$SLUG"
   git checkout -b "$BR" "origin/$DEFAULT" || {
     echo "ROUTE_HEAVY: branch creation failed (likely stale $BR from prior run; delete it or check it out manually, then re-run)"
@@ -272,9 +278,16 @@ Per-AC gate based on the tag:
   [Structural completion](../../references/behavior-change-signal.md#structural-completion).
   Commit.
 
+**ACs that share one implementation.** When one piece of code meets
+several `(behavior)` ACs (a current plan-light task groups them, or the
+code shows it), take them as one step: write each AC's failing test and
+see each fail for its own reason, then one minimal implementation, one
+commit. Otherwise one step per AC. Grouping moves only the commit
+boundary; each AC still needs its own completion evidence.
+
 Every per-AC commit passes the
 [before-commit checkpoint](../../references/behavior-change-signal.md#verification-checkpoints).
-For each AC in order, follow the gate above. Names, shapes, layouts
+For each AC, or group, in order, follow the gate above. Names, shapes, layouts
 match `## Conventions (from PRD)` verbatim — on conflict, stop and
 hand off to `/stenswf:plan` + `/stenswf:ship`. Log
 `contract_violation` if the conflict was discovered late.
@@ -289,7 +302,13 @@ git commit -m "<type>(<scope>): <imperative subject>" \
 ```
 
 `type`: `feat|fix|refactor|perf|docs|test|chore|build|ci`. Subject
-lower-case, no period, ≤72 chars. Apply `lint-escape` if blocked. No squash.
+lower-case, no period, ≤72 chars. Apply `lint-escape` if blocked. No squash;
+amend only a commit not yet pushed
+([rule](../../references/conventional-commits.md#why-no-squashing)). A commit
+that removes or replaces a test carries its one-line justification
+([coverage invariant](../../references/behavior-change-signal.md#coverage-invariant))
+as an extra `-m "<justification>"` between the subject and the `Refs:`
+paragraph.
 
 `$DEC` carries the decisions this branch has not recorded yet — the first
 commit takes the whole `plan-light` backlog, later ones only what was added
@@ -361,9 +380,12 @@ per-AC gate. Commit only when something is staged:
 ```bash
 git add <every intended path, new files included>
 DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ARGUMENTS")
-git commit -m "refactor(<scope>): self-critique pass" \
+git commit -m "<type>(<scope>): <what the pass changed>" \
            -m "$(printf 'Refs: #%s\n%s' "$ARGUMENTS" "$DEC")"
 ```
+
+`<type>` is what the pass changed: usually `refactor`, `docs` or `test` when
+it touched only those.
 
 If the rubberduck rejected a concrete alternative, append one
 `decision` entry (source `ship-light`) to
@@ -421,6 +443,10 @@ EOF
 fi
 ```
 
+With an open [PRD-scope](../../references/pr-ci-merge.md#prd-scope) PR
+(`.pr` set in `T`), follow its open-PR order instead of the body and
+decision-block steps below.
+
 **Build the PR body with `visual-pr`.** Write this run's evidence to
 `.stenswf/$ARGUMENTS/pr-evidence.md` using [pr-body.md](pr-body.md) —
 verbatim, no brevity compression. Then Load `visual-pr` in body-only mode
@@ -476,9 +502,13 @@ bash ../../scripts/publish-decisions.sh issue "$ARGUMENTS"
 Upserts the issue's single decisions comment — creating it, or updating
 the one `plan-light` already posted. Empty anchor → nothing posted.
 
-Unlike `ship`, `ship-light` neither archives the plan tree nor waits for
-merge, so without this a rejected alternative lives only in a gitignored
-file on one machine. The PR body block (Phase 4) covers the review
+Then run the [last-slice check](../../references/pr-ci-merge.md#last-slice-of-a-prd)
+with `PARENT=$(get_fm prd_ref /tmp/slice-$ARGUMENTS.md)`.
+
+Unlike `ship`, `ship-light` does not wait for merge, so its plan tree stays
+until a later [archive sweep](../../references/pr-ci-merge.md#archive), and
+without this a rejected alternative lives only in a gitignored file on one
+machine. The PR body block (Phase 4) covers the review
 window; the comment covers the issue after the branch is gone.
 
 ## Out of scope (deliberate)

@@ -4,6 +4,11 @@
 #
 # Usage:
 #   log-issue.sh <category> <summary> [evidence]
+#   log-issue.sh --ping <since>
+#
+# --ping prints the boundary ping of references/feedback-session.md: the
+# entries of this skill and issue logged at or after <since> (UTC,
+# %Y-%m-%dT%H:%M:%SZ), in any day log; nothing when there are none.
 #
 # Env (optional, set by the caller):
 #   STENSWF_SKILL        — current skill name (e.g. ship-light). Default: "unknown".
@@ -17,6 +22,26 @@
 set -eu
 
 . "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" && cd "$STENSWF_TOP" || exit 1
+DIR=".stenswf/_feedback"
+
+# Entries of this session: same skill and issue, logged since <since>. The
+# day logs are shared, so a line count would take in a peer's entries.
+ping() {
+  local n
+  n=$(cat "$DIR"/*.jsonl 2>/dev/null | jq -R --arg since "$1" \
+      --arg skill "${STENSWF_SKILL:-unknown}" --arg issue "${STENSWF_ISSUE:-}" '
+    fromjson? | select(.ts >= $since and .skill == $skill
+      and ((.issue // "") | tostring) == $issue) | 1' | wc -l | tr -d ' ')
+  [ "${n:-0}" -eq 0 ] ||
+    echo "stenswf: $n workflow issues reported this session — see $DIR/"
+}
+
+if [ "${1:-}" = "--ping" ]; then
+  [ -n "${2:-}" ] || { echo "usage: log-issue.sh --ping <since>" >&2; exit 2; }
+  ping "$2"
+  exit 0
+fi
+
 CATEGORY="${1:-}"
 SUMMARY="${2:-}"
 EVIDENCE="${3:-}"
@@ -36,7 +61,6 @@ esac
 
 DATE_UTC=$(date -u +%Y-%m-%d)
 TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-DIR=".stenswf/_feedback"
 mkdir -p "$DIR"
 LOG="$DIR/$DATE_UTC.jsonl"
 
