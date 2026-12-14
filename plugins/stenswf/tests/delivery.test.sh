@@ -4,6 +4,9 @@
 # 1. scripts/branch-slug.sh, the slug of impl/<n>-<slug>. It was
 #    `tr | cut -c1-40`, which cut words in half and kept every dash:
 #    `impl/8-35-archive-stale-folders-with---archive-` (#86 K32).
+# 2. scripts/archive-closed.sh, the archive sweep. The archive waited for a
+#    merge that only heavy ship watches, so in PRD scope with lite later
+#    slices no run archived anything (#86 K3).
 #
 # Run: bash plugins/stenswf/tests/delivery.test.sh
 set -uo pipefail
@@ -39,6 +42,50 @@ for f in skills/ship/SKILL.md skills/ship-light/SKILL.md; do
   assert_match "$f names the branch with branch-slug.sh" "$body" "bash ../../scripts/branch-slug.sh"
   assert_nomatch "$f has no inline slug cut" "$body" "cut -c1-40"
 done
+
+# --- 2. archive-closed.sh ----------------------------------------------------------
+SWEEP="$HERE/../scripts/archive-closed.sh"
+WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
+mkdir -p "$WORK/bin"
+cat > "$WORK/bin/gh" <<'GH'
+#!/usr/bin/env bash
+# gh issue view <n> --json state -q .state, from "<n> <STATE>" lines in $GH_STATES.
+[ "$1 $2" = "issue view" ] || { echo "fake gh: unexpected $*" >&2; exit 64; }
+s=$(awk -v n="$3" '$1 == n { print $2 }' "$GH_STATES")
+[ -n "$s" ] || { echo "could not resolve issue $3" >&2; exit 1; }
+echo "$s"
+GH
+chmod +x "$WORK/bin/gh"
+export GH_STATES="$WORK/states"
+printf '1 CLOSED\n2 OPEN\n3 CLOSED\n4 CLOSED\n6 CLOSED\n' > "$GH_STATES"
+R="$WORK/repo"; git init -q "$R"; mkdir -p "$R/sub"
+for n in 1 2 3 4 5 6; do mkdir -p "$R/.stenswf/$n"; echo "$n" > "$R/.stenswf/$n/manifest.json"; done
+mkdir -p "$R/.stenswf/3/review" "$R/.stenswf/_feedback" "$R/.stenswf/_runs"
+DATE=$(date +%Y-%m-%d)
+mkdir -p "$R/.stenswf/.archive/6-$DATE"
+OUT=$(cd "$R/sub" && PATH="$WORK/bin:$PATH" bash "$SWEEP" 2>"$WORK/err"); RC=$?
+assert_eq "the sweep succeeds when some issues cannot be read" "$RC" "0"
+assert_file "a closed issue's tree moves to the dated archive" "$R/.stenswf/.archive/1-$DATE/manifest.json"
+assert_match "and the move is reported" "$OUT" "archived #1 → .stenswf/.archive/1-$DATE"
+assert_file "an open issue's tree stays" "$R/.stenswf/2/manifest.json"
+assert_file "a closed issue under review stays (its review and apply own it)" "$R/.stenswf/3/manifest.json"
+assert_file "another closed issue moves too" "$R/.stenswf/.archive/4-$DATE/manifest.json"
+assert_file "an unreadable issue's tree stays" "$R/.stenswf/5/manifest.json"
+assert_match "and the sweep says why" "$(cat "$WORK/err")" "#5"
+assert_file "an existing archive is never overwritten" "$R/.stenswf/6/manifest.json"
+assert_match "and the sweep says so" "$(cat "$WORK/err")" "#6"
+assert_eq "state folders are left alone" "$(cd "$R/.stenswf" && ls -d _feedback _runs | tr '\n' ' ')" "_feedback _runs "
+OUT=$(cd "$R" && PATH="$WORK/bin:$PATH" bash "$SWEEP" 2>&1)
+assert_nomatch "a second sweep moves nothing again" "$OUT" "archived"
+OUT=$(cd "$WORK" && rm -rf "$WORK/empty" && git init -q "$WORK/empty" && cd "$WORK/empty" && PATH="$WORK/bin:$PATH" bash "$SWEEP" 2>&1); RC=$?
+assert_eq "no .stenswf/ at all: nothing to do" "$RC:$OUT" "0:"
+
+# Every shipper sweeps, so a tree whose merge no run waited for is archived.
+for f in skills/ship/SKILL.md skills/ship/post-dispatch.md skills/ship-light/SKILL.md; do
+  assert_match "$f runs the archive sweep" "$(cat "$HERE/../$f")" "bash ../../scripts/archive-closed.sh"
+done
+assert_nomatch "no slice defers its archive to a slice that may never wait" \
+  "$(cat "$HERE/../references/pr-ci-merge.md")" "the slice that waits"
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

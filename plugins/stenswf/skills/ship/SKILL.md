@@ -52,6 +52,13 @@ Heartbeat as `shipper` (waits: a task subagent, the suite, `gh pr checks --watch
 - [ ] Detect the issue-tracker CLI (`gh`, `glab`, `tea`) and use it
   for every issue/PR command below.
 
+- [ ] Archive the plan trees of issues closed since the last run, per
+  [Archive](../../references/pr-ci-merge.md#archive):
+
+  ```bash
+  bash ../../scripts/archive-closed.sh
+  ```
+
 - [ ] Confirm the local plan tree exists:
 
   ```bash

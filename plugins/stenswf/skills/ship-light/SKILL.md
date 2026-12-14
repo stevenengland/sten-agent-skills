@@ -196,6 +196,13 @@ fires `behavior_change_override`.
 
   If content is `None — slice-local decisions only.`, no cross-cutting
   conventions — proceed normally.
+- Archive the plan trees of issues closed since the last run, per
+  [Archive](../../references/pr-ci-merge.md#archive):
+
+  ```bash
+  bash ../../scripts/archive-closed.sh
+  ```
+
 - Load exactly: `tdd`, `clean-code`, `lint-escape`.
 - Branch off default (portable across branch names):
 
@@ -475,9 +482,10 @@ bash ../../scripts/publish-decisions.sh issue "$ARGUMENTS"
 Upserts the issue's single decisions comment — creating it, or updating
 the one `plan-light` already posted. Empty anchor → nothing posted.
 
-Unlike `ship`, `ship-light` neither archives the plan tree nor waits for
-merge, so without this a rejected alternative lives only in a gitignored
-file on one machine. The PR body block (Phase 4) covers the review
+Unlike `ship`, `ship-light` does not wait for merge, so its plan tree stays
+until a later [archive sweep](../../references/pr-ci-merge.md#archive), and
+without this a rejected alternative lives only in a gitignored file on one
+machine. The PR body block (Phase 4) covers the review
 window; the comment covers the issue after the branch is gone.
 
 ## Out of scope (deliberate)

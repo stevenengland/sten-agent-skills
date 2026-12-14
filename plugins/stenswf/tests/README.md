@@ -28,7 +28,7 @@ Dev-only. Not packaged for end users.
 - [`heartbeat.test.sh`](heartbeat.test.sh) — the per-role heartbeat line.
 - [`repo-root.test.sh`](repo-root.test.sh) — scripts called from anywhere in the repo, or outside git.
 - [`dispatch.test.sh`](dispatch.test.sh) — dispatch directories and the wait-all check.
-- [`delivery.test.sh`](delivery.test.sh) — shipping scripts: the branch slug.
+- [`delivery.test.sh`](delivery.test.sh) — shipping scripts: the branch slug and the archive sweep.
 - [`log-issue.test.sh`](log-issue.test.sh) — the feedback boundary ping counts only its own session's entries.
 - [`coordination.test.sh`](coordination.test.sh) — structural guards for coordinated runs.
 - Read-only skills under a coordinator — checked by [`scenarios/coordinated-runs.md`](scenarios/coordinated-runs.md), not a shell test.

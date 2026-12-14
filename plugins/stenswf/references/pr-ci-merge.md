@@ -262,8 +262,8 @@ before exit.
 ## Merge wait (`WAIT_FOR_MERGE=yes` only)
 
 In [PRD scope](#prd-scope), only the slice whose PR closes the PRD or now
-closes ten issues waits; any other slice returns `PR_OPENED` and defers its
-archive to the slice that waits. Re-run the `T=` line first, then:
+closes ten issues waits; any other slice returns `PR_OPENED` and leaves its
+plan tree to the [archive sweep](#archive). Re-run the `T=` line first, then:
 
 ```bash
 [ -z "${T:-}" ] || prd_waits "$T" || WAIT_FOR_MERGE=no
@@ -282,6 +282,21 @@ jq '.pr.status="merged"' "$D/manifest.json" > /tmp/m.json \
 
 For `ship-light` (`WAIT_FOR_MERGE=no`), stop after CI green. No
 merge-wait — user handles merge asynchronously.
+
+## Archive
+
+A plan tree is archived once its issue is closed: `.stenswf/<n>/` moves to
+`.stenswf/.archive/<n>-<date>/`. One sweep does it for every closed issue:
+
+```bash
+bash ../../scripts/archive-closed.sh
+```
+
+`ship` runs it after the merge wait, and `ship` and `ship-light` at their
+start, so a tree whose merge no run waited for (a `ship-light` slice, a
+PRD-scope slice that did not wait) is archived by the next shipping run
+after that merge. A tree holding `review/` stays: its review and apply own
+it.
 
 ## Envelope (when dispatched as a subagent)
 
