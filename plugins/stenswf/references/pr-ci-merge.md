@@ -318,20 +318,22 @@ it.
 ## Last slice of a PRD
 
 Once a shipping run has its PR, it checks whether its slice was the PRD's
-last: no open slice of the PRD is left outside that PR. Then it prompts the
-capstone review, whose `apply` closes the PRD. Print the line before any
-envelope. `PARENT` is the slice's PRD: `.prd` in `ship`'s manifest,
-`prd_ref` in `ship-light`'s front-matter; none, no check:
+last: no open sub-issue of the PRD is left outside the PR's closing
+references. Then it prompts the capstone review, whose `apply` closes the
+PRD. Print the line before any envelope. `PARENT` is the slice's PRD: `.prd`
+in `ship`'s manifest, `prd_ref` in `ship-light`'s front-matter; none, no
+check:
 
 ```bash
-if [ -n "$PARENT" ] && [ "$PARENT" != null ]; then
-  OPEN=$(gh issue list --state open --search "in:body \"Parent PRD\" \"#$PARENT\"" \
-    --json number -q '.[].number')
-  IN_PR=$(gh pr view --json closingIssuesReferences -q '.closingIssuesReferences[].number')
-  [ -n "$(grep -vxF -f <(printf '%s\n' $IN_PR) <<<"$OPEN")" ] ||
-    echo "PRD #$PARENT has no slice left to ship. Once $(gh pr view --json url -q .url) is merged, run /stenswf:review $PARENT."
-fi
+source ../../scripts/pr-threads.sh
+last_slice_hint "$PARENT" "$ARGUMENTS" || true
 ```
+
+`last_slice_hint` (`../../scripts/pr-threads.sh`) reads the PRD's
+sub-issues, every page, as `prd_target` does. When it cannot know the
+membership (a failed lookup, a PRD without sub-issues, or this slice missing
+from them) it prints a diagnostic instead of the prompt; pass it on to the
+user as it is. A slice still left prints nothing.
 
 ## Envelope (when dispatched as a subagent)
 

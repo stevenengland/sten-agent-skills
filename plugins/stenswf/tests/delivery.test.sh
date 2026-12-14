@@ -91,8 +91,13 @@ assert_nomatch "no slice defers its archive to a slice that may never wait" \
 for f in skills/ship/post-dispatch.md skills/ship-light/SKILL.md; do
   assert_match "$f runs the last-slice check" "$(cat "$HERE/../$f")" "pr-ci-merge.md#last-slice-of-a-prd"
 done
-assert_match "the last-slice check prompts the PRD review" \
-  "$(between '^## Last slice of a PRD' "$HERE/../references/pr-ci-merge.md" '^## ')" 'run /stenswf:review $PARENT'
+# Its logic is last_slice_hint in scripts/pr-threads.sh, tested by behaviour in
+# pr-threads.test.sh (a sibling left, all covered, failed lookups); the
+# reference calls it rather than an inline search that read "unknown" as
+# "none left" (PR #88 review).
+LAST=$(between '^## Last slice of a PRD' "$HERE/../references/pr-ci-merge.md" '^## ')
+assert_match "the last-slice check runs last_slice_hint" "$LAST" 'last_slice_hint "$PARENT" "$ARGUMENTS"'
+assert_nomatch "and no inline issue search" "$LAST" "gh issue list"
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

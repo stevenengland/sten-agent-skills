@@ -199,8 +199,7 @@ prd_target() {
   fi
   base="impl/$prd-$(gh api "repos/{owner}/{repo}/issues/$prd" -q .title \
     | bash "$(dirname -- "${BASH_SOURCE[0]}")/branch-slug.sh")" || return 1
-  subs=$(gh api --paginate "repos/{owner}/{repo}/issues/$prd/sub_issues" \
-    --jq '.[] | "\(.number) \(.state)"') || return 1
+  subs=$(_sub_issues "$prd") || return 1
   def=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name) || return 1
   prs=$(gh pr list --state open --limit 200 \
     --json number,headRefName,baseRefName,closingIssuesReferences) || return 1
@@ -248,6 +247,39 @@ prd_target() {
   jq -nc --argjson prd "$prd" --arg br "$br" --arg pr "$pr" --arg c "$closes" \
     '{prd: $prd, branch: $br, pr: ($pr | if . == "" then null else tonumber end),
       closes: ($c | split(" ") | map(select(. != "") | tonumber))}'
+}
+
+# A parent's sub-issues, every page, one "<number> <state>" per line.
+# Internal helper.
+_sub_issues() {
+  gh api --paginate "repos/{owner}/{repo}/issues/$1/sub_issues" \
+    --jq '.[] | "\(.number) \(.state)"'
+}
+
+# last_slice_hint <prd> <slice> [<pr>]: print the capstone-review prompt when
+# no open sub-issue of <prd> is left outside the PR's closing references (PR
+# default: the current branch's), per ../references/pr-ci-merge.md#last-slice-of-a-prd.
+# A slice left prints nothing. Membership must be known: a failed lookup, a
+# PRD without sub-issues or a <slice> missing from them prints a diagnostic on
+# stderr instead, and returns 1. No PRD (empty or null), nothing to check.
+last_slice_hint() {
+  local prd=$1 slice=$2 pr=${3:-} subs in left url
+  case $prd in ''|null) return 0 ;; esac
+  subs=$(_sub_issues "$prd") || { _slices_unknown "$prd" "its sub-issues could not be read"; return 1; }
+  [ -n "$subs" ] || { _slices_unknown "$prd" "it has no sub-issues"; return 1; }
+  awk '{ print $1 }' <<<"$subs" | grep -qx -- "$slice" \
+    || { _slices_unknown "$prd" "slice #$slice is not among its sub-issues"; return 1; }
+  in=$(gh pr view ${pr:+"$pr"} --json closingIssuesReferences -q '.closingIssuesReferences[].number') \
+    || { _slices_unknown "$prd" "the PR's closing references could not be read"; return 1; }
+  left=$(awk '$2 == "open" { print $1 }' <<<"$subs" | grep -vxF -f <(printf '%s\n' $in))
+  [ -z "$left" ] || return 0
+  url=$(gh pr view ${pr:+"$pr"} --json url -q .url) || url="the PR"
+  printf 'PRD #%s has no slice left to ship. Once %s is merged, run /stenswf:review %s.\n' "$prd" "$url" "$prd"
+}
+
+_slices_unknown() {
+  printf 'PRD #%s: cannot tell whether a slice is left (%s); not prompting its review. Run /stenswf:review %s once every slice has shipped.\n' \
+    "$1" "$2" "$1" >&2
 }
 
 # Whether a merged PR has <branch> as its head: 0 yes, 1 no, 2 lookup failed.

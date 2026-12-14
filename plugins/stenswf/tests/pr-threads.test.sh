@@ -169,6 +169,7 @@ case "\$1 \$2" in
     elif printf '%s' "\$args" | grep -q 'headRefName'; then
       cat "\$HEADREF"
     elif printf '%s' "\$args" | grep -q 'closingIssuesReferences'; then
+      [ -f "\$WORK/closes-fail" ] && { echo "HTTP 502" >&2; exit 1; }
       cat "\$CLOSES"
     elif printf '%s' "\$args" | grep -q -- '--json url'; then
       echo "https://github.com/o/r/pull/\$3"
@@ -693,6 +694,37 @@ T53='{"prd":53,"branch":"impl/53-x","pr":90,"closes":[58,53]}'
 printf '54\n55\n' > "$CLOSES"; prd_waits "$T53" && fail "a PR that leaves the PRD open does not wait" || ok "a PR that leaves the PRD open does not wait"
 printf '54\n53\n' > "$CLOSES"; prd_waits "$T53" && ok "the PR that closes the PRD waits" || fail "the PR that closes the PRD waits"
 seq 101 110 > "$CLOSES"; prd_waits "$T53" && ok "a PR closing ten issues waits" || fail "a PR closing ten issues waits"
+printf '121\n' > "$CLOSES"
+
+# last_slice_hint: the capstone-review prompt once no open slice of the PRD is
+# left outside the PR (#86 K4). Unknown membership is never "none left".
+# PRD 53: slices 54, 55, 58 open; 56 delivered; 57 abandoned.
+lsh() { last_slice_hint "$@" 2>"$WORK/lsh.err"; }
+REC="PRD #53 has no slice left to ship. Once https://github.com/o/r/pull/90 is merged, run /stenswf:review 53."
+printf '54\n55\n' > "$CLOSES"
+assert_eq "a remaining open sibling: no recommendation" "$(lsh 53 55 90; echo "rc=$?")" "rc=0"
+assert_eq "and no diagnostic" "$(cat "$WORK/lsh.err")" ""
+printf '54\n55\n58\n' > "$CLOSES"
+assert_eq "every open sibling in the PR (closed ones, delivered or abandoned, aside): the recommendation" \
+  "$(lsh 53 58 90)" "$REC"
+printf '54\n55\n58\n53\n' > "$CLOSES"
+assert_eq "a PR that also closes the PRD still recommends its review" "$(lsh 53 58 90)" "$REC"
+touch "$WORK/subs-fail"; printf '54\n55\n58\n' > "$CLOSES"
+assert_eq "a failed sub-issue lookup: no recommendation, status 1" "$(lsh 53 58 90; echo "rc=$?")" "rc=1"
+assert_match "and a diagnostic instead" "$(cat "$WORK/lsh.err")" \
+  "PRD #53: cannot tell whether a slice is left (its sub-issues could not be read); not prompting its review"
+rm "$WORK/subs-fail"
+touch "$WORK/closes-fail"
+assert_eq "a failed closing-reference lookup: no recommendation, status 1" "$(lsh 53 58 90; echo "rc=$?")" "rc=1"
+assert_match "and a diagnostic" "$(cat "$WORK/lsh.err")" "the PR's closing references could not be read"
+rm "$WORK/closes-fail"
+printf '64\n' > "$CLOSES"
+assert_eq "a PRD without sub-issues: no recommendation, status 1" "$(lsh 63 64 90; echo "rc=$?")" "rc=1"
+assert_match "since its slices are unknown" "$(cat "$WORK/lsh.err")" "PRD #63: cannot tell whether a slice is left (it has no sub-issues)"
+printf '54\n55\n58\n121\n' > "$CLOSES"
+assert_eq "a slice missing from the PRD's sub-issues: no recommendation, status 1" "$(lsh 53 121 90; echo "rc=$?")" "rc=1"
+assert_match "since the list is incomplete" "$(cat "$WORK/lsh.err")" "slice #121 is not among its sub-issues"
+assert_eq "no PRD: nothing to check" "$(lsh '' 121 90; lsh null 121 90; echo "rc=$?")" "rc=0"
 printf '121\n' > "$CLOSES"
 
 # prd_checkout, with real git: fast-forward a branch on origin, reuse a local
