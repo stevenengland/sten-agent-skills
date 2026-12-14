@@ -338,7 +338,8 @@ If `acceptance-criteria.md` was present, also require `## AC coverage matrix`.
 If `## Unverified (environment, not counted)` lists a claim, route it to a
 human per
 [Routing in `review`](../../references/review-proof.md#when-the-environment-blocks-a-proof)
-before the closing message; record each answer in that section.
+before the closing message; record each answer in that section. In
+`review-loop`, its `note_unverified` takes the place of this section.
 
 Tell the user:
 
