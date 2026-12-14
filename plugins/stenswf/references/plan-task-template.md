@@ -7,6 +7,12 @@ Tasks are **vertical slices**. Soft cap: >5 test cases or >4 files → split.
 IDs are gap-numbered from `T10` stepping by 10. The final task is
 always a documentation task (T<last>).
 
+**AC mapping.** Each AC sits on exactly one task, which carries one
+`Done when: (AC<n>)` line per AC it covers (no AC twice, none missing);
+the documentation task covers none and carries an unnumbered `Done when`.
+`plan-self-review.sh` enforces this, so shape the task split you take to
+approval the same way.
+
 Each file is fully self-contained — a subagent receiving only this
 file plus `stable-prefix.md` must execute it correctly. Never write
 "similar to Task N"; repeat what the implementer needs.
@@ -28,7 +34,7 @@ Commit subjects follow the canonical Conventional Commits spec at
 **Pre-reading (read before editing):**
 - `path/to/analogous_code.py::symbol` — existing pattern to mirror
 - `tdd` skill — for every `(behavior)` AC
-**Done when:** <crisp criterion — must match one AC>
+**Done when:** (AC<n>) <crisp criterion>   ← one line per AC this task covers
 
 For the (behavior) ACs, per test, repeat steps 1–4:
 
@@ -64,7 +70,7 @@ After all steps are done:
 - [ ] Commit using the task's `commit` attribute with a
       `Refs: #$ARGUMENTS T<id>` trailer:
   ```bash
-  git add <paths>
+  git add <paths>   # a tracked file under an ignored directory: git add -u -- <path>
   git commit -m "<commit attribute, or its live-tag adaptation>" -m "Refs: #$ARGUMENTS T<id>"
   ```
       If your prompt carried a `COMMIT TRAILERS` section, append those
@@ -134,5 +140,9 @@ updated or explicitly noted "no update needed".
 - Implementation steps: describe approach, point at analogous symbols.
   Do not pre-write the full implementation unless no analog exists.
 - Exact file paths and commands everywhere.
+- `Expected: FAIL with` names a failure you can read off the test code:
+  the assertion, error or missing symbol. Never build or run the
+  implementation at plan time to make it exact; counts such as
+  `# pass 6 fail 10` are not needed.
 - Never: `TBD`, `TODO`, `implement later`, `similar to Task N`, test
   steps without code, references to undefined symbols.

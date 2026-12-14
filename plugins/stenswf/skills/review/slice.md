@@ -27,7 +27,9 @@ findings.
 If `.stenswf/$ARGUMENTS/conventions.md` is absent (common on the lite
 path where `plan`/`plan-light` didn't run or was skipped), synthesize
 `.stenswf/$ARGUMENTS/review/conventions.synth.md` from available
-sources before the five-perspective pass. Log provenance.
+sources before the five-perspective pass. Its header comment records the
+sources. This is the lite path working as designed, so it logs no feedback
+entry.
 
 ```bash
 source ../../scripts/extractors.sh
@@ -58,9 +60,6 @@ else
   [ -n "$PRD_REF" ] && get_comments "$PRD_REF"   # lite path's only PRD comment read
 
   CONV_FILE="$SYNTH"
-  bash ../../scripts/log-issue.sh missing_artifact \
-    "synthesized conventions for lite-path review" \
-    "$SYNTH" || true
 fi
 ```
 
@@ -93,9 +92,11 @@ Write one sentence to `/tmp/review-$ARGUMENTS-findings.md`:
 
 ### Architect gate (rule-based)
 
+Reads the same diff as Step 1: staged, or the `DIFF_RANGE` commit range `review-loop` sets.
+
 ```bash
-NAMES=$(git diff --staged --name-only)
-NEW_NAMES=$(git diff --staged --name-status | awk '$1=="A"{print $2}')
+NAMES=$(git diff --name-only ${DIFF_RANGE:---staged})
+NEW_NAMES=$(git diff --name-status ${DIFF_RANGE:---staged} | awk '$1=="A"{print $2}')
 FILE_COUNT=$(printf '%s\n' "$NAMES" | grep -c . || true)
 TOP_DIRS=$(printf '%s\n' "$NAMES" | awk -F/ 'NF>1{print $1}' | sort -u | wc -l)
 DEP_HIT=$(echo "$NAMES" | grep -E '(^|/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|go\.mod|go\.sum|requirements[^/]*\.txt|Pipfile(\.lock)?|pyproject\.toml|Cargo\.(toml|lock)|pom\.xml|build\.gradle(\.kts)?|Gemfile(\.lock)?|composer\.(json|lock)|mix\.exs|Podfile(\.lock)?)$' | head -1)
@@ -226,6 +227,11 @@ Single numbered list of suggestions. Per item:
 
 Include the AC coverage matrix (if produced) as its own section above
 the suggestions. Close with: `Summary: N high | M medium | K low`.
+
+**In `review-loop`** the PR threads are the record: each suggestion becomes
+a thread per its Phase 1, and the file below, its freshness stamp, the
+schema check and the closing message are skipped. `apply-loop` reads the
+threads, never this file.
 
 Write to `.stenswf/$ARGUMENTS/review/slice.md`:
 

@@ -1,0 +1,11 @@
+# Friction — 11 ship-light #5 (run ship-light-20261214T165327Z)
+
+1. kind: workaround — I deferred the read-SHA pin until the blocker check had run. coordination.md says to pin at intake (plugin/references/coordination.md:146-156), but a slice whose blocker is met only by its PRD's open PR must read that PR's branch (coordination.md:158-159). Which case applies is known only after Phase 0's `blockers_unmet` (plugin/skills/ship-light/SKILL.md:62-69). Run 10 hit this ordering problem, so I ran `run_start` first, then Phase 0, then `base_ref "$RUN" "origin/<prd branch>"`. Evidence: `gh issue view 3` → OPEN, `blockers_unmet 5 3` → empty, READ_SHA=1755bc1 (the PRD branch tip).
+
+2. kind: misread — The skill-load list conflicts with the brief again (same as 09 and 10). SKILL.md:199 says "Load exactly: `tdd`, `clean-code`, `lint-escape`"; the brief lists `tdd` and `brevity`. I followed the brief. No lint escape was needed.
+
+3. kind: misread — `run_effect` reports first-time effects as `replayed: <run>/C<n>` (same as 09 and 10). Evidence: prd_push output `replayed: ship-light-20261214T165327Z/C1`, `/C2`; pr_region `/C3`, `/C4`.
+
+4. kind: workaround — The self-critique commit template is fixed to `refactor(<scope>): self-critique pass` (SKILL.md:361-366), but the only staged change was a README line. I used `docs(stenswf): …` so the Conventional Commit type matches the change. Evidence: commit 270f23c.
+
+5. kind: harness — Shell state does not persist between calls, so RUN, T, BR, BASE_SHA and PR_URL went into scratch/11/vars, sourced through scratch/11/env.sh. No effect on the outcome.

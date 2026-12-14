@@ -123,6 +123,35 @@ rr checkpoint_answer "$C5" A >/dev/null; rr checkpoint_applied "$C5" >/dev/null
 assert_nomatch "applying the answer resolves its anchor" "$(between '^### D2 ' "$DEC" '^#')" "Status:"
 assert_match "and only its own" "$(between '^### D1 ' "$DEC" '^#')" "- **Status:** parked"
 
+# The question's first line is the anchor's title, whole (#86 K9). Given the
+# rationale, applying completes the anchor and lists it in the digest, once.
+LONG="Should the archive skip a closed issue whose heartbeat is fresh, or archive it anyway?"
+C6=$(rr checkpoint_open "$RUN" "$(printf '%s\nA: skip\nB: archive' "$LONG")" 77)
+assert_match "the title is the question's whole first line" "$(between '^### D3 ' "$DEC" '^#')" "### D3 — $LONG"
+rr checkpoint_answer "$C6" "A: skip" >/dev/null
+assert_eq "applying with a rationale reports it" "$(rr checkpoint_applied "$C6" "Coordinator: a live run may still need it.")" "applied: $C6"
+D3=$(between '^### D3 ' "$DEC" '^#')
+assert_match "and writes the rationale" "$D3" "- **Rationale:** Coordinator: a live run may still need it."
+assert_nomatch "in place of the open note" "$D3" "Open checkpoint"
+assert_nomatch "resolving it" "$D3" "Status:"
+DIG=$(awk '/^## Decided by coordinator/ { on = 1; next } on' "$DEC")
+assert_match "and lists it in the digest" "$DIG" "- $C6 $LONG — A: skip — #77/D3"
+rr checkpoint_applied "$C6" "Coordinator: again." >/dev/null
+assert_eq "once" "$(grep -c "^- $C6 " "$DEC")" "1"
+DEC2="$WORK/repo/.stenswf/78/decisions.md"
+C7=$(rr checkpoint_open "$RUN" "Keep it?" 78); rr checkpoint_answer "$C7" yes >/dev/null
+rr checkpoint_applied "$C7" "Human (via coordinator): keep it." >/dev/null
+assert_eq "a decisions.md without a digest gains one at its end" \
+  "$(tail -n3 "$DEC2")" "$(printf '## Decided by coordinator\n\n- %s Keep it? — yes — #78/D1' "$C7")"
+# An answer recorded without a rationale is applied unfinalized; a rationale
+# given later still completes the anchor (#86 K9).
+C8=$(rr checkpoint_open "$RUN" "Close it?" 78); rr checkpoint_answer "$C8" yes >/dev/null
+rr checkpoint_applied "$C8" >/dev/null
+rr checkpoint_applied "$C8" "Coordinator: nothing left on it." >/dev/null
+assert_match "a rationale after the effect still completes the anchor" \
+  "$(between '^### D2 ' "$DEC2" '^#')" "- **Rationale:** Coordinator: nothing left on it."
+assert_match "and lists it in the digest" "$(tail -n1 "$DEC2")" "- $C8 Close it? — yes — #78/D2"
+
 # --- default-deny replay of external actions ------------------------------------
 # A worker records an answer's external action (type, stable key, arguments)
 # with the answer, then acts through its handler. A replacement worker replays
@@ -146,6 +175,13 @@ case "\$*" in
   "issue list "*) k=\$(sed -n 's/.*stenswf:action:\([^ ]*\) -->.*/\1/p' <<<"\$*")
                   ! grep -qF "stenswf:action:\$k -->" "$WORK/gh/issues" 2>/dev/null || echo 41 ;;
   "issue create "*) cat "\$6" >> "$WORK/gh/issues"; echo "https://github.com/o/r/issues/41" ;;
+  "issue comment 12 --body-file "*) [ ! -f "$WORK/gh/comment-fails" ] || exit 1; cat "\$5" >> "$WORK/gh/comments-12"; echo "https://github.com/o/r/issues/12#issuecomment-1" ;;
+  "issue view 12 --json comments "*) [ -f "$WORK/gh/comments-12" ] || exit 0
+    k=\$(sed -n 's/.*stenswf:action:\([^ ]*\) -->.*/\1/p' <<<"\$*")
+    ! grep -qF "stenswf:action:\$k -->" "$WORK/gh/comments-12" || echo "https://github.com/o/r/issues/12#issuecomment-1" ;;
+  "issue close 12 --reason "*) echo "\${*:5}" > "$WORK/gh/closed-12" ;;
+  "issue view 12 --json state -q .state") [ -f "$WORK/gh/closed-12" ] && echo CLOSED || echo OPEN ;;
+  "issue view 12 --json state,url "*) [ ! -f "$WORK/gh/closed-12" ] || echo "https://github.com/o/r/issues/12" ;;
   *) exit 3 ;;
 esac
 GHEOF
@@ -157,31 +193,31 @@ state() { cat "$WORK/repo/.stenswf/_runs/$1/state.md"; }
 # Crash before the action: worker A records the answer and its PR-open action,
 # then dies. Worker B replays it: the PR opens exactly once.
 RUN4=$(worker 'R=$(run_start ship-light); C=$(checkpoint_open "$R" "Open the PR?")
-  checkpoint_answer "$C" yes pr_open impl/53-a master "feat: a (#53)" "'"$WORK/body.md"'" >/dev/null \
+  checkpoint_answer "$C" yes "" pr_open impl/53-a master "feat: a (#53)" "'"$WORK/body.md"'" >/dev/null \
   && echo "$R" && kill -9 $$')
-OUT=$(worker "checkpoint_replay '$RUN4'"); RC=$?
+OUT=$(worker "checkpoint_replay '$RUN4'" 2>&1); RC=$?
 assert_eq "a crash before the action: the replay opens the PR once" "$RC:$(creates)" "0:1"
 assert_match "and reports the replay" "$OUT" "replayed: $RUN4/C1"
 assert_match "and the replacement marks it applied" "$(state "$RUN4")" "applied: $RUN4/C1 yes"
-worker "checkpoint_replay '$RUN4'" >/dev/null
+worker "checkpoint_replay '$RUN4'" >/dev/null 2>&1
 assert_eq "a second replay finds nothing to do" "$(creates)" "1"
 
 # Crash after the action, before the ack: worker A opens the PR through the
 # handler, but its ack never lands. Worker B's check finds the PR: no duplicate.
 RUN5=$(worker 'R=$(run_start ship-light); C=$(checkpoint_open "$R" "Open the PR?")
-  checkpoint_answer "$C" yes pr_open impl/53-b master "feat: b (#53)" "'"$WORK/body.md"'" >/dev/null && echo "$R"')
+  checkpoint_answer "$C" yes "" pr_open impl/53-b master "feat: b (#53)" "'"$WORK/body.md"'" >/dev/null && echo "$R"')
 REC5="$WORK/repo/.stenswf/_runs/$RUN5/state.md"
 mkdir "$REC5.tmp"; worker "checkpoint_act '$RUN5/C1'" >/dev/null 2>&1; RC=$?; rmdir "$REC5.tmp"
 assert_eq "the action ran, but its ack failed" "$([ "$RC" -ne 0 ] && echo failed):$(creates)" "failed:2"
 assert_match "so the answer is still unapplied" "$(state "$RUN5")" "answered: $RUN5/C1 yes"
-OUT=$(worker "checkpoint_replay '$RUN5'"); RC=$?
+OUT=$(worker "checkpoint_replay '$RUN5'" 2>&1); RC=$?
 assert_eq "a crash after the action: the replay opens no duplicate PR" "$RC:$(creates)" "0:2"
 assert_match "and reports the effect as present" "$OUT" "present: $RUN5/C1"
 assert_match "and marks it applied" "$(state "$RUN5")" "applied: $RUN5/C1 yes"
 
 # A check that cannot read the existing state never acts.
 RUN6=$(worker 'R=$(run_start ship-light); C=$(checkpoint_open "$R" "Open the PR?")
-  checkpoint_answer "$C" yes pr_open impl/53-c master "feat: c (#53)" "'"$WORK/body.md"'" >/dev/null && echo "$R"')
+  checkpoint_answer "$C" yes "" pr_open impl/53-c master "feat: c (#53)" "'"$WORK/body.md"'" >/dev/null && echo "$R"')
 touch "$WORK/gh/list-fails"; worker "checkpoint_replay '$RUN6'" >/dev/null 2>&1; RC=$?; rm "$WORK/gh/list-fails"
 assert_eq "a failed check fails the replay and opens nothing" "$([ "$RC" -ne 0 ] && echo failed):$(creates)" "failed:2"
 assert_match "and leaves the answer unapplied" "$(state "$RUN6")" "answered: $RUN6/C1 yes"
@@ -191,9 +227,9 @@ assert_match "and leaves the answer unapplied" "$(state "$RUN6")" "answered: $RU
 # and re-running the phase's run_effect finds the PR too: one PR in all.
 N=$(creates); touch "$WORK/gh/die"
 RUN10=$(worker 'R=$(run_start ship-light); echo "$R"; run_phase "$R" phase4-pr
-  run_effect "$R" pr_open impl/53-d master "feat: d (#53)" "'"$WORK/body.md"'"')
+  run_effect "$R" pr_open impl/53-d master "feat: d (#53)" "'"$WORK/body.md"'" >/dev/null')
 assert_eq "worker A opened the PR and died before its ack" "$(creates):$(rr checkpoint_unapplied "$RUN10" | cut -d' ' -f1)" "$((N + 1)):$RUN10/C1"
-OUT=$(worker "checkpoint_replay '$RUN10'; run_effect '$RUN10' pr_open impl/53-d master 'feat: d (#53)' '$WORK/body.md'")
+OUT=$(worker "checkpoint_replay '$RUN10'; run_effect '$RUN10' pr_open impl/53-d master 'feat: d (#53)' '$WORK/body.md'" 2>&1)
 assert_eq "a crash after the PR opened: the replacement opens no second PR" "$(creates)" "$((N + 1))"
 assert_match "the replay finds it by handler" "$OUT" "present: $RUN10/C1"
 assert_match "and so does the re-run effect" "$OUT" "present: $RUN10/C2"
@@ -202,6 +238,25 @@ assert_eq "an effect without a handler is refused, unrecorded" "$RC:$(rr checkpo
 assert_match "and says so" "$ERR" "refused: deploy has no handler"
 worker "run_effect - pr_open impl/53-e master 'feat: e' '$WORK/body.md'" >/dev/null
 assert_eq "without a run the handler runs unrecorded" "$(creates)" "$((N + 2))"
+
+# An effect prints what its handler prints, so the caller keeps the new URL
+# (#86 K14); a first-time effect reports that it acted, not a replay (K29).
+OUT=$(worker 'R=$(run_start prd-to-issues); run_effect "$R" issue_create k14 "Slice K" "'"$WORK/body.md"'"' 2>"$WORK/err")
+assert_eq "run_effect prints the handler's output" "$OUT" "https://github.com/o/r/issues/41"
+assert_match "and reports a first-time effect as acted" "$(cat "$WORK/err")" "acted: prd-to-issues-"
+assert_nomatch "not as replayed" "$(cat "$WORK/err")" "replayed:"
+OUT=$(worker "run_effect - issue_create k14b 'Slice L' '$WORK/body.md'" 2>/dev/null)
+assert_eq "so does an unrecorded one" "$OUT" "https://github.com/o/r/issues/41"
+
+# One answer may authorise several effects: each names the answer's
+# checkpoint instead of the run, which links it to that answer (#86 K61).
+OUT=$(worker 'R=$(run_start prd-to-issues); C=$(checkpoint_open "$R" "Create the slices?")
+  checkpoint_answer "$C" yes >/dev/null
+  run_effect "$C" issue_create k61a "Slice A" "'"$WORK/body.md"'" >/dev/null 2>&1
+  run_effect "$C" issue_create k61b "Slice B" "'"$WORK/body.md"'" >/dev/null 2>&1
+  checkpoint_applied "$C" >/dev/null; echo "$R"')
+assert_match "an effect named by its answer is recorded in that run" "$(state "$OUT")" "applied: $OUT/C3 effect"
+assert_match "and linked to the answer" "$(rr checkpoint_question "$OUT/C2")" "effect of $OUT/C1: issue_create k61a"
 
 # A later PRD-scope slice refreshes the shared PR's visual-pr region for the
 # whole PR (pr_region): every evidence block and Closes line stays, and the
@@ -215,21 +270,158 @@ assert_eq "and the description on disk is that body, each evidence block once" \
   "$(cmp -s "$WORK/desc.md" "$WORK/pr-body" && grep -c 'ran #' "$WORK/desc.md")" "2"
 
 # The same for an issue: the replay finds the issue by the key it carries.
+NI=$(grep -c '^issue create ' "$WORK/gh/calls")
 RUN9=$(worker 'R=$(run_start prd-to-issues); C=$(checkpoint_open "$R" "Create the slice?")
-  checkpoint_answer "$C" yes issue_create "$R/C1" "Slice A" "'"$WORK/body.md"'" >/dev/null && echo "$R"')
+  checkpoint_answer "$C" yes "" issue_create "$R/C1" "Slice A" "'"$WORK/body.md"'" >/dev/null && echo "$R"')
 REC9="$WORK/repo/.stenswf/_runs/$RUN9/state.md"
 mkdir "$REC9.tmp"; worker "checkpoint_act '$RUN9/C1'" >/dev/null 2>&1; rmdir "$REC9.tmp"
-worker "checkpoint_replay '$RUN9'" >/dev/null
-assert_eq "a crash after creating an issue: the replay creates no duplicate" "$(grep -c '^issue create ' "$WORK/gh/calls")" "1"
+worker "checkpoint_replay '$RUN9'" >/dev/null 2>&1
+assert_eq "a crash after creating an issue: the replay creates no duplicate" "$(grep -c '^issue create ' "$WORK/gh/calls")" "$((NI + 1))"
+
+# Issue comments and closes are registered effects too (#86 K13): a comment
+# carries its key, so the replay after a lost ack posts no second one; a
+# close is present once the issue is closed.
+RUN11=$(worker 'R=$(run_start plan); C=$(checkpoint_open "$R" "Post the digest?")
+  checkpoint_answer "$C" yes "" issue_comment "$R/digest" 12 "'"$WORK/body.md"'" >/dev/null && echo "$R"')
+REC11="$WORK/repo/.stenswf/_runs/$RUN11/state.md"
+mkdir "$REC11.tmp"; worker "checkpoint_act '$RUN11/C1'" >/dev/null 2>&1; rmdir "$REC11.tmp"
+OUT=$(worker "checkpoint_replay '$RUN11'" 2>&1)
+assert_eq "a commented issue: the replay posts no second comment" "$(grep -c '^issue comment 12 ' "$WORK/gh/calls")" "1"
+assert_match "and finds the comment by its key" "$OUT" "present: $RUN11/C1"
+assert_match "the comment carries its key" "$(cat "$WORK/gh/comments-12")" "<!-- stenswf:action:$RUN11/digest -->"
+OUT=$(worker "R=\$(run_start plan); run_effect \"\$R\" issue_close 12 completed; run_effect \"\$R\" issue_close 12 completed" 2>&1)
+assert_eq "an issue closes once" "$(grep -c '^issue close 12 ' "$WORK/gh/calls")" "1"
+assert_match "and a second close finds it closed" "$OUT" "present: plan-"
+
+# An issue_comment key is scoped to its run (PR #88 review 2): a retry in the
+# run finds its comment, a later run's decision posts its own reason, and a
+# failed comment stops the close that the skills chain after it.
+NC=$(grep -c '^issue comment 12 ' "$WORK/gh/calls")
+printf 'Needs info.\n' > "$WORK/info.md"; printf 'Duplicate of #5.\n' > "$WORK/dup.md"
+RUN12=$(worker 'R=$(run_start triage-issue); run_effect "$R" issue_comment triage-12-R-info 12 "'"$WORK/info.md"'" >/dev/null 2>&1
+  run_effect "$R" issue_comment triage-12-R-info 12 "'"$WORK/info.md"'" >/dev/null 2>&1; echo "$R"')
+assert_eq "a retried comment in one run posts once" "$(grep -c '^issue comment 12 ' "$WORK/gh/calls")" "$((NC + 1))"
+assert_match "its key is scoped to the run" "$(cat "$WORK/gh/comments-12")" "<!-- stenswf:action:$RUN12/triage-12-R-info -->"
+sleep 1
+RUN13=$(worker 'R=$(run_start triage-issue); run_effect "$R" issue_comment triage-12-R-info 12 "'"$WORK/dup.md"'" >/dev/null 2>&1; echo "$R"')
+assert_eq "a later run's decision posts its own comment, same key or not" \
+  "$(grep -c '^issue comment 12 ' "$WORK/gh/calls")" "$((NC + 2))"
+assert_match "carrying its own reason" "$(cat "$WORK/gh/comments-12")" "Duplicate of #5."
+NX=$(grep -c '^issue close 12 ' "$WORK/gh/calls")
+touch "$WORK/gh/comment-fails"
+worker 'R=$(run_start triage-issue); run_effect "$R" issue_comment triage-12-R-dup 12 "'"$WORK/dup.md"'" >/dev/null 2>&1 \
+  && run_effect "$R" issue_close 12 "not planned" >/dev/null 2>&1'; RC=$?
+rm -f "$WORK/gh/comment-fails"
+assert_eq "a failed comment fails the effect and blocks the close" \
+  "$([ "$RC" -ne 0 ] && echo failed):$(grep -c '^issue close 12 ' "$WORK/gh/calls")" "failed:$NX"
+
+# The rationale is recorded with the answer, so a replacement worker finalizes
+# the anchor and the digest along with the effect (PR #88 review 2).
+DEC79="$WORK/repo/.stenswf/79/decisions.md"; printf 'Outcome.\n' > "$WORK/outcome.md"
+digest79() { grep -c "^- $1 " "$DEC79"; }
+NC=$(grep -c '^issue comment 12 ' "$WORK/gh/calls")
+# Replacement before the effect lands.
+RUN14=$(worker 'R=$(run_start triage-issue); C=$(checkpoint_open "$R" "Close as a duplicate?" 79)
+  checkpoint_answer "$C" R-dup "Coordinator: same stack trace as #5." issue_comment dup 12 "'"$WORK/outcome.md"'" >/dev/null \
+  && echo "$R" && kill -9 $$')
+worker "checkpoint_replay '$RUN14'" >/dev/null 2>&1
+assert_eq "replacement before the effect: it posts once" "$(grep -c '^issue comment 12 ' "$WORK/gh/calls")" "$((NC + 1))"
+assert_match "and finalizes the anchor with the recorded rationale" "$(cat "$DEC79")" "- **Rationale:** Coordinator: same stack trace as #5."
+assert_nomatch "leaving no open note" "$(cat "$DEC79")" "Open checkpoint $RUN14/C1"
+assert_eq "and lists one digest line" "$(digest79 "$RUN14/C1")" "1"
+assert_eq "and the run closes" "$(rr run_close "$RUN14")" "closed: $RUN14"
+# Replacement after the effect lands, before its ack.
+RUN15=$(worker 'R=$(run_start triage-issue); C=$(checkpoint_open "$R" "Close as out of scope?" 79)
+  checkpoint_answer "$C" R-oos "Coordinator: rejected in #3." issue_comment oos 12 "'"$WORK/outcome.md"'" >/dev/null && echo "$R"')
+REC15="$WORK/repo/.stenswf/_runs/$RUN15/state.md"
+mkdir "$REC15.tmp"; worker "checkpoint_act '$RUN15/C1'" >/dev/null 2>&1; rmdir "$REC15.tmp"
+worker "checkpoint_replay '$RUN15'" >/dev/null 2>&1
+assert_eq "replacement after the effect: it posts no second comment" "$(grep -c '^issue comment 12 ' "$WORK/gh/calls")" "$((NC + 2))"
+assert_match "and finalizes the anchor" "$(cat "$DEC79")" "- **Rationale:** Coordinator: rejected in #3."
+assert_nomatch "leaving no open note" "$(cat "$DEC79")" "Open checkpoint $RUN15/C1"
+assert_eq "and lists one digest line" "$(digest79 "$RUN15/C1")" "1"
+assert_eq "and the run closes" "$(rr run_close "$RUN15")" "closed: $RUN15"
+# Applied without a rationale: the run refuses to close until it is finalized.
+RUN16=$(worker 'R=$(run_start triage-issue); C=$(checkpoint_open "$R" "Close it?" 79)
+  checkpoint_answer "$C" yes >/dev/null && checkpoint_applied "$C" >/dev/null && echo "$R"')
+ERR=$(rr run_close "$RUN16" 2>&1); RC=$?
+assert_eq "an applied checkpoint without its rationale blocks the close" "$RC:$(rr run_phase "$RUN16")" "1:intake"
+assert_match "naming it" "$ERR" "unfinalized: $RUN16/C1"
+assert_eq "the replay hands it back to finalize" "$(worker "checkpoint_replay '$RUN16'")" "finalize: $RUN16/C1 yes"
+rr checkpoint_applied "$RUN16/C1" "Coordinator: nothing left." >/dev/null
+assert_eq "once finalized the run closes" "$(rr run_close "$RUN16")" "closed: $RUN16"
+
+# triage-issue 4.2 as written (PR #88 review 3): R-dup and R-oos comment and
+# close as not planned, R-info comments and leaves the issue open, and a failed
+# comment closes nothing. Only the outcome and the body path are filled in.
+TRIAGE=$(fenced_bash "### 4.2 Apply outcome" "$HERE/../skills/triage-issue/SKILL.md")
+assert_match "the triage outcome block is extractable" "$TRIAGE" 'OUTCOME=R-dup'
+triage42() {  # <outcome>: run the block for it against a fresh issue #12
+  rm -f "$WORK/gh/closed-12" "$WORK/gh/comments-12"; printf 'Outcome %s.\n' "$1" > "$WORK/triage-12-outcome.md"
+  worker 'RUN=$(run_start triage-issue); ARGUMENTS=12
+    '"$(sed -e "s|^OUTCOME=.*|OUTCOME=$1|" -e "s|\.\./\.\./scripts/|$HERE/../scripts/|g" -e "s|/tmp/|$WORK/|g" <<<"$TRIAGE")" >/dev/null 2>&1
+}
+for o in R-dup R-oos; do
+  triage42 "$o"
+  assert_eq "triage $o comments, then closes as not planned" \
+    "$(grep -c "Outcome $o." "$WORK/gh/comments-12" 2>/dev/null):$(cat "$WORK/gh/closed-12" 2>/dev/null)" "1:not planned"
+done
+triage42 R-info
+assert_eq "triage R-info comments and leaves the issue open" \
+  "$(grep -c "Outcome R-info." "$WORK/gh/comments-12" 2>/dev/null):$([ -f "$WORK/gh/closed-12" ] && echo CLOSED || echo OPEN)" "1:OPEN"
+touch "$WORK/gh/comment-fails"
+for o in R-dup R-oos R-info; do
+  triage42 "$o"
+  assert_eq "triage $o with a failed comment leaves the issue open" \
+    "$([ -f "$WORK/gh/closed-12" ] && echo CLOSED || echo OPEN)" "OPEN"
+done
+rm -f "$WORK/gh/comment-fails"
+
+# The archive sweep can move a decision before its run finalizes it (PR #88
+# review 3): an issue-backed checkpoint closes its own issue, the ack fails,
+# and archive-closed.sh archives the closed issue's tree. The replay finalizes
+# the archived anchor, found by its checkpoint ID, before the run may close.
+rm -f "$WORK/gh/closed-12"
+RUN17=$(worker 'R=$(run_start prd-to-issues); C=$(checkpoint_open "$R" "Close the PRD?" 12)
+  checkpoint_answer "$C" yes "Coordinator: every slice merged." issue_close 12 completed >/dev/null && echo "$R"')
+REC17="$WORK/repo/.stenswf/_runs/$RUN17/state.md"
+mkdir "$REC17.tmp"; worker "checkpoint_act '$RUN17/C1'" >/dev/null 2>&1; rmdir "$REC17.tmp"
+worker "bash '$HERE/../scripts/archive-closed.sh'" >/dev/null 2>&1
+ARC17=$(ls -d "$WORK/repo/.stenswf/.archive/12-"* 2>/dev/null)
+assert_eq "the closed issue's tree is archived with its decision unfinished" \
+  "$([ -d "$WORK/repo/.stenswf/12" ] || echo moved):$(grep -c "Open checkpoint $RUN17/C1" "$ARC17/decisions.md" 2>/dev/null)" "moved:1"
+ERR=$(rr run_close "$RUN17" 2>&1)
+assert_match "before the replay the run refuses to close" "$ERR" "open: $RUN17/C1"
+NX=$(grep -c '^issue close 12 ' "$WORK/gh/calls")
+worker "checkpoint_replay '$RUN17'" >/dev/null 2>&1; RC=$?
+assert_eq "the replay finds the close and closes nothing again" "$RC:$(grep -c '^issue close 12 ' "$WORK/gh/calls")" "0:$NX"
+assert_match "and finalizes the archived anchor with the rationale" "$(cat "$ARC17/decisions.md")" "- **Rationale:** Coordinator: every slice merged."
+assert_nomatch "leaving no open note" "$(cat "$ARC17/decisions.md")" "Open checkpoint $RUN17/C1"
+assert_nomatch "and no parked status" "$(cat "$ARC17/decisions.md")" "Status:** parked"
+assert_eq "and lists one digest line" "$(grep -c "^- $RUN17/C1 " "$ARC17/decisions.md")" "1"
+assert_eq "only then the run closes" "$(rr run_close "$RUN17")" "closed: $RUN17"
+# An anchor that cannot be located keeps the run unfinalized.
+rm -f "$WORK/gh/closed-12"
+RUN18=$(worker 'R=$(run_start prd-to-issues); C=$(checkpoint_open "$R" "Close the PRD?" 12)
+  checkpoint_answer "$C" yes "Coordinator: every slice merged." issue_close 12 completed >/dev/null && echo "$R"')
+REC18="$WORK/repo/.stenswf/_runs/$RUN18/state.md"
+mkdir "$REC18.tmp"; worker "checkpoint_act '$RUN18/C1'" >/dev/null 2>&1; rmdir "$REC18.tmp"
+rm -rf "$WORK/repo/.stenswf/12"
+ERR=$(worker "checkpoint_replay '$RUN18'" 2>&1); RC=$?
+assert_eq "a replay that cannot locate the anchor fails" "$([ "$RC" -ne 0 ] && echo failed)" "failed"
+assert_match "naming the anchor" "$ERR" "cannot find the anchor of $RUN18/C1"
+ERR=$(rr run_close "$RUN18" 2>&1); RC=$?
+assert_eq "and the run refuses to close" "$RC:$(rr run_phase "$RUN18")" "1:intake"
+assert_match "naming it unfinalized" "$ERR" "unfinalized: $RUN18/C1"
 
 # Idempotent: worker A closes #12 on PR 7 through the handler and dies before
 # the ack; worker B replays the edit. The effect lands once.
 RUN3=$(worker 'R=$(run_start ship); C=$(checkpoint_open "$R" "Close #12 on PR 7?")
-  checkpoint_answer "$C" yes prd_pr_close 7 12 "'"$WORK/ev"'" 12 >/dev/null || exit
+  checkpoint_answer "$C" yes "" prd_pr_close 7 12 "'"$WORK/ev"'" 12 >/dev/null || exit
   REC=.stenswf/_runs/$R/state.md; mkdir "$REC.tmp"; checkpoint_act "$C" >/dev/null 2>&1; rmdir "$REC.tmp"
   echo "$R"; kill -9 $$')
 assert_eq "worker A died with its answer unapplied" "$(rr checkpoint_unapplied "$RUN3")" "$RUN3/C1 yes"
-worker "checkpoint_replay '$RUN3'" >/dev/null
+worker "checkpoint_replay '$RUN3'" >/dev/null 2>&1
 assert_eq "a replayed idempotent effect lands exactly once" \
   "$(grep -c '^Closes #12$' "$WORK/pr-body"):$(grep -c '^## Evidence — #12$' "$WORK/pr-body")" "1:1"
 assert_match "and the replacement marks it applied" "$(state "$RUN3")" "applied: $RUN3/C1 yes"
@@ -237,7 +429,7 @@ assert_match "and the replacement marks it applied" "$(state "$RUN3")" "applied:
 # Unknown action: never replayed; the checkpoint parks for reconciliation.
 : > "$WORK/gh/calls"
 RUN7=$(worker 'R=$(run_start ship); C=$(checkpoint_open "$R" "Deploy?")
-  checkpoint_answer "$C" yes deploy prod-1 v2 >/dev/null && echo "$R" && kill -9 $$')
+  checkpoint_answer "$C" yes "" deploy prod-1 v2 >/dev/null && echo "$R" && kill -9 $$')
 ERR=$(worker "checkpoint_replay '$RUN7'" 2>&1 >/dev/null); RC=$?
 assert_eq "an unknown action refuses automatic replay" "$RC:$(grep -c . "$WORK/gh/calls")" "3:0"
 assert_match "and reports it for reconciliation" "$ERR" "parked: $RUN7/C1 deploy prod-1"
@@ -252,6 +444,13 @@ assert_eq "once reconciled by hand it is marked applied" "$(rr checkpoint_applie
 RUN8=$(worker 'R=$(run_start plan); C=$(checkpoint_open "$R" "Approve?")
   checkpoint_answer "$C" approve >/dev/null && echo "$R"')
 assert_eq "a local-only answer is listed for redo, not replayed" "$(worker "checkpoint_replay '$RUN8'")" "redo: $RUN8/C1 approve"
+
+# A run closes only when nothing is left to recover (#86 K40).
+ERR=$(rr run_close "$RUN8" 2>&1); RC=$?
+assert_eq "a run with an unapplied answer does not close" "$RC:$(rr run_phase "$RUN8")" "1:intake"
+assert_match "and names it" "$ERR" "open: $RUN8/C1"
+rr checkpoint_applied "$RUN8/C1" >/dev/null
+assert_eq "once applied it closes" "$(rr run_close "$RUN8"):$(rr run_phase "$RUN8")" "closed: $RUN8:done"
 
 # The dispatch directory survives a replacement worker.
 rr run_dispatch "$RUN" /tmp/stenswf-77-dispatch.abc123

@@ -1,0 +1,11 @@
+# Friction — step 10, ship-light #5
+
+1. kind: workaround
+   - what: Phase 2 asks for one RED→GREEN→commit per AC, but the "unknown row" and "run continues" ACs share one implementation, so the second could not go RED after the first. I followed plan-light's T1 instead: one shared fixture and one commit for both ACs, then a separate RED→GREEN commit for the exit-1 AC. I recorded this under Notable assumptions.
+   - instruction: plugin/skills/ship-light/SKILL.md:266-277 (per-AC gate, "For each AC in order, follow the gate above"); the plan-light advice I followed is in .stenswf/5/plan-light.md, T1
+   - evidence: commit 6c0a5d5 (both ACs), commit f1c81c3 (exit 1). The RED run before 6c0a5d5 showed `# pass 38 fail 2`.
+
+2. kind: harness
+   - what: The brief points to a gh.log time as evidence, but the harness has no gh.log. Only gh-state/state.json exists.
+   - instruction: briefs/10-ship-light.md (friction note section)
+   - evidence: `ls /tmp/claude-0/s/111933972383/scratchpad/it86/gh-state` → `state.json`

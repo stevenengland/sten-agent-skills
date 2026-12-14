@@ -165,10 +165,12 @@ case "\$1 \$2" in
     elif printf '%s' "\$args" | grep -q 'headRefName,headRefOid\|headRefOid,headRefName'; then
       printf '%s %s\n' "\$(cat "\$HEADREF")" "\$(cat "\$HEADOID")"
     elif printf '%s' "\$args" | grep -q 'headRefOid'; then
+      [ -f "\$WORK/head-read-fails" ] && { echo "HTTP 502" >&2; exit 1; }
       cat "\$HEADOID"
     elif printf '%s' "\$args" | grep -q 'headRefName'; then
       cat "\$HEADREF"
     elif printf '%s' "\$args" | grep -q 'closingIssuesReferences'; then
+      [ -f "\$WORK/closes-fail" ] && { echo "HTTP 502" >&2; exit 1; }
       cat "\$CLOSES"
     elif printf '%s' "\$args" | grep -q -- '--json url'; then
       echo "https://github.com/o/r/pull/\$3"
@@ -528,6 +530,11 @@ printf 'main\n' > "$BRANCH"; echo '[]' > "$WORK/open-prs.json"; : > "$WORK/remot
 assert_eq "the first slice of a PRD opens a PR on impl/<PRD>-<slug>" \
   "$(tgt 54)" '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":null,"closes":[54]}'
 assert_eq "a slice with no prd_ref keeps slice scope (no output)" "$(tgt 121)" ""
+cp "$ISSUES" "$ISSUES.saved"
+jq '."53".title = "Archive stale folders with --archive flag and more"' "$ISSUES.saved" > "$ISSUES"
+assert_eq "the PRD branch slug comes from branch-slug.sh: whole words, one dash" \
+  "$(tgt 54 | jq -r .branch)" "impl/53-archive-stale-folders-with-archive-flag"
+mv "$ISSUES.saved" "$ISSUES"
 
 openpr 90 impl/53-one-pr-per-prd main 54; openpr 91 impl/530-x main 54
 openpr 92 impl/53-elsewhere main 121; openpr 93 impl/53-release release 54
@@ -690,6 +697,37 @@ printf '54\n53\n' > "$CLOSES"; prd_waits "$T53" && ok "the PR that closes the PR
 seq 101 110 > "$CLOSES"; prd_waits "$T53" && ok "a PR closing ten issues waits" || fail "a PR closing ten issues waits"
 printf '121\n' > "$CLOSES"
 
+# last_slice_hint: the capstone-review prompt once no open slice of the PRD is
+# left outside the PR (#86 K4). Unknown membership is never "none left".
+# PRD 53: slices 54, 55, 58 open; 56 delivered; 57 abandoned.
+lsh() { last_slice_hint "$@" 2>"$WORK/lsh.err"; }
+REC="PRD #53 has no slice left to ship. Once https://github.com/o/r/pull/90 is merged, run /stenswf:review 53."
+printf '54\n55\n' > "$CLOSES"
+assert_eq "a remaining open sibling: no recommendation" "$(lsh 53 55 90; echo "rc=$?")" "rc=0"
+assert_eq "and no diagnostic" "$(cat "$WORK/lsh.err")" ""
+printf '54\n55\n58\n' > "$CLOSES"
+assert_eq "every open sibling in the PR (closed ones, delivered or abandoned, aside): the recommendation" \
+  "$(lsh 53 58 90)" "$REC"
+printf '54\n55\n58\n53\n' > "$CLOSES"
+assert_eq "a PR that also closes the PRD still recommends its review" "$(lsh 53 58 90)" "$REC"
+touch "$WORK/subs-fail"; printf '54\n55\n58\n' > "$CLOSES"
+assert_eq "a failed sub-issue lookup: no recommendation, status 1" "$(lsh 53 58 90; echo "rc=$?")" "rc=1"
+assert_match "and a diagnostic instead" "$(cat "$WORK/lsh.err")" \
+  "PRD #53: cannot tell whether a slice is left (its sub-issues could not be read); not prompting its review"
+rm "$WORK/subs-fail"
+touch "$WORK/closes-fail"
+assert_eq "a failed closing-reference lookup: no recommendation, status 1" "$(lsh 53 58 90; echo "rc=$?")" "rc=1"
+assert_match "and a diagnostic" "$(cat "$WORK/lsh.err")" "the PR's closing references could not be read"
+rm "$WORK/closes-fail"
+printf '64\n' > "$CLOSES"
+assert_eq "a PRD without sub-issues: no recommendation, status 1" "$(lsh 63 64 90; echo "rc=$?")" "rc=1"
+assert_match "since its slices are unknown" "$(cat "$WORK/lsh.err")" "PRD #63: cannot tell whether a slice is left (it has no sub-issues)"
+printf '54\n55\n58\n121\n' > "$CLOSES"
+assert_eq "a slice missing from the PRD's sub-issues: no recommendation, status 1" "$(lsh 53 121 90; echo "rc=$?")" "rc=1"
+assert_match "since the list is incomplete" "$(cat "$WORK/lsh.err")" "slice #121 is not among its sub-issues"
+assert_eq "no PRD: nothing to check" "$(lsh '' 121 90; lsh null 121 90; echo "rc=$?")" "rc=0"
+printf '121\n' > "$CLOSES"
+
 # prd_checkout, with real git: fast-forward a branch on origin, reuse a local
 # one, else branch from origin/<default>.
 (
@@ -750,6 +788,39 @@ printf '0\n' > "$PAGE0"; touch "$WORK/mutate-on-next-sweep"
 assert_eq "wait_for_change notices a new thread" \
   "$(wait_for_change 77 "sha-base" 0 1)" "threads-changed"
 rm -f "$WORK/mutate-on-next-sweep"
+# The reviewer converges with a plain PR comment, not a thread. An implementer
+# that waits only on the head and the threads idles to its timeout after every
+# converged review (#86 K1).
+: > "$PRCOMMENTS"
+signal_convergence 77 "reviewer loop: nothing more to say" "sha-base" >/dev/null
+assert_eq "wait_for_change wakes on the convergence marker for the head" \
+  "$(wait_for_change 77 "sha-base" 0 1)" "converged sha-base"
+: > "$PRCOMMENTS"
+signal_convergence 77 "reviewer loop: nothing more to say" "sha-older" >/dev/null
+assert_eq "a marker for another head does not wake it" \
+  "$(wait_for_change 77 "sha-base" 0 1)" "timeout"
+: > "$PRCOMMENTS"
+# A failed head read proves nothing about the head: a marker for the SHA the
+# caller last saw must not be read as convergence on the current head.
+signal_convergence 77 "reviewer loop: nothing more to say" "sha-old" >/dev/null
+touch "$WORK/head-read-fails"
+assert_eq "a failed head read does not accept an old marker" \
+  "$(wait_for_change 77 "sha-old" 0 1)" "timeout"
+rm -f "$WORK/head-read-fails"
+: > "$PRCOMMENTS"
+# The reviewer's own wait never ends on a marker: a convergence left by an
+# earlier review of the same head (a restart at that SHA) must not end a
+# pass that found something. It wakes on the head or the threads only.
+signal_convergence 77 "reviewer loop: nothing more to say" "sha-base" >/dev/null
+assert_eq "wait_for_implementer ignores a convergence marker for the head" \
+  "$(wait_for_implementer 77 "sha-base" 0 1)" "timeout"
+printf '0\n' > "$PAGE0"; touch "$WORK/mutate-on-next-sweep"
+assert_eq "wait_for_implementer reports a new thread on a converged head (same-head restart)" \
+  "$(wait_for_implementer 77 "sha-base" 0 1)" "threads-changed"
+rm -f "$WORK/mutate-on-next-sweep"
+assert_eq "wait_for_implementer reports an advanced HEAD" \
+  "$(wait_for_implementer 77 "sha-stale" 0 1)" "head-advanced sha-base"
+: > "$PRCOMMENTS"
 
 # --- add_reply posts a reply body (e.g. the fixing commit SHA) ------------
 add_reply RT_open "fixed in abc1234" >/dev/null

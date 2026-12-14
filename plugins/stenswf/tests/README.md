@@ -27,9 +27,13 @@ Dev-only. Not packaged for end users.
 - [`base-ref.test.sh`](base-ref.test.sh) — pinned reads: read ref, snapshot, integration base.
 - [`heartbeat.test.sh`](heartbeat.test.sh) — the per-role heartbeat line.
 - [`repo-root.test.sh`](repo-root.test.sh) — scripts called from anywhere in the repo, or outside git.
+- [`plan-self-review.test.sh`](plan-self-review.test.sh) — plan's self-review validator: every AC on exactly one task, `Done when: (ACn)` IDs match the manifest, duplicates included, and a final docs task with an unnumbered `Done when`.
 - [`dispatch.test.sh`](dispatch.test.sh) — dispatch directories and the wait-all check.
+- [`delivery.test.sh`](delivery.test.sh) — shipping scripts: the branch slug and the archive sweep.
+- [`log-issue.test.sh`](log-issue.test.sh) — the feedback boundary ping counts only its own session's entries.
 - [`coordination.test.sh`](coordination.test.sh) — structural guards for coordinated runs.
 - Read-only skills under a coordinator — checked by [`scenarios/coordinated-runs.md`](scenarios/coordinated-runs.md), not a shell test.
+- Full PRD dry runs through every workflow skill, attended and coordinated (#86) — recorded in [`scenarios/full-prd-runs.md`](scenarios/full-prd-runs.md), with the evidence in [`scenarios/full-prd-runs/`](scenarios/full-prd-runs/).
 - [`deliberation.test.sh`](deliberation.test.sh) — behavior tests for the peer
   deliberation protocol (`scripts/deliberation.sh`): moves are immutable and
   taken in order, whose move it is, every way a deliberation ends (`agreed`,
@@ -110,7 +114,9 @@ Dev-only. Not packaged for end users.
   blocks exist, the result and summary tokens are present, `plan` and
   `prd-from-grill-me` run the pass in the right place and no longer confirm
   settled decisions unconditionally, `decision-weighting` carries the
-  business-logic question, and out-of-scope files stay off it.
+  business-logic question, and out-of-scope files stay off it. Also runs
+  `scripts/lens-prompt.sh`, which assembles a lens dispatch message from the
+  reference's blocks.
 
   **Not covered — by design:** whether a lens judges well, whether fewer
   questions reach the user, and whether escalation behaves as before. A few
@@ -137,6 +143,18 @@ Dev-only. Not packaged for end users.
 - [`review-scenarios/`](review-scenarios/README.md) — sample diffs with the
   verdict a good reviewer should reach. Not part of the bash suite: run them
   by hand, per their README, whenever the reviewer instructions change.
+- [`harness/`](harness/README.md) — a manual acceptance tool for full-run
+  dry runs: a fake `gh` that only shells sourcing the harness's `env.sh`
+  reach (checked by `preflight.sh` before every dispatch), a local bare remote
+  and clone, a frozen plugin copy, plus `merge.sh`, `capture.sh` and
+  acceptance fixtures (`fixtures.sh`). Not a per-commit test and not part of
+  the bash suite: build it with `setup.sh <dir>` and check it with its own
+  `selftest.sh`. [`harness/GAP-CHECK.md`](harness/GAP-CHECK.md) maps the
+  skills' `gh` calls to the fake;
+  [`harness/run-kit/RUNBOOK.md`](harness/run-kit/RUNBOOK.md) runs the
+  workflow on it (worker, relay and owner briefs, stall watch, acceptance
+  and audit prompts); [`harness/MANUAL.md`](harness/MANUAL.md) says how to
+  ask for a run and what to provide.
 - [`fixtures/`](fixtures/) — hand-authored issue bodies exercising the
   front-matter parser (`references/extractors.md`) and the
   route-selection gates in `plan-light`, `ship-light`, `plan`,
@@ -157,6 +175,7 @@ bash plugins/stenswf/tests/base-ref.test.sh
 bash plugins/stenswf/tests/dispatch.test.sh
 bash plugins/stenswf/tests/heartbeat.test.sh
 bash plugins/stenswf/tests/repo-root.test.sh
+bash plugins/stenswf/tests/plan-self-review.test.sh
 bash plugins/stenswf/tests/coordination.test.sh
 bash plugins/stenswf/tests/show-me.test.sh
 bash plugins/stenswf/tests/visual-pr.test.sh
@@ -168,6 +187,8 @@ bash plugins/stenswf/tests/codebase-design.test.sh
 bash plugins/stenswf/tests/interview-lenses.test.sh
 bash plugins/stenswf/tests/subagent-tiers.test.sh
 bash plugins/stenswf/tests/feedback-isolation.test.sh
+bash plugins/stenswf/tests/delivery.test.sh
+bash plugins/stenswf/tests/log-issue.test.sh
 ```
 
 The GitHub-facing suites inject a fake `gh` on `PATH` rather than calling

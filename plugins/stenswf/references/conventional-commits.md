@@ -91,6 +91,11 @@ that bisect and review can attribute behavior changes to a specific
 AC. Squashing on merge is allowed at the GitHub UI level if the team
 prefers; the commit-per-AC discipline is for the working branch.
 
+Amending the latest commit before it is pushed is allowed where no record
+holds its SHA (`ship-light`), with `--amend --no-edit` once it carries
+trailers. `ship`'s manifest records each task's SHA, so `ship` never
+amends. A pushed commit is never rewritten.
+
 ## Subject discipline
 
 - Imperative mood ("add", not "added" / "adds").

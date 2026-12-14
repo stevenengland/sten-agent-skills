@@ -1,0 +1,26 @@
+# Friction — step 25, ship-light #8
+
+1. kind: misread
+   - What happened: the feat commit replaced the "--archive is refused until it can move" tests without the one-line justification paragraph the coverage invariant requires in the commit body; I only caught it in the Phase 3 rubberduck and recorded it in the self-critique commit instead. The Phase 2 commit snippet shows only the `Refs:`/decisions paragraph, so the justification slot is easy to miss.
+   - Instruction: plugin/skills/ship-light/SKILL.md:286-288 (commit snippet) vs plugin/references/behavior-change-signal.md "Coverage invariant" ("Justify each removed or replaced test in one line in the commit body").
+   - Evidence: commit 1a8c2ba (no justification), commit 45daa73 (justification "Replaced test: ..." added there).
+
+2. kind: misread
+   - What happened: I hardened `move_to_archive` (a failed mv must stop the run) with only a manual probe; the delivery checkpoint's semantic backstop flagged it as a new guarantee without behavioral completion, so I added a test via Missed-RED recovery after the self-critique commit.
+   - Instruction: plugin/references/pr-ci-merge.md:62-74 (semantic backstop).
+   - Evidence: commit f650ce3; the test fails against the unchained first draft ("a failed move stops the run non-zero — actual: rc=0").
+
+3. kind: workaround
+   - What happened: the issue (and plan-light) place a `### Archiving stale folders` heading right after the `ensure-stenswf-dir.sh` paragraph, which re-parents the following heavy/light, decisions.md and stable-prefix paragraphs under the new heading. I followed the spec and recorded it under Notable assumptions / Special things to note rather than reorder the README (out of scope).
+   - Instruction: plugin/skills/ship-light/SKILL.md:173-174 (issue body is authoritative) and :308-310 (minor choices recorded in Notable assumptions).
+   - Evidence: commit 3b811c1; PR #13 body "Special things to note".
+
+4. kind: workaround
+   - What happened: the branch slug cut at 40 characters produced `impl/8-35-archive-stale-folders-with---archive-` (triple dash from "--archive", trailing hyphen). Harmless, but ugly.
+   - Instruction: plugin/skills/ship-light/SKILL.md:208-210.
+   - Evidence: `git checkout -b` output "Switched to a new branch 'impl/8-35-archive-stale-folders-with---archive-'".
+
+5. kind: harness
+   - What happened: context-hygiene's `clear_tool_uses` is not available in this harness; noted once here as the reference asks.
+   - Instruction: plugin/references/context-hygiene.md:44-48.
+   - Evidence: n/a (no such tool).

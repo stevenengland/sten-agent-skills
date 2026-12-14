@@ -129,7 +129,10 @@ dynamic-scope out-params shared by two helpers) gets one thread, not one
 per site. `cross_anchor <path>:<line>:<symbol>...` picks its site — the
 first by path, then line — and its anchor: the sites' symbols, sorted,
 deduplicated and joined by commas. Fingerprint that path and anchor, and
-post at that site's line; the line never enters the hash.
+post at that site's line; the line never enters the hash. GitHub accepts a
+thread only on a line the PR diff shows, so when that site is outside the
+diff, post at the first site (by path, then line) that is inside it and
+keep the fingerprint unchanged.
 
 Excluding the line number is deliberate: the same finding keeps the
 same fingerprint across a line-shifting diff, so a delta re-review that
@@ -185,7 +188,7 @@ loops**, opted into with `STENSWF_DELIB_SHARED_CHECKOUT=1` and validated by
 `delib_pr_peer_ready`. Without both, a dispute goes straight to ASK / PARK.
 
 The implementer stops pushing while it argues, so it marks the thread with
-`<!-- stenswf-delib: <id> -->` — which wakes the reviewer's `wait_for_change` —
+`<!-- stenswf-delib: <id> -->` — which wakes the reviewer's `wait_for_implementer` —
 and the reviewer then argues as the peer before it reviews anything. It **must
 not `signal_convergence` while a deliberation is open**: approving would bless
 code whose disputed question has no answer. Every deliberation ends — agreed,
@@ -232,12 +235,33 @@ ignored one, and the protocol never converges.
 - Each loop **self-paces** within its own session — the user launches it
   once per harness (D10). It does not wrap `/loop`.
 
+### Terminal line
+
+Each loop's session ends with exactly one final line, after its summary, so
+a coordinator reads the outcome without parsing prose:
+
+```
+LOOP_CONVERGED <pr-url> <head-sha>
+LOOP_CAPPED <pr-url> <head-sha>
+```
+
+`LOOP_CONVERGED` follows a stop on convergence: the reviewer's
+`signal_convergence`, or the implementer's `approved` / `converged`.
+`<head-sha>` is the head the convergence names. `LOOP_CAPPED` follows the
+cap summary comment once `loop_cycle_bump` fails; `<head-sha>` is the PR
+head at that moment. `<pr-url>` is `gh pr view "$PR" --json url -q .url`.
+No `NEXT_STEP` follows either line: merging is a human's call. A
+[coordinated](coordination.md) loop runs `run_close "$RUN"` before either. An
+exit on `ROUTE_HEAVY` ends without a terminal line.
+
 ### The wake-up
 
-A non-converged pass ends by calling:
+A non-converged pass ends by calling the role's wait:
 
 ```bash
-wait_for_change "$PR" "$LAST_SHA" "${WAIT_TIMEOUT:-600}" "${WAIT_INTERVAL:-20}"
+wait_for_change "$PR" "$LAST_SHA" "${WAIT_TIMEOUT:-600}" "${WAIT_INTERVAL:-20}"       # implementer
+# => head-advanced <sha> | converged <sha> | threads-changed | timeout
+wait_for_implementer "$PR" "$LAST_SHA" "${WAIT_TIMEOUT:-600}" "${WAIT_INTERVAL:-20}"  # reviewer
 # => head-advanced <sha> | threads-changed | timeout
 ```
 
@@ -245,9 +269,15 @@ It blocks on a **condition**, not a duration, and prints exactly one
 short line naming what woke it. Two properties matter:
 
 - **It does not wake for nothing.** A fixed sleep usually returns to find
-  the other side has not moved; this returns the moment HEAD advances or
-  a thread appears or changes, and only falls back to `timeout` when the
-  PR has genuinely been quiet.
+  the other side has not moved; this returns the moment HEAD advances, the
+  convergence marker for `$LAST_SHA` appears, or a thread appears or
+  changes, and only falls back to `timeout` when the PR has genuinely been
+  quiet. The marker is a plain PR comment, not a thread, so it needs its
+  own check; `converged` is what ends the implementer's last wait. It is
+  accepted only when a successful head read in the same poll shows
+  `$LAST_SHA` is still the head. The reviewer's wait never reports it: a
+  marker from an earlier review of the same head must not end a pass that
+  found something, so the reviewer converges only through its own check.
 - **It costs one line of context per cycle.** Everything it polls stays
   inside the subprocess. A loop that re-listed the PR itself each tick
   would spend its context on unchanged data and run out of room long

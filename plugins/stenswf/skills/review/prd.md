@@ -22,7 +22,13 @@ These rules replace Steps 0–3 and Axis 1's anchor loop; Axes 1–5 and the
 findings otherwise run as written.
 
 - **Diff.** The loop's delta from the merge-base to the PR head,
-  never `prd_base_sha..HEAD`. No open-slice gate.
+  never `prd_base_sha..HEAD`. No open-slice gate. Write it to a path no
+  other run shares, which the thermo and deepening passes then read:
+
+  ```bash
+  DIFF_PATH=$(mktemp "/tmp/prd-$ARGUMENTS-pr$PR-diff.XXXXXX")
+  git diff "$DIFF_RANGE" > "$DIFF_PATH"
+  ```
 - **Context.** The parent PRD body (`/tmp/rl-prd-$PR.md`) and the delivered
   slices, for cross-slice coherence.
 - **Out of scope.** A `not-in-pr` slice is marked "not in this PR" in the
@@ -68,9 +74,10 @@ PRD_BASE=$(get_fm prd_base_sha "/tmp/slice-$ARGUMENTS.md")
 
 ```bash
 mkdir -p ".stenswf/$ARGUMENTS/review"
+DIFF_PATH="/tmp/prd-$ARGUMENTS-diff.patch"
 git diff "$PRD_BASE..HEAD" --stat > "/tmp/prd-$ARGUMENTS-stat.txt"
-git diff "$PRD_BASE..HEAD"       > "/tmp/prd-$ARGUMENTS-diff.patch"
-wc -l "/tmp/prd-$ARGUMENTS-diff.patch"
+git diff "$PRD_BASE..HEAD"       > "$DIFF_PATH"
+wc -l "$DIFF_PATH"
 ```
 
 **Soft warning** if diff > 50 files OR > 5000 added lines.
@@ -85,8 +92,8 @@ if [ -s ".stenswf/$ARGUMENTS/review/prd-review.xml" ]; then
 fi
 ```
 
-If prior review at current HEAD: tell user and stop. Otherwise compute
-delta diff `<prior-sha>..HEAD` and review only the delta. Carry forward
+If prior review at current HEAD: tell user and stop. Otherwise write the
+delta diff `<prior-sha>..HEAD` to `$DIFF_PATH` and review only the delta. Carry forward
 unresolved prior findings.
 
 ## Step 4 — Five-axis review (axis-by-axis)
@@ -109,7 +116,7 @@ for S in $(gh issue list --state closed \
 done
 ```
 
-Inputs: PRD body, `/tmp/prd-$ARGUMENTS-stat.txt`, diff patch (read
+Inputs: PRD body, `/tmp/prd-$ARGUMENTS-stat.txt`, `$DIFF_PATH` (read
 ranged). Never `cat` the full patch.
 
 ### Axis 1 — Alignment
@@ -134,15 +141,14 @@ paradigms, dead code?
 **Thermo subagent pass.** Dispatch a **read-only** thermo subagent on the
 delivered diff per
 [../../references/thermo-subagent.md](../../references/thermo-subagent.md),
-with `DIFF_PATH=/tmp/prd-$ARGUMENTS-diff.patch` (the delta patch on idempotent
-re-review) and `<N>=$ARGUMENTS`, starting at `strong/medium` per
+with `DIFF_PATH=$DIFF_PATH` and `<N>=$ARGUMENTS`, starting at `strong/medium` per
 [subagent-tiers.md](../../references/subagent-tiers.md). Dedup its findings against this axis's native
 findings per that reference; survivors are emitted into this axis's
 `<finding>` list at Step 5 (continuing the `F`-number sequence). Thermo is
 code-quality only — no `critical`.
 
 **Deepening subagent pass.** On every PRD review (no gate), dispatch a **read-only** deepening subagent on the delivered diff per
-[../../references/deepening-subagent.md](../../references/deepening-subagent.md), with `DIFF_PATH=/tmp/prd-$ARGUMENTS-diff.patch` (the delta patch on idempotent re-review), `<N>=$ARGUMENTS` and `<MODE>=prd`, starting at `strong/medium` per [subagent-tiers.md](../../references/subagent-tiers.md).
+[../../references/deepening-subagent.md](../../references/deepening-subagent.md), with `DIFF_PATH=$DIFF_PATH`, `<N>=$ARGUMENTS` and `<MODE>=prd`, starting at `strong/medium` per [subagent-tiers.md](../../references/subagent-tiers.md).
 Dedup its findings against this axis's native and thermo findings per that reference; survivors are emitted into this axis's `<finding>` list at Step 5 (continuing the `F`-number sequence) with the severity the subagent assigned. Deepening contributes no `critical`.
 
 ### Axis 4 — Test strategy
@@ -161,7 +167,7 @@ Logging, observability, rollback, config, failure modes.
 
 ```bash
 awk '/^diff --git .*<path>/{p=1} p{print} /^diff --git/ && !/<path>/ && p{exit}' \
-  /tmp/prd-$ARGUMENTS-diff.patch
+  "$DIFF_PATH"
 ```
 
 Or ranged reads at HEAD. Never full files/patches.

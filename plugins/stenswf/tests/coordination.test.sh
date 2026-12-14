@@ -26,7 +26,7 @@ in_file "$COORD" "DECISION_NEEDED <run>/C<n>" "Kind: decision | confirm | approv
   "agent: <agent type>" "read_only: true | false" "model: <hint>" "<name>.failed" \
   "NEXT_STEP: /stenswf:<skill> <args>" ".stenswf/_runs/<run>/state.md" \
   "stenswf_config publishIssueComment" "stenswf_config baseRef" "Human (via coordinator):" "## Decided by coordinator" "run_effect <run> <type> <key> <arg>..." \
-  'base_ref "$RUN" "origin/$(jq -r .branch <<<"$T")"' "read the PR head they fetch, not \`base_ref\`" \
+  'REF=$(prd_read_ref <N>) && READ_SHA=$(base_ref "$RUN" "$REF")' "read the PR head they fetch, not \`base_ref\`" \
   "is the line before exactly one final line" "\`ROUTE_HEAVY\`, \`PARKED\` and \`BLOCKED: blocked by #<n>\` end the turn without one"
 assert_eq "only coordination.md defines the envelope tokens" "$(grep -rlE --include='*.md' "$ROOT" \
   -e 'decision \| confirm \| approval|coordinator \| human|NEXT_STEP: /stenswf:<skill>|read_only: true \| false' \
@@ -48,15 +48,18 @@ done <<'EOF'
 PRD class confirmation|skills/prd-from-grill-me/SKILL.md|^2[.] Print a 5-line summary|^3[.] Use |`Kind: confirm`, `Tier: coordinator`
 PRD business question|skills/prd-from-grill-me/SKILL.md|^3[.] Interview|^4[.] Sketch|`Tier: human`
 PRD Step 4a approval|skills/prd-from-grill-me/SKILL.md|^4a[.] |^4b[.] |`Kind: approval`, `Tier: coordinator`|`Tier: human`
-PRD Step 5 handover|skills/prd-from-grill-me/SKILL.md|^   [*][*]After creating the issue|^---$|NEXT_STEP: /stenswf:prd-to-issues <N>
+PRD Step 5 handover|skills/prd-from-grill-me/SKILL.md|^   [*][*]After creating the issue|^---$|NEXT_STEP: /stenswf:prd-to-issues <N>|run_close "$RUN"
 triage class confirmation|skills/triage-issue/SKILL.md|^Action by class:|^## Phase 1|`Kind: confirm`|`Tier: coordinator`
 triage decision panel|skills/triage-issue/SKILL.md|^## Phase 4|^### 4[.]2|`Kind: confirm`|`Tier: coordinator`|`Side effects:`
-triage fan-out handover|skills/triage-issue/SKILL.md|^#### Fan-out path|^### 5[.]7|NEXT_STEP: /stenswf:prd-to-issues <BB_NUM>
-triage planning handover|skills/triage-issue/SKILL.md|^## Phase 6|^[*][*]On the next user message|NEXT_STEP: /stenswf:plan-light <SLICE_NUM>
+triage fan-out handover|skills/triage-issue/SKILL.md|^#### Fan-out path|^### 5[.]7|NEXT_STEP: /stenswf:prd-to-issues <BB_NUM>|run_close "$RUN"
+triage planning handover|skills/triage-issue/SKILL.md|^## Phase 6|^[*][*]On the next user message|NEXT_STEP: /stenswf:plan-light <SLICE_NUM>|run_close "$RUN"
 plan approval|skills/plan/SKILL.md|^### Interface and behavior interview|^### Design Decisions Log|`Kind: approval`|`Tier: coordinator`
-plan-light handover|skills/plan-light/SKILL.md|^Then tell the user:|^---$|NEXT_STEP: /stenswf:ship-light $ARGUMENTS
-ship-light envelope|skills/ship-light/SKILL.md|^## Envelope form|^---$|NEXT_STEP: /stenswf:review-loop <pr-url>
-ship envelope|references/pr-ci-merge.md|^## Envelope|^`<pr-url>` MUST|NEXT_STEP: /stenswf:review-loop <pr-url>
+plan-light handover|skills/plan-light/SKILL.md|^Then tell the user:|^---$|NEXT_STEP: /stenswf:ship-light $ARGUMENTS|run_close "$RUN"
+ship-light envelope|skills/ship-light/SKILL.md|^## Envelope form|^---$|PR_OPENED <pr-url>|NEXT_STEP: /stenswf:review-loop <pr-url>|run_close "$RUN"
+ship envelope|references/pr-ci-merge.md|^## Envelope|^`<pr-url>` MUST|NEXT_STEP: /stenswf:review-loop <pr-url>|run_close "$RUN"
+ship end line|skills/ship/SKILL.md|^[*][*]Coordinated:[*][*]|^---$|PR_OPENED <pr-url>|NEXT_STEP: /stenswf:review-loop <pr-url>|run_close "$RUN"
+prd-to-issues end line|skills/prd-to-issues/SKILL.md|^### 8[.] Report|^---$|NEXT_STEP: /stenswf:plan <N>|NEXT_STEP: /stenswf:plan-light <N>|lite_eligible: false|run_close "$RUN"
+plan end line|skills/plan/SKILL.md|^Then run the boundary ping|^---$|NEXT_STEP: /stenswf:ship $ARGUMENTS|run_close "$RUN"
 plan-light HITL gate|skills/plan-light/SKILL.md|^[*][*]HITL gate|^## 
 prd-to-issues HITL triage table|skills/prd-to-issues/SKILL.md|^### 3[.]|^### 4[.]|`Kind: confirm`|`Tier: coordinator`
 prd-to-issues slice titles|skills/prd-to-issues/SKILL.md|^### 5[.]|^### 5b[.]|`Kind: confirm`|`Tier: coordinator`
@@ -74,6 +77,16 @@ alternative verification approval|references/behavior-change-signal.md|^### No m
 HITL escape hatch|references/hitl-escape-hatch.md|^## Resolve|^## Commit|`Kind: decision`|`Tier: human`
 interview-lenses section 4|references/interview-lenses.md|^## 4[.]|^## 5[.]|`Kind: decision`
 EOF
+
+# The PR loops end with the one terminal line pr-conversation-loop.md defines
+# (#86 K10): each links it and names both lines; the definition closes the run.
+TL="$ROOT/references/pr-conversation-loop.md"
+has "terminal line" "$(between '^### Terminal line' "$TL" '^### ')" "LOOP_CONVERGED <pr-url> <head-sha>" \
+  "LOOP_CAPPED <pr-url> <head-sha>" "No \`NEXT_STEP\` follows either line" '[coordinated](coordination.md) loop runs `run_close "$RUN"` before either'
+for loop in review-loop apply-loop; do
+  in_file "$SK/$loop/SKILL.md" "(../../references/pr-conversation-loop.md#terminal-line)" "LOOP_CONVERGED <pr-url>" "LOOP_CAPPED <pr-url> <head-sha>"
+  assert_nomatch "$loop names no NEXT_STEP" "$(read_file "$SK/$loop/SKILL.md")" "NEXT_STEP"
+done
 
 # --- one coordinated block at intake per skill (any wording): it links the
 # core, and carries the skill's exceptions by link or token. Read-only skills
@@ -113,6 +126,9 @@ in_file "$SK/coordinate/SKILL.md" "(../../references/coordination-monitor.md)" "
 in_file "$COORD" "\`../../scripts\` is the brief's \`Scripts:\` path"
 in_file "$ROOT/references/coordination-dispatch.md" "absolute SKILL.md path" '${TMPDIR:-/tmp}'
 in_file "$COORD" "Working directory (repo root):"
+# Issue comments, closes and creates a skill runs go through run_effect (#86 K13, K14).
+assert_eq "no skill runs gh issue comment, close or create outside run_effect" \
+  "$(grep -rnE '^\s*([A-Z_]+=\$\()?gh issue (comment|close|create)' --include='*.md' "$SK")" ""
 has "the replay policy" "$(read_file "$ROOT/references/coordination-recovery.md")" checkpoint_replay \
   push prd_pr_close publish_pr publish_issue pr_open issue_create "parked:"
 
@@ -171,6 +187,14 @@ has "plan-light no-placeholder check" "$(between '^- [[] []] [*][*]No placeholde
   "every \`<...>\` from the [artifacts.md](artifacts.md) template stays a placeholder" "\`<type>(<scope>)\`"
 
 # --- links --------------------------------------------------------------------
+# A close that follows a comment runs only once the comment is on the issue
+# (PR #88 review 2): `$EFFECT issue_comment ... \` then `&& $EFFECT issue_close`.
+assert_eq "every issue_close after an issue_comment is chained to it with &&" "$(grep -rn -A1 --include='*.md' \
+  '\$EFFECT issue_comment' "$SK" | grep -E '^[^:]+-[0-9]+-[[:space:]]*\$EFFECT issue_close')" ""
+# A trailing comment never limits which outcomes close (PR #88 review 3): a
+# close for some outcomes only is gated in code, e.g. `case "$OUTCOME" in`.
+assert_eq "no issue_close is limited by a trailing comment" \
+  "$(grep -rnE --include='*.md' '\$EFFECT issue_close[^#]*[[:space:]]#' "$SK")" ""
 ADR="$REPO/docs/stenswf/decisions/2026-12-13-coordinated-runs.md"
 # Every relative link resolves, anchors included (GitHub heading slugs).
 anchors() { awk '/^```/ { c = !c } !c && /^#+ /' "$1" | sed -E 's/^#+ +//; s/`//g; s/[[:space:]]+$//' \

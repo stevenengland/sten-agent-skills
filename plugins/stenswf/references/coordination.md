@@ -18,20 +18,28 @@ the run ID and opens `.stenswf/_runs/<run>/state.md`; a replacement worker
 takes `Run ID:` from its prompt and [recovers](coordination-recovery.md)
 first. At each phase boundary: `run_phase <run> <phase> [<issue>]`, where
 `<phase>` is the same token the [heartbeat](#heartbeat) carries (`phase4`,
-`step-3`). Each external effect (a push, a PR, a PR body edit) runs at its
-phase as `run_effect <run> <type> <key> <arg>...`, which records it and runs
-its [registered handler](coordination-recovery.md#replay-policy) (none: it is
+`step-3`). Each external effect (a push, a PR, a PR body edit, an issue, and
+every `gh issue comment` or `gh issue close` a skill names) runs at its phase
+as `run_effect <run> <type> <key> <arg>...`, which records it and runs its
+[registered handler](coordination-recovery.md#replay-policy) (none: it is
 refused), so a replacement replays it by handler rather than by inspection.
+It prints what the handler prints, such as a new issue's URL, and reports
+`acted: <id>` (`present: <id>` when the effect already exists) on stderr.
+A site that also runs attended passes `"${RUN:--}"`: with `-` the handler
+runs unrecorded, the same `gh` call an attended run makes.
+Before its final line a finished skill runs `run_close <run>`, which records
+phase `done` and fails, naming them, while any checkpoint is not applied; a
+turn that ends waiting for an answer, or `PARKED`, leaves the run open.
 
 ## DECISION_NEEDED in a coordinated run
 
 At every checkpoint the skill runs `checkpoint_open <run> "<question and
-context>" [<issue>]`, which prints its ID `<run>/C<n>`; given the run's issue,
-it also writes the pending anchor (`Status: parked`) in that issue's
-`decisions.md`, which the worker completes on the answer and
-`checkpoint_applied` resolves. It then emits
-one `DECISION_NEEDED` in decision-escalation's wire format, with the ID and
-three more lines, and ends its turn:
+context>" [<issue>]`, which prints its ID `<run>/C<n>`. Given the run's
+issue, it also writes the pending anchor (`Status: parked`) in that issue's
+`decisions.md`, titled with the question's first line: that line names the
+decision in a few words, and the context follows below it. The skill then
+emits one `DECISION_NEEDED` in decision-escalation's wire format, with the
+ID and three more lines, and ends its turn:
 
 ```
 DECISION_NEEDED <run>/C<n>
@@ -47,14 +55,29 @@ Side effects:   <what answering sets in motion>   (optional)
 Each checkpoint site names its `Kind:` and `Tier:`; the tier rules,
 human-tier precedence included, are decision-escalation's.
 
+- **Batch what is independent.** When the skill reaches several checkpoints
+  and none needs another's answer, it opens each and emits their envelopes
+  in one turn, one after another, with at most one
+  [`SUBAGENT_REQUEST`](#subagent_request) whose items need none of those
+  answers. It resumes once every envelope is answered. A checkpoint that
+  needs another's answer waits for the next turn.
 - **Answer once.** An answer names its checkpoint ID. Run
-  `checkpoint_answer <id> "<answer>"` before its effects and apply it only
-  when that succeeds; a repeated or unknown ID, or a failed write, fails,
-  changes nothing and is reported, never applied. Then
-  `checkpoint_applied <id>`.
+  `checkpoint_answer <id> "<answer>" "<rationale>"` before its effects and
+  apply it only when that succeeds; a repeated or unknown ID, or a failed
+  write, fails, changes nothing and is reported, never applied. The
+  rationale is recorded with the answer, so a replacement worker can finish
+  the decision. Then `checkpoint_applied <id>`, which completes the pending
+  anchor with that rationale ([Decided by coordinator](#decided-by-coordinator)).
+- **Partial answers.** When one clause of an answer contradicts the record,
+  the skill applies the rest, records it as the answer, and opens a
+  human-tier checkpoint for that clause alone.
 - **External effects** (a PR, an issue, a PR body or comment edit) are
-  recorded with the answer — `checkpoint_answer <id> "<answer>" <type> <key>
-  <arg>...` — and run by `checkpoint_act <id>`, which marks them applied.
+  recorded with the answer — `checkpoint_answer <id> "<answer>" "<rationale>"
+  <type> <key> <arg>...` — and run by `checkpoint_act <id>`, which marks them
+  applied and completes the anchor.
+  An answer that sets several effects in motion (four issues) records none
+  itself: each runs as `run_effect <id> <type> <key> <arg>...`, which links
+  it to that answer, and `checkpoint_applied <id>` follows the last.
   Only [registered types](coordination-recovery.md#replay-policy) have
   handlers; act by hand on any other.
 
@@ -63,19 +86,35 @@ human-tier precedence included, are decision-escalation's.
 Every answer the coordinator gives is recorded as an anchor per
 [decision-anchor-link.md](decision-anchor-link.md): `Source:` is the host
 skill and the rationale starts with `Coordinator:`, or with `Human (via
-coordinator):` for a human answer it relays. The anchor schema gains
-no field. Answers given before an issue exists stay in the run record until
-the issue's `decisions.md` is seeded.
+coordinator):` for a human answer it relays. A human answer that hands the
+choice back ("your call") is a delegation, not a choice: its rationale
+starts `Human (via coordinator): delegated to <skill>.` and goes on with the
+skill's own reason for what it chose. The anchor schema gains no field.
 
-The skill lists both, one line each, under `Decided by coordinator` in its
-final report and in a `## Decided by coordinator` section at the end of
-`decisions.md`, which [publish-decisions.sh](../scripts/publish-decisions.sh)
-skips (its entries render already):
+`checkpoint_applied <id>` (or `checkpoint_act <id>`) writes the rationale
+recorded with the answer in the issue's pending anchor and lists the anchor,
+once, in a `## Decided by coordinator` section at the end of `decisions.md`;
+a rationale passed as `checkpoint_applied <id> "<rationale>"` takes its place.
+Until the digest lists it, an applied checkpoint is not finalized and
+`run_close` refuses the run. An archived `decisions.md` counts; a missing one
+does not ([recovery](coordination-recovery.md#replay-policy)).
+[publish-decisions.sh](../scripts/publish-decisions.sh) skips the digest
+section (its entries render already). The skill lists the same lines under `Decided by
+coordinator` in its final report:
 
     - <run>/C<n> <decision> — <answer> — #<N>/D<n>
 
 It posts the digest as an issue comment only when
-`stenswf_config publishIssueComment` is true.
+`stenswf_config publishIssueComment` is true, as `run_effect <run>
+issue_comment digest <N> <file>`.
+
+**Carry-over.** Answers given before an issue exists stay in the run record
+until the issue's `decisions.md` is seeded. A skill that seeds a new issue
+from another (a PRD from its intake issue) carries every answer recorded
+there or in the run record into the new `decisions.md`, each as its own
+anchor with `Refs:` naming its source (`#1/D5`). It may merge anchors but
+never drops a clause, a delegation included: slices inherit only the new
+issue's decisions.
 
 ## NEXT_STEP
 
@@ -88,6 +127,11 @@ NEXT_STEP: /stenswf:<skill> <args>
 ```
 
 `ROUTE_HEAVY`, `PARKED` and `BLOCKED: blocked by #<n>` end the turn without one.
+A shipper (ship, ship-light) that opens or pushes to a PR and does not wait
+for its merge ends `PR_OPENED <pr-url>`, then
+`NEXT_STEP: /stenswf:review-loop <pr-url>`. The PR loops end with the one
+terminal line [pr-conversation-loop.md](pr-conversation-loop.md) defines,
+with no `NEXT_STEP`: merge is human.
 
 Each HARD STOP, y/N handover and approval site carries one coordinated line
 that links this file.
@@ -108,6 +152,10 @@ SUBAGENT_REQUEST
   model:     <hint>
 ```
 
+- **Agent type.** `agent:` names the role (`Explore`, a lens). The
+  coordinator runs the item on an agent that can write its output file:
+  when the named type cannot write (`Explore`), on a general-purpose agent
+  told to write nothing else.
 - **Atomic results.** Only the rename of `<name>.out.md.tmp` to
   `<name>.out.md` publishes, so a partial file never counts. The coordinator
   writes `<name>.failed` for an item that errors, times out or returns
@@ -127,15 +175,20 @@ bash ../../scripts/heartbeat.sh <N> <role> <run> <skill> <phase> [pid]
 ```
 
 Roles: `planner`, `shipper`, `applier`, `reviewer`, `driver` (`slice-e2e`),
-one file each.
+one file each. A beat stays fresh for 60 minutes: anything that must tell,
+without the coordinator, whether a run on an issue may still be live (a
+cleanup guard) treats a fresher beat as live and an older one as ended.
 
 ## Path rule
 
-Script paths resolve against the directory of the SKILL.md that was loaded or
-read; every other relative path, against the repo root, which a dispatch
-prompt names as the working directory beside the absolute SKILL.md path.
-`../../scripts` is the brief's `Scripts:` path when the working directory is
-the repo root.
+Script paths in a SKILL.md (`../../scripts/<name>`, `scripts/<name>`)
+resolve against the directory of that SKILL.md in every run, attended or
+coordinated, while the working directory stays the repo root: run
+`bash <skill dir>/../../scripts/<name>` from the repo root, never from the
+skill directory. Every other relative path resolves against the repo root,
+which a dispatch prompt names as the working directory beside the absolute
+SKILL.md path. `../../scripts` is the brief's `Scripts:` path when the
+working directory is the repo root.
 Scripts that touch repo state source
 [scripts/repo-root.sh](../scripts/repo-root.sh) and fail outside a git
 repository; an executed one acts on the repo top level, while a sourced
@@ -148,16 +201,18 @@ non-empty; otherwise the skill reads the working tree. When pinned, the
 parent resolves the read SHA once, at intake, with
 [scripts/base-ref.sh](../scripts/base-ref.sh), which records it in the run
 record (given the run ID; empty outside a coordinated run) so a resumed run
-reads the same SHA:
+reads the same SHA with `base_ref "$RUN"`. A slice's planner passes its PRD
+branch: in PRD scope, while the PRD has an open PR, the slice reads that PR's
+branch, where it will ship (`prd_read_ref` prints nothing otherwise):
 
 ```bash
 source ../../scripts/base-ref.sh
-READ_SHA=$(base_ref "$RUN") && CODE_ROOT=$(base_tree "$READ_SHA")
+REF=$(prd_read_ref <N>) && READ_SHA=$(base_ref "$RUN" "$REF") && CODE_ROOT=$(base_tree "$READ_SHA")
 ```
 
-A slice with a blocker met only by its PRD's open PR reads that PR's branch:
-`base_ref "$RUN" "origin/$(jq -r .branch <<<"$T")"` (`T=$(prd_scope <N>)`).
-review and apply, loops included, read the PR head they fetch, not `base_ref`.
+Other skills pass no ref. An explicit ref re-pins the run. The git writer
+(ship, ship-light) reads its own checkout and pins nothing; review and apply,
+loops included, read the PR head they fetch, not `base_ref`.
 
 The parent reads code under `$CODE_ROOT`, and every Explore, lens, thermo or
 deepening prompt starts: "Code root: `<CODE_ROOT>` (snapshot of

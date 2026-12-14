@@ -25,6 +25,10 @@ Break a PRD into independently-grabbable issues using vertical slices
 
 ## Process
 
+First capture the feedback baseline per
+[feedback-session.md](../../references/feedback-session.md#at-session-start-capture-baseline);
+Step 8 runs the boundary ping.
+
 ### 1. Locate the PRD (or bug-brief)
 
 **Fast-path:** if chained from `prd-from-grill-me` or `triage-issue`,
@@ -41,10 +45,14 @@ skill. See *§ Bug-brief mode* below — it changes Steps 4–5 behavior.
 
 ### 2. Explore the codebase (optional, via subagent)
 
-**Fast-path:** if module exploration already happened this session, skip.
+**Fast-path:** skip when module exploration already happened this
+session, or when the PRD's `## Implementation Decisions` and
+`## Change outline` already name each module by path — as a PRD from
+`prd-from-grill-me` usually does; a fresh worker sees only the PRD.
 
 Otherwise dispatch an Explore subagent on ONLY the modules named in
-the PRD's **Implementation Decisions** — primary source + most-relevant
+the PRD's **Implementation Decisions** (only those the PRD leaves without
+a path) — primary source + most-relevant
 test file per module. ≤300-word report. No wandering. Start it at
 `fast/medium` per [subagent-tiers.md](../../references/subagent-tiers.md).
 
@@ -87,9 +95,12 @@ List every decision that would trigger a HITL slice. Classify each:
   `hitl-cat3` on a non-HITL slice is a contract violation — both light
   skills abort on it.
 
-Goal: zero HITL slices except irreducible judgment calls. Present the
-triage table to the user for confirmation.
-**[Coordinated](../../references/coordination.md):** `Kind: confirm`, `Tier: coordinator`.
+Goal: zero HITL slices except irreducible judgment calls. A row that the
+PRD's `## Conventions`, a recorded decision or a codebase analog settles
+is decided: show it in the table with that source. Ask the user to confirm
+only the rows that stay open — a novel pattern with no tiebreaker, or a
+genuine judgment call. When none stays open, show the table and continue.
+**[Coordinated](../../references/coordination.md):** an open row is `Kind: confirm`, `Tier: coordinator`.
 Load `show-me` when a triage entry is structural, and show its options as
 views beside the table.
 
@@ -164,9 +175,11 @@ When a view helps, Load `show-me` and lead the list with it — for example
 a Mermaid dependency graph (slices as nodes, blocked-by edges) for a
 multi-slice set. No diagram is mandatory.
 
-Ask: granularity right? dependencies right? correct HITL/AFK? Lite
-flags and disqualifiers correct? AC set + ordering right? Iterate
-until approved.
+Ask one question: does this slice set deliver the PRD — the user stories
+covered and each slice's ACs? Granularity, dependencies, HITL/AFK, Lite
+flags and AC order follow Step 4's rules: show them, and ask about one
+only where those rules leave a real choice (two equally thin cuts, say).
+Iterate until approved.
 **[Coordinated](../../references/coordination.md):** `Kind: confirm`, `Tier: coordinator`.
 
 > *Solo-dev assumption. On mid-batch failure, delete partial slice
@@ -225,13 +238,15 @@ be referenced in `blocked_by` front-matter.
 
 **Sub-issue linkage (default).** By default each slice is created as a
 **sub-issue of the PRD**. `gh` has no native sub-issue command, so use the
-REST sub-issues endpoint — two lines after `gh issue create`:
+REST sub-issues endpoint — two lines after the create. The create is an
+[effect](../../references/coordination.md#intake), and its output is the
+new slice's URL:
 
 ```bash
 PRD=<prd-number>
 ORD=<1-based position in the approved Step-5 list>
-SLICE_URL=$(gh issue create --title "$PRD/$ORD: <slice title>" \
-  --body-file /tmp/slice-body.md)
+SLICE_URL=$(bash ../../scripts/run-record.sh run_effect "${RUN:--}" issue_create \
+  "prd-$PRD-slice-$ORD" "$PRD/$ORD: <slice title>" /tmp/slice-body.md)
 SLICE_NUM=$(basename "$SLICE_URL")
 
 # Link as a sub-issue. sub_issue_id is the child's DB id, NOT its number.
@@ -297,6 +312,16 @@ after a later PRD supersession. Reruns append only active PRD IDs not
 already used by an active or superseded slice entry. See
 [../../references/decision-anchor-link.md](../../references/decision-anchor-link.md).
 
+### 8. Report
+
+After Step 7b, and after bug-brief mode's Step-7+ when it is active, list the
+created slices with their numbers and run the boundary ping per
+[feedback-session.md](../../references/feedback-session.md#at-session-exit-boundary-ping).
+
+**[Coordinated](../../references/coordination.md):** return the `Decided by coordinator` digest,
+run `run_close "$RUN"` and end with `NEXT_STEP: /stenswf:plan <N>` for the first unblocked slice when it is
+`lite_eligible: false`, else `NEXT_STEP: /stenswf:plan-light <N>`.
+
 ---
 
 ## Feedback
@@ -359,13 +384,16 @@ bug-brief's `bug_ref`):
 ORIG_BUG=$(jq -r '.bug_ref // empty' ".stenswf/$BB_NUM/manifest.json")
 if [ -n "$ORIG_BUG" ]; then
   SLICES_LIST=$(printf '#%s, ' $SLICES | sed 's/, $//')
-  gh issue comment "$ORIG_BUG" --body \
-"Triaged → bug-brief #$BB_NUM, slices: $SLICES_LIST.
+  EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"
+  printf '%s\n' "Triaged → bug-brief #$BB_NUM, slices: $SLICES_LIST.
 The original report is preserved here as the durable intake record.
-Status updates will appear on the slices."
-  gh issue close "$ORIG_BUG" --reason completed
+Status updates will appear on the slices." > "/tmp/bug-$ORIG_BUG-closed.md"
+  $EFFECT issue_comment "bug-$ORIG_BUG-closed" "$ORIG_BUG" "/tmp/bug-$ORIG_BUG-closed.md" >/dev/null \
+    && $EFFECT issue_close "$ORIG_BUG" completed >/dev/null
 fi
 ```
+
+Both are [effects](../../references/coordination.md#intake).
 
 (For single-slice triage, `triage-issue` already closed the original;
 this step is a no-op when `bug_ref` is absent or already closed.)

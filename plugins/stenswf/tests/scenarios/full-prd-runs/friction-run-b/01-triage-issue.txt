@@ -1,0 +1,16 @@
+# Friction — 01 triage-issue (turn 1: intake to class checkpoint)
+
+- kind: harness (cosmetic) — Phase 0 preflight snippet prints a bash error on first use of the day.
+  Instruction: plugin/skills/triage-issue/SKILL.md:81 `SESSION_START_N=$(wc -l < "$FB_LOG" 2>/dev/null || echo 0)`.
+  Evidence: output `/bin/bash: line 23: .stenswf/_feedback/2026-12-14.jsonl: No such file or directory`; the `<` redirection fails before `2>/dev/null` applies (left-to-right). Value falls back to 0, so no functional impact.
+- kind: misread (minor) — checkpoint_open truncates the pending anchor title mid-word.
+  Instruction: plugin/references/coordination.md:28-31 (checkpoint_open writes the pending anchor).
+  Evidence: .stenswf/1/decisions.md `### D1 — Confirm triage class of #1 as feature/refactor request (rout`. Readable, but the cut is arbitrary.
+- kind: workaround — the coordinator-answer flow does not say how to "complete" the pending anchor that checkpoint_open wrote; checkpoint_applied only drops `Status: parked`. I rewrote D1's title and rationale (`Coordinator:` prefix, rejected alternative) and added the `## Decided by coordinator` section by hand with a short python edit.
+  Instruction: plugin/references/coordination.md:30-32, 63-75.
+  Evidence: repo/.stenswf/1/decisions.md D1 after `checkpoint_applied triage-issue-20261214T160232Z/C1`.
+- kind: misread (minor) — triage's "exit" path on a confirmed feature route needs a handoff that needs an Explore pass, so a confirm leads to a second turn with a SUBAGENT_REQUEST. The feature row in SKILL.md:143 reads as "exit" and only the linked coordination-triage.md:29-30 says an exit before any Explore pass runs one first.
+  Evidence: dispatch dir /tmp/stenswf-1-dispatch.YpTvli.
+- kind: workaround — the digest comment (publishIssueComment=true) is an unregistered effect type, so I posted it by hand with `gh issue comment 1 --body-file` rather than `run_effect`. The `publish_issue` handler would not work here because publish-decisions.sh skips the `## Decided by coordinator` section.
+  Instruction: plugin/references/coordination.md:21-24, 70-78.
+  Evidence: gh.log entry `issue comment 1` at about 16:2x UTC, which created issuecomment-100.

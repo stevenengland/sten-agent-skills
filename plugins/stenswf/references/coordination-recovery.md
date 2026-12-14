@@ -26,9 +26,12 @@ directory from `run_dispatch <run>` and the read SHA from the run record.
 ## Replay policy
 
 Bash cannot give exactly-once across external systems: default-deny bounds duplication, so a recoverable action must go through a handler.
-`checkpoint_replay` replays idempotent types (`push`, `pr_region`, `prd_pr_close`, `publish_pr`, `publish_issue`); verifiable ones (`pr_open`, `issue_create`) only when their check finds the effect missing.
+`checkpoint_replay` replays idempotent types (`push`, `pr_region`, `prd_pr_close`, `publish_pr`, `publish_issue`); verifiable ones (`pr_open`, `issue_create`, `issue_comment`, `issue_close`) only when their check finds the effect missing.
 Any other type is never replayed: it parks (`parked:`, exit 3) for reconciliation, which the worker reports; once reconciled, `checkpoint_applied <id>`.
 A `redo:` line is an answer with local effects only: the worker redoes them, then runs `checkpoint_applied <id>`.
+Replay then finalizes every applied checkpoint whose anchor the digest does not list yet, from the rationale recorded with its answer, so a worker that died after the effect and before the anchor loses neither.
+A `finalize:` line is an applied checkpoint with no recorded rationale: the worker runs `checkpoint_applied <id> "<rationale>"`. Until then `run_close` refuses the run, naming it `unfinalized:`.
+The anchor is found by its checkpoint ID in the issue's `decisions.md`, live or moved to `.stenswf/.archive/<issue>-<date>/` by the [archive sweep](pr-ci-merge.md#archive), so a close whose ack was lost still finalizes after the sweep. An anchor found in neither stays unfinalized: the replay fails naming it (`cannot find the anchor of <id>`) and `run_close` refuses the run.
 
 | Type | Kind | Key and arguments | Check |
 |---|---|---|---|
@@ -39,8 +42,20 @@ A `redo:` line is an answer with local effects only: the worker redoes them, the
 | `publish_issue` | idempotent | `<issue>` | — |
 | `pr_open` | verifiable | `<head> <base> <title> <body-file>` | a PR exists for `<head>` |
 | `issue_create` | verifiable | `<key> <title> <body-file>` | an issue carries `<key>` |
+| `issue_comment` | verifiable | `<key> <issue> <body-file>` | a comment on `<issue>` carries `<run>/<key>` |
+| `issue_close` | verifiable | `<issue> <reason>` | `<issue>` is closed |
 
-A check that cannot read the existing state fails and acts on nothing.
+A check that cannot read the existing state fails and acts on nothing. A key
+is carried as the hidden marker `<!-- stenswf:action:<key> -->` at the end of
+the body, so a copy of that body (a PRD's `concept.md`) holds it too.
+
+An `issue_comment` key names one decision, not one issue: the run record
+scopes it to the run as `<run>/<key>` (a key already starting `<run>/` is
+kept). Retries and replays in the run find their comment; a later run's
+decision on the same issue posts its own. When one run can post more than
+one comment on an issue, the key names the purpose or outcome
+(`triage-<N>-R-dup`). A close that follows a comment is chained to it with
+`&&`, so a failed comment never leaves a closed issue without its reason.
 
 ## Park
 

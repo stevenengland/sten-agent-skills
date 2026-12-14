@@ -75,15 +75,11 @@ It does:
 export STENSWF_SKILL=triage-issue
 export STENSWF_ISSUE=$ARGUMENTS
 export STENSWF_PHASE=preflight
-
-FB_LOG=".stenswf/_feedback/$(date -u +%F).jsonl"
-mkdir -p "$(dirname "$FB_LOG")"
-SESSION_START_N=$(wc -l < "$FB_LOG" 2>/dev/null || echo 0)
-export SESSION_START_N
 ```
 
-(Boundary ping at exit per
-[../../references/feedback-session.md](../../references/feedback-session.md).)
+Capture the feedback baseline per
+[feedback-session.md](../../references/feedback-session.md#at-session-start-capture-baseline);
+the boundary ping at exit uses it.
 
 ### 0.1 Tooling check
 
@@ -140,7 +136,7 @@ Action by class:
 | Class | Action |
 |---|---|
 | `bug` | Continue to Phase 1. |
-| `feature/refactor request` | Print: *"This looks like a feature/refactor request, not a bug. Recommended: `/stenswf:prd-from-grill-me $ARGUMENTS`."* Ask user to confirm class. If confirmed, exit; coordinated, write the [triage handoff](../../references/coordination-triage.md#triage-handoff) first. If user disputes, continue as bug. |
+| `feature/refactor request` | Print: *"This looks like a feature/refactor request, not a bug. Recommended: `/stenswf:prd-from-grill-me $ARGUMENTS`."* Ask user to confirm class. If confirmed, exit; coordinated, the exit first writes the [triage handoff](../../references/coordination-triage.md#triage-handoff), which needs one Explore pass (a `SUBAGENT_REQUEST`) when none ran yet — say so in the confirm's `Side effects:` line. If user disputes, continue as bug. |
 | `support/question` | Suggest the user answer the reporter directly. Ask user to confirm. If confirmed, exit (no derived artifacts, no close — leaves the question to humans). |
 | `noise` | Treat as a candidate REJECT (out-of-scope or duplicate); proceed to Phase 1 to verify. |
 
@@ -384,12 +380,26 @@ path diverges.
 
 | Outcome | Action |
 |---|---|
-| `R-dup` | Comment "Duplicate of #X — see there for status." Close with `gh issue close "$ARGUMENTS" --reason "not planned"`. **Do not** write an out-of-scope memory file (GitHub already records duplicates). |
-| `R-oos` | Comment with the rejection reason and link the prior decision. Close with `gh issue close "$ARGUMENTS" --reason "not planned"`. **If** this is a novel rejection (not just hitting an existing memory file), write a new file under `.stenswf/.out-of-scope/<N>.md` per [../../references/out-of-scope-memory.md](../../references/out-of-scope-memory.md). |
+| `R-dup` | Comment "Duplicate of #X — see there for status." Close as `not planned`. **Do not** write an out-of-scope memory file (GitHub already records duplicates). |
+| `R-oos` | Comment with the rejection reason and link the prior decision. Close as `not planned`. **If** this is a novel rejection (not just hitting an existing memory file), write a new file under `.stenswf/.out-of-scope/<N>.md` per [../../references/out-of-scope-memory.md](../../references/out-of-scope-memory.md). |
 | `R-info` | Post the structured needs-info comment (template below). **Do not** close. Exit. |
 | `C-1` | Continue to Phase 5 single-slice. |
 | `C-N` | Continue to Phase 5 fan-out. |
 | `E-prd` | Coordinated, write the [triage handoff](../../references/coordination-triage.md#triage-handoff) first. Print the routing recommendation and exit. Log `user_override` if Phase 0.4 had classified as `bug` and the user disagreed. |
+
+A comment or close above is an [effect](../../references/coordination.md#intake),
+its body written to `/tmp/triage-$ARGUMENTS-outcome.md` first. The comment's
+key names the outcome ([one decision per key](../../references/coordination-recovery.md#replay-policy)),
+and the close runs only for `R-dup` and `R-oos`, once the comment is on the issue:
+
+```bash
+EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"
+OUTCOME=R-dup   # R-dup | R-oos | R-info
+$EFFECT issue_comment "triage-$ARGUMENTS-$OUTCOME" "$ARGUMENTS" "/tmp/triage-$ARGUMENTS-outcome.md" >/dev/null \
+  && case "$OUTCOME" in
+       R-dup|R-oos) $EFFECT issue_close "$ARGUMENTS" "not planned" >/dev/null ;;
+     esac
+```
 
 ### 4.3 Needs-info comment template
 
@@ -480,10 +490,14 @@ prd_base_sha: <PRD_BASE>
 
 ### 5.4 Create the bug-brief issue
 
+Issue creates and comments from here on are
+[effects](../../references/coordination.md#intake):
+
 ```bash
+EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"
 BB_TITLE="bug-brief: <one-line summary derived from the original title>"
-BB_URL=$(gh issue create --title "$BB_TITLE" \
-  --body-file /tmp/triage-$ARGUMENTS-brief.md)
+BB_URL=$($EFFECT issue_create "triage-$ARGUMENTS-brief" "$BB_TITLE" \
+  /tmp/triage-$ARGUMENTS-brief.md)
 BB_NUM=$(basename "$BB_URL")
 echo "triage: bug-brief = #$BB_NUM"
 ```
@@ -617,8 +631,8 @@ Body sections:
 Create:
 
 ```bash
-SLICE_URL=$(gh issue create --title "<slice title derived from bug>" \
-  --body-file /tmp/triage-$ARGUMENTS-slice.md)
+SLICE_URL=$($EFFECT issue_create "triage-$ARGUMENTS-slice" "<slice title derived from bug>" \
+  /tmp/triage-$ARGUMENTS-slice.md)
 SLICE_NUM=$(basename "$SLICE_URL")
 echo "triage: slice = #$SLICE_NUM"
 ```
@@ -656,7 +670,7 @@ Do **not** create slices directly. Instead:
    Any other message → exit; original issue stays untouched (the user
    will close it after slicing).
 
-   **[Coordinated](../../references/coordination.md):** skip the prompt and end with `NEXT_STEP: /stenswf:prd-to-issues <BB_NUM>`.
+   **[Coordinated](../../references/coordination.md):** skip the prompt, run `run_close "$RUN"` and end with `NEXT_STEP: /stenswf:prd-to-issues <BB_NUM>`.
 
 ### 5.7 Cross-link (`C-1` only)
 
@@ -666,8 +680,10 @@ HARD STOP delegates cross-linking and original-closure to
 reference `$SLICE_NUM`, which is only set on the single-slice path.
 
 ```bash
-gh issue comment "$BB_NUM"   --body "Slice: #$SLICE_NUM. Original bug report: #$ARGUMENTS."
-gh issue comment "$SLICE_NUM" --body "Bug-brief: #$BB_NUM. Original bug report: #$ARGUMENTS."
+printf 'Slice: #%s. Original bug report: #%s.\n' "$SLICE_NUM" "$ARGUMENTS" > /tmp/triage-$ARGUMENTS-xl-bb.md
+printf 'Bug-brief: #%s. Original bug report: #%s.\n' "$BB_NUM" "$ARGUMENTS" > /tmp/triage-$ARGUMENTS-xl-slice.md
+$EFFECT issue_comment "triage-$ARGUMENTS-xl-bb" "$BB_NUM" /tmp/triage-$ARGUMENTS-xl-bb.md >/dev/null
+$EFFECT issue_comment "triage-$ARGUMENTS-xl-slice" "$SLICE_NUM" /tmp/triage-$ARGUMENTS-xl-slice.md >/dev/null
 ```
 
 ### 5.8 Close the original (`C-1` only, LAST)
@@ -675,11 +691,11 @@ gh issue comment "$SLICE_NUM" --body "Bug-brief: #$BB_NUM. Original bug report: 
 Only after both derived artifacts exist:
 
 ```bash
-gh issue comment "$ARGUMENTS" --body \
-"Triaged → bug-brief #$BB_NUM, slice #$SLICE_NUM.
+printf '%s\n' "Triaged → bug-brief #$BB_NUM, slice #$SLICE_NUM.
 The original report is preserved here as the durable intake record.
-Status updates will appear on the slice."
-gh issue close "$ARGUMENTS" --reason completed
+Status updates will appear on the slice." > /tmp/triage-$ARGUMENTS-closed.md
+$EFFECT issue_comment "triage-$ARGUMENTS-closed" "$ARGUMENTS" /tmp/triage-$ARGUMENTS-closed.md >/dev/null \
+  && $EFFECT issue_close "$ARGUMENTS" completed >/dev/null
 ```
 
 ---
@@ -703,7 +719,7 @@ Default: N
 Do not read further files. End the turn now and wait for the user's
 literal next message.
 
-**[Coordinated](../../references/coordination.md):** skip the prompt and end with
+**[Coordinated](../../references/coordination.md):** skip the prompt, run `run_close "$RUN"` and end with
 `NEXT_STEP: /stenswf:plan-light <SLICE_NUM>` (or `plan`).
 
 **On the next user message:**

@@ -384,7 +384,7 @@ case "\$1 \$2" in
     [ "\$f" = "-" ] && cat > "\$CBODY" || cp "\$f" "\$CBODY"
     echo 4242 > "\$CMETA" ;;
   "api user") echo "octocat" ;;
-  # `trailer` asks for the default branch to scope its git-log scan.
+  # The trailer mode asks for the default branch to scope its git-log scan.
   "repo view") echo "master" ;;
   *)
     case "\$args" in
@@ -580,15 +580,29 @@ assert_match "a newly appended entry is emitted" "$T900B" "Decision: #900/D3"
 assert_nomatch "an appended entry does not drag the recorded ones back" \
   "$T900B" "Decision: #900/D1"
 
-# Ids are local to an issue. #900/D1 is recorded; #901/D1 must still emit.
-T901=$(trailer 901)
-assert_match "a sibling issue's identical id is not suppressed" "$T901" "Decision: #901/D1"
+# Ids are local to an issue. #900/D1 is recorded; #909/D1 must still emit.
+assert_match "a sibling issue's identical id is not suppressed" "$(trailer 909)" "Decision: #909/D1"
 
+# An inherited stub is the PRD's decision, recorded once under the PRD's key
+# (#86 K36): a slice never copies a PRD decision the branch already holds.
+T901=$(trailer 901)
+assert_nomatch "an inherited decision the branch recorded for the PRD is not copied" "$T901" "#900/D1"
+assert_nomatch "nor re-keyed under the slice" "$T901" "Decision: #901/D1"
+T902=$(trailer 902)
+assert_match "an inherited stub is keyed by the PRD it came from" "$T902" "Decision: #905/D1"
 assert_match "trailer resolves an inherited stub's rationale from the PRD" \
-  "$T901" "Rationale: Polling costs a round trip"
+  "$T902" "Rationale: Archived but still the authority for this stub."
 assert_nomatch "trailer never writes a local-file pointer into git history" \
-  "$T901" ".stenswf/"
-assert_nomatch "trailer never leaves a raw stub pointer" "$T901" "#900/D1 —"
+  "$T902$T901" ".stenswf/"
+assert_nomatch "trailer never leaves a raw stub pointer" "$T902" "#905/D1 —"
+# A sibling slice merged first and recorded it: the next slice's branch,
+# cut from that base, holds it already.
+git -C "$GWORK" checkout -q -b sibling
+gcommit "feat: the sibling slice" "$(printf 'Refs: #907\n%s' "$T902")"
+git -C "$GWORK" push -q origin sibling:master
+git -C "$GWORK" checkout -q -b next-slice
+assert_eq "a PRD decision a merged sibling recorded is not copied again" "$(trailer 902)" ""
+git -C "$GWORK" checkout -q slice
 
 assert_match "a superseding entry names what it retires" "$T901" "supersedes #901/D2"
 assert_nomatch "a superseded entry is never emitted" "$T901" "Decision: #901/D2"
@@ -799,21 +813,23 @@ assert_nomatch "ship commits no hard-wired task-id trailer" "$DISP" '-m "Refs: #
 
 # --- 7. Wiring -------------------------------------------------------------
 # The skills must actually call the script; a correct script wired nowhere
-# publishes nothing.
+# publishes nothing. A skill calls it directly or as the run effect of the
+# same name (publish_issue, publish_pr), whose handler runs it.
+# calls <file> <sub>: the file runs `publish-decisions.sh <sub>` or its effect.
+calls() { grep -qE "publish-decisions\.sh $2|(run_effect.*|\\\$EFFECT) publish_$2 " "$ROOT/$1"; }
 
 for F in skills/plan/SKILL.md skills/plan-light/SKILL.md \
          skills/ship-light/SKILL.md skills/ship/post-dispatch.md \
          skills/apply/slice.md skills/apply/decisions-excerpt.md \
          skills/apply-loop/SKILL.md; do
-  assert_match "$F invokes publish-decisions.sh" \
-    "$(cat "$ROOT/$F")" "publish-decisions.sh"
+  grep -qE 'publish-decisions\.sh|publish_(issue|pr) ' "$ROOT/$F" \
+    && ok "$F invokes publish-decisions.sh" || fail "$F invokes publish-decisions.sh"
 done
 
 # Planners have no PR, so they must reach the issue via the comment
 # subcommand — never `gh issue edit`, which would perturb concept_sha256.
 for F in skills/plan/SKILL.md skills/plan-light/SKILL.md; do
-  assert_match "$F publishes via the issue subcommand" \
-    "$(cat "$ROOT/$F")" "publish-decisions.sh issue"
+  calls "$F" issue && ok "$F publishes via the issue subcommand" || fail "$F publishes via the issue subcommand"
 done
 
 assert_nomatch "review-loop never publishes (reviewers do not write anchors)" \
@@ -824,10 +840,8 @@ assert_nomatch "review never publishes" \
 # Every skill that supersedes entries must refresh BOTH surfaces, or the
 # issue comment keeps asserting a decision the PR body already retired.
 for F in skills/apply/slice.md skills/apply-loop/SKILL.md; do
-  assert_match "$F refreshes the PR body" \
-    "$(cat "$ROOT/$F")" "publish-decisions.sh pr"
-  assert_match "$F refreshes the issue comment" \
-    "$(cat "$ROOT/$F")" "publish-decisions.sh issue"
+  calls "$F" pr && ok "$F refreshes the PR body" || fail "$F refreshes the PR body"
+  calls "$F" issue && ok "$F refreshes the issue comment" || fail "$F refreshes the issue comment"
 done
 
 assert_nomatch "decisions-excerpt no longer carries its own curation awk" \

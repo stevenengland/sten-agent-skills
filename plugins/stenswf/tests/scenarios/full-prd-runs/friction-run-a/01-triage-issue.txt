@@ -1,0 +1,16 @@
+# Friction — 01 triage-issue
+
+1. kind: harness
+   - what: The skill hard-codes its temp files as /tmp/triage-$ARGUMENTS*. The brief's isolation rule then allowed writes only under the harness, so I redirected them to results/run-a/scratch/01/. The coordinator later relaxed that rule.
+   - instruction: plugin/skills/triage-issue/SKILL.md:102-106
+   - evidence: `gh issue view 1 ... > $S/triage-1.json` with S=results/run-a/scratch/01; `wc -l` printed "6 .../scratch/01/triage-1-body.md".
+
+2. kind: misread (minor)
+   - what: The baseline snippet `wc -l < "$FB_LOG" 2>/dev/null || echo 0` still prints an error to stderr when the feedback log does not exist. The `2>/dev/null` applies to wc, but the shell opens the redirected file before wc runs, so that error is not silenced. The result is still correct (0) because of the `|| echo 0` fallback.
+   - instruction: plugin/skills/triage-issue/SKILL.md:81 (also plugin/references/feedback-session.md:12,31)
+   - evidence: output "/bin/bash: line 13: .stenswf/_feedback/2026-12-14.jsonl: No such file or directory"
+
+3. kind: stall (by design)
+   - what: The feature/refactor class needs the human to confirm at Phase 0.4, so the run stopped for one HARNESS_ASK. The skill requires this step; the issue was clearly a feature request.
+   - instruction: plugin/skills/triage-issue/SKILL.md:143
+   - evidence: HARNESS_ASK answered "Confirm".

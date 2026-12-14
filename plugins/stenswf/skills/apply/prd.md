@@ -15,7 +15,9 @@ to write a test follows from the AC tag, not from this skill. See
 
 Driven by `apply-loop`, PRD mode fixes on the PR branch and opens
 no `prd/<N>-cleanup` branch or PR. Skip Step 0, the zero-findings
-short-circuit, Phase 2's branch step and Phase 3; findings come from the PR
+short-circuit, Phase 1's axis grouping and its "Proceed?" gate (each thread
+is fixed and committed on its own; a rollback still needs its approval, per
+`apply-loop`), Phase 2's branch step and Phase 3; findings come from the PR
 threads, and `apply-loop` pushes. The parent PRD body is
 `/tmp/al-prd-$PR.md`. Every other rule holds.
 
@@ -49,15 +51,21 @@ awk '/<counts>/,/<\/counts>/' .stenswf/$ARGUMENTS/review/prd-review.xml
 
 If all zero, finalize without a branch or PR:
 
-1. Post: `No cleanup needed — capstone review returned zero findings.`
-2. Close the PRD issue (`gh issue close $ARGUMENTS`).
-3. Archive:
+1. Post `No cleanup needed — capstone review returned zero findings.` and
+   close the PRD issue, both [effects](../../references/coordination.md#intake):
+   ```bash
+   EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"
+   echo "No cleanup needed — capstone review returned zero findings." > /tmp/prd-$ARGUMENTS-clean.md
+   $EFFECT issue_comment "prd-$ARGUMENTS-clean" "$ARGUMENTS" /tmp/prd-$ARGUMENTS-clean.md >/dev/null \
+     && $EFFECT issue_close "$ARGUMENTS" completed >/dev/null
+   ```
+2. Archive:
    ```bash
    DATE=$(date +%Y-%m-%d)
    mkdir -p .stenswf/.archive
    mv ".stenswf/$ARGUMENTS" ".stenswf/.archive/$ARGUMENTS-$DATE"
    ```
-4. Tell the user no cleanup PR was opened.
+3. Tell the user no cleanup PR was opened.
 
 ## Phase 1 — Extract and group findings
 

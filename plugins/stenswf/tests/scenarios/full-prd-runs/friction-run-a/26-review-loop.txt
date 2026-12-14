@@ -1,0 +1,18 @@
+# Friction — step 26 review-loop (PR #13, issue #8)
+
+- kind: workaround
+  what: review/slice.md reads the issue body from /tmp/slice-$ARGUMENTS.md, but review-loop Phase 0 writes it to /tmp/rl-$ISSUE.md. Nothing creates /tmp/slice-8.md, so I copied /tmp/rl-8.md there before Step 0.
+  instruction: plugin/skills/review-loop/SKILL.md:57 vs plugin/skills/review/slice.md:41,75
+  evidence: `cp /tmp/rl-8.md /tmp/slice-8.md`; then `get_fm prd_ref /tmp/slice-8.md` returned 3. Also logged to repo/.stenswf/_feedback/2026-12-14.jsonl (missing_artifact, 15:49:40Z).
+- kind: misread
+  what: slice.md's architect gate always uses `git diff --staged`. Only the patch and the deepening trigger honour DIFF_RANGE. Under review-loop the index belongs to the other worker's tree, so I ran the gate over DIFF_RANGE instead.
+  instruction: plugin/skills/review/slice.md:97-98 vs plugin/skills/review-loop/SKILL.md:106-107
+  evidence: gate over ba321ef..f650ce3 gave FILE_COUNT=4 TOP_DIRS=1, so ARCH_GATE=off.
+- kind: workaround
+  what: slice.md's freshness stamp uses `git rev-parse HEAD` and `git diff --staged`. In the loop those name the local tree, not the PR head that was reviewed, so I stamped the fetched HEAD_SHA and the sha256 of the DIFF_RANGE patch.
+  instruction: plugin/skills/review/slice.md:257-260
+  evidence: the trailer `<!-- reviewed-at: 569968d… diff-sha256: … -->` in repo/.stenswf/8/review/slice.md
+- kind: misread
+  what: The thermo subagent, which reads no decision context, proposed making archive-closed.sh the single writer of the archive name for ship and apply. That contradicts inherited D2. The merge rules say nothing about decisions, so I dropped the finding and kept it as a follow-up, as the deepening subagent had done.
+  instruction: plugin/references/thermo-subagent.md:64-80
+  evidence: relay/26-thermo.out.md finding 2; the D2 text in the get_comments output.

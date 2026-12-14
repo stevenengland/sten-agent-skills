@@ -54,6 +54,10 @@ splitting via `prd-to-issues`.
 
 ## Phase 0 — Issue Pre-flight
 
+First capture the feedback baseline per
+[feedback-session.md](../../references/feedback-session.md#at-session-start-capture-baseline);
+the self-review ends with the boundary ping.
+
 Fetch the issue and read front-matter via
 [../../references/extractors.md](../../references/extractors.md)
 (canonical source: `../../scripts/extractors.sh`):
@@ -248,7 +252,13 @@ heavy, leading with your recommendation.
 - [ ] Show the `Decided without asking` digest from the lens pass; a vetoed
       line becomes an interview question.
 - [ ] Get user approval on the plan — a separate checkpoint, even when no
-      question needed the user. Unattended, it parks with the digest
+      question needed the user. Ask one question: does the plan deliver the
+      slice (the behaviors to test, each AC's task)? Show the digest and the
+      task split beneath it for veto; do not ask about settled items one by
+      one. Shape the task split per the template's
+      [AC mapping](../../references/plan-task-template.md) before you show
+      it; if Phase 2 or the self-review changes the approved tasks or their
+      ACs, ask for approval again. Unattended, it parks with the digest
       ([../../references/interview-lenses.md#unattended-runs](../../references/interview-lenses.md#unattended-runs))
       and Phase 2 does not run.
       **[Coordinated](../../references/coordination.md):** `Kind: approval`, `Tier: coordinator`.
@@ -266,7 +276,8 @@ Running log at the top of your response:
 > 10 entries before interview completes → likely multi-subsystem. Stop
 and suggest splitting.
 
-For each Design Decision passing the grep-blame + surfaces test,
+For each Design Decision passing the
+[grep-blame + surfaces test](../../README.md#what-qualifies-as-an-entry),
 append one entry to `.stenswf/$ARGUMENTS/decisions.md` (category
 `decision`|`arch`, source `plan`) per
 [../../references/decision-anchor-link.md](../../references/decision-anchor-link.md).
@@ -303,7 +314,7 @@ anchor), task bodies, commands, file paths, or `review-step.md`.
 **Publish the interview decisions.** Last step of this phase:
 
 ```bash
-bash ../../scripts/publish-decisions.sh issue "$ARGUMENTS"
+bash ../../scripts/run-record.sh run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
 ```
 
 The plan tree is gitignored, so without this the Phase-1 interview
@@ -355,8 +366,8 @@ artifact shape, not reasoning quality. Pause and step back:
 
 - Could a zero-context implementer execute every task fragment from
   the local plan alone, without re-reading this issue?
-- Does each task's `Done when` map to at least one acceptance
-  criterion, and vice-versa?
+- Does each `Done when` line prove its acceptance criterion, not just
+  name it?
 - Did any task grow past the size where a fresh subagent could finish
   it in one sitting? Should it split?
 - Did the plan miss a `first-read` file that the implementer will
@@ -371,6 +382,12 @@ artifact shape, not reasoning quality. Pause and step back:
   and the never-override precedence rule.
 
 If the answer changes the plan, revise and re-run the validator.
+
+Then run the boundary ping per
+[feedback-session.md](../../references/feedback-session.md#at-session-exit-boundary-ping) and report the plan.
+
+**[Coordinated](../../references/coordination.md):** return the `Decided by coordinator` digest,
+run `run_close "$RUN"` and end with `NEXT_STEP: /stenswf:ship $ARGUMENTS`.
 
 ---
 

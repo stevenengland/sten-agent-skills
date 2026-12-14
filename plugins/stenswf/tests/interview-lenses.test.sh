@@ -8,6 +8,7 @@
 # decision-escalation carries its PRD-stage reading. Since #76 it also pins the
 # gate that decides settled questions before dispatch, the angle-to-lens
 # routing table, depth as a ceiling, and the Explore briefs' settling evidence.
+# Since #86 it runs scripts/lens-prompt.sh, which assembles a lens prompt.
 #
 # It anchors on structural tokens — headings, slots, field names, table rows,
 # link targets, ordering — plus a few load-bearing phrases taken from the
@@ -303,6 +304,29 @@ for rule in "**Reversible** —" "A tiebreaker exists" "**Irreversible** —" "*
   assert_match "decision-escalation still holds the rule: $rule" "$ET" "$rule"
   assert_nomatch "the lens contract restates no classifier rule: $rule" "$LT" "$rule"
 done
+
+# --- 12. Lens prompts are assembled, verdicts survive a checkpoint (#86 K64) --
+LP="$ROOT/scripts/lens-prompt.sh"
+LW=$(mktemp -d)
+printf 'orientation line\n' > "$LW/o"; printf 'Q1 [business] a & b?\n' > "$LW/q"; printf 'none\n' > "$LW/p"
+MSG=$(bash "$LP" precedent '#7' "$LW/o" "$LW/q" "$LW/p" 2>&1)
+assert_eq "lens-prompt starts with the lens block" "$(head -1 <<<"$MSG")" "SKILLS TO LOAD: brevity"
+assert_match "lens-prompt fills the subject" "$MSG" "Read-only Precedent lens for #7."
+assert_match "lens-prompt pastes the orientation" "$MSG" $'ORIENTATION (from the caller\'s Explore pass):\norientation line'
+assert_match "lens-prompt pastes the questions verbatim" "$MSG" "Q1 [business] a & b?"
+assert_match "lens-prompt ends with the return format" "$(tail -1 <<<"$MSG")" "LENS_SUMMARY: <lens> answered=<n>"
+for slot in "<SUBJECT>" "<ORIENTATION>" "<QUESTIONS>" "<PINNED>"; do
+  assert_nomatch "lens-prompt leaves no $slot slot" "$MSG" "$slot"
+done
+assert_match "lens-prompt takes the Design block for design" \
+  "$(bash "$LP" design s "$LW/o" "$LW/q" "$LW/p" | head -1)" "SKILLS TO LOAD: codebase-design"
+bash "$LP" nosuch s "$LW/o" "$LW/q" "$LW/p" >/dev/null 2>&1; assert_eq "lens-prompt refuses an unknown lens" "$?" "2"
+bash "$LP" design s "$LW/missing" "$LW/q" "$LW/p" >/dev/null 2>&1; assert_eq "lens-prompt refuses a missing input file" "$?" "2"
+rm -rf "$LW"
+assert_match "the dispatch section names the helper" "$DISPATCH" "bash ../../scripts/lens-prompt.sh"
+assert_nomatch "verdicts are no longer said never to persist" "$WHEN" "never persisted"
+assert_match "a coordinated run keeps the lens directory until the approval is answered" \
+  "$(tr '\n' ' ' <<<"$DISPATCH" | tr -s ' ')" "until the caller's approval is answered"
 
 # --- footer (append new sections above this line) --------------------------
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"

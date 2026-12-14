@@ -1,0 +1,55 @@
+# Friction — 02 prd-from-grill-me (turn 1: intake to class confirm)
+
+- kind: stall (minor) — order of the class confirm in a coordinated run is unstated. Unattended runs may run Steps 1–2a (handoff read + lens pass) before the confirm parks; the coordinated line only gives `Kind: confirm, Tier: coordinator`. I took the literal order and ended the turn at Phase 0, which costs a separate coordinator round-trip before the lens SUBAGENT_REQUEST that could have been batched.
+  Instruction: plugin/skills/prd-from-grill-me/SKILL.md:73-84.
+  Evidence: checkpoint prd-from-grill-me-20261214T160534Z/C1 opened right after `handoff_current ... && echo CURRENT` printed `CURRENT`.
+- kind: misread (minor) — triage D1 already records "feature/refactor request", which spans two PRD classes, so it cannot pin the PRD class and a second confirm of nearly the same inference follows. Not wrong, but the coordinator answers the class question twice across steps 01 and 02.
+  Instruction: plugin/skills/prd-from-grill-me/SKILL.md:60-74; repo/.stenswf/1/decisions.md D1.
+  Evidence: .stenswf/1/decisions.md D1 vs D2.
+
+## Turn 2 (C1 answered → lens SUBAGENT_REQUEST)
+- kind: workaround — after `checkpoint_applied`, the pending anchor D2 still carried the placeholder title ("Confirm …") and rationale "Open checkpoint …"; no script completes it with the answer, and the `## Decided by coordinator` digest line is not written by any script. I edited both by hand (python string replace), same as step 01.
+  Instruction: plugin/references/coordination.md:28-32, 63-75; plugin/scripts/run-record.sh:119-131.
+  Evidence: repo/.stenswf/1/decisions.md D2 before/after edit.
+- kind: workaround — lens prompts must paste three blocks "verbatim" from interview-lenses.md and the file-mode reply line from coordination-dispatch.md; there is no helper to assemble them, so I built them with a shell heredoc loop. Lenses are read-only yet must write their `.out.md`, so the `Explore` agent type cannot serve them (seen in step 01); I request `general-purpose` with a read-only instruction.
+  Instruction: plugin/references/interview-lenses.md:96-101, 210-215; plugin/references/coordination-dispatch.md:20-26.
+  Evidence: /tmp/stenswf-1-dispatch.tv4sC5/lens-*.prompt.md.
+
+## Turn 3 (lens outputs → first heavy question)
+- kind: stall — a coordinated run can carry only one DECISION_NEEDED per turn, so the three heavy questions the lens pass left (Q1 business, Q5/Q9 new CLI surface, Q12 shared helper), followed by the Step 4a approval, need four sequential coordinator round-trips. Nothing in the contract allows batching independent checkpoints.
+  Instruction: plugin/references/coordination.md:26-33 ("emits one DECISION_NEEDED ... and ends its turn"); plugin/references/interview-lenses.md:290-298.
+  Evidence: checkpoint prd-from-grill-me-20261214T160534Z/C2 opened for Q1 only; queue in results/run-b/scratch/02/digest.md.
+- kind: workaround — lens verdicts "are never persisted" except in a parked block, yet a coordinated run's checkpoint turns end the worker, so a replacement worker would lose them. I copied the .out.md files to results/run-b/scratch/02/ before `rm -rf "$DIR"`.
+  Instruction: plugin/references/interview-lenses.md:63-64, 270-273; plugin/references/coordination-dispatch.md:33-34.
+  Evidence: results/run-b/scratch/02/lens-*.out.md.
+- kind: misread (minor) — the heartbeat freshness window that the Q3 safety skip needs has no defined value anywhere (lenses all flag it). I decided 24h as an easy, reversible constant and flagged it in the digest for veto.
+  Instruction: plugin/references/coordination.md:119-131.
+  Evidence: lens-design.out.md Q3 `uncertain`.
+
+## Turn 4 (C2 human answer → contradiction checkpoint)
+- kind: misread (human side) — the relayed human answer says `ship` already archives to `.stenswf/.archive/<N>/`; at f5838a2 it archives to `.archive/<N>-<YYYY-MM-DD>/` and four readers glob `<N>-*`. The question I sent (C2) quoted only the target path `<N>-<YYYY-MM-DD>` and did not cite where ship writes it, which may have invited the correction. The answer then contradicts a recorded invariant, so the skill needs a Keep/Exempt/Supersede checkpoint (human) before it can go on — one more round-trip.
+  Instruction: plugin/references/interview-lenses.md:233-243 (Contradictions), plugin/references/decision-escalation.md tier table ("Contradiction of a recorded decision, invariant or spec" → human).
+  Evidence: `grep -rn '\.archive'` in the snapshot: skills/ship/post-dispatch.md:216 `mv ".stenswf/$ARGUMENTS" ".stenswf/.archive/$ARGUMENTS-$DATE"`; scripts/publish-decisions.sh:88 `.archive/"$1"-*/decisions.md`.
+- kind: workaround — a partly applicable answer: no instruction covers applying the uncontested part of an answer (archive only, skip-if-exists, purge out of scope) while one clause contradicts the record. I recorded and applied C2 in full, wrote anchor D3 with the clause marked open, and opened C3 for the clause.
+  Instruction: plugin/references/coordination.md:43-47 ("apply it only when that succeeds").
+  Evidence: repo/.stenswf/1/decisions.md D3; checkpoint prd-from-grill-me-20261214T160534Z/C3.
+
+## Turn 5 (C3 answer → surface question)
+- none new. The C3 answer also settled Q12 (no shared helper, ship/apply untouched) via the changed-premises rule, saving one coordinator round-trip.
+
+## Turn 6 (C4 answer → Step 4a approval)
+- kind: workaround — the C4 answer removed the skill, so the Step 4a design shifted: the "skill confirms once" decision (Q7) and the skill wiring test (Q10) fell away by the changed-premises rule. The lens pass's Q5 options all assumed a thin skill; with no skill, there is no precedent for a user-run script in this repo (every script-only analog is called by skills), so the discoverability gap moves into README docs only.
+  Instruction: plugin/references/interview-lenses.md:262-276 (§6 changed premises).
+  Evidence: results/run-b/scratch/02/digest.md "Changed premises from C4".
+
+## Turn 7 (C5 approval → PRD #2 created)
+- kind: workaround — the intake comment and close of #1, and the `Decided by coordinator` digest comment (publishIssueComment=true), are unregistered effect types, so I ran them by hand with `gh issue comment` / `gh issue close` instead of `run_effect`. Only the PRD creation went through `run_effect ... issue_create` (C6).
+  Instruction: plugin/skills/prd-from-grill-me/SKILL.md:306-313; plugin/references/coordination.md:21-24, 76-77; plugin/references/coordination-recovery.md:33-41.
+  Evidence: gh.log `issue comment 1` (issuecomment-101), `issue close 1`, `issue comment 2` (issuecomment-102); state.md `applied: .../C6 effect`.
+- kind: misread (minor) — `issue_create` appends `<!-- stenswf:action:prd-from-issue-1 -->` to the PRD body, so the seeded `.stenswf/2/concept.md` carries that marker; harmless, but the template does not mention it.
+  Instruction: plugin/scripts/run-record.sh:239-240; plugin/skills/prd-from-grill-me/SKILL.md:276.
+  Evidence: repo/.stenswf/2/concept.md last line.
+- kind: workaround — the coordinator answers were recorded in #1's decisions.md (the issue that existed at the time); after the PRD issue exists there is no rule for whether those anchors move to `.stenswf/<PRD>/decisions.md`. I left #1/D2–D6 in place and wrote the `## Decided by coordinator` section in #2 citing both #1 and #2 anchors.
+  Instruction: plugin/references/coordination.md:63-75 ("Answers given before an issue exists stay in the run record until the issue's decisions.md is seeded").
+  Evidence: repo/.stenswf/2/decisions.md tail.
+- kind: unneeded-human — none. Feedback-session logging (SKILL.md:355-359) was not run; the brief's friction note covers it.

@@ -1,0 +1,21 @@
+# Friction — step 11, review-loop PR #10
+
+1. kind: workaround
+   what: review-loop Phase 0 writes the issue body to /tmp/rl-5.md, but the slice engine it loads reads /tmp/slice-5.md (Step 0 conventions synth and Step 1 inputs). The engine file did not exist, so I copied rl-5.md to slice-5.md.
+   instruction: plugin/skills/review-loop/SKILL.md:57 vs plugin/skills/review/slice.md:41,50,75
+   evidence: `grep -n 'slice-$ARGUMENTS\|rl-$ISSUE'` → review-loop/SKILL.md:57 `> /tmp/rl-$ISSUE.md`; review/slice.md:41 `get_fm prd_ref /tmp/slice-$ARGUMENTS.md`
+
+2. kind: workaround
+   what: the `source ../../scripts/extractors.sh` lines resolve against the skill dir, but extractors.sh refuses to run outside a git repo, and the repo root has no ../../scripts. I sourced the scripts by absolute plugin path from the repo root instead.
+   instruction: plugin/skills/review-loop/SKILL.md:40-41,50
+   evidence: running from the skill dir printed "stenswf: not inside a git repository (.../plugin/skills/review-loop); run from the target repo"
+
+3. kind: misread
+   what: the slice engine honours DIFF_RANGE for the patch and the deepening trigger, but its Architect gate and freshness stamp still use `git diff --staged`. In review-loop the index is empty, so the gate would always be off and the stamp would hash an empty diff. I computed both over DIFF_RANGE / the range patch instead. The gate was off either way (2 files, 1 top dir).
+   instruction: plugin/skills/review/slice.md:97-98, 259; plugin/skills/review-loop/SKILL.md:106-108
+   evidence: `git diff --stat 155e537..f1c81c3` → 2 files under plugins/
+
+4. kind: harness
+   what: my own repro sandbox for the pass-2 finding used a relative PATH and silently hit the fake GitHub gh instead of my stub. The first re-check at 87bd82b printed "0 archive ... rc=0" until I rebuilt it with absolute paths (my error, not the skill's).
+   instruction: n/a
+   evidence: re-run with realpath → "jq: parse error ... rc=5"

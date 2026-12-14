@@ -92,6 +92,16 @@ threads, not a local artifact:
 
 ## Phase 1 — Per-thread pass
 
+**Wait for the reviewer's first move.** `apply-loop` usually starts with
+`review-loop`, whose first pass is the long one. While the PR has no thread
+and no convergence there is nothing to verify, so wait once before the first
+pass; this wait is not a cycle:
+
+```bash
+[ -n "$(list_threads "$PR")" ] || [ "$(read_convergence "$PR")" != pending ] \
+  || wait_for_change "$PR" "$(jq -r .head <<<"$CTX")"
+```
+
 **Start every pass on the PR's head.** Not once at startup — *every pass*.
 The loop spends most of its life waiting, and `wait_for_change` reports
 `head-advanced` precisely because someone else can push while it waits;
@@ -121,8 +131,9 @@ For each remaining thread — **regardless of author** (the paired reviewer
 
 1. **Verify (mandatory — D7).** Apply
    [../../references/review-finding-validation.md](../../references/review-finding-validation.md).
-   A behavior thread MUST NOT be marked applied without a reproducing
-   failing test written first.
+   A behavior thread MUST NOT be marked applied without the reproduction
+   it asks for: a failing test written first, or for a doc-only remedy the
+   cited run or pinning test.
 
 2. **Confirmed, safe, non-rollback remedy.** Fix it autonomously →
    conventional commit → note `<node-id> <sha>` for *End of pass* below.
@@ -141,9 +152,9 @@ For each remaining thread — **regardless of author** (the paired reviewer
    long loop's commits is safe — that is exactly the case it is built for.
 
 3. **Rejected or inconclusive after verification (D8).** Leave the thread
-   **open**: `add_reply <node-id>` with the verification result and a
-   trailing `<!-- stenswf-left-open: <reason> -->` marker. Do **not**
-   resolve. Collect it for the end-of-session summary.
+   **open**: note `<node-id>` with the verification result and its
+   `<!-- stenswf-left-open: <reason> -->` marker for *End of pass*. Do
+   **not** resolve. Collect it for the end-of-session summary.
 
 4. **Rollback, or confirmed with no safe remedy.** The thread stays
    unresolved and unhandled — a rollback until the shared approval gate
@@ -204,8 +215,8 @@ delib_wait "$DIR" A "${DELIB_HANDSHAKE_TIMEOUT:-600}"
 Apply the outcome to the thread, citing `delib#$ISSUE-<id>`:
 
 - **`agreed`** (or an ASK answered) — implement the decision as in steps 2–3
-  above: fix and commit, noting `<node-id> <sha>` for *End of pass*; or reply
-  with a `<!-- stenswf-left-open: delib#<issue>-<id> <reason> -->` marker.
+  above: fix and commit, noting `<node-id> <sha>` for *End of pass*; or note
+  a left-open reply with a `<!-- stenswf-left-open: delib#<issue>-<id> <reason> -->` marker.
 - **`parked`** — leave the thread `disputed`. It blocks convergence, as an
   unsettled dispute should, and the end-of-session summary lists it.
 
@@ -213,17 +224,26 @@ You remain the **sole git writer** throughout. The peer argues; you commit.
 
 ### End of pass — one push, then resolve together
 
-Run this after every path that can produce a fix — steps 2–4 and any
-deliberation outcome — and immediately before Phase 2:
+Run this after every path that can produce a fix or a reply — steps 2–4
+and any deliberation outcome — and immediately before Phase 2. A decision
+recorded this pass that no commit carries yet (a "leave open" answer, say)
+still needs its trailer, so an empty commit carries whatever the trailer
+command from step 2 still prints:
 
 ```bash
+DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ISSUE")
+[ -z "$DEC" ] || git commit --allow-empty -m "chore(decisions): record #$ISSUE decisions" \
+                   -m "$(printf 'Refs: #%s\n%s' "$ISSUE" "$DEC")"
 git push || exit 1      # once per pass; skip when the pass made no commit
 ```
 
-then, for each noted thread, `add_reply <node-id> "<what changed>, fixed
-in <sha>"` → `resolve_thread <node-id>`. A push per fix costs a CI run each
-time and wakes the reviewer on a half-fixed head; replying before the push
-would cite a SHA the reviewer cannot see.
+then, for each noted fix, `add_reply <node-id> "<what changed>, fixed
+in <sha>"` → `resolve_thread <node-id>`, and for each noted left-open
+thread, `add_reply <node-id>` with its verification result and marker.
+A push per fix costs a CI run each time and wakes the reviewer on a
+half-fixed head; replying before the push would cite a SHA the reviewer
+cannot see, and a reply mid-pass wakes the reviewer on a head that has not
+moved yet.
 
 ## Phase 2 — Converge or wait
 
@@ -247,17 +267,19 @@ would cite a SHA the reviewer cannot see.
 - Otherwise bump the cycle and wait for the reviewer to move:
 
   ```bash
-  loop_cycle_bump "$STATE" || { <post cap summary comment>; exit 0; }
+  loop_cycle_bump "$STATE" || { <post cap summary comment, then the end-of-session summary>; exit 0; }
   wait_for_change "$PR" "$(git rev-parse HEAD)"
   ```
 
   Between passes the reviewer may post new threads and HEAD may advance;
   the next pass re-lists and re-verifies. Pass the SHA you just pushed as
-  `<since-sha>` so the wait ends on the reviewer's move, not on your own.
+  `<since-sha>` so the wait ends on the reviewer's move, not on your own:
+  a new thread, or `converged <sha>` when it converges on that head.
 
 **Cap.** `loop_cycle_bump` enforces `LOOP_MAX_CYCLES` (default 5) and
 returns non-zero once it is passed; on that signal post a summary comment
-listing still-open threads and stop — never loop forever.
+listing still-open threads, then print the end-of-session summary and stop —
+never loop forever.
 
 ## End-of-session summary
 
@@ -265,9 +287,17 @@ listing still-open threads and stop — never loop forever.
 the converged and the cap-reached path:
 
 ```bash
-bash ../../scripts/publish-decisions.sh pr "$ISSUE" "$PR"
-bash ../../scripts/publish-decisions.sh issue "$ISSUE"
+EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"   # effects: coordination.md#intake
+jq -e '.in_scope == [.target]' <<<"$CTX" >/dev/null && $EFFECT publish_pr "$ISSUE" "$PR"
+$EFFECT publish_issue "$ISSUE"
 ```
+
+The PR body is refreshed only when the PR closes `$ISSUE` alone. A PR
+that closes several slices carries the first slice's block
+([PRD scope](../../references/pr-ci-merge.md#prd-scope)) while `$ISSUE` is
+their parent, so rendering from `$ISSUE` would replace the slices'
+decisions with the parent's. There the loop's decisions reach the
+parent's issue comment and the commit trailers instead.
 
 Refreshing only the PR body would leave the issue comment asserting a
 decision this session superseded — correct on the PR, wrong on the
@@ -292,6 +322,10 @@ author's identity and could only post the marker — the PR carries no
 GitHub approval, and anything gating on one (branch protection, merge
 automation, a human looking for the green check) still sees an unreviewed
 PR. Say that plainly rather than reporting it as approval.
+
+End with the [terminal line](../../references/pr-conversation-loop.md#terminal-line):
+`LOOP_CONVERGED <pr-url> <head-sha>` on the converged path,
+`LOOP_CAPPED <pr-url> <head-sha>` on the cap.
 
 ## Out of scope (deliberate)
 

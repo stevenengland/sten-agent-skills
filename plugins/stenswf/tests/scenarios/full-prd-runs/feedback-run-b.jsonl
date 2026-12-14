@@ -1,0 +1,1 @@
+{"ts":"2026-12-14T16:34:34Z","skill":"plan","phase":"","issue":3,"category":"contract_violation","summary":"plan approval summary split AC3/AC7/AC9 across tasks; schema requires one task per AC and a final docs task, so Phase 2 re-mapped ACs after approval","evidence":".stenswf/3/manifest.json"}

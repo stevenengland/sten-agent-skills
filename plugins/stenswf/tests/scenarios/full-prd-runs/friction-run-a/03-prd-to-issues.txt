@@ -1,0 +1,16 @@
+# Friction — step 03, prd-to-issues (PRD #3)
+
+1. kind: unneeded-human
+   - what: A test-structure choice absent from Conventions (add the new script to tests/repo-root.test.sh's outside-git list) went to the human as a triage row; the human answered "that's a test-structure choice, so it's yours; follow the repo's existing scripts."
+   - instruction: plugin/skills/prd-to-issues/SKILL.md:55-58 (bikeshed not in Conventions → warn / missing_artifact) and :90-91 (present triage table for confirmation)
+   - evidence: HARNESS_ASK triage row 8; explore report relay/03-explore.out.md (f) cites tests/repo-root.test.sh:45-61.
+
+2. kind: unneeded-human
+   - what: The Step-5 quiz asks granularity, dependencies, HITL/AFK, Lite flags and AC ordering; the human confirmed only the behaviour and returned every structural question as "your call; follow the repo's existing scripts".
+   - instruction: plugin/skills/prd-to-issues/SKILL.md:167-169
+   - evidence: user answer to the Step-5 HARNESS_ASK.
+
+3. kind: misread
+   - what: Feedback logging points to feedback-session.md, whose baseline must be captured "at session start", but the skill's Process has no step that does it; I logged nothing and skipped the baseline, so the exit ping had no baseline to diff against.
+   - instruction: plugin/skills/prd-to-issues/SKILL.md:302-306; plugin/references/feedback-session.md:7-14
+   - evidence: no SESSION_START_N captured; .stenswf/_feedback/2026-12-14.jsonl unchanged by this step.

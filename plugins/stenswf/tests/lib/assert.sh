@@ -19,3 +19,8 @@ between() { awk -v start="$1" -v stop="$3" '
   !on && $0 ~ start { on = 1; print; next }
   on && $0 ~ stop { exit }
   on { print }' "$2" 2>/dev/null; }
+# The first ```bash block of $2 after the line equal to $1, without its fences.
+fenced_bash() { awk -v h="$1" '$0 == h { s = 1; next }
+  s && $0 == "```bash" { on = 1; next }
+  on && $0 == "```" { exit }
+  on { print }' "$2" 2>/dev/null; }

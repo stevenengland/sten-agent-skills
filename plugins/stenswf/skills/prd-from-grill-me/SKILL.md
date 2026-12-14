@@ -27,6 +27,8 @@ to write a test follows from the AC tag, not from this skill. See
 **Coordinated:** follow [coordination](../../references/coordination.md), opening the run record first, even for an inline brief.
 [Read-only](../../references/coordination.md#single-git-writer); reads code at the [base ref](../../references/coordination.md#base-ref) (also uncoordinated, when one is set). Explore and lenses via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
 
+Coordinated runs only — open the run record:
+
 ```bash
 source ../../scripts/run-record.sh
 RUN=$(run_start prd-from-grill-me)   # a replacement worker: RUN=<run ID from its prompt>
@@ -71,17 +73,22 @@ If `$ORIG` is set:
    `/stenswf:triage-issue $ORIG`."*
 
 2. Print a 5-line summary + the classification. Ask the user to
-   confirm. On disagreement, re-classify and re-confirm.
+   confirm only when the request fits more than one class — a triage
+   `feature/refactor request` record does not pick between `capability`
+   and `refactor`, the request text does. When one class fits, it is
+   decided: list it in the `Decided without asking` digest
+   (`tiebreaker: intake`), where a veto reopens it. On disagreement,
+   re-classify and re-confirm.
 
    **Unattended** (per
    [../../references/interview-lenses.md#unattended-runs](../../references/interview-lenses.md#unattended-runs)):
-   do not ask, and do not settle the class yourself. The one exception to
+   when the class needs confirming, do not ask, and do not settle it yourself. The one exception to
    halting at once: Steps 1–2a (Explore and the lens pass) do not depend on
    the class and may run. Nothing class-dependent runs: no class bias (item 4
    below) and nothing from Step 3 on. The confirmation parks at the end of Step 2a, together with
    any heavy questions, and the resumed run confirms it first.
 
-   **[Coordinated](../../references/coordination.md):** `Kind: confirm`, `Tier: coordinator`.
+   **[Coordinated](../../references/coordination.md):** a class that needs confirming is `Kind: confirm`, `Tier: coordinator`.
 
 3. Use `/tmp/req-$ORIG.md` as the Step-1 long description input —
    skip Step 1's open-ended question.
@@ -114,7 +121,8 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
 
 2. Explore the repo via an Explore subagent (≤300 words, thoroughness: medium),
    unless the triage handoff below is current.
-   Do NOT read files directly. Start it at `fast/medium` per
+   Do NOT explore by reading files directly; the lens pass's gate and
+   verdict checks read the lines they cite, ranged. Start it at `fast/medium` per
    [subagent-tiers.md](../../references/subagent-tiers.md).
 
    > Explore the codebase to verify these claims and map the current
@@ -161,6 +169,10 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
    cover only what it leaves open.
 
    - Provide a recommended answer and reasoning for each question.
+   - Ask only the part of a question the user owns. Split a heavy question
+     that bundles technical detail (a name, a file layout, a helper's
+     scope) with a business or one-way-door choice: ask the choice, and
+     settle the detail as its own question through the classifier.
    - Delegate codebase questions to targeted Explore subagents, starting at
      `fast/medium` (`fast/low` for a single lookup) per
      [subagent-tiers.md](../../references/subagent-tiers.md).
@@ -301,14 +313,16 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
 
    **If Phase 0 was driven by an existing issue (`$ORIG` set):** comment
    on the original and close it after the PRD issue exists — the original
-   stays as the durable intake record, but its lifecycle ends here.
+   stays as the durable intake record, but its lifecycle ends here. Both
+   are [effects](../../references/coordination.md#intake):
 
    ```bash
    if [ -n "${ORIG:-}" ]; then
-     gh issue comment "$ORIG" --body \
-"Triaged → PRD #$N. The request is preserved here as the intake record;
-status updates will appear on the PRD and its slices."
-     gh issue close "$ORIG" --reason completed
+     EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"
+     printf '%s\n' "Triaged → PRD #$N. The request is preserved here as the intake record;
+status updates will appear on the PRD and its slices." > "/tmp/intake-$ORIG.md"
+     $EFFECT issue_comment "intake-$ORIG" "$ORIG" "/tmp/intake-$ORIG.md" >/dev/null \
+       && $EFFECT issue_close "$ORIG" completed >/dev/null
    fi
    ```
 
@@ -318,8 +332,8 @@ status updates will appear on the PRD and its slices."
    - `## Conventions` item → category `decision`.
    - `## Implementation Decisions` item → category `arch`.
 
-   Apply the grep-blame + surfaces test per
-   [../../references/decision-anchor-link.md](../../references/decision-anchor-link.md).
+   Apply the
+   [grep-blame + surfaces test](../../README.md#what-qualifies-as-an-entry).
    Skip routine defaults already documented. Typical count: 5–15.
 
    Use the canonical append snippet from the Decision Anchor Contract
@@ -337,8 +351,8 @@ status updates will appear on the PRD and its slices."
    >
    > Default: N
 
-   **[Coordinated](../../references/coordination.md):** skip the prompt; return the `Decided by coordinator` digest and end with
-   `NEXT_STEP: /stenswf:prd-to-issues <N>`.
+   **[Coordinated](../../references/coordination.md):** skip the prompt; return the `Decided by coordinator` digest,
+   run `run_close "$RUN"` and end with `NEXT_STEP: /stenswf:prd-to-issues <N>`.
 
    **HARD STOP.** Do not invoke `prd-to-issues`. Do not draft slices. Do
    not dispatch any subagent. Do not read any further files. End your

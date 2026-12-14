@@ -63,7 +63,25 @@ git -C "$C" config stenswf.baseRef origin/main
 assert_eq "an explicit ref beats the configured one" "$(br base_ref "" origin/impl/53-prd)" "$PRD"
 RUN2=$( cd "$C" && bash "$HERE/../scripts/run-record.sh" run_start plan-light )
 assert_eq "a run records the explicit ref's SHA" "$(br base_ref "$RUN2" origin/impl/53-prd):$(br base_ref "$RUN2")" "$PRD:$PRD"
+# An explicit ref re-pins a run that already recorded another SHA (#86 K2).
+RUN3=$( cd "$C" && bash "$HERE/../scripts/run-record.sh" run_start plan-light )
+assert_eq "a run pinned to the default first" "$(br base_ref "$RUN3")" "$MAIN"
+assert_eq "an explicit ref re-pins it" "$(br base_ref "$RUN3" origin/impl/53-prd):$(br base_ref "$RUN3")" "$PRD:$PRD"
 git -C "$C" config stenswf.baseRef origin/impl/53-prd
+
+# --- prd_read_ref: the PRD branch a slice reads, decided at intake ---------------
+# Slice scope reads no PRD branch.
+assert_eq "slice scope names no PRD branch" "$( cd "$C" && STENSWF_PR_SCOPE=slice bash "$SCRIPT" prd_read_ref 54 )" ""
+# PRD scope with the PRD's PR open: its branch, fetched though the clone has
+# never seen it. Without an open PR: nothing.
+( cd "$WORK/seed" && git checkout -qb impl/60-next main && echo next > f && git commit -qam next \
+  && git push -q "$WORK/origin.git" impl/60-next && git checkout -q main )
+NEXT=$(git -C "$WORK/origin.git" rev-parse impl/60-next)
+prr() { ( cd "$C" && . "$SCRIPT" && T=$1 && prd_scope() { printf '%s\n' "$T"; } && prd_read_ref "$2" ); }
+assert_eq "an open PRD PR names its branch" "$(prr '{"prd":60,"branch":"impl/60-next","pr":9,"closes":[61]}' 61)" "origin/impl/60-next"
+assert_eq "and fetches it, so base_ref resolves it" "$(br base_ref "" origin/impl/60-next)" "$NEXT"
+assert_eq "a PRD without an open PR names nothing" "$(prr '{"prd":60,"branch":"impl/60-x","pr":null,"closes":[61]}' 61)" ""
+assert_eq "a failed scope lookup fails" "$( cd "$C" && . "$SCRIPT" && prd_scope() { return 1; } && prd_read_ref 61 >/dev/null; echo $? )" "1"
 
 # --- integration_base ignores the read ref and the tracking branch ---------------
 assert_eq "integration_base is origin/<default> on a branch tracking another upstream" \

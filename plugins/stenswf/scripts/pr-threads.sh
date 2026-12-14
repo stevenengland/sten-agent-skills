@@ -198,9 +198,8 @@ prd_target() {
     return 1
   fi
   base="impl/$prd-$(gh api "repos/{owner}/{repo}/issues/$prd" -q .title \
-    | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-' | cut -c1-40)"
-  subs=$(gh api --paginate "repos/{owner}/{repo}/issues/$prd/sub_issues" \
-    --jq '.[] | "\(.number) \(.state)"') || return 1
+    | bash "$(dirname -- "${BASH_SOURCE[0]}")/branch-slug.sh")" || return 1
+  subs=$(_sub_issues "$prd") || return 1
   def=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name) || return 1
   prs=$(gh pr list --state open --limit 200 \
     --json number,headRefName,baseRefName,closingIssuesReferences) || return 1
@@ -248,6 +247,39 @@ prd_target() {
   jq -nc --argjson prd "$prd" --arg br "$br" --arg pr "$pr" --arg c "$closes" \
     '{prd: $prd, branch: $br, pr: ($pr | if . == "" then null else tonumber end),
       closes: ($c | split(" ") | map(select(. != "") | tonumber))}'
+}
+
+# A parent's sub-issues, every page, one "<number> <state>" per line.
+# Internal helper.
+_sub_issues() {
+  gh api --paginate "repos/{owner}/{repo}/issues/$1/sub_issues" \
+    --jq '.[] | "\(.number) \(.state)"'
+}
+
+# last_slice_hint <prd> <slice> [<pr>]: print the capstone-review prompt when
+# no open sub-issue of <prd> is left outside the PR's closing references (PR
+# default: the current branch's), per ../references/pr-ci-merge.md#last-slice-of-a-prd.
+# A slice left prints nothing. Membership must be known: a failed lookup, a
+# PRD without sub-issues or a <slice> missing from them prints a diagnostic on
+# stderr instead, and returns 1. No PRD (empty or null), nothing to check.
+last_slice_hint() {
+  local prd=$1 slice=$2 pr=${3:-} subs in left url
+  case $prd in ''|null) return 0 ;; esac
+  subs=$(_sub_issues "$prd") || { _slices_unknown "$prd" "its sub-issues could not be read"; return 1; }
+  [ -n "$subs" ] || { _slices_unknown "$prd" "it has no sub-issues"; return 1; }
+  awk '{ print $1 }' <<<"$subs" | grep -qx -- "$slice" \
+    || { _slices_unknown "$prd" "slice #$slice is not among its sub-issues"; return 1; }
+  in=$(gh pr view ${pr:+"$pr"} --json closingIssuesReferences -q '.closingIssuesReferences[].number') \
+    || { _slices_unknown "$prd" "the PR's closing references could not be read"; return 1; }
+  left=$(awk '$2 == "open" { print $1 }' <<<"$subs" | grep -vxF -f <(printf '%s\n' $in))
+  [ -z "$left" ] || return 0
+  url=$(gh pr view ${pr:+"$pr"} --json url -q .url) || url="the PR"
+  printf 'PRD #%s has no slice left to ship. Once %s is merged, run /stenswf:review %s.\n' "$prd" "$url" "$prd"
+}
+
+_slices_unknown() {
+  printf 'PRD #%s: cannot tell whether a slice is left (%s); not prompting its review. Run /stenswf:review %s once every slice has shipped.\n' \
+    "$1" "$2" "$1" >&2
 }
 
 # Whether a merged PR has <branch> as its head: 0 yes, 1 no, 2 lookup failed.
@@ -634,6 +666,14 @@ signal_convergence() {
 $(_converged_marker "$sha")"
 }
 
+# Does the PR carry the convergence marker for <sha>? The marker rides on
+# both routes (see signal_convergence), so this is the one freshness test.
+#   _converged_on <pr> <sha>
+_converged_on() {
+  gh pr view "$1" --json comments -q '.comments[].body' 2>/dev/null \
+    | grep -qF "$(_converged_marker "$2")"
+}
+
 # Has the reviewer said "nothing more to say" ABOUT THE CURRENT HEAD?
 # Prints one of:
 #
@@ -652,8 +692,7 @@ $(_converged_marker "$sha")"
 read_convergence() {
   local pr="$1" sha
   sha=$(gh pr view "$pr" --json headRefOid -q .headRefOid) || return 1
-  if ! gh pr view "$pr" --json comments -q '.comments[].body' 2>/dev/null \
-       | grep -qF "$(_converged_marker "$sha")"; then
+  if ! _converged_on "$pr" "$sha"; then
     printf 'pending\n'
     return 0
   fi
@@ -745,26 +784,56 @@ _thread_digest() {
 }
 
 # Block until the PR has something new to say, then print ONE line:
-#   head-advanced <sha> | threads-changed | timeout
+#   head-advanced <sha> | converged <sha> | threads-changed | timeout
 #
-# This is the loops' wake-up. It waits on a *condition* rather than a
-# duration, so a pass never wakes to find nothing changed, and every byte
-# it polls stays inside this subprocess — the caller pays one short line
-# of context per cycle no matter how large the PR is.
+# This is the implementer's wake-up. `converged` means the reviewer's
+# convergence marker for `since-sha` is on the PR and a successful head read
+# in the same poll shows `since-sha` is still the head. The marker is a
+# plain PR comment, not a thread, so without this check an implementer
+# waiting after its last push idles to the timeout every time the reviewer
+# converges. A failed head read proves nothing about the head, so it never
+# lets a marker through.
+#
+# It waits on a *condition* rather than a duration, so a pass never wakes
+# to find nothing changed, and every byte it polls stays inside this
+# subprocess — the caller pays one short line of context per cycle no
+# matter how large the PR is.
 #
 # `since-sha` is the head the caller last reviewed: if HEAD has already
 # moved past it the function returns at once rather than sleeping.
 #   wait_for_change <pr> <since-sha> [timeout-seconds] [interval-seconds]
 wait_for_change() {
-  local pr="$1" since="$2" timeout="${3:-600}" interval="${4:-20}"
+  _wait_for_pr marker "$@"
+}
+
+# The reviewer's wake-up: like `wait_for_change`, but it never reports
+# `converged`. A marker on the PR may come from an earlier review of the
+# same head (a restart at that SHA), and a reviewer that waits only after a
+# pass with findings or unhandled threads must not let it end the loop. The
+# reviewer converges only through its own zero-findings, handled-thread
+# check. Prints one line:
+#   head-advanced <sha> | threads-changed | timeout
+#   wait_for_implementer <pr> <since-sha> [timeout-seconds] [interval-seconds]
+wait_for_implementer() {
+  _wait_for_pr no-marker "$@"
+}
+
+#   _wait_for_pr marker|no-marker <pr> <since-sha> [timeout] [interval]
+_wait_for_pr() {
+  local marker="$1" pr="$2" since="$3" timeout="${4:-600}" interval="${5:-20}"
   local deadline base head digest
   deadline=$(( $(date +%s) + timeout ))
   base=$(_thread_digest "$pr")
   while :; do
-    head=$(gh pr view "$pr" --json headRefOid -q .headRefOid)
-    if [ -n "$head" ] && [ "$head" != "$since" ]; then
-      printf 'head-advanced %s\n' "$head"
-      return 0
+    if head=$(gh pr view "$pr" --json headRefOid -q .headRefOid) && [ -n "$head" ]; then
+      if [ "$head" != "$since" ]; then
+        printf 'head-advanced %s\n' "$head"
+        return 0
+      fi
+      if [ "$marker" = marker ] && _converged_on "$pr" "$since"; then
+        printf 'converged %s\n' "$since"
+        return 0
+      fi
     fi
     digest=$(_thread_digest "$pr")
     if [ "$digest" != "$base" ]; then

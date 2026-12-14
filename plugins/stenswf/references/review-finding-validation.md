@@ -4,7 +4,10 @@ Treat every finding as a hypothesis, regardless of author.
 
 1. Verify the diagnosis against the current code, requirements, active
    decisions, and tests. Reproduce behavior claims RED-first per
-   [../skills/tdd/SKILL.md](../skills/tdd/SKILL.md).
+   [../skills/tdd/SKILL.md](../skills/tdd/SKILL.md). When the safe remedy
+   only brings a doc or comment in line with what the code does, no test can
+   fail first: reproduce the claim by a run or a test pinning the current
+   behaviour, and cite that as the evidence.
 2. Derive the smallest safe remedy yourself — the reviewer's remedy is not
    authoritative. Scope drift alone does not justify reverting collateral work
    that enables, preserves, or repairs required behavior.

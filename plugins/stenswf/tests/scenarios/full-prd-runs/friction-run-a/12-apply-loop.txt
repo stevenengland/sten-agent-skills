@@ -1,0 +1,22 @@
+# Friction — step 12, apply-loop 10
+
+## 1. stall — wait_for_change does not wake on the convergence marker
+
+- kind: stall
+- What happened: after pass 3 pushed 87bd82b, the reviewer posted its `stenswf-converged` marker as a plain PR comment at 14:44:38. `wait_for_change` only watches the head SHA and the review-thread digest, so it did not wake. It ran to its 570 s timeout (14:43:59 to 14:53:46), about 9 minutes after the stop condition was already true.
+- Instruction: plugin/skills/apply-loop/SKILL.md:251 (`wait_for_change "$PR" "$(git rev-parse HEAD)"`), plugin/scripts/pr-threads.sh:748 and :758 (wakes only on `head-advanced | threads-changed | timeout`), plugin/references/pr-conversation-loop.md:240-241
+- Evidence: gh.log line 527 `{"time":"2026-12-14T14:44:38Z", ... "argv":["pr","comment","10","--body","reviewer loop: nothing more to say\n\n<!-- stenswf-converged: 87bd82b... -->"]}`. My wait printed `timeout` at `Mon Dec 14 14:53:46 UTC 2026`, and `read_convergence 10` then returned `converged`.
+
+## 2. workaround — Phase 0 `source ../../scripts/...` from the skill directory
+
+- kind: workaround
+- What happened: I resolved the relative `source` paths by cd-ing into the skill directory. `extractors.sh` then refused with "not inside a git repository ... run from the target repo", and every later function was undefined. I switched to absolute plugin paths and stayed in the repo. The block needs the repo as cwd and the skill directory as the path base simultaneously, which one relative path cannot give.
+- Instruction: plugin/skills/apply-loop/SKILL.md:69-70
+- Evidence: `cd $S && source ../../scripts/extractors.sh` → `stenswf: not inside a git repository (/tmp/.../plugin/skills/apply-loop); run from the target repo`, followed by `assert_pr_branch: command not found`
+
+## 3. misread (my own) — a refactor I made for one thread caused the next thread
+
+- kind: misread
+- What happened: while fixing thread PRRT_fake108 I replaced the `closed=$(closed_row ...)` assignment with `[ "$(jq ...)" = CLOSED ] || continue`. A jq failure inside a test command does not trip `set -e`, so non-JSON gh output now failed open. The reviewer caught it as PRRT_fake113, and pass 3 fixed it RED-first. The structural-completion rule (the existing suite stays green) did not catch it because no test covered that path. That gap is in the suite, not in the skill.
+- Instruction: plugin/references/behavior-change-signal.md:172-176 (structural completion = the existing suite stays green)
+- Evidence: commit ca4d105 introduced the regression; commit 87bd82b fixed it. Before the fix, the new test reported `not ok - a lookup that succeeds with unparseable output stops the run non-zero (actual: rc=0)`.
