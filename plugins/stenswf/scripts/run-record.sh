@@ -4,8 +4,10 @@
 #
 #   run_start <skill>                    print a new run ID, create its record
 #   run_phase <run> [<phase> [<issue>]]  print the phase, or record it (and the issue)
-#   checkpoint_open <run> [<question>]   print the next <run>/C<n>, recorded pending,
-#                                        and keep its question and context
+#   checkpoint_open <run> [<question> [<issue>]]
+#                                        print the next <run>/C<n>, recorded pending,
+#                                        and keep its question and context; given the
+#                                        issue, also write its pending anchor there
 #   checkpoint_question <id>             print that question and context
 #   checkpoint_answer <id> [<answer> [<type> <key> [<arg>...]]]
 #                                        mark a pending ID answered (before its
@@ -15,7 +17,7 @@
 #   checkpoint_act <id>                  run the answer's action through its handler,
 #                                        then mark it applied; exit 3 without a handler
 #   checkpoint_applied <id>              mark an answered or parked ID applied (after
-#                                        its effects)
+#                                        its effects) and resolve its pending anchor
 #   checkpoint_unapplied <run>           print `<id> <answer>` per answered ID not applied
 #   checkpoint_replay <run>              recover each answered ID not applied: replay a
 #                                        registered action, print `redo: <id> <answer>`
@@ -29,7 +31,8 @@
 # and `read_sha: <sha>` once reads are pinned; a `parked: <id> <answer>` line
 # replaces `answered:` when recovery refuses to replay. C<n>.md beside it holds
 # a checkpoint's question, C<n>.action its external action: type, key and
-# arguments, one per line. Every write holds the run's lock and fails loudly.
+# arguments, one per line; C<n>.anchor `<issue> D<n>`, its pending anchor. Every
+# write holds the run's lock and fails loudly.
 #
 # Replay is default-deny (coordination-recovery.md#replay-policy). Only the
 # types registered below run again on recovery:
@@ -97,9 +100,27 @@ run_phase() {
 }
 
 checkpoint_open() {
-  local f
-  f=$(_rr_file "${1:?usage: checkpoint_open <run> [<question>]}") || return 1
-  _rr_locked "$f" _rr_open "$f" "$1" "${2:-}"
+  local f id
+  f=$(_rr_file "${1:?usage: checkpoint_open <run> [<question> [<issue>]]}") || return 1
+  id=$(_rr_locked "$f" _rr_open "$f" "$1" "${2:-}") || return 1
+  [ -z "${3:-}" ] || _rr_anchor "$f" "$id" "$3" "${2:-}" || return 1
+  printf '%s\n' "$id"
+}
+
+# The pending anchor (decision-anchor-link.md#parked-decisions) of <id> in
+# <issue>'s decisions.md, above a `## Decided by coordinator` digest.
+_rr_anchor() {
+  local f=$1 id=$2 dir d n
+  dir=$(bash "$RR_HOME/ensure-stenswf-dir.sh" "$3") || return 1
+  d="$dir/decisions.md"
+  [ -f "$d" ] || printf '# Decisions — #%s\n' "$3" > "$d" || return 1
+  n=$(awk 'match($0, /^### (~~)?D[0-9]+/) { match($0, /D[0-9]+/); v = substr($0, RSTART + 1, RLENGTH - 1) + 0
+    if (v > m) m = v } END { print m + 1 }' "$d")
+  E=$(printf '### D%s — %s\n\n- **Category:** decision\n- **Source:** %s\n- **Rationale:** Open checkpoint %s.\n- **Refs:** .stenswf/_runs/%s/state.md\n- **Status:** parked' \
+    "$n" "$(head -n1 <<<"$4" | cut -c1-60)" "${id%-*}" "$id" "${id%/C*}") \
+    awk '/^## Decided by coordinator/ && !done { print ENVIRON["E"]; print ""; done = 1 } { print }
+      END { if (!done) { print ""; print ENVIRON["E"] } }' "$d" > "$d.tmp" && mv "$d.tmp" "$d" \
+    && printf '%s D%s\n' "$3" "$n" > "${f%/*}/${id##*/}.anchor"
 }
 
 _rr_open() {
@@ -156,7 +177,18 @@ _rr_applied() {
   elif ! awk -v id="$2" '$1 == "applied:" && $2 == id { f = 1 } END { exit !f }' "$1"; then
     echo "ignored: $2 not answered" >&2; return 1
   fi
+  _rr_resolve "$1" "$2" || return 1
   echo "applied: $2"
+}
+
+# Drop the `Status: parked` line of <id>'s pending anchor, if it has one.
+_rr_resolve() {
+  local a="${1%/*}/${2##*/}.anchor" issue dn d
+  [ -s "$a" ] || return 0
+  read -r issue dn < "$a"
+  d="$(_rr_root)/.stenswf/$issue/decisions.md"
+  [ -f "$d" ] || return 0
+  awk -v h="### $dn " '/^#/ { e = index($0, h) == 1 } !(e && /^- \*\*Status:\*\* parked/)' "$d" > "$d.tmp" && mv "$d.tmp" "$d"
 }
 
 checkpoint_unapplied() {

@@ -106,6 +106,22 @@ assert_nomatch "an applied answer is no longer listed" "$(rr checkpoint_unapplie
 ERR=$(rr checkpoint_answer "$C4" "late" 2>&1); RC=$?
 assert_eq "an answer to an applied checkpoint is ignored" "$RC:$ERR" "1:ignored: $C4 already answered"
 
+# --- the pending anchor --------------------------------------------------------------
+# Given the issue, checkpoint_open writes the pending anchor (Status: parked)
+# in its decisions.md, before any digest; checkpoint_applied resolves it only.
+DEC="$WORK/repo/.stenswf/77/decisions.md"; mkdir -p "${DEC%/*}"
+printf '# Decisions — #77\n\n### D1 — Old fork\n\n- **Category:** decision\n- **Status:** parked\n\n## Decided by coordinator\n\n- x\n' > "$DEC"
+C5=$(rr checkpoint_open "$RUN" "$(printf 'Which origin wins?\nA: env')" 77)
+assert_eq "an issue's checkpoint still prints its ID" "$C5" "$RUN/C5"
+D2=$(between '^### D2 ' "$DEC" '^#')
+assert_match "and writes its pending anchor in the issue's decisions.md" "$D2" "### D2 — Which origin wins?"
+assert_match "parked while open" "$D2" "- **Status:** parked"
+assert_match "naming the checkpoint" "$D2" "$C5"
+assert_eq "before the coordinator digest" "$(grep -n '^##' "$DEC" | tail -1 | cut -d: -f2-)" "## Decided by coordinator"
+rr checkpoint_answer "$C5" A >/dev/null; rr checkpoint_applied "$C5" >/dev/null
+assert_nomatch "applying the answer resolves its anchor" "$(between '^### D2 ' "$DEC" '^#')" "Status:"
+assert_match "and only its own" "$(between '^### D1 ' "$DEC" '^#')" "- **Status:** parked"
+
 # --- default-deny replay of external actions ------------------------------------
 # A worker records an answer's external action (type, stable key, arguments)
 # with the answer, then acts through its handler. A replacement worker replays

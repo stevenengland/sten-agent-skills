@@ -21,8 +21,10 @@ first. At each phase boundary: `run_phase <run> <phase> [<issue>]`.
 ## DECISION_NEEDED in a coordinated run
 
 At every checkpoint the skill runs `checkpoint_open <run> "<question and
-context>"`, which prints its ID `<run>/C<n>`; once the run has an issue, it
-also writes the pending anchor in that issue's `decisions.md`. It then emits
+context>" [<issue>]`, which prints its ID `<run>/C<n>`; given the run's issue,
+it also writes the pending anchor (`Status: parked`) in that issue's
+`decisions.md`, which the worker completes on the answer and
+`checkpoint_applied` resolves. It then emits
 one `DECISION_NEEDED` in decision-escalation's wire format, with the ID and
 three more lines, and ends its turn:
 
