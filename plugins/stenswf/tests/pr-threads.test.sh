@@ -269,6 +269,15 @@ fp_other=$(fingerprint "src/foo.js" "function baz" "unchecked null deref")
 assert_ne "fingerprint discriminates distinct findings" "$fp_line10" "$fp_other"
 [ "${#fp_line10}" -ge 8 ] && ok "fingerprint is a non-trivial hash" || fail "fingerprint is a non-trivial hash"
 
+# --- cross-cutting finding: one site, one anchor, in any order ------------
+# A finding spanning several places is posted once, on the first site by
+# path then line, with the sorted symbol list as its anchor. Lines pick the
+# site; they never reach the hash, so a line shift or a reordering dedupes.
+x1=$(cross_anchor "src/b.sh:40:emit_out" "src/a.sh:90:read_out" "src/a.sh:12:set_out")
+x2=$(cross_anchor "src/a.sh:30:set_out" "src/b.sh:7:emit_out" "src/a.sh:95:read_out")
+assert_eq "cross_anchor picks the first site by path then line" "$x1" $'src/a.sh\t12\temit_out,read_out,set_out'
+assert_eq "cross_anchor's path and anchor survive a reorder and line shift" "$(cut -f1,3 <<<"$x2")" "$(cut -f1,3 <<<"$x1")"
+
 # --- add_thread embeds the fingerprint marker -----------------------------
 fp=$(fingerprint "src/foo.js" "function bar" "unchecked null deref")
 add_thread 77 "src/foo.js" 10 "$fp" "unchecked null deref" >/dev/null

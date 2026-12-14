@@ -108,7 +108,9 @@ Run the engine sub-file's critique over that delta, with
 instead of the index. For each finding it produces:
 
 1. Compute `fp=$(fingerprint <path> <anchor> <message>)` — `<anchor>` is
-   a stable symbol/snippet, **never a line number** (D6).
+   a stable symbol/snippet, **never a line number** (D6). A finding that
+   spans several places takes its path, line and anchor from
+   `cross_anchor` ([fingerprint scheme](../../references/pr-conversation-loop.md#fingerprint-scheme)).
 2. Skip the finding if `fp` already appears in `list_fingerprints $PR`.
    That set spans **resolved** threads too, so a finding the implementer
    has already fixed and closed stays deduped rather than being posted

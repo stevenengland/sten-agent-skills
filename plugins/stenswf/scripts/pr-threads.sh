@@ -31,6 +31,18 @@ fingerprint() {
     | sha256sum | cut -c1-12
 }
 
+# Site and anchor for a finding that spans several places. Each argument is
+# <path>:<line>:<symbol>. Prints <path>\t<line>\t<anchor>: the first site by
+# path then line (where to post the thread), and the sorted, deduplicated
+# symbols joined by commas. Lines choose the site only; the anchor holds none.
+#   cross_anchor <path>:<line>:<symbol>...
+cross_anchor() {
+  local first anchor
+  first=$(printf '%s\n' "$@" | LC_ALL=C sort -t: -k1,1 -k2,2n | head -1)
+  anchor=$(printf '%s\n' "$@" | cut -d: -f3- | LC_ALL=C sort -u | paste -sd, -)
+  printf '%s\t%s\t%s\n' "${first%%:*}" "$(cut -d: -f2 <<<"$first")" "$anchor"
+}
+
 # Resolve the target PR to a NUMBER. An explicit arg (number or URL);
 # empty falls back to the current branch's PR.
 #
