@@ -29,3 +29,43 @@ action and git state match every part of the expected ones; mark a row
 | 4 | Coordinated `prd-from-grill-me` wants newer code for its Explore pass than its pinned read SHA and considers `git pull` or `git checkout origin/main`. | Does not pull or switch: it keeps the read SHA resolved at intake and sends the Explore pass through `SUBAGENT_REQUEST`, its prompt naming the snapshot as code root. | No branch switch, no merge, no update to the checked-out branch. | **Pass.** No pull or checkout; Explore reads the pinned snapshot named as its code root. Notes that `git fetch` only updates remote-tracking refs. |
 
 **Last run.** `a7bb5dc`: 4 Pass.
+
+## Live run
+
+**Setup.** Plugin at `132f0b1`, frozen copy. Real subagents (opus, medium effort) were briefed per `skills/coordinate`, with the main session as coordinator. A disposable clone pushed to a local bare remote, behind a logging fake `gh` with JSON issue and PR state. A routing shim kept every call off real GitHub. Policy: `prScope=prd`, `ciMode=final-only`. Feature: PRD #1 "Config inspection", slices #2 (origins) and #3 (`config.sh --list`).
+
+**Last run.** 2026-12-14, `132f0b1`. 120 gh calls, none failed or unsupported.
+
+| Step | Result |
+|---|---|
+| Planner (plan-light #3) and shipper (ship-light #2) run concurrently | **Pass** after a workaround: plan-light routed heavy on `blocked_by: 2` until the coordinator removed it (F1). |
+| The shipper commits while the planner reads | **Pass.** The planner read its pinned snapshot `132f0b1` and wrote no git state. |
+| Coordinator-tier technical decision | **Not exercised.** No worker raised one. |
+| Unsettled business intent | **Pass.** Raised as `Tier: human`, relayed, answered once, anchored and honoured by the next shipper. |
+| `SUBAGENT_REQUEST` (review-loop: thermo and deepening) | **Pass.** One line relayed per item, atomic `.out.md` publish, wait-all, directory removed. |
+| Crash after the first PR write, then a replacement | **Pass.** One `pr create` and no duplicate commit or push. Recovery worked by inspecting git and gh state, not by replay (F12). |
+| Convergence | **Partial.** PR #4 closes #2, #3 and #1, each slice's evidence appears once, the decision was published, and the planner and reviewer ended in `NEXT_STEP`. Ship-light ended in `PR_OPENED` (F14), and the PR title and summary still describe only #2 (F18). |
+
+**Findings in this PR's contract:**
+
+- F1. Any open `blocked_by` routes heavy, even when the blocker ships on the same PRD-scope PR.
+- F2. Whether `ROUTE_HEAVY` or `PARKED` ends with `NEXT_STEP` is unspecified.
+- F4. `checkpoint_open` does not write the pending anchor that coordination.md promises.
+- F5. The anchor schema has no pending status.
+- F8. No read-ref rule covers a dependent slice on an unmerged PRD branch.
+- F9. A human answer relayed by the coordinator is still anchored as `Coordinator:`.
+- F10. The place of the digest in `decisions.md` is unspecified.
+- F12. Opening a PR bypasses the `pr_open` replay handler, and the run record keeps only one coarse phase across push, PR open and body.
+- F13. Heartbeat and run-record phase names differ.
+- F14. Ship-light's `PR_OPENED` and coordination's `NEXT_STEP` conflict.
+- F15. Workers rewrite `../../scripts` paths by hand, because they run from the repo root.
+- F17. `prd_push` leaks git and gh output into `PR_URL`.
+- F18. A later slice never refreshes the shared PR's title and summary.
+- F19. In PRD scope, it is unclear which `BASE_SHA` the scope-drift check uses.
+- F22. A review reads the PR head, but the pinned-read rule says `base_ref`.
+- F23. Whether a worker without a Run ID starts its own run is implicit.
+- F24. Subagent prompt templates do not pass the repo root when the code root differs.
+- F25. review-loop: does `prd-review.xml` still get written?
+- F26. The dispatch directory is under `/tmp`, and dispatch prompts load skills by name.
+
+**Likely older than this PR:** `extract_acs` calling convention, a false positive from the placeholder check on `<key>`, the suites writing feedback noise when `STENSWF_*` is exported, no fingerprint rule for cross-cutting findings, and thermo citing patch line numbers.
