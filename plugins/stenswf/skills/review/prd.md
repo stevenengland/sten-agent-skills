@@ -32,6 +32,8 @@ findings otherwise run as written.
   `jq -r '.slices[] | select(.status == "not-in-pr") | .number'` is a
   **High** alignment finding. Null `.slices` (slices unknown) is itself a
   **High** finding, "slices unknown".
+- **Output.** The PR threads are the record: Step 5 writes no
+  `prd-review.xml`, which neither loop reads.
 - **Decisions.** Axis 1 reads the anchors of
   `jq -r '.slices[] | select(.status == "delivered" or .status == "proposed") | .number'`.
 
