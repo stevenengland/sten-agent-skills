@@ -18,10 +18,14 @@ collects the evidence. The #86 runs used this kit; their report is
 
 ## Prerequisites
 
-`git`, `jq`, `flock`, `python3`, and whatever the repo's own suites call
-(`shellcheck`: without it apply-loop's suite command fails on
+Git 2.38 or later, `jq`, `flock`, `python3`, and whatever the repo's own
+suites call (`shellcheck`: without it apply-loop's suite command fails on
 `command -v shellcheck`). Check with
 `for c in git jq flock python3 shellcheck; do command -v $c >/dev/null || echo "missing $c"; done`.
+Git must have `git merge-tree --write-tree --name-only` (2.38): `merge.sh`
+needs it for every PR that is not a fast-forward, and an older Git fails
+there hours into a run. `setup.sh` and `preflight.sh` refuse an older Git,
+naming the minimum; check it up front with `git --version`.
 The host session must be able to dispatch subagents and resume them.
 
 ## Two trees
