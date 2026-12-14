@@ -105,7 +105,7 @@ coordinator` in its final report:
 
 It posts the digest as an issue comment only when
 `stenswf_config publishIssueComment` is true, as `run_effect <run>
-issue_comment <run>/digest <N> <file>`.
+issue_comment digest <N> <file>`.
 
 **Carry-over.** Answers given before an issue exists stay in the run record
 until the issue's `decisions.md` is seeded. A skill that seeds a new issue

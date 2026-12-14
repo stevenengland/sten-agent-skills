@@ -41,12 +41,20 @@ A `finalize:` line is an applied checkpoint with no recorded rationale: the work
 | `publish_issue` | idempotent | `<issue>` | — |
 | `pr_open` | verifiable | `<head> <base> <title> <body-file>` | a PR exists for `<head>` |
 | `issue_create` | verifiable | `<key> <title> <body-file>` | an issue carries `<key>` |
-| `issue_comment` | verifiable | `<key> <issue> <body-file>` | a comment on `<issue>` carries `<key>` |
+| `issue_comment` | verifiable | `<key> <issue> <body-file>` | a comment on `<issue>` carries `<run>/<key>` |
 | `issue_close` | verifiable | `<issue> <reason>` | `<issue>` is closed |
 
 A check that cannot read the existing state fails and acts on nothing. A key
 is carried as the hidden marker `<!-- stenswf:action:<key> -->` at the end of
 the body, so a copy of that body (a PRD's `concept.md`) holds it too.
+
+An `issue_comment` key names one decision, not one issue: the run record
+scopes it to the run as `<run>/<key>` (a key already starting `<run>/` is
+kept). Retries and replays in the run find their comment; a later run's
+decision on the same issue posts its own. When one run can post more than
+one comment on an issue, the key names the purpose or outcome
+(`triage-<N>-R-dup`). A close that follows a comment is chained to it with
+`&&`, so a failed comment never leaves a closed issue without its reason.
 
 ## Park
 

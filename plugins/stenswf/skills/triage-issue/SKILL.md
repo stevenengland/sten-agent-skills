@@ -388,12 +388,15 @@ path diverges.
 | `E-prd` | Coordinated, write the [triage handoff](../../references/coordination-triage.md#triage-handoff) first. Print the routing recommendation and exit. Log `user_override` if Phase 0.4 had classified as `bug` and the user disagreed. |
 
 A comment or close above is an [effect](../../references/coordination.md#intake),
-its body written to `/tmp/triage-$ARGUMENTS-outcome.md` first:
+its body written to `/tmp/triage-$ARGUMENTS-outcome.md` first. The comment's
+key names the outcome ([one decision per key](../../references/coordination-recovery.md#replay-policy)),
+and the close runs only once the comment is on the issue:
 
 ```bash
 EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"
-$EFFECT issue_comment "triage-$ARGUMENTS" "$ARGUMENTS" "/tmp/triage-$ARGUMENTS-outcome.md" >/dev/null
-$EFFECT issue_close "$ARGUMENTS" "not planned" >/dev/null   # R-dup, R-oos
+OUTCOME=R-dup   # R-dup | R-oos | R-info
+$EFFECT issue_comment "triage-$ARGUMENTS-$OUTCOME" "$ARGUMENTS" "/tmp/triage-$ARGUMENTS-outcome.md" >/dev/null \
+  && $EFFECT issue_close "$ARGUMENTS" "not planned" >/dev/null   # R-dup, R-oos
 ```
 
 ### 4.3 Needs-info comment template
@@ -689,8 +692,8 @@ Only after both derived artifacts exist:
 printf '%s\n' "Triaged → bug-brief #$BB_NUM, slice #$SLICE_NUM.
 The original report is preserved here as the durable intake record.
 Status updates will appear on the slice." > /tmp/triage-$ARGUMENTS-closed.md
-$EFFECT issue_comment "triage-$ARGUMENTS-closed" "$ARGUMENTS" /tmp/triage-$ARGUMENTS-closed.md >/dev/null
-$EFFECT issue_close "$ARGUMENTS" completed >/dev/null
+$EFFECT issue_comment "triage-$ARGUMENTS-closed" "$ARGUMENTS" /tmp/triage-$ARGUMENTS-closed.md >/dev/null \
+  && $EFFECT issue_close "$ARGUMENTS" completed >/dev/null
 ```
 
 ---

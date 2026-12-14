@@ -187,6 +187,10 @@ has "plan-light no-placeholder check" "$(between '^- [[] []] [*][*]No placeholde
   "every \`<...>\` from the [artifacts.md](artifacts.md) template stays a placeholder" "\`<type>(<scope>)\`"
 
 # --- links --------------------------------------------------------------------
+# A close that follows a comment runs only once the comment is on the issue
+# (PR #88 review 2): `$EFFECT issue_comment ... \` then `&& $EFFECT issue_close`.
+assert_eq "every issue_close after an issue_comment is chained to it with &&" "$(grep -rn -A1 --include='*.md' \
+  '\$EFFECT issue_comment' "$SK" | grep -E '^[^:]+-[0-9]+-[[:space:]]*\$EFFECT issue_close')" ""
 ADR="$REPO/docs/stenswf/decisions/2026-12-13-coordinated-runs.md"
 # Every relative link resolves, anchors included (GitHub heading slugs).
 anchors() { awk '/^```/ { c = !c } !c && /^#+ /' "$1" | sed -E 's/^#+ +//; s/`//g; s/[[:space:]]+$//' \

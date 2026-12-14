@@ -321,8 +321,8 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
      EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"
      printf '%s\n' "Triaged → PRD #$N. The request is preserved here as the intake record;
 status updates will appear on the PRD and its slices." > "/tmp/intake-$ORIG.md"
-     $EFFECT issue_comment "intake-$ORIG" "$ORIG" "/tmp/intake-$ORIG.md" >/dev/null
-     $EFFECT issue_close "$ORIG" completed >/dev/null
+     $EFFECT issue_comment "intake-$ORIG" "$ORIG" "/tmp/intake-$ORIG.md" >/dev/null \
+       && $EFFECT issue_close "$ORIG" completed >/dev/null
    fi
    ```
 

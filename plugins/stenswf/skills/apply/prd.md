@@ -56,8 +56,8 @@ If all zero, finalize without a branch or PR:
    ```bash
    EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"
    echo "No cleanup needed — capstone review returned zero findings." > /tmp/prd-$ARGUMENTS-clean.md
-   $EFFECT issue_comment "prd-$ARGUMENTS-clean" "$ARGUMENTS" /tmp/prd-$ARGUMENTS-clean.md >/dev/null
-   $EFFECT issue_close "$ARGUMENTS" completed >/dev/null
+   $EFFECT issue_comment "prd-$ARGUMENTS-clean" "$ARGUMENTS" /tmp/prd-$ARGUMENTS-clean.md >/dev/null \
+     && $EFFECT issue_close "$ARGUMENTS" completed >/dev/null
    ```
 2. Archive:
    ```bash

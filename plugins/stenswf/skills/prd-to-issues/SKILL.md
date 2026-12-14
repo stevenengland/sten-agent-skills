@@ -388,8 +388,8 @@ if [ -n "$ORIG_BUG" ]; then
   printf '%s\n' "Triaged → bug-brief #$BB_NUM, slices: $SLICES_LIST.
 The original report is preserved here as the durable intake record.
 Status updates will appear on the slices." > "/tmp/bug-$ORIG_BUG-closed.md"
-  $EFFECT issue_comment "bug-$ORIG_BUG-closed" "$ORIG_BUG" "/tmp/bug-$ORIG_BUG-closed.md" >/dev/null
-  $EFFECT issue_close "$ORIG_BUG" completed >/dev/null
+  $EFFECT issue_comment "bug-$ORIG_BUG-closed" "$ORIG_BUG" "/tmp/bug-$ORIG_BUG-closed.md" >/dev/null \
+    && $EFFECT issue_close "$ORIG_BUG" completed >/dev/null
 fi
 ```
 

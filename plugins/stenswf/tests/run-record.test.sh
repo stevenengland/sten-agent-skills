@@ -175,7 +175,7 @@ case "\$*" in
   "issue list "*) k=\$(sed -n 's/.*stenswf:action:\([^ ]*\) -->.*/\1/p' <<<"\$*")
                   ! grep -qF "stenswf:action:\$k -->" "$WORK/gh/issues" 2>/dev/null || echo 41 ;;
   "issue create "*) cat "\$6" >> "$WORK/gh/issues"; echo "https://github.com/o/r/issues/41" ;;
-  "issue comment 12 --body-file "*) cat "\$5" >> "$WORK/gh/comments-12"; echo "https://github.com/o/r/issues/12#issuecomment-1" ;;
+  "issue comment 12 --body-file "*) [ ! -f "$WORK/gh/comment-fails" ] || exit 1; cat "\$5" >> "$WORK/gh/comments-12"; echo "https://github.com/o/r/issues/12#issuecomment-1" ;;
   "issue view 12 --json comments "*) [ -f "$WORK/gh/comments-12" ] || exit 0
     k=\$(sed -n 's/.*stenswf:action:\([^ ]*\) -->.*/\1/p' <<<"\$*")
     ! grep -qF "stenswf:action:\$k -->" "$WORK/gh/comments-12" || echo "https://github.com/o/r/issues/12#issuecomment-1" ;;
@@ -291,6 +291,28 @@ assert_match "the comment carries its key" "$(cat "$WORK/gh/comments-12")" "<!--
 OUT=$(worker "R=\$(run_start plan); run_effect \"\$R\" issue_close 12 completed; run_effect \"\$R\" issue_close 12 completed" 2>&1)
 assert_eq "an issue closes once" "$(grep -c '^issue close 12 ' "$WORK/gh/calls")" "1"
 assert_match "and a second close finds it closed" "$OUT" "present: plan-"
+
+# An issue_comment key is scoped to its run (PR #88 review 2): a retry in the
+# run finds its comment, a later run's decision posts its own reason, and a
+# failed comment stops the close that the skills chain after it.
+NC=$(grep -c '^issue comment 12 ' "$WORK/gh/calls")
+printf 'Needs info.\n' > "$WORK/info.md"; printf 'Duplicate of #5.\n' > "$WORK/dup.md"
+RUN12=$(worker 'R=$(run_start triage-issue); run_effect "$R" issue_comment triage-12-R-info 12 "'"$WORK/info.md"'" >/dev/null 2>&1
+  run_effect "$R" issue_comment triage-12-R-info 12 "'"$WORK/info.md"'" >/dev/null 2>&1; echo "$R"')
+assert_eq "a retried comment in one run posts once" "$(grep -c '^issue comment 12 ' "$WORK/gh/calls")" "$((NC + 1))"
+assert_match "its key is scoped to the run" "$(cat "$WORK/gh/comments-12")" "<!-- stenswf:action:$RUN12/triage-12-R-info -->"
+sleep 1
+RUN13=$(worker 'R=$(run_start triage-issue); run_effect "$R" issue_comment triage-12-R-info 12 "'"$WORK/dup.md"'" >/dev/null 2>&1; echo "$R"')
+assert_eq "a later run's decision posts its own comment, same key or not" \
+  "$(grep -c '^issue comment 12 ' "$WORK/gh/calls")" "$((NC + 2))"
+assert_match "carrying its own reason" "$(cat "$WORK/gh/comments-12")" "Duplicate of #5."
+NX=$(grep -c '^issue close 12 ' "$WORK/gh/calls")
+touch "$WORK/gh/comment-fails"
+worker 'R=$(run_start triage-issue); run_effect "$R" issue_comment triage-12-R-dup 12 "'"$WORK/dup.md"'" >/dev/null 2>&1 \
+  && run_effect "$R" issue_close 12 "not planned" >/dev/null 2>&1'; RC=$?
+rm -f "$WORK/gh/comment-fails"
+assert_eq "a failed comment fails the effect and blocks the close" \
+  "$([ "$RC" -ne 0 ] && echo failed):$(grep -c '^issue close 12 ' "$WORK/gh/calls")" "failed:$NX"
 
 # The rationale is recorded with the answer, so a replacement worker finalizes
 # the anchor and the digest along with the effect (PR #88 review 2).

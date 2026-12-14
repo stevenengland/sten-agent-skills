@@ -17,7 +17,8 @@
 #                                        mark a pending ID answered (before its
 #                                        effects), with its rationale and its
 #                                        external action if any; otherwise report
-#                                        it ignored, change nothing, exit 1
+#                                        it ignored, change nothing, exit 1. An
+#                                        issue_comment key is scoped to the run
 #   checkpoint_act <id>                  run the answer's action through its handler,
 #                                        print what the handler prints (or the effect
 #                                        found present), then mark it applied and
@@ -64,7 +65,7 @@
 #               publish_pr <issue> <pr>, publish_issue <issue>    (publish-decisions.sh)
 #   verifiable  pr_open <head> <base> <title> <body-file>   an existing PR for <head>
 #               issue_create <key> <title> <body-file>        an issue carrying <key>
-#               issue_comment <key> <issue> <body-file>       a comment carrying <key>
+#               issue_comment <key> <issue> <body-file>       a comment carrying <run>/<key>
 #               issue_close <issue> <reason>                  the issue is closed
 # Bash cannot give exactly-once across external systems: an idempotent action
 # may run twice, a verified one is skipped when its effect exists, and any
@@ -180,7 +181,7 @@ checkpoint_question() {
 }
 
 checkpoint_answer() {
-  local id=${1:?usage: checkpoint_answer <id> [<answer> [<rationale> [<type> <key> [<arg>...]]]]} f a
+  local id=${1:?usage: checkpoint_answer <id> [<answer> [<rationale> [<type> <key> [<arg>...]]]]} f a run
   f=$(_rr_file "${id%/C*}") || return 1
   local -a act=("${@:4}")
   if [ ${#act[@]} -gt 0 ]; then
@@ -188,6 +189,10 @@ checkpoint_answer() {
     for a in "${act[@]}"; do
       case $a in *$'\n'*) echo "run-record: an action field holds a newline" >&2; return 2 ;; esac
     done
+    # A comment's key names one decision: stable for retries in this run,
+    # distinct from any other run's comment on the same issue.
+    run=${id%/C*}
+    [ "${act[0]}" != issue_comment ] || [[ ${act[1]} == "$run/"* ]] || act[1]="$run/${act[1]}"
   fi
   _rr_locked "$f" _rr_answer "$f" "$id" "${2:-}" "${3:-}" "${act[@]}"
 }
