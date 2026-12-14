@@ -54,7 +54,8 @@
 # replaces `answered:` when recovery refuses to replay. C<n>.md beside it holds
 # a checkpoint's question, C<n>.why its rationale, C<n>.action its external
 # action: type, key and arguments, one per line; C<n>.anchor `<issue> D<n>`, its
-# pending anchor. An anchored checkpoint is finalized once the digest lists it.
+# pending anchor. An anchored checkpoint is finalized once the digest of the
+# decisions.md holding it, live or archived, lists it; never while it is lost.
 # Every write holds the run's lock and fails loudly.
 #
 # Replay is default-deny (coordination-recovery.md#replay-policy). Only the
@@ -236,28 +237,39 @@ _rr_why() {
   [ ! -s "$w" ] || cat "$w"
 }
 
-# Is <id> finalized? True without a pending anchor, or once the digest of its
-# issue's decisions.md lists it.
+# The decisions.md holding <id>'s anchor in <issue>: the live tree's, or the
+# archived one's once archive-closed.sh has moved a closed issue's tree. Found
+# by the checkpoint ID, which the open note or the digest line carries; exit 1,
+# saying so, when no file holds it.
+_rr_decisions() {
+  local d
+  for d in "$(_rr_root)/.stenswf/$2/decisions.md" "$(_rr_root)/.stenswf/.archive/$2"-*/decisions.md; do
+    [ -f "$d" ] && grep -qF -e "Open checkpoint $1." -e "- $1 " "$d" && { printf '%s\n' "$d"; return 0; }
+  done
+  echo "run-record: cannot find the anchor of $1 (#$2)" >&2; return 1
+}
+
+# Is <id> finalized? True without a pending anchor, or once the digest of the
+# decisions.md holding it lists it; false when that file cannot be found.
 _rr_final() {
   local a="${1%/*}/${2##*/}.anchor" issue dn d
   [ -s "$a" ] || return 0
   read -r issue dn < "$a"
-  d="$(_rr_root)/.stenswf/$issue/decisions.md"
-  [ -f "$d" ] || return 0
+  d=$(_rr_decisions "$2" "$issue" 2>/dev/null) || return 1
   awk -v id="$2" '/^## Decided by coordinator/ { dig = 1 }
     dig && index($0, "- " id " ") == 1 { f = 1 } END { exit !f }' "$d"
 }
 
 # Drop the `Status: parked` line of <id>'s pending anchor, if it has one.
 # Given a rationale, write it in the anchor and list the anchor once in the
-# digest at the end of decisions.md:
+# digest at the end of its decisions.md, live or archived:
 #   - <id> <title> — <answer> — #<issue>/D<n>
+# Exit 1 when the anchor cannot be found, so the run stays unfinalized.
 _rr_resolve() {
   local a="${1%/*}/${2##*/}.anchor" issue dn d ans
   [ -s "$a" ] || return 0
   read -r issue dn < "$a"
-  d="$(_rr_root)/.stenswf/$issue/decisions.md"
-  [ -f "$d" ] || return 0
+  d=$(_rr_decisions "$2" "$issue") || return 1
   ans=$(awk -v id="$2" '$1 == "applied:" && $2 == id { sub(/^applied: [^ ]+ ?/, ""); print }' "$1")
   H="### $dn " W=${3//$'\n'/ } ID=$2 A=$ans REF="#$issue/$dn" awk '
     /^#/ { e = index($0, ENVIRON["H"]) == 1

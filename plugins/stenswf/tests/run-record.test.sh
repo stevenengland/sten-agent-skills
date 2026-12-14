@@ -180,6 +180,7 @@ case "\$*" in
     k=\$(sed -n 's/.*stenswf:action:\([^ ]*\) -->.*/\1/p' <<<"\$*")
     ! grep -qF "stenswf:action:\$k -->" "$WORK/gh/comments-12" || echo "https://github.com/o/r/issues/12#issuecomment-1" ;;
   "issue close 12 --reason "*) echo "\${*:5}" > "$WORK/gh/closed-12" ;;
+  "issue view 12 --json state -q .state") [ -f "$WORK/gh/closed-12" ] && echo CLOSED || echo OPEN ;;
   "issue view 12 --json state,url "*) [ ! -f "$WORK/gh/closed-12" ] || echo "https://github.com/o/r/issues/12" ;;
   *) exit 3 ;;
 esac
@@ -375,6 +376,43 @@ for o in R-dup R-oos R-info; do
     "$([ -f "$WORK/gh/closed-12" ] && echo CLOSED || echo OPEN)" "OPEN"
 done
 rm -f "$WORK/gh/comment-fails"
+
+# The archive sweep can move a decision before its run finalizes it (PR #88
+# review 3): an issue-backed checkpoint closes its own issue, the ack fails,
+# and archive-closed.sh archives the closed issue's tree. The replay finalizes
+# the archived anchor, found by its checkpoint ID, before the run may close.
+rm -f "$WORK/gh/closed-12"
+RUN17=$(worker 'R=$(run_start prd-to-issues); C=$(checkpoint_open "$R" "Close the PRD?" 12)
+  checkpoint_answer "$C" yes "Coordinator: every slice merged." issue_close 12 completed >/dev/null && echo "$R"')
+REC17="$WORK/repo/.stenswf/_runs/$RUN17/state.md"
+mkdir "$REC17.tmp"; worker "checkpoint_act '$RUN17/C1'" >/dev/null 2>&1; rmdir "$REC17.tmp"
+worker "bash '$HERE/../scripts/archive-closed.sh'" >/dev/null 2>&1
+ARC17=$(ls -d "$WORK/repo/.stenswf/.archive/12-"* 2>/dev/null)
+assert_eq "the closed issue's tree is archived with its decision unfinished" \
+  "$([ -d "$WORK/repo/.stenswf/12" ] || echo moved):$(grep -c "Open checkpoint $RUN17/C1" "$ARC17/decisions.md" 2>/dev/null)" "moved:1"
+ERR=$(rr run_close "$RUN17" 2>&1)
+assert_match "before the replay the run refuses to close" "$ERR" "open: $RUN17/C1"
+NX=$(grep -c '^issue close 12 ' "$WORK/gh/calls")
+worker "checkpoint_replay '$RUN17'" >/dev/null 2>&1; RC=$?
+assert_eq "the replay finds the close and closes nothing again" "$RC:$(grep -c '^issue close 12 ' "$WORK/gh/calls")" "0:$NX"
+assert_match "and finalizes the archived anchor with the rationale" "$(cat "$ARC17/decisions.md")" "- **Rationale:** Coordinator: every slice merged."
+assert_nomatch "leaving no open note" "$(cat "$ARC17/decisions.md")" "Open checkpoint $RUN17/C1"
+assert_nomatch "and no parked status" "$(cat "$ARC17/decisions.md")" "Status:** parked"
+assert_eq "and lists one digest line" "$(grep -c "^- $RUN17/C1 " "$ARC17/decisions.md")" "1"
+assert_eq "only then the run closes" "$(rr run_close "$RUN17")" "closed: $RUN17"
+# An anchor that cannot be located keeps the run unfinalized.
+rm -f "$WORK/gh/closed-12"
+RUN18=$(worker 'R=$(run_start prd-to-issues); C=$(checkpoint_open "$R" "Close the PRD?" 12)
+  checkpoint_answer "$C" yes "Coordinator: every slice merged." issue_close 12 completed >/dev/null && echo "$R"')
+REC18="$WORK/repo/.stenswf/_runs/$RUN18/state.md"
+mkdir "$REC18.tmp"; worker "checkpoint_act '$RUN18/C1'" >/dev/null 2>&1; rmdir "$REC18.tmp"
+rm -rf "$WORK/repo/.stenswf/12"
+ERR=$(worker "checkpoint_replay '$RUN18'" 2>&1); RC=$?
+assert_eq "a replay that cannot locate the anchor fails" "$([ "$RC" -ne 0 ] && echo failed)" "failed"
+assert_match "naming the anchor" "$ERR" "cannot find the anchor of $RUN18/C1"
+ERR=$(rr run_close "$RUN18" 2>&1); RC=$?
+assert_eq "and the run refuses to close" "$RC:$(rr run_phase "$RUN18")" "1:intake"
+assert_match "naming it unfinalized" "$ERR" "unfinalized: $RUN18/C1"
 
 # Idempotent: worker A closes #12 on PR 7 through the handler and dies before
 # the ack; worker B replays the edit. The effect lands once.

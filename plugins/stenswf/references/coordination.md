@@ -96,7 +96,8 @@ recorded with the answer in the issue's pending anchor and lists the anchor,
 once, in a `## Decided by coordinator` section at the end of `decisions.md`;
 a rationale passed as `checkpoint_applied <id> "<rationale>"` takes its place.
 Until the digest lists it, an applied checkpoint is not finalized and
-`run_close` refuses the run.
+`run_close` refuses the run. An archived `decisions.md` counts; a missing one
+does not ([recovery](coordination-recovery.md#replay-policy)).
 [publish-decisions.sh](../scripts/publish-decisions.sh) skips the digest
 section (its entries render already). The skill lists the same lines under `Decided by
 coordinator` in its final report:
