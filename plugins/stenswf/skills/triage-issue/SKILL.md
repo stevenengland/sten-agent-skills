@@ -140,7 +140,7 @@ Action by class:
 | Class | Action |
 |---|---|
 | `bug` | Continue to Phase 1. |
-| `feature/refactor request` | Print: *"This looks like a feature/refactor request, not a bug. Recommended: `/stenswf:prd-from-grill-me $ARGUMENTS`."* Ask user to confirm class. If confirmed, exit; coordinated, write the [triage handoff](../../references/coordination-triage.md#triage-handoff) first. If user disputes, continue as bug. |
+| `feature/refactor request` | Print: *"This looks like a feature/refactor request, not a bug. Recommended: `/stenswf:prd-from-grill-me $ARGUMENTS`."* Ask user to confirm class. If confirmed, exit; coordinated, the exit first writes the [triage handoff](../../references/coordination-triage.md#triage-handoff), which needs one Explore pass (a `SUBAGENT_REQUEST`) when none ran yet — say so in the confirm's `Side effects:` line. If user disputes, continue as bug. |
 | `support/question` | Suggest the user answer the reporter directly. Ask user to confirm. If confirmed, exit (no derived artifacts, no close — leaves the question to humans). |
 | `noise` | Treat as a candidate REJECT (out-of-scope or duplicate); proceed to Phase 1 to verify. |
 
