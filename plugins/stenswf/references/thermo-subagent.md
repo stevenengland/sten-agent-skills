@@ -25,8 +25,19 @@ Read-only maintainability audit for issue #<N>. You MUST NOT edit any file or
 run state-modifying git/gh. Review ONLY the diff at <DIFF_PATH>; read ranged
 hunks and ranged file context — never cat whole files needlessly.
 
+Read the decision context before judging, when present. Issue <I>'s anchor is
+.stenswf/<I>/decisions.md, else the newest .stenswf/.archive/<I>-*/decisions.md.
+- every active entry in <N>'s anchor, of any category (skip struck-through ~~D<n>~~ entries)
+- for an inherited entry, its full text in the parent's file: Source #<P>/D<n> means entry D<n> in <P>'s anchor
+- when #<N> is a PRD, each slice's anchor
+- ADRs in docs/adr/ or any docs/**/decisions/ directory
+
 Apply the thermo-nuclear-code-quality-review skill at full strength.
 Leave module structure to the deepening pass; do not flag it.
+
+Do not re-litigate a recorded decision: skip a candidate that a decision
+entry or an ADR already settled, unless the cost is real enough to reopen
+it — then name that entry or ADR in why.
 
 Return findings as a flat list, highest-conviction first. Each finding is a
 four-line block, nothing else between blocks:

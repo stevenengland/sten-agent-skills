@@ -750,6 +750,18 @@ printf '0\n' > "$PAGE0"; touch "$WORK/mutate-on-next-sweep"
 assert_eq "wait_for_change notices a new thread" \
   "$(wait_for_change 77 "sha-base" 0 1)" "threads-changed"
 rm -f "$WORK/mutate-on-next-sweep"
+# The reviewer converges with a plain PR comment, not a thread. An implementer
+# that waits only on the head and the threads idles to its timeout after every
+# converged review (#86 K1).
+: > "$PRCOMMENTS"
+signal_convergence 77 "reviewer loop: nothing more to say" "sha-base" >/dev/null
+assert_eq "wait_for_change wakes on the convergence marker for the head" \
+  "$(wait_for_change 77 "sha-base" 0 1)" "converged sha-base"
+: > "$PRCOMMENTS"
+signal_convergence 77 "reviewer loop: nothing more to say" "sha-older" >/dev/null
+assert_eq "a marker for another head does not wake it" \
+  "$(wait_for_change 77 "sha-base" 0 1)" "timeout"
+: > "$PRCOMMENTS"
 
 # --- add_reply posts a reply body (e.g. the fixing commit SHA) ------------
 add_reply RT_open "fixed in abc1234" >/dev/null

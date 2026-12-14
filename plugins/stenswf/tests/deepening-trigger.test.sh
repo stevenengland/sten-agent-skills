@@ -121,5 +121,22 @@ assert_eq "the patch for a committed range carries the change" \
   "$(grep -c '^+  return 4$' "$PATCH" 2>/dev/null)" "1"
 rm -f "$PATCH"
 
+# --- 4. The Architect gate reads the same range (#86 K7) ---------------------
+# Under review-loop the index is empty, so a gate on the staged diff is always
+# off, however wide the reviewed range is.
+GATE=$(awk '
+  $0 == "### Architect gate (rule-based)" { s = 1; next }
+  s && $0 == "```bash" { on = 1; next }
+  on && $0 == "```" { exit }
+  on { print }' "$SLICE")
+assert_eq "the Architect gate block is extractable" "$([ -n "$GATE" ] && echo yes || echo no)" "yes"
+new_repo gate-range
+printf 'x\n' > "$R/src/new.ts"
+printf 'y\n' >> "$R/lib/model.py"
+printf 'z\n' >> "$R/scripts/run.sh"
+commit_range
+assert_eq "a committed new source file in DIFF_RANGE turns the Architect gate on" \
+  "$( (cd "$R" && DIFF_RANGE="$RANGE" bash -c "$GATE") 2>/dev/null | sed -n 's/^Architect gate: //p')" "on"
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -54,18 +54,22 @@ source ../../scripts/deliberation.sh
 assert_can_approve "$PR" \
   || echo "note: this identity authored the PR — convergence will be signalled by comment"
 
-gh issue view "$ISSUE" --json body -q .body > /tmp/rl-$ISSUE.md
+gh issue view "$ISSUE" --json body -q .body > /tmp/slice-$ISSUE.md   # the engine's issue-body path
 [ "$MODE" != prd ] || gh issue view "$(jq -r .parent <<<"$CTX")" --json body -q .body > /tmp/rl-prd-$PR.md
 get_comments "$ISSUE"
 ```
 
 Load the matching engine sub-file and drive its critique — but redirect
-its output from local artifacts to PR threads (below):
+its output from local artifacts to PR threads (below). The engine's
+`$ARGUMENTS` is the issue under review, never the PR:
 
 - `MODE == prd` → [../review/prd.md](../review/prd.md#pr-scope-review-loop), scoped to this PR.
 - `MODE == bug-brief` → slice mode on each child the PR closes
-  (`jq -r '.parent as $p | .in_scope[] | select(. != $p)' <<<"$CTX"`).
-- `MODE == slice` → [../review/slice.md](../review/slice.md).
+  (`jq -r '.parent as $p | .in_scope[] | select(. != $p)' <<<"$CTX"`),
+  with that child as `$ARGUMENTS` and its body written to
+  `/tmp/slice-<child>.md` as above.
+- `MODE == slice` → [../review/slice.md](../review/slice.md), with `$ISSUE`
+  as `$ARGUMENTS`.
 
 ## Phase 1 — Open deliberations first, then the delta pass
 
@@ -98,6 +102,14 @@ Then review only `<last-reviewed-sha>..$HEAD_SHA` (delta scope; the first
 pass starts at the merge-base, so changes merged into the base stay out:
 `pr_merge_base "$(jq -r .base <<<"$CTX")" "$HEAD_SHA"`). Reading fetched objects
 needs no checkout, so this stays read-only against the working tree.
+To run the suites at the reviewed head, use a temporary detached worktree
+and never the checkout `apply-loop` writes in:
+
+```bash
+T=$(mktemp -d) && git worktree add --quiet --detach "$T" "$HEAD_SHA"
+( cd "$T" && <the repo's test command> )
+git worktree remove --force "$T"
+```
 Cache `last_reviewed_sha` in `$STATE` — a cache, not the record: the PR is
 the authority, and this pass must be correct with `$STATE` deleted.
 
@@ -168,7 +180,8 @@ loop forever.
   signal_convergence "$PR" "reviewer loop: nothing more to say" "$HEAD_SHA"
   ```
 
-  Then stop. That approves the PR where this identity may, and posts the
+  Then stop and print the [terminal line](../../references/pr-conversation-loop.md#terminal-line)
+  `LOOP_CONVERGED <pr-url> $HEAD_SHA`. That approves the PR where this identity may, and posts the
   convergence marker where GitHub forbids self-approval — the implementer
   reads either. Pass `$HEAD_SHA`, the commit this pass actually read: the
   signal is pinned to it, so if the implementer pushed while you were
@@ -177,7 +190,7 @@ loop forever.
 - Otherwise bump the cycle and wait for the implementer to move:
 
   ```bash
-  loop_cycle_bump "$STATE" || { <post cap summary comment>; exit 0; }
+  loop_cycle_bump "$STATE" || { <post cap summary comment, then LOOP_CAPPED>; exit 0; }
   wait_for_change "$PR" "$HEAD_SHA"     # head-advanced <sha> | threads-changed | timeout
   ```
 
@@ -186,7 +199,8 @@ loop forever.
 
 **Cap.** `loop_cycle_bump` enforces `LOOP_MAX_CYCLES` (default 5) and
 returns non-zero once it is passed; on that signal post a summary comment
-listing still-open threads and stop — never loop forever.
+listing still-open threads and stop with `LOOP_CAPPED <pr-url> <head-sha>` —
+never loop forever.
 
 ## Out of scope (deliberate)
 
