@@ -27,6 +27,10 @@ READ AND FOLLOW: <PLUGIN>/skills/<skill>/SKILL.md with $ARGUMENTS=<args>
 SKILLS TO LOAD: <PLUGIN>/skills/tdd/SKILL.md, <PLUGIN>/skills/brevity/SKILL.md
 ```
 
+`SKILLS TO LOAD` adds to the skills the workflow SKILL.md tells the worker to
+load (ship-light's `clean-code` and `lint-escape`), never replaces them: list
+those too, in the same path form.
+
 Workflow skills keep `disable-model-invocation`, so a worker reads them by
 path, never loads them by name; script paths in them resolve against that
 file's directory, everything else against the repo root
@@ -40,9 +44,17 @@ worker's brief adds `Run ID: <run>`.
   checkpoint ID, and record it per
   [Decided by coordinator](../../references/coordination.md#decided-by-coordinator).
   Take `Tier: human` to the human. You may raise a tier, never lower it.
-- **`SUBAGENT_REQUEST`** — run every item, then answer; write `<name>.failed`
-  for one that errors or returns nothing.
-- **`NEXT_STEP`** — dispatch that skill next, or stop.
+  Before you approve an artifact, check the values it lists as interpreting
+  the owner's intent: one that settles a human-tier item goes to the human
+  first ([human-tier precedence](../../references/decision-escalation.md#checkpoint-tiers-coordinated-runs)).
+- **`SUBAGENT_REQUEST`** — run every item on an agent that can write its
+  output ([agent type](../../references/coordination.md#subagent_request)),
+  then answer; write `<name>.failed` for one that errors or returns nothing.
+- **`NEXT_STEP`** — dispatch that skill next, or stop. Several slices
+  shipping into one open PRD PR: run their planners in parallel, then their
+  shippers one at a time in blocker order; hold the `review-loop` each names
+  for that PR until the last has pushed, then run one review-loop and
+  apply-loop pair on it.
 - **Dead worker** — read its heartbeat and the harness's agent status before
   declaring it dead, then dispatch a replacement with the same run ID; caps,
   replacement and reconciling a parked recovery:

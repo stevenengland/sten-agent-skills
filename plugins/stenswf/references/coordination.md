@@ -118,6 +118,11 @@ NEXT_STEP: /stenswf:<skill> <args>
 ```
 
 `ROUTE_HEAVY`, `PARKED` and `BLOCKED: blocked by #<n>` end the turn without one.
+A shipper (ship, ship-light) that opens or pushes to a PR and does not wait
+for its merge ends `PR_OPENED <pr-url>`, then
+`NEXT_STEP: /stenswf:review-loop <pr-url>`. The PR loops end with the one
+terminal line [pr-conversation-loop.md](pr-conversation-loop.md) defines,
+with no `NEXT_STEP`: merge is human.
 
 Each HARD STOP, y/N handover and approval site carries one coordinated line
 that links this file.
@@ -138,6 +143,10 @@ SUBAGENT_REQUEST
   model:     <hint>
 ```
 
+- **Agent type.** `agent:` names the role (`Explore`, a lens). The
+  coordinator runs the item on an agent that can write its output file:
+  when the named type cannot write (`Explore`), on a general-purpose agent
+  told to write nothing else.
 - **Atomic results.** Only the rename of `<name>.out.md.tmp` to
   `<name>.out.md` publishes, so a partial file never counts. The coordinator
   writes `<name>.failed` for an item that errors, times out or returns
@@ -157,15 +166,20 @@ bash ../../scripts/heartbeat.sh <N> <role> <run> <skill> <phase> [pid]
 ```
 
 Roles: `planner`, `shipper`, `applier`, `reviewer`, `driver` (`slice-e2e`),
-one file each.
+one file each. A beat stays fresh for 60 minutes: anything that must tell,
+without the coordinator, whether a run on an issue may still be live (a
+cleanup guard) treats a fresher beat as live and an older one as ended.
 
 ## Path rule
 
-Script paths resolve against the directory of the SKILL.md that was loaded or
-read; every other relative path, against the repo root, which a dispatch
-prompt names as the working directory beside the absolute SKILL.md path.
-`../../scripts` is the brief's `Scripts:` path when the working directory is
-the repo root.
+Script paths in a SKILL.md (`../../scripts/<name>`, `scripts/<name>`)
+resolve against the directory of that SKILL.md in every run, attended or
+coordinated, while the working directory stays the repo root: run
+`bash <skill dir>/../../scripts/<name>` from the repo root, never from the
+skill directory. Every other relative path resolves against the repo root,
+which a dispatch prompt names as the working directory beside the absolute
+SKILL.md path. `../../scripts` is the brief's `Scripts:` path when the
+working directory is the repo root.
 Scripts that touch repo state source
 [scripts/repo-root.sh](../scripts/repo-root.sh) and fail outside a git
 repository; an executed one acts on the repo top level, while a sourced
