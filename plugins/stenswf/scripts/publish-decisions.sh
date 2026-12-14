@@ -128,6 +128,9 @@ parse_anchor() {
       }
       next
     }
+    # Any other heading ends the entry: the `## Decided by coordinator` digest
+    # (coordination.md) lists entries that render anyway, so it is skipped.
+    /^##? / { emit(); next }
     id == "" { next }
     # A blank line ends any wrapped value. Nothing legitimately continues
     # across one, and without this a stray paragraph would be swallowed into

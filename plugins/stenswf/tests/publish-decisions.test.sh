@@ -236,6 +236,16 @@ assert_match "a wrapped Refs list keeps both paths" "$W909" "src/queue.py, src/w
 assert_nomatch "a stray paragraph after a blank line joins no field" \
   "$W909" "belongs to no field"
 
+# The coordinator digest at the end of decisions.md lists entries that already
+# render, so it is ignored on purpose, even glued onto the last entry.
+mkdir -p "$WORK/.stenswf/911"
+printf '# Decisions — #911\n\n### D1 — Keep the key\n\n- **Category:** decision\n- **Source:** plan-light\n- **Rationale:** Human (via coordinator): keeps one line per key.\n- **Refs:** src/config.sh\n## Decided by coordinator\n\n- run/C1 Keep it — A — #911/D1\n' \
+  > "$WORK/.stenswf/911/decisions.md"
+W911=$(render 911)
+assert_match "an entry before the coordinator digest renders" "$W911" "Human (via coordinator): keeps one line per key."
+assert_nomatch "the digest heading does not render" "$W911" "Decided by coordinator"
+assert_nomatch "nor its lines" "$W911" "run/C1"
+
 # A path that only appears on the wrapped continuation must still satisfy the
 # curated filter, or the excerpt silently drops the entry.
 mkdir -p "$WORK/.stenswf/910"
