@@ -129,7 +129,10 @@ dynamic-scope out-params shared by two helpers) gets one thread, not one
 per site. `cross_anchor <path>:<line>:<symbol>...` picks its site — the
 first by path, then line — and its anchor: the sites' symbols, sorted,
 deduplicated and joined by commas. Fingerprint that path and anchor, and
-post at that site's line; the line never enters the hash.
+post at that site's line; the line never enters the hash. GitHub accepts a
+thread only on a line the PR diff shows, so when that site is outside the
+diff, post at the first site (by path, then line) that is inside it and
+keep the fingerprint unchanged.
 
 Excluding the line number is deliberate: the same finding keeps the
 same fingerprint across a line-shifting diff, so a delta re-review that
