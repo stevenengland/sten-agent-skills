@@ -22,6 +22,8 @@ first. At each phase boundary: `run_phase <run> <phase> [<issue>]`, where
 phase as `run_effect <run> <type> <key> <arg>...`, which records it and runs
 its [registered handler](coordination-recovery.md#replay-policy) (none: it is
 refused), so a replacement replays it by handler rather than by inspection.
+It prints what the handler prints, such as a new issue's URL, and reports
+`acted: <id>` (`present: <id>` when the effect already exists) on stderr.
 
 ## DECISION_NEEDED in a coordinated run
 

@@ -159,11 +159,11 @@ state() { cat "$WORK/repo/.stenswf/_runs/$1/state.md"; }
 RUN4=$(worker 'R=$(run_start ship-light); C=$(checkpoint_open "$R" "Open the PR?")
   checkpoint_answer "$C" yes pr_open impl/53-a master "feat: a (#53)" "'"$WORK/body.md"'" >/dev/null \
   && echo "$R" && kill -9 $$')
-OUT=$(worker "checkpoint_replay '$RUN4'"); RC=$?
+OUT=$(worker "checkpoint_replay '$RUN4'" 2>&1); RC=$?
 assert_eq "a crash before the action: the replay opens the PR once" "$RC:$(creates)" "0:1"
 assert_match "and reports the replay" "$OUT" "replayed: $RUN4/C1"
 assert_match "and the replacement marks it applied" "$(state "$RUN4")" "applied: $RUN4/C1 yes"
-worker "checkpoint_replay '$RUN4'" >/dev/null
+worker "checkpoint_replay '$RUN4'" >/dev/null 2>&1
 assert_eq "a second replay finds nothing to do" "$(creates)" "1"
 
 # Crash after the action, before the ack: worker A opens the PR through the
@@ -174,7 +174,7 @@ REC5="$WORK/repo/.stenswf/_runs/$RUN5/state.md"
 mkdir "$REC5.tmp"; worker "checkpoint_act '$RUN5/C1'" >/dev/null 2>&1; RC=$?; rmdir "$REC5.tmp"
 assert_eq "the action ran, but its ack failed" "$([ "$RC" -ne 0 ] && echo failed):$(creates)" "failed:2"
 assert_match "so the answer is still unapplied" "$(state "$RUN5")" "answered: $RUN5/C1 yes"
-OUT=$(worker "checkpoint_replay '$RUN5'"); RC=$?
+OUT=$(worker "checkpoint_replay '$RUN5'" 2>&1); RC=$?
 assert_eq "a crash after the action: the replay opens no duplicate PR" "$RC:$(creates)" "0:2"
 assert_match "and reports the effect as present" "$OUT" "present: $RUN5/C1"
 assert_match "and marks it applied" "$(state "$RUN5")" "applied: $RUN5/C1 yes"
@@ -191,9 +191,9 @@ assert_match "and leaves the answer unapplied" "$(state "$RUN6")" "answered: $RU
 # and re-running the phase's run_effect finds the PR too: one PR in all.
 N=$(creates); touch "$WORK/gh/die"
 RUN10=$(worker 'R=$(run_start ship-light); echo "$R"; run_phase "$R" phase4-pr
-  run_effect "$R" pr_open impl/53-d master "feat: d (#53)" "'"$WORK/body.md"'"')
+  run_effect "$R" pr_open impl/53-d master "feat: d (#53)" "'"$WORK/body.md"'" >/dev/null')
 assert_eq "worker A opened the PR and died before its ack" "$(creates):$(rr checkpoint_unapplied "$RUN10" | cut -d' ' -f1)" "$((N + 1)):$RUN10/C1"
-OUT=$(worker "checkpoint_replay '$RUN10'; run_effect '$RUN10' pr_open impl/53-d master 'feat: d (#53)' '$WORK/body.md'")
+OUT=$(worker "checkpoint_replay '$RUN10'; run_effect '$RUN10' pr_open impl/53-d master 'feat: d (#53)' '$WORK/body.md'" 2>&1)
 assert_eq "a crash after the PR opened: the replacement opens no second PR" "$(creates)" "$((N + 1))"
 assert_match "the replay finds it by handler" "$OUT" "present: $RUN10/C1"
 assert_match "and so does the re-run effect" "$OUT" "present: $RUN10/C2"
@@ -202,6 +202,15 @@ assert_eq "an effect without a handler is refused, unrecorded" "$RC:$(rr checkpo
 assert_match "and says so" "$ERR" "refused: deploy has no handler"
 worker "run_effect - pr_open impl/53-e master 'feat: e' '$WORK/body.md'" >/dev/null
 assert_eq "without a run the handler runs unrecorded" "$(creates)" "$((N + 2))"
+
+# An effect prints what its handler prints, so the caller keeps the new URL
+# (#86 K14); a first-time effect reports that it acted, not a replay (K29).
+OUT=$(worker 'R=$(run_start prd-to-issues); run_effect "$R" issue_create k14 "Slice K" "'"$WORK/body.md"'"' 2>"$WORK/err")
+assert_eq "run_effect prints the handler's output" "$OUT" "https://github.com/o/r/issues/41"
+assert_match "and reports a first-time effect as acted" "$(cat "$WORK/err")" "acted: prd-to-issues-"
+assert_nomatch "not as replayed" "$(cat "$WORK/err")" "replayed:"
+OUT=$(worker "run_effect - issue_create k14b 'Slice L' '$WORK/body.md'" 2>/dev/null)
+assert_eq "so does an unrecorded one" "$OUT" "https://github.com/o/r/issues/41"
 
 # A later PRD-scope slice refreshes the shared PR's visual-pr region for the
 # whole PR (pr_region): every evidence block and Closes line stays, and the
@@ -215,12 +224,13 @@ assert_eq "and the description on disk is that body, each evidence block once" \
   "$(cmp -s "$WORK/desc.md" "$WORK/pr-body" && grep -c 'ran #' "$WORK/desc.md")" "2"
 
 # The same for an issue: the replay finds the issue by the key it carries.
+NI=$(grep -c '^issue create ' "$WORK/gh/calls")
 RUN9=$(worker 'R=$(run_start prd-to-issues); C=$(checkpoint_open "$R" "Create the slice?")
   checkpoint_answer "$C" yes issue_create "$R/C1" "Slice A" "'"$WORK/body.md"'" >/dev/null && echo "$R"')
 REC9="$WORK/repo/.stenswf/_runs/$RUN9/state.md"
 mkdir "$REC9.tmp"; worker "checkpoint_act '$RUN9/C1'" >/dev/null 2>&1; rmdir "$REC9.tmp"
-worker "checkpoint_replay '$RUN9'" >/dev/null
-assert_eq "a crash after creating an issue: the replay creates no duplicate" "$(grep -c '^issue create ' "$WORK/gh/calls")" "1"
+worker "checkpoint_replay '$RUN9'" >/dev/null 2>&1
+assert_eq "a crash after creating an issue: the replay creates no duplicate" "$(grep -c '^issue create ' "$WORK/gh/calls")" "$((NI + 1))"
 
 # Idempotent: worker A closes #12 on PR 7 through the handler and dies before
 # the ack; worker B replays the edit. The effect lands once.
@@ -229,7 +239,7 @@ RUN3=$(worker 'R=$(run_start ship); C=$(checkpoint_open "$R" "Close #12 on PR 7?
   REC=.stenswf/_runs/$R/state.md; mkdir "$REC.tmp"; checkpoint_act "$C" >/dev/null 2>&1; rmdir "$REC.tmp"
   echo "$R"; kill -9 $$')
 assert_eq "worker A died with its answer unapplied" "$(rr checkpoint_unapplied "$RUN3")" "$RUN3/C1 yes"
-worker "checkpoint_replay '$RUN3'" >/dev/null
+worker "checkpoint_replay '$RUN3'" >/dev/null 2>&1
 assert_eq "a replayed idempotent effect lands exactly once" \
   "$(grep -c '^Closes #12$' "$WORK/pr-body"):$(grep -c '^## Evidence — #12$' "$WORK/pr-body")" "1:1"
 assert_match "and the replacement marks it applied" "$(state "$RUN3")" "applied: $RUN3/C1 yes"
