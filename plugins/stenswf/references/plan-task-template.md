@@ -69,7 +69,7 @@ After all steps are done:
 - [ ] Commit using the task's `commit` attribute with a
       `Refs: #$ARGUMENTS T<id>` trailer:
   ```bash
-  git add <paths>
+  git add <paths>   # a tracked file under an ignored directory: git add -u -- <path>
   git commit -m "<commit attribute, or its live-tag adaptation>" -m "Refs: #$ARGUMENTS T<id>"
   ```
       If your prompt carried a `COMMIT TRAILERS` section, append those
@@ -139,5 +139,9 @@ updated or explicitly noted "no update needed".
 - Implementation steps: describe approach, point at analogous symbols.
   Do not pre-write the full implementation unless no analog exists.
 - Exact file paths and commands everywhere.
+- `Expected: FAIL with` names a failure you can read off the test code:
+  the assertion, error or missing symbol. Never build or run the
+  implementation at plan time to make it exact; counts such as
+  `# pass 6 fail 10` are not needed.
 - Never: `TBD`, `TODO`, `implement later`, `similar to Task N`, test
   steps without code, references to undefined symbols.
