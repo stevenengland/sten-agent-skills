@@ -1,0 +1,6 @@
+# Friction — step 09 plan-light #5
+
+- kind: workaround
+  - what: The `lite-notes.md` heredoc template writes a comment placeholder under `## Assumptions (plan-light)` and says, in a separate paragraph, to populate it with the plan's bullets; there is no command for that, so I substituted the bullets into the heredoc via an awk extraction of plan-light.md's `## Assumptions` section.
+  - instruction: plugin/skills/plan-light/artifacts.md:92-107
+  - evidence: `ASSUMP=$(awk '/^## Assumptions/{on=1;next} /^## /{on=0} on && NF' .stenswf/5/plan-light.md)` then the heredoc; resulting .stenswf/5/lite-notes.md holds the 8 bullets.

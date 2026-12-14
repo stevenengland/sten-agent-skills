@@ -1,0 +1,21 @@
+# Friction — step 17 apply-loop (PR #11, issue #6)
+
+1. kind: stall
+   - What happened: the reviewer posted its convergence marker at 15:08:08Z, about a minute after my pass-2 wait began. `wait_for_change` wakes only on a head change or a thread change, and the marker is a plain PR comment, so the wait ran the full 600 s and returned `timeout`. Convergence was then read on the next pass.
+   - Instruction: plugin/skills/apply-loop/SKILL.md:251 (`wait_for_change "$PR" "$(git rev-parse HEAD)"`); plugin/references/pr-conversation-loop.md "The wake-up" (wakes "the moment HEAD advances or a thread appears or changes").
+   - Evidence: gh.log line 827 `{"time":"2026-12-14T15:08:08Z",...,"argv":["pr","comment","11","--body","reviewer loop: nothing more to say\n\n<!-- stenswf-converged: cfcdb67...` ; the wait output was `timeout`; the next `read_convergence` gave `converged`.
+
+2. kind: workaround
+   - What happened: the heavy decision on PRRT_fake117 was answered (ASK) after this pass's two fix commits were already made, and no later commit followed. So no commit would have carried the new D10 `Decision:` trailer. I amended the last unpushed commit (28a40ce → cfcdb67) to add it. The skill says commit trailers carry mid-loop decisions, but it does not cover a decision that resolves to "leave open" and needs no code commit.
+   - Instruction: plugin/skills/apply-loop/SKILL.md:131-141 (commit with decision trailers), plugin/references/decision-escalation.md:239 (record anchor after the answer).
+   - Evidence: commit cfcdb67 body has `Decision: #6/D10 [decision] Hold on every parent-search hit, unconfirmed`.
+
+3. kind: misread
+   - What happened: I ran `publish-decisions.sh trailer` with the skill's directory as cwd, because the brief says script paths resolve against the skill directory. The script needs the repo as cwd, so I re-ran it from the repo using the absolute script path.
+   - Instruction: plugin/skills/apply-loop/SKILL.md:135.
+   - Evidence: `stenswf: not inside a git repository (.../plugin/skills/apply-loop); run from the target repo`.
+
+4. kind: harness
+   - What happened: the 600 s `wait_for_change` plus the earlier commands went past the 600 s foreground Bash cap. The command was moved to the background and I had to watch its output file.
+   - Instruction: plugin/skills/apply-loop/SKILL.md:251; plugin/references/pr-conversation-loop.md (default WAIT_TIMEOUT 600).
+   - Evidence: "Command was moved to the background (ID: br7w4gwx7) after running for 600s".

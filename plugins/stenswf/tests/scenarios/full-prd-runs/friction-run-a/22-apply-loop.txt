@@ -1,0 +1,13 @@
+# Friction — step 22, apply-loop 12
+
+## 1. wait_for_change does not wake on the reviewer's convergence marker
+- kind: stall
+- what happened: After pushing ba321ef I waited for the reviewer. It posted its `stenswf-converged: ba321ef…` marker as a PR comment at 15:26:35, but `wait_for_change` watches only headRefOid and the review-thread digest, so it ran to its 580 s timeout (~8 extra minutes) before the next pass read `converged`. The skill says the wait should end "on the reviewer's move" (SKILL.md:254-255), and convergence is the reviewer's final move.
+- instruction: plugin/skills/apply-loop/SKILL.md:251 (`wait_for_change "$PR" "$(git rev-parse HEAD)"`); plugin/references/pr-conversation-loop.md:240-251 ("It does not wake for nothing… returns the moment HEAD advances or a thread appears or changes"); plugin/scripts/pr-threads.sh:758 (wait_for_change has no convergence check)
+- evidence: gh.log line 1080, 2026-12-14T15:26:35Z `pr comment 12 --body "reviewer loop: nothing more to say … stenswf-converged: ba321ef…"`; my wait printed `timeout` (tool result reported 9 minutes elapsed); the following `read_convergence 12` printed `converged`.
+
+## 2. First pass found no threads and spent a cycle
+- kind: workaround
+- what happened: Started concurrently with review-loop, so pass 1 listed zero threads and `read_convergence` was `pending`; Phase 2 bumped the cycle counter to 1 for a pass that did nothing, then waited (woke on `threads-changed`). Harmless here (3 of 5 cycles used), but an empty opening pass eats into LOOP_MAX_CYCLES.
+- instruction: plugin/skills/apply-loop/SKILL.md:250 (`loop_cycle_bump "$STATE" || …`)
+- evidence: `loop_cycle_bump .stenswf/7/pr-12/loop-state.implementer.json` → `1` with `list_threads 12` empty at ~15:23Z.

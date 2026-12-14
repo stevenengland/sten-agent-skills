@@ -1,0 +1,16 @@
+# Friction — step 14, plan-light #6
+
+1. kind: harness
+   - What happened: SKILL.md says "Load and apply `brevity` now". The plugin's brevity skill is a frozen file copy and is not loadable through the Skill tool, so I read `skills/brevity/SKILL.md` and applied it by hand.
+   - Instruction: plugin/skills/plan-light/SKILL.md:7
+   - Evidence: `sed -n 1,60p skills/brevity/SKILL.md` (54 lines, read directly).
+
+2. kind: harness
+   - What happened: context-hygiene asks to fire `clear_tool_uses_20250919` between phases, and to note once in the exit report when it is unsupported. This harness has no such tool, so I noted it in the final summary.
+   - Instruction: plugin/references/context-hygiene.md:8-12
+   - Evidence: no clear-tool-uses tool in this session's tool list.
+
+3. kind: misread
+   - What happened: the placeholder rule says that a usage argument in a code span is literal, but every template `<...>` stays a placeholder. That left it unclear whether an illustrative expected row in a code span (`3\theld\t<date>\t<title>\t...`) fails the check. I replaced it with concrete values to be safe. `<N>` in paths such as `.stenswf/<N>/` was kept as a literal pattern.
+   - Instruction: plugin/skills/plan-light/SKILL.md:374-378
+   - Evidence: `grep -nE 'TODO|FIXME|<[a-zA-Z]' .stenswf/6/plan-light.md` hit lines 4, 11 and 18. Line 11 was edited afterwards.

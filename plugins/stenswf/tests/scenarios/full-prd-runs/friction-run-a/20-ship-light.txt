@@ -1,0 +1,16 @@
+# Friction — step 20, ship-light #7
+
+1. kind: misread
+   - what: plan-light's single task asked for one commit covering both ACs, while ship-light's per-AC gate says each (behavior) AC goes failing test → code → commit. I followed ship-light (the issue body/skill wins over the advisory plan) and made two RED→GREEN commits; it took a moment to decide which rule applied, because nothing says how per-AC commits relate to a plan-light task that bundles ACs.
+   - instruction: plugin/skills/ship-light/SKILL.md:268-270 (per-AC commit) vs plugin/skills/ship-light/SKILL.md:173-174 (plan-light advisory)
+   - evidence: commits de749c7 (skipped row) and 830d1fa (skipped tally); .stenswf/7/plan-light.md "Commit: feat(stenswf): skip closed folders ... in archive-closed" (one commit).
+
+2. kind: workaround
+   - what: After the self-critique commit, the delivery-checkpoint diff review found an over-long comment line I had introduced. I amended the still-unpushed self-critique commit rather than adding a fourth commit; "No squash" does not say whether amending an unpushed commit is allowed.
+   - instruction: plugin/skills/ship-light/SKILL.md:292 ("No squash.")
+   - evidence: `git commit -q --amend --no-edit` → self-critique commit a2c6245 (before the push at 15:22, gh.log: pr create then pr view).
+
+3. kind: harness
+   - what: The context-hygiene step asks to fire clear_tool_uses between phases, or to note once that it is unsupported; this harness has no such mechanism, so it was not fired.
+   - instruction: plugin/references/context-hygiene.md:44-48
+   - evidence: no tool available; noted here and in the final report.

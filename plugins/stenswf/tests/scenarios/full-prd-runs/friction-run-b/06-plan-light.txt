@@ -1,0 +1,11 @@
+# Friction — 06 plan-light #4 (run plan-light-20261214T164056Z)
+
+- kind: misread
+  what: I resolved the read SHA at intake, per "the parent resolves the read SHA once, at intake", with plain `base_ref "$RUN"`. That recorded origin/master (f5838a2). Only the later Phase 0 blocker check shows that #3 is met solely by the PRD's open PR #7. In that case coordination.md says the slice reads that PR's branch. Once a SHA is recorded, `base_ref` returns it and ignores a ref argument. I had to overwrite it by hand with `run-record.sh run_read_sha <run> 8039da1…`. The two instructions conflict on ordering: the base ref is pinned at intake, but the branch to read is known only after the blocker check, and `base_ref` gives no way to re-pin.
+  instruction: plugin/references/coordination.md:148 (at intake) vs plugin/references/coordination.md:158-159 (PRD open-PR branch); plugin/skills/plan-light/SKILL.md:37 and :135-138 (blocker check comes after intake)
+  evidence: state.md `read_sha: f5838a230c93…` then `read_sha: 8039da194c39…`; `gh pr list` showed PR #7 closingIssuesReferences [3]; issue #3 state OPEN.
+
+- kind: harness
+  what: The read-only planner posted an issue comment through publish-decisions.sh, as Phase 4 requires. It went out directly, not through `run_effect`, although coordination.md:21-24 says each external effect is recorded with `run_effect`. The list there names push, PR and PR body edit; it does not name issue comments, so it is unclear whether this one must be recorded.
+  instruction: plugin/skills/plan-light/SKILL.md:386-390; plugin/references/coordination.md:21-24
+  evidence: gh.log 2026-12-14T16:42:47Z `issue comment 4 --body-file -` (exit 0) -> issuecomment-108

@@ -1,0 +1,13 @@
+# Friction — 10 ship-light #4 (run ship-light-20261214T164745Z)
+
+1. kind: misread — The read SHA was pinned before the blocker was known. coordination.md says a slice whose blocker is met only by its PRD's open PR reads that PR's branch (plugin/references/coordination.md:158-159), but I ran `base_ref "$RUN"` at intake (coordination.md:146-156) before Phase 0's `blockers_unmet`. That recorded origin/master, and the run record cannot be re-pinned. It had no effect because ship-light runs no Explore/lens prompts and works in the working tree on the PRD branch. Evidence: state.md `read_sha: f5838a2…` (= origin/master), while the branch tip was b69bad5 and #3 was still OPEN (`gh issue view 3` → OPEN, closed only by PR #7).
+
+2. kind: misread — The skill-load list conflicts with the brief (same as 09). SKILL.md:199 says "Load exactly: `tdd`, `clean-code`, `lint-escape`"; the brief's SKILLS TO LOAD names `tdd` and `brevity`. I read clean-code as well; no lint escape was needed.
+
+3. kind: stall — The plan's task 2 test was green on arrival. plan-light's T1 minimal GREEN (`count != 0` → open-slices) already let a count of 0 fall through, so the archive-when-zero test never went RED. ship-light requires RED–GREEN evidence (plugin/skills/ship-light/SKILL.md:268-270), so I ran Missed-RED recovery (plugin/references/behavior-change-signal.md:223-234). That meant exporting the branch base into scratch/10/wt and running a mutant: the test fails on the base at the slice-search assertion and on the mutant at the archive assertions (scratch/10/ac2-base.log, ac2-mutant.log). Evidence: commit 4280b8e, whose body records it.
+
+4. kind: stall — Unclear whether to append the decisions block with an open PRD PR. Phase 4 says to append `publish-decisions.sh pr-body` to PR_BODY_FILE before `gh pr create` (SKILL.md:442-451). With an open PRD PR no create happens, and pr-ci-merge.md's PRD scope says "that PR's decision block stays the first slice's". I skipped the append. The pr_region refresh kept the existing block. Evidence: gh.log 16:52:31 `pr edit 7 --body-file .stenswf/4/pr-description.md`; the body still has one `stenswf:decisions` block.
+
+5. kind: misread — `run_effect` prints `replayed: <run>/C<n>` for first-time effects (same as 09). Evidence: prd_push output `replayed: ship-light-20261214T164745Z/C1`, `/C2`.
+
+6. kind: workaround (harness) — Shell state does not persist between calls, so I kept RUN, BR, T, BASE_SHA and PR_URL in scratch/10/vars and sourced them through scratch/10/env.sh in every call.

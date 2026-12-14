@@ -1,0 +1,19 @@
+# Friction — 07 apply-loop (PR #9)
+
+## 1. stall — wait_for_change does not wake on the convergence marker
+- kind: stall
+- What happened: after pushing 155e537 and resolving the only thread, the cycle-2 wait blocked until its 540 s timeout. The reviewer had posted the `stenswf-converged` marker as a PR comment at 14:22:15, and the watcher does not see it: it polls only headRefOid and the thread/reply digest. That cost about 9 minutes of idle waiting at the very end of the loop.
+- Instruction: plugin/skills/apply-loop/SKILL.md:251 (`wait_for_change "$PR" "$(git rev-parse HEAD)"`); plugin/scripts/pr-threads.sh:739-764 (the digest covers threads and replies, not PR comments); plugin/references/pr-conversation-loop.md:240-251 ("returns the moment HEAD advances or a thread appears or changes").
+- Evidence: results/gh.log:194 `14:22:15Z pr comment 9 --body "reviewer loop: nothing more to say ... stenswf-converged: 155e537c..."`. Wait started at `Mon Dec 14 14:21:53 UTC 2026` and printed `timeout` at `Mon Dec 14 14:31:00 UTC 2026`. The next `read_convergence 9` returned `converged`.
+
+## 2. misread — RED-first for a doc-contract finding
+- kind: misread
+- What happened: the thread made a behaviour claim (the header promises a fail-closed exit 1 that the code lacks), but the smallest safe remedy only corrects the header. "Reproduce behavior claims RED-first" plus "A behavior thread MUST NOT be marked applied without a reproducing failing test" leave open whether a doc-only remedy needs a RED test. A test pinning current behaviour cannot be RED. I reproduced the claim with a manual run, corrected the header, and added a characterisation test of the D6 invariant (green on first run). I did not write a RED test.
+- Instruction: plugin/skills/apply-loop/SKILL.md:124-125; plugin/references/review-finding-validation.md:6.
+- Evidence: the manual reproduction printed only `3 archive ...`, then `no issue 5` and `rc=1`, with no row 12 and no summary. The suite printed `# pass 40 fail 0`. Commit 155e537.
+
+## 3. workaround — feedback boundary ping counts the peer loop's entries
+- kind: workaround
+- What happened: both loops share one checkout, so `.stenswf/_feedback/<date>.jsonl` went from 4 to 6 lines during this session. Both new lines came from review-loop. The SESSION_N line-count diff would report "2 workflow issues reported this session" for apply-loop, which logged none. I did not emit the ping.
+- Instruction: plugin/references/feedback-session.md:29-35.
+- Evidence: `tail -2 .stenswf/_feedback/2026-12-14.jsonl` shows `"skill":"review-loop"` on both lines at 14:22:21Z.

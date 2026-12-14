@@ -30,6 +30,7 @@ Dev-only. Not packaged for end users.
 - [`dispatch.test.sh`](dispatch.test.sh) — dispatch directories and the wait-all check.
 - [`coordination.test.sh`](coordination.test.sh) — structural guards for coordinated runs.
 - Read-only skills under a coordinator — checked by [`scenarios/coordinated-runs.md`](scenarios/coordinated-runs.md), not a shell test.
+- Full PRD dry runs through every workflow skill, attended and coordinated (#86) — recorded in [`scenarios/full-prd-runs.md`](scenarios/full-prd-runs.md), with the evidence in [`scenarios/full-prd-runs/`](scenarios/full-prd-runs/).
 - [`deliberation.test.sh`](deliberation.test.sh) — behavior tests for the peer
   deliberation protocol (`scripts/deliberation.sh`): moves are immutable and
   taken in order, whose move it is, every way a deliberation ends (`agreed`,

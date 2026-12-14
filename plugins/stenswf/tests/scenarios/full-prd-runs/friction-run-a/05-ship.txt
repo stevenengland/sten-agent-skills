@@ -1,0 +1,31 @@
+# Friction — 05 ship #4
+
+## 1
+- kind: misread
+- what happened: The PR_TITLE for `ship` is given only as "from task". A slice has several tasks, each with its own commit subject, so it is unclear which one is meant. I wrote a title by hand from the issue and the T20 subject.
+- instruction: plugin/references/pr-ci-merge.md:14
+- evidence: PR #9 titled "feat(stenswf): list closed-issue .stenswf folders in an archive-closed dry run (#4)".
+
+## 2
+- kind: misread
+- what happened: In dispatch.md, the sentence "Over that reference's rails, the orchestrator is a judgment role … so it works the task in its own session" reads at first like an order to work every task inline. It only means "when no eligible tier exists". I dispatched anyway.
+- instruction: plugin/skills/ship/dispatch.md:22-25
+- evidence: relay/05-T10.prompt.md dispatched at model=standard/medium.
+
+## 3
+- kind: workaround
+- what happened: The plan contradicted itself. T30 said the README tests tree needs no update, but file-structure.md planned an archive-closed.test.sh entry there. The refactor pass then added the missing line.
+- instruction: repo/.stenswf/.archive/4-2026-12-14/tasks/T30.md:14 vs repo/.stenswf/.archive/4-2026-12-14/file-structure.md (Modify README line)
+- evidence: commit e4084ec "refactor(stenswf): post-implementation refactor for #4" (+1 line plugins/stenswf/README.md).
+
+## 4
+- kind: misread
+- what happened: The exit ping counts lines in the date-wide feedback log. It therefore reported "2 workflow issues reported this session", but both entries came from review-loop, which ran on the PR while ship waited for the merge.
+- instruction: plugin/references/feedback-session.md:44-50
+- evidence: `.stenswf/_feedback/2026-12-14.jsonl` last two lines have "skill":"review-loop" at 14:22:21Z; ship logged nothing.
+
+## 5
+- kind: harness
+- what happened: Phase 2 says to run the refactor pass "in a fresh session", but this harness cannot spawn one. I sent it as a subagent dispatch instead.
+- instruction: plugin/skills/ship/post-dispatch.md:20-21
+- evidence: relay/05-refactor.prompt.md → REFACTOR_REPORT DONE e4084ec.

@@ -1,0 +1,21 @@
+# Friction — step 04, plan (issue #4)
+
+1. kind: workaround
+   - what: The task template gives each task a single `**Done when:**` line, but plan-self-review.sh fails unless the total number of Done-when lines across all tasks is at least the AC count (8 ACs over 3 tasks). I wrote one `**Done when:** (ACn) …` line per AC, so T10 has 3 and T20 has 5.
+   - instruction: plugin/references/plan-task-template.md:31; plugin/skills/plan/scripts/plan-self-review.sh:77-78; plugin/references/plan-artifact-schemas.md (acceptance-criteria.md: "Each maps to exactly one task's `Done when` line")
+   - evidence: logged with `log-issue.sh ambiguous_instruction` at 14:10:49Z (the evidence field cites :87, but the lines are :77-78). The final `plan-self-review.sh 4` printed "plan self-review: OK" with 8 Done-when lines.
+
+2. kind: unneeded-human
+   - what: On an AFK slice where the gate settled Q1–Q8, the mandatory approval checkpoint still sent the digest and the task split to the human. The human said only Q9 needed them ("Q1–Q8 and the task split are your call; follow the repo's existing scripts").
+   - instruction: plugin/skills/plan/SKILL.md:250-254 (approval is a separate checkpoint even when no question needed the user)
+   - evidence: the user's answer to the step-04 HARNESS_ASK.
+
+3. kind: workaround
+   - what: AC8 says tests/README gets "one line in the existing bullet format", but tests/codebase-design.test.sh:176-177 also requires a `bash plugins/stenswf/tests/<n>` run line. The plan adds both lines (digest Q7) and does not re-tag the AC.
+   - instruction: plugin/skills/plan/SKILL.md Phase 0 "Acceptance criteria — list verbatim" (the AC text was produced in step 03)
+   - evidence: running the prototype in results/run-a/scratch/04/proto printed "ok - tests/README runs archive-closed.test.sh" only after the run line was added.
+
+4. kind: misread
+   - what: As in step 03, feedback-session.md says to capture the SESSION_START_N baseline at session start, but plan only links feedback in its closing `## Feedback` section. I did not capture a baseline, so I skipped the exit ping.
+   - instruction: plugin/skills/plan/SKILL.md:379-381; plugin/references/feedback-session.md:7-14
+   - evidence: no SESSION_START_N was captured during this run.

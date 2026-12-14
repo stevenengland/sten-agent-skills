@@ -1,0 +1,19 @@
+# Friction — step 27, apply-loop 13
+
+## 1. The wait did not wake on the reviewer's convergence marker
+- kind: stall
+- what happened: At the end of pass 1 `read_convergence` read `pending`, then I started `wait_for_change`. The reviewer posted its `<!-- stenswf-converged: 569968d… -->` PR comment (a plain PR comment, not a review thread) at the same moment. `_thread_digest` hashes only review threads, and HEAD stayed put, so the wait could only end on its 600 s timeout. My 590 s harness `timeout` killed it first (exit 124), and the next pass read `converged`. That cost about 10 minutes of idle time.
+- instruction: plugin/skills/apply-loop/SKILL.md:247-252 (bump + `wait_for_change`), plugin/references/pr-conversation-loop.md:240-250 ("returns the moment HEAD advances or a thread appears or changes"), plugin/scripts/pr-threads.sh:741-745 (`_thread_digest` covers threads only)
+- evidence: gh.log 2026-12-14T15:49:35Z `pr comment 13 --body "reviewer loop: nothing more to say … stenswf-converged"`. My wait then polled graphql every 20 s from 15:50:11Z onward (gh.log 15:50:11, 15:50:31, 15:50:51, …) and never returned. The next pass's `read_convergence` printed `converged`.
+
+## 2. The boundary ping counts the other loop's feedback entries
+- kind: misread
+- what happened: The feedback-session boundary ping counts new lines in the shared day log. Over this session the log grew by 3 lines (8 to 11), and all 3 came from the concurrent review-loop (`skill":"review-loop"` / `"unknown"`). apply-loop logged none of them. The ping would report "3 workflow issues reported this session" for apply-loop.
+- instruction: plugin/references/feedback-session.md:29-35
+- evidence: `tail -3 .stenswf/_feedback/2026-12-14.jsonl` shows entries at 15:45:22Z (skill unknown) and 15:49:40Z (review-loop) x2
+
+## 3. The slice's placement hint conflicted with the reviewer's remedy (resolved without asking)
+- kind: workaround
+- what happened: Thread PRRT_fake131 asked to move `### Archiving stale folders` below the three plumbing paragraphs. Issue #8's Files hint says "after the `ensure-stenswf-dir.sh` paragraph", and the AC says "right after the local-state tree". I decided the AC is met at section level (the archiving section is still the first heading after the tree's discussion), so I took it as a safe, non-rollback fix and did not escalate. ship-light's lite-notes had recorded the same tension as out of scope.
+- instruction: plugin/references/review-finding-validation.md:419-421 (derive the remedy yourself); issue #8 AC4 / Files hint
+- evidence: commit 569968d; .stenswf/8/lite-notes.md (ship-light assumption on README placement)

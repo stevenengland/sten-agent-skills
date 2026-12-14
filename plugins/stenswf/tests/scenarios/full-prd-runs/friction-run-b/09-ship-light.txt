@@ -1,0 +1,9 @@
+# Friction — 09 ship-light #6 (run ship-light-20261214T164332Z)
+
+1. kind: misread — Skill-load list conflicts with the brief. ship-light says "Load exactly: `tdd`, `clean-code`, `lint-escape`" (plugin/skills/ship-light/SKILL.md:199); the brief's SKILLS TO LOAD lists only `tdd` and `brevity`. I followed the brief and did not read clean-code or lint-escape. No lint escape was needed, so it had no visible effect. Evidence: brief 09-ship-light.md line 5 vs SKILL.md:199.
+
+2. kind: stall — Order of the visual-pr step with an open PRD-scope PR. Phase 4 says to build the PR body with visual-pr before the push and closing lines (SKILL.md:424-435), but its own bullet and pr-ci-merge.md#push-and-open-pr say that with an open PR only the region is written, refreshed after `prd_push`. I had to reread both to settle the order: push + prd_pr_close first, then pr_region. Evidence: gh.log 16:45–16:46 (pr edit calls for PR #7); the body ends with `## Evidence — #6` + `Closes #6` and the region contains `skip:heartbeat`.
+
+3. kind: misread — `run_effect` reports first-time effects as `replayed: <run>/C1`, `replayed: <run>/C2`, using the same `<run>/C<n>` IDs as checkpoints (plugin/scripts/run-record.sh:246,261; plugin/references/coordination.md:21-24). At first glance it looked like a resumed run replaying old effects or like checkpoints were opened. Evidence: prd_push output "replayed: ship-light-20261214T164332Z/C1", ".../C2"; state.md "applied: .../C1 effect".
+
+4. kind: workaround (harness) — Shell state does not persist between tool calls, so RUN, BR, BASE_SHA, T and PR_URL went into scratch/09/vars plus an env.sh preamble that each call sourced. No impact on outcome.

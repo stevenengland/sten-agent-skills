@@ -1,0 +1,16 @@
+# Friction — step 13, apply-loop (run apply-loop-20261214T165742Z, PR #7)
+
+1. kind: stall
+   What: the second wait (after pushing c3258a8 and resolving/left-opening all seven threads) ran to its full 570 s timeout although the reviewer had already converged. `review-loop` signals convergence with a top-level PR comment (`<!-- stenswf-converged: <sha> -->`), and `wait_for_change` wakes only on head moves and review-thread digest changes, so the convergence marker never wakes the implementer.
+   Instruction: plugin/skills/apply-loop/SKILL.md:251 (`wait_for_change "$PR" "$(git rev-parse HEAD)"`), plugin/references/pr-conversation-loop.md:241 (`# => head-advanced <sha> | threads-changed | timeout`).
+   Evidence: gh.log 2026-12-14T17:07:04Z `pr comment 7 --body "reviewer loop: nothing more to say ... stenswf-converged: c3258a88..."`; my wait (started ~17:06) printed `timeout` (scratch/13/wait2.out); the next pass's `read_convergence 7` printed `converged` straight away. About 9 minutes of idle waiting.
+
+2. kind: misread
+   What: apply/prd.md's "In apply-loop" note lists what to skip (Step 0, the zero-findings short-circuit, Phase 2's branch step, Phase 3) but not Phase 1's grouping gate ("Proceed? (y/N)", coordinated `Kind: approval`, `Tier: coordinator`). Read literally, every apply-loop pass in PRD mode would need a coordinator checkpoint before fixing. apply-loop's step 2 says "Fix it autonomously". I followed apply-loop: no checkpoint, fixes committed directly.
+   Instruction: plugin/skills/apply/prd.md:16-20 vs plugin/skills/apply/prd.md:90-103; plugin/skills/apply-loop/SKILL.md:127.
+   Evidence: commits 31da459, ce18597, 2b56069, 70eedfb, 513ccb1, c3258a8 made with no checkpoint (state.md has only effect checkpoints C1-C3).
+
+3. kind: workaround
+   What: the first fix commit's `publish-decisions.sh trailer 2` printed all 12 #2/Dn entries (about 60 lines of trailers) on a one-line regex fix, because the PRD-branch slice commits had recorded the inherited #5/Dn copies rather than #2/Dn. Later commits got an empty trailer as documented. No change to how I ran it; noting it as noise on an unrelated fix commit.
+   Instruction: plugin/skills/apply-loop/SKILL.md:133-140.
+   Evidence: `git show -s 31da459` (Decision: #2/D1 ... #2/D12 trailers); `publish-decisions.sh trailer 2 | wc -l` printed 0 right after.
