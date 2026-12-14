@@ -652,7 +652,7 @@ Do **not** create slices directly. Instead:
    Any other message → exit; original issue stays untouched (the user
    will close it after slicing).
 
-   **[Coordinated](../../references/coordination.md):** skip the prompt and end with `NEXT_STEP: /stenswf:prd-to-issues <BB_NUM>`.
+   **[Coordinated](../../references/coordination.md):** skip the prompt, run `run_close "$RUN"` and end with `NEXT_STEP: /stenswf:prd-to-issues <BB_NUM>`.
 
 ### 5.7 Cross-link (`C-1` only)
 
@@ -699,7 +699,7 @@ Default: N
 Do not read further files. End the turn now and wait for the user's
 literal next message.
 
-**[Coordinated](../../references/coordination.md):** skip the prompt and end with
+**[Coordinated](../../references/coordination.md):** skip the prompt, run `run_close "$RUN"` and end with
 `NEXT_STEP: /stenswf:plan-light <SLICE_NUM>` (or `plan`).
 
 **On the next user message:**

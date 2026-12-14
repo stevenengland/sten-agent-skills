@@ -386,8 +386,8 @@ If the answer changes the plan, revise and re-run the validator.
 Then run the boundary ping per
 [feedback-session.md](../../references/feedback-session.md#at-session-exit-boundary-ping) and report the plan.
 
-**[Coordinated](../../references/coordination.md):** return the `Decided by coordinator` digest and end with
-`NEXT_STEP: /stenswf:ship $ARGUMENTS`.
+**[Coordinated](../../references/coordination.md):** return the `Decided by coordinator` digest,
+run `run_close "$RUN"` and end with `NEXT_STEP: /stenswf:ship $ARGUMENTS`.
 
 ---
 

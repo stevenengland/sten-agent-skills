@@ -316,8 +316,8 @@ After Step 7b, and after bug-brief mode's Step-7+ when it is active, list the
 created slices with their numbers and run the boundary ping per
 [feedback-session.md](../../references/feedback-session.md#at-session-exit-boundary-ping).
 
-**[Coordinated](../../references/coordination.md):** return the `Decided by coordinator` digest and end with
-`NEXT_STEP: /stenswf:plan <N>` for the first unblocked slice when it is
+**[Coordinated](../../references/coordination.md):** return the `Decided by coordinator` digest,
+run `run_close "$RUN"` and end with `NEXT_STEP: /stenswf:plan <N>` for the first unblocked slice when it is
 `lite_eligible: false`, else `NEXT_STEP: /stenswf:plan-light <N>`.
 
 ---

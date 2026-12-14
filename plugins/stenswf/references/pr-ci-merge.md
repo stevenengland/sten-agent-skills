@@ -344,8 +344,8 @@ CI_BLOCKER <pr-url>
 ROUTE_HEAVY: <one-sentence reason>
 ```
 
-**[Coordinated](coordination.md):** `ship` and `ship-light` end with
-`NEXT_STEP: /stenswf:review-loop <pr-url>` after `PR_OPENED` or `CI_BLOCKER`.
+**[Coordinated](coordination.md):** after `PR_OPENED` or `CI_BLOCKER`, `ship` and
+`ship-light` run `run_close "$RUN"` and end with `NEXT_STEP: /stenswf:review-loop <pr-url>`.
 
 `<pr-url>` MUST be the `$PR_URL` validated above via `gh pr view`
 round-trip. Do not emit an envelope if `$PR_URL` is unset.

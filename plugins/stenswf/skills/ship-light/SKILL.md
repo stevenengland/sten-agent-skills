@@ -538,7 +538,7 @@ BLOCKED: blocked by #<n> — re-run once it is met
 ```
 
 **[Coordinated](../../references/coordination.md):** after `PR_OPENED` or
-`CI_BLOCKER`, end with `NEXT_STEP: /stenswf:review-loop <pr-url>`.
+`CI_BLOCKER`, run `run_close "$RUN"` and end with `NEXT_STEP: /stenswf:review-loop <pr-url>`.
 
 `PARKED` — a heavy decision was hit while unattended; the tension is in
 the PR body (or an issue comment if no PR exists) and a pending `parked` anchor

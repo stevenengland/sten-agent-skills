@@ -250,8 +250,9 @@ LOOP_CAPPED <pr-url> <head-sha>
 `<head-sha>` is the head the convergence names. `LOOP_CAPPED` follows the
 cap summary comment once `loop_cycle_bump` fails; `<head-sha>` is the PR
 head at that moment. `<pr-url>` is `gh pr view "$PR" --json url -q .url`.
-No `NEXT_STEP` follows either line: merging is a human's call. An exit on
-`ROUTE_HEAVY` ends without a terminal line.
+No `NEXT_STEP` follows either line: merging is a human's call. A
+[coordinated](coordination.md) loop runs `run_close "$RUN"` before either. An
+exit on `ROUTE_HEAVY` ends without a terminal line.
 
 ### The wake-up
 

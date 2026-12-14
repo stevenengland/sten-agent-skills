@@ -349,8 +349,8 @@ status updates will appear on the PRD and its slices."
    >
    > Default: N
 
-   **[Coordinated](../../references/coordination.md):** skip the prompt; return the `Decided by coordinator` digest and end with
-   `NEXT_STEP: /stenswf:prd-to-issues <N>`.
+   **[Coordinated](../../references/coordination.md):** skip the prompt; return the `Decided by coordinator` digest,
+   run `run_close "$RUN"` and end with `NEXT_STEP: /stenswf:prd-to-issues <N>`.
 
    **HARD STOP.** Do not invoke `prd-to-issues`. Do not draft slices. Do
    not dispatch any subagent. Do not read any further files. End your
