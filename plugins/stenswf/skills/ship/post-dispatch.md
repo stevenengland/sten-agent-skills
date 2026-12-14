@@ -230,4 +230,7 @@ with that `PARENT`, deferred merge wait or not.
 Emit the feedback boundary ping per
 [../../references/feedback-session.md](../../references/feedback-session.md).
 
-Tell the user the issue shipped and where the archive lives.
+Tell the user the issue shipped and where the archive lives, or, when the
+merge wait was deferred, that the PR is open. End with the
+[envelope](../../references/pr-ci-merge.md#envelope-when-dispatched-as-a-subagent)
+(coordinated: as [SKILL.md](SKILL.md) says).

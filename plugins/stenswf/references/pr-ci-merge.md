@@ -321,8 +321,8 @@ fi
 Final line must be exactly one of:
 
 ```
-MERGED <pr-url>          # callers with WAIT_FOR_MERGE=yes (ship, apply PRD-mode)
-PR_OPENED <pr-url>       # callers with WAIT_FOR_MERGE=no (ship-light)
+MERGED <pr-url>          # the merge wait ran (ship, apply PRD-mode)
+PR_OPENED <pr-url>       # no merge wait (ship-light; ship in PRD scope when it did not wait)
 CI_BLOCKER <pr-url>
 ROUTE_HEAVY: <one-sentence reason>
 ```
