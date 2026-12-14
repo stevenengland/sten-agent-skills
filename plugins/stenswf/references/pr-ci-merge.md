@@ -12,6 +12,8 @@ of the [CI loop](#ci-loop) only.
 | `CI_MAX_CYCLES` | 3 | 2 | 3 |
 | `WAIT_FOR_MERGE` | yes | no | yes |
 | `PR_TITLE` | from task | `<type>(<scope>): <subject> (#$ARGUMENTS)` | `PRD #$ARGUMENTS cleanup — capstone findings` |
+
+In [PRD scope](#prd-scope) the PR is titled after the PRD, `<type>(<scope>): <PRD title> (#<PRD>)`.
 | `PR_BODY_FILE` | see caller | see caller | see caller |
 
 `PR_BODY_FILE` is a **path**, not the body text — `gh pr create` below
@@ -122,6 +124,16 @@ prints the PR's URL. The push, the PR and the body edits are the run's
 
 ```bash
 PR_URL=""; [ -z "${T:-}" ] || PR_URL=$(prd_push "$T" "$ARGUMENTS" ".stenswf/$ARGUMENTS/pr-evidence.md" "${RUN:-}") || exit 1
+```
+
+With an open PR the slice's description covers the whole PR: visual-pr writes
+only `pr-region.md`, from `git diff "origin/$DEFAULT...HEAD"`, and skips its
+compose (`prd_push` already added the evidence). The refresh keeps every
+evidence block and `Closes` line, and saves the PR body as `pr-description.md`:
+
+```bash
+[ -z "$PR_URL" ] || bash ../../scripts/run-record.sh run_effect "${RUN:--}" pr_region "$(jq -r .pr <<<"$T")" \
+  ".stenswf/$ARGUMENTS/pr-region.md" ".stenswf/$ARGUMENTS/pr-description.md" >/dev/null || exit 1
 ```
 
 When `$PR_URL` is still empty:

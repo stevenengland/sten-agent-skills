@@ -42,6 +42,7 @@
 # Replay is default-deny (coordination-recovery.md#replay-policy). Only the
 # types registered below run again on recovery:
 #   idempotent  push <branch>                                     (git push -u origin)
+#               pr_region <pr> <region> <description>     (visual-pr's pr-body.sh pr)
 #               prd_pr_close <pr> <slice> <evidence> <issue>...  (pr-threads.sh)
 #               publish_pr <issue> <pr>, publish_issue <issue>    (publish-decisions.sh)
 #   verifiable  pr_open <head> <base> <title> <body-file>   an existing PR for <head>
@@ -207,7 +208,7 @@ checkpoint_unapplied() {
 # _rr_kind <type>: idempotent | verifiable, or nothing for an unregistered type.
 _rr_kind() {
   case $1 in
-    push|prd_pr_close|publish_pr|publish_issue) echo idempotent ;;
+    push|pr_region|prd_pr_close|publish_pr|publish_issue) echo idempotent ;;
     pr_open|issue_create) echo verifiable ;;
   esac
 }
@@ -230,6 +231,7 @@ _rr_do() {
   local t=$1 k=$2 b; shift 2
   case $t in
     push) git push -u origin "$k" >&2 ;;
+    pr_region) bash "$RR_HOME/../skills/visual-pr/scripts/pr-body.sh" pr "$k" "$@" ;;
     prd_pr_close) ( . "$RR_HOME/pr-threads.sh" && prd_pr_close "$k" "$@" ) ;;
     publish_pr) bash "$RR_HOME/publish-decisions.sh" pr "$k" "$1" ;;
     publish_issue) bash "$RR_HOME/publish-decisions.sh" issue "$k" ;;

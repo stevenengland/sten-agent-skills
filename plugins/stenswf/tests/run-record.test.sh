@@ -135,6 +135,7 @@ cat > "$WORK/bin/gh" <<GHEOF
 echo "\$*" >> "$WORK/gh/calls"
 case "\$*" in
   "pr view 7 --json body -q .body") cat "$WORK/pr-body" ;;
+  "pr view 7 --json body") jq -n --rawfile b "$WORK/pr-body" '{body: \$b}' ;;
   "pr edit 7 --body-file "*) cp "\$5" "$WORK/pr-body" ;;
   "pr list --head "*) [ ! -f "$WORK/gh/list-fails" ] || exit 1
                       cat "$WORK/gh/pr-\${4//\//_}" 2>/dev/null; true ;;
@@ -200,6 +201,17 @@ assert_eq "an effect without a handler is refused, unrecorded" "$RC:$(rr checkpo
 assert_match "and says so" "$ERR" "refused: deploy has no handler"
 worker "run_effect - pr_open impl/53-e master 'feat: e' '$WORK/body.md'" >/dev/null
 assert_eq "without a run the handler runs unrecorded" "$(creates)" "$((N + 2))"
+
+# A later PRD-scope slice refreshes the shared PR's visual-pr region for the
+# whole PR (pr_region): every evidence block and Closes line stays, and the
+# description on disk is the PR body, each evidence block once.
+printf 'Closes #2\n\n<!-- stenswf:visual-pr:start -->\nOnly #2.\n<!-- stenswf:visual-pr:end -->\n\n## Validation\n- ran #2\n\n<!-- stenswf:evidence:3:start -->\n## Evidence — #3\n\n- ran #3\n<!-- stenswf:evidence:3:end -->\nCloses #3\n' > "$WORK/pr-body"
+printf 'Both #2 and #3.\n' > "$WORK/region.md"
+worker "run_effect - pr_region 7 '$WORK/region.md' '$WORK/desc.md'"
+assert_eq "pr_region replaces only the region of the shared PR" "$(cat "$WORK/pr-body")" \
+  "$(printf 'Closes #2\n\n<!-- stenswf:visual-pr:start -->\nBoth #2 and #3.\n<!-- stenswf:visual-pr:end -->\n\n## Validation\n- ran #2\n\n<!-- stenswf:evidence:3:start -->\n## Evidence — #3\n\n- ran #3\n<!-- stenswf:evidence:3:end -->\nCloses #3')"
+assert_eq "and the description on disk is that body, each evidence block once" \
+  "$(cmp -s "$WORK/desc.md" "$WORK/pr-body" && grep -c 'ran #' "$WORK/desc.md")" "2"
 
 # The same for an issue: the replay finds the issue by the key it carries.
 RUN9=$(worker 'R=$(run_start prd-to-issues); C=$(checkpoint_open "$R" "Create the slice?")

@@ -165,7 +165,8 @@ Then Load `visual-pr` in body-only mode with these inputs:
 - evidence: `.stenswf/$ARGUMENTS/pr-evidence.md`
 - closing line: `Closes #$ARGUMENTS`; in
   [PRD scope](../../references/pr-ci-merge.md#prd-scope) one per `.closes[]`
-- output: `.stenswf/$ARGUMENTS/pr-description.md`
+- output: `.stenswf/$ARGUMENTS/pr-description.md`; with an open PRD-scope PR,
+  the region only ([refreshed](../../references/pr-ci-merge.md#push-and-open-pr) after the push)
 
 visual-pr writes the one-sentence **Why the change**, **Special things to
 note** and the **Change outline** (the change actually delivered) inside
