@@ -151,9 +151,9 @@ For each remaining thread — **regardless of author** (the paired reviewer
    long loop's commits is safe — that is exactly the case it is built for.
 
 3. **Rejected or inconclusive after verification (D8).** Leave the thread
-   **open**: `add_reply <node-id>` with the verification result and a
-   trailing `<!-- stenswf-left-open: <reason> -->` marker. Do **not**
-   resolve. Collect it for the end-of-session summary.
+   **open**: note `<node-id>` with the verification result and its
+   `<!-- stenswf-left-open: <reason> -->` marker for *End of pass*. Do
+   **not** resolve. Collect it for the end-of-session summary.
 
 4. **Rollback, or confirmed with no safe remedy.** The thread stays
    unresolved and unhandled — a rollback until the shared approval gate
@@ -214,8 +214,8 @@ delib_wait "$DIR" A "${DELIB_HANDSHAKE_TIMEOUT:-600}"
 Apply the outcome to the thread, citing `delib#$ISSUE-<id>`:
 
 - **`agreed`** (or an ASK answered) — implement the decision as in steps 2–3
-  above: fix and commit, noting `<node-id> <sha>` for *End of pass*; or reply
-  with a `<!-- stenswf-left-open: delib#<issue>-<id> <reason> -->` marker.
+  above: fix and commit, noting `<node-id> <sha>` for *End of pass*; or note
+  a left-open reply with a `<!-- stenswf-left-open: delib#<issue>-<id> <reason> -->` marker.
 - **`parked`** — leave the thread `disputed`. It blocks convergence, as an
   unsettled dispute should, and the end-of-session summary lists it.
 
@@ -223,17 +223,26 @@ You remain the **sole git writer** throughout. The peer argues; you commit.
 
 ### End of pass — one push, then resolve together
 
-Run this after every path that can produce a fix — steps 2–4 and any
-deliberation outcome — and immediately before Phase 2:
+Run this after every path that can produce a fix or a reply — steps 2–4
+and any deliberation outcome — and immediately before Phase 2. A decision
+recorded this pass that no commit carries yet (a "leave open" answer, say)
+still needs its trailer, so an empty commit carries whatever the trailer
+command from step 2 still prints:
 
 ```bash
+DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ISSUE")
+[ -z "$DEC" ] || git commit --allow-empty -m "chore(decisions): record #$ISSUE decisions" \
+                   -m "$(printf 'Refs: #%s\n%s' "$ISSUE" "$DEC")"
 git push || exit 1      # once per pass; skip when the pass made no commit
 ```
 
-then, for each noted thread, `add_reply <node-id> "<what changed>, fixed
-in <sha>"` → `resolve_thread <node-id>`. A push per fix costs a CI run each
-time and wakes the reviewer on a half-fixed head; replying before the push
-would cite a SHA the reviewer cannot see.
+then, for each noted fix, `add_reply <node-id> "<what changed>, fixed
+in <sha>"` → `resolve_thread <node-id>`, and for each noted left-open
+thread, `add_reply <node-id>` with its verification result and marker.
+A push per fix costs a CI run each time and wakes the reviewer on a
+half-fixed head; replying before the push would cite a SHA the reviewer
+cannot see, and a reply mid-pass wakes the reviewer on a head that has not
+moved yet.
 
 ## Phase 2 — Converge or wait
 
