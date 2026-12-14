@@ -390,13 +390,15 @@ path diverges.
 A comment or close above is an [effect](../../references/coordination.md#intake),
 its body written to `/tmp/triage-$ARGUMENTS-outcome.md` first. The comment's
 key names the outcome ([one decision per key](../../references/coordination-recovery.md#replay-policy)),
-and the close runs only once the comment is on the issue:
+and the close runs only for `R-dup` and `R-oos`, once the comment is on the issue:
 
 ```bash
 EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"
 OUTCOME=R-dup   # R-dup | R-oos | R-info
 $EFFECT issue_comment "triage-$ARGUMENTS-$OUTCOME" "$ARGUMENTS" "/tmp/triage-$ARGUMENTS-outcome.md" >/dev/null \
-  && $EFFECT issue_close "$ARGUMENTS" "not planned" >/dev/null   # R-dup, R-oos
+  && case "$OUTCOME" in
+       R-dup|R-oos) $EFFECT issue_close "$ARGUMENTS" "not planned" >/dev/null ;;
+     esac
 ```
 
 ### 4.3 Needs-info comment template

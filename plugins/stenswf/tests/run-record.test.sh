@@ -179,7 +179,7 @@ case "\$*" in
   "issue view 12 --json comments "*) [ -f "$WORK/gh/comments-12" ] || exit 0
     k=\$(sed -n 's/.*stenswf:action:\([^ ]*\) -->.*/\1/p' <<<"\$*")
     ! grep -qF "stenswf:action:\$k -->" "$WORK/gh/comments-12" || echo "https://github.com/o/r/issues/12#issuecomment-1" ;;
-  "issue close 12 --reason completed") touch "$WORK/gh/closed-12" ;;
+  "issue close 12 --reason "*) echo "\${*:5}" > "$WORK/gh/closed-12" ;;
   "issue view 12 --json state,url "*) [ ! -f "$WORK/gh/closed-12" ] || echo "https://github.com/o/r/issues/12" ;;
   *) exit 3 ;;
 esac
@@ -349,6 +349,32 @@ assert_match "naming it" "$ERR" "unfinalized: $RUN16/C1"
 assert_eq "the replay hands it back to finalize" "$(worker "checkpoint_replay '$RUN16'")" "finalize: $RUN16/C1 yes"
 rr checkpoint_applied "$RUN16/C1" "Coordinator: nothing left." >/dev/null
 assert_eq "once finalized the run closes" "$(rr run_close "$RUN16")" "closed: $RUN16"
+
+# triage-issue 4.2 as written (PR #88 review 3): R-dup and R-oos comment and
+# close as not planned, R-info comments and leaves the issue open, and a failed
+# comment closes nothing. Only the outcome and the body path are filled in.
+TRIAGE=$(fenced_bash "### 4.2 Apply outcome" "$HERE/../skills/triage-issue/SKILL.md")
+assert_match "the triage outcome block is extractable" "$TRIAGE" 'OUTCOME=R-dup'
+triage42() {  # <outcome>: run the block for it against a fresh issue #12
+  rm -f "$WORK/gh/closed-12" "$WORK/gh/comments-12"; printf 'Outcome %s.\n' "$1" > "$WORK/triage-12-outcome.md"
+  worker 'RUN=$(run_start triage-issue); ARGUMENTS=12
+    '"$(sed -e "s|^OUTCOME=.*|OUTCOME=$1|" -e "s|\.\./\.\./scripts/|$HERE/../scripts/|g" -e "s|/tmp/|$WORK/|g" <<<"$TRIAGE")" >/dev/null 2>&1
+}
+for o in R-dup R-oos; do
+  triage42 "$o"
+  assert_eq "triage $o comments, then closes as not planned" \
+    "$(grep -c "Outcome $o." "$WORK/gh/comments-12" 2>/dev/null):$(cat "$WORK/gh/closed-12" 2>/dev/null)" "1:not planned"
+done
+triage42 R-info
+assert_eq "triage R-info comments and leaves the issue open" \
+  "$(grep -c "Outcome R-info." "$WORK/gh/comments-12" 2>/dev/null):$([ -f "$WORK/gh/closed-12" ] && echo CLOSED || echo OPEN)" "1:OPEN"
+touch "$WORK/gh/comment-fails"
+for o in R-dup R-oos R-info; do
+  triage42 "$o"
+  assert_eq "triage $o with a failed comment leaves the issue open" \
+    "$([ -f "$WORK/gh/closed-12" ] && echo CLOSED || echo OPEN)" "OPEN"
+done
+rm -f "$WORK/gh/comment-fails"
 
 # Idempotent: worker A closes #12 on PR 7 through the handler and dies before
 # the ack; worker B replays the edit. The effect lands once.

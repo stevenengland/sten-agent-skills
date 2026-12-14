@@ -191,6 +191,10 @@ has "plan-light no-placeholder check" "$(between '^- [[] []] [*][*]No placeholde
 # (PR #88 review 2): `$EFFECT issue_comment ... \` then `&& $EFFECT issue_close`.
 assert_eq "every issue_close after an issue_comment is chained to it with &&" "$(grep -rn -A1 --include='*.md' \
   '\$EFFECT issue_comment' "$SK" | grep -E '^[^:]+-[0-9]+-[[:space:]]*\$EFFECT issue_close')" ""
+# A trailing comment never limits which outcomes close (PR #88 review 3): a
+# close for some outcomes only is gated in code, e.g. `case "$OUTCOME" in`.
+assert_eq "no issue_close is limited by a trailing comment" \
+  "$(grep -rnE --include='*.md' '\$EFFECT issue_close[^#]*[[:space:]]#' "$SK")" ""
 ADR="$REPO/docs/stenswf/decisions/2026-12-13-coordinated-runs.md"
 # Every relative link resolves, anchors included (GitHub heading slugs).
 anchors() { awk '/^```/ { c = !c } !c && /^#+ /' "$1" | sed -E 's/^#+ +//; s/`//g; s/[[:space:]]+$//' \
