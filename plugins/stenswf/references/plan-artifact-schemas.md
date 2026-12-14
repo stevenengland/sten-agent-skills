@@ -138,7 +138,8 @@ If it says `None — slice-local decisions only.`, write that single line.
 ## acceptance-criteria.md
 
 Every AC from the issue, verbatim, one bullet each. Each maps to
-exactly one task's `Done when` line.
+exactly one task's `Done when` line, per the
+[AC mapping](plan-task-template.md) rule.
 
 ## file-structure.md
 

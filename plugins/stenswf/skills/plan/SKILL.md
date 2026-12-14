@@ -248,7 +248,10 @@ heavy, leading with your recommendation.
 - [ ] Show the `Decided without asking` digest from the lens pass; a vetoed
       line becomes an interview question.
 - [ ] Get user approval on the plan — a separate checkpoint, even when no
-      question needed the user. Unattended, it parks with the digest
+      question needed the user. Shape the task split per the template's
+      [AC mapping](../../references/plan-task-template.md) before you show
+      it; if Phase 2 or the self-review changes the approved tasks or their
+      ACs, ask for approval again. Unattended, it parks with the digest
       ([../../references/interview-lenses.md#unattended-runs](../../references/interview-lenses.md#unattended-runs))
       and Phase 2 does not run.
       **[Coordinated](../../references/coordination.md):** `Kind: approval`, `Tier: coordinator`.
@@ -355,8 +358,8 @@ artifact shape, not reasoning quality. Pause and step back:
 
 - Could a zero-context implementer execute every task fragment from
   the local plan alone, without re-reading this issue?
-- Does each task's `Done when` map to at least one acceptance
-  criterion, and vice-versa?
+- Does each `Done when` line prove its acceptance criterion, not just
+  name it?
 - Did any task grow past the size where a fresh subagent could finish
   it in one sitting? Should it split?
 - Did the plan miss a `first-read` file that the implementer will

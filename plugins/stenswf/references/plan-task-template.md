@@ -7,6 +7,11 @@ Tasks are **vertical slices**. Soft cap: >5 test cases or >4 files → split.
 IDs are gap-numbered from `T10` stepping by 10. The final task is
 always a documentation task (T<last>).
 
+**AC mapping.** Each AC sits on exactly one task, which carries one
+`Done when` line per AC it covers; the documentation task covers none.
+`plan-self-review.sh` enforces this, so shape the task split you take to
+approval the same way.
+
 Each file is fully self-contained — a subagent receiving only this
 file plus `stable-prefix.md` must execute it correctly. Never write
 "similar to Task N"; repeat what the implementer needs.
@@ -28,7 +33,7 @@ Commit subjects follow the canonical Conventional Commits spec at
 **Pre-reading (read before editing):**
 - `path/to/analogous_code.py::symbol` — existing pattern to mirror
 - `tdd` skill — for every `(behavior)` AC
-**Done when:** <crisp criterion — must match one AC>
+**Done when:** (AC<n>) <crisp criterion>   ← one line per AC this task covers
 
 For the (behavior) ACs, per test, repeat steps 1–4:
 
