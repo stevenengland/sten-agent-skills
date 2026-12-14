@@ -27,7 +27,7 @@ Dev-only. Not packaged for end users.
 - [`base-ref.test.sh`](base-ref.test.sh) — pinned reads: read ref, snapshot, integration base.
 - [`heartbeat.test.sh`](heartbeat.test.sh) — the per-role heartbeat line.
 - [`repo-root.test.sh`](repo-root.test.sh) — scripts called from anywhere in the repo, or outside git.
-- [`plan-self-review.test.sh`](plan-self-review.test.sh) — plan's self-review validator: every AC on exactly one task, one `Done when` per AC, a final docs task.
+- [`plan-self-review.test.sh`](plan-self-review.test.sh) — plan's self-review validator: every AC on exactly one task, `Done when: (ACn)` IDs match the manifest, duplicates included, and a final docs task with an unnumbered `Done when`.
 - [`dispatch.test.sh`](dispatch.test.sh) — dispatch directories and the wait-all check.
 - [`delivery.test.sh`](delivery.test.sh) — shipping scripts: the branch slug and the archive sweep.
 - [`log-issue.test.sh`](log-issue.test.sh) — the feedback boundary ping counts only its own session's entries.

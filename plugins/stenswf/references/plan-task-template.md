@@ -8,7 +8,8 @@ IDs are gap-numbered from `T10` stepping by 10. The final task is
 always a documentation task (T<last>).
 
 **AC mapping.** Each AC sits on exactly one task, which carries one
-`Done when` line per AC it covers; the documentation task covers none.
+`Done when: (AC<n>)` line per AC it covers (no AC twice, none missing);
+the documentation task covers none and carries an unnumbered `Done when`.
 `plan-self-review.sh` enforces this, so shape the task split you take to
 approval the same way.
 

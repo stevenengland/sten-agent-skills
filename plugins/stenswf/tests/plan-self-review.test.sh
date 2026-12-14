@@ -2,8 +2,8 @@
 # Behavior tests for plan's self-review validator
 # (`skills/plan/scripts/plan-self-review.sh`): it accepts a plan tree that
 # follows the task template and the artifact schema, and names each rule a
-# tree breaks — every AC on exactly one task, one `Done when` line per AC a
-# task covers, and a final documentation task with no AC.
+# tree breaks — every AC on exactly one task, one `Done when: (ACn)` line per AC a
+# task covers (IDs compared, duplicates included), and a final documentation task with no AC.
 #
 # Run: bash plugins/stenswf/tests/plan-self-review.test.sh
 set -uo pipefail
@@ -58,7 +58,17 @@ seed
 printf '<task id="T10" name="Slice" commit="feat(x): slice">\n**Done when:** (AC1) one\n' > "$D/tasks/T10.md"
 printf '<task id="T20" name="Update documentation" commit="docs(x): d">\n**Done when:** a\n**Done when:** b\n' > "$D/tasks/T20.md"
 assert_match "a task with fewer Done-when lines than its ACs fails, whatever the total" \
-  "$(review)" "fewer Done-when lines than ACs: T10"
+  "$(review)" "Done-when ACs do not match the manifest: T10"
+
+seed
+printf '<task id="T10" name="Slice" commit="feat(x): slice">\n**Done when:** (AC1) one\n**Done when:** (AC1) one again\n' > "$D/tasks/T10.md"
+assert_match "a duplicate Done-when line in place of a missing AC fails" \
+  "$(review)" "Done-when ACs do not match the manifest: T10"
+
+seed
+printf '<task id="T20" name="Update documentation" commit="docs(x): d">\n' > "$D/tasks/T20.md"
+assert_match "a documentation task without its unnumbered Done-when line fails" \
+  "$(review)" "documentation task has no unnumbered Done-when line: T20"
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

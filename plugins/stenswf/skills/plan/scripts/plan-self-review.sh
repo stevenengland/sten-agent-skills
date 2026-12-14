@@ -72,9 +72,9 @@ DUPES=$(grep -ohE 'id="T[0-9]+"' "$D"/tasks/*.md 2>/dev/null | sort | uniq -d ||
 [ -z "$DUPES" ] || fail "duplicate task IDs: $DUPES"
 
 # 5. AC mapping (plan-task-template.md): each AC of acceptance-criteria.md
-# (positional IDs AC1..ACn) sits on exactly one task, each task has one
-# Done-when line per AC it covers, and the last task is the documentation
-# task with no AC.
+# (positional IDs AC1..ACn) sits on exactly one task, each task's
+# `Done when: (ACn)` lines name exactly the ACs it covers, and the last task
+# is the documentation task with no AC.
 if [ -s "$D/acceptance-criteria.md" ] && jq -e . "$D/manifest.json" >/dev/null 2>&1; then
   AC_COUNT=$(grep -cE '^[-*] ' "$D/acceptance-criteria.md" || true)
   MAPPED=$(jq -r '.tasks[].acs[]?.id' "$D/manifest.json" | sort)
@@ -86,12 +86,21 @@ if [ -s "$D/acceptance-criteria.md" ] && jq -e . "$D/manifest.json" >/dev/null 2
   [ -z "$SHARED" ] || fail "AC on more than one task: $SHARED"
   jq -e '.tasks[-1].acs == []' "$D/manifest.json" >/dev/null \
     || fail "last task is not the documentation task (its acs must be [])"
-  SHORT=$(jq -r '.tasks[] | "\(.id) \(.file) \(.acs | length)"' "$D/manifest.json" |
-    while read -r id file n; do
-      DONE=$(grep -cE '^\*\*Done when:\*\*' "$D/$file" 2>/dev/null || true)
-      [ "${DONE:-0}" -ge "$n" ] || printf '%s ' "$id"
+  # Implementation tasks: the sorted `Done when: (ACn)` IDs must equal the
+  # sorted manifest IDs, duplicates included. The documentation task (no
+  # AC) carries an unnumbered `Done when` line instead.
+  MISMATCH=$(jq -r '.tasks[] | select(.acs != []) | "\(.id) \(.file) \([.acs[].id] | sort | join(" "))"' \
+      "$D/manifest.json" |
+    while read -r id file want; do
+      got=$(sed -nE 's/^\*\*Done when:\*\* \((AC[0-9]+)\).*/\1/p' "$D/$file" 2>/dev/null | sort | paste -sd' ' -)
+      [ "$got" = "$want" ] || printf '%s ' "$id"
     done)
-  [ -z "$SHORT" ] || fail "fewer Done-when lines than ACs: $SHORT"
+  [ -z "$MISMATCH" ] || fail "Done-when ACs do not match the manifest: $MISMATCH"
+  NODOC=$(jq -r '.tasks[-1] | select(.acs == []) | "\(.id) \(.file)"' "$D/manifest.json" |
+    while read -r id file; do
+      grep -qE '^\*\*Done when:\*\* [^(]' "$D/$file" 2>/dev/null || printf '%s ' "$id"
+    done)
+  [ -z "$NODOC" ] || fail "documentation task has no unnumbered Done-when line: $NODOC"
 fi
 
 if [ "$FAIL" -eq 0 ]; then
