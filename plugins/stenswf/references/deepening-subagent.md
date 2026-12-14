@@ -69,7 +69,10 @@ four-line block, nothing else between blocks:
   severity: high | medium | low
   what: <one line — the structural problem, in codebase-design terms>
   why: <one line — its consequence, and the deletion-test result where it applies>
-  evidence: <file:line(s)>
+  evidence: <path:line(s) — repo path, line in the file at the reviewed head>
+
+Cite the line where it sits in the file at the reviewed head SHA (the
+diff's new side), never a line number inside the patch at <DIFF_PATH>.
 
 There is NO critical severity.
 
