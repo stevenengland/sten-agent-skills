@@ -482,6 +482,9 @@ bash ../../scripts/publish-decisions.sh issue "$ARGUMENTS"
 Upserts the issue's single decisions comment — creating it, or updating
 the one `plan-light` already posted. Empty anchor → nothing posted.
 
+Then run the [last-slice check](../../references/pr-ci-merge.md#last-slice-of-a-prd)
+with `PARENT=$(get_fm prd_ref /tmp/slice-$ARGUMENTS.md)`.
+
 Unlike `ship`, `ship-light` does not wait for merge, so its plan tree stays
 until a later [archive sweep](../../references/pr-ci-merge.md#archive), and
 without this a rejected alternative lives only in a gitignored file on one

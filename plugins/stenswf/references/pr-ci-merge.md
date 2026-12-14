@@ -298,6 +298,24 @@ PRD-scope slice that did not wait) is archived by the next shipping run
 after that merge. A tree holding `review/` stays: its review and apply own
 it.
 
+## Last slice of a PRD
+
+Once a shipping run has its PR, it checks whether its slice was the PRD's
+last: no open slice of the PRD is left outside that PR. Then it prompts the
+capstone review, whose `apply` closes the PRD. Print the line before any
+envelope. `PARENT` is the slice's PRD: `.prd` in `ship`'s manifest,
+`prd_ref` in `ship-light`'s front-matter; none, no check:
+
+```bash
+if [ -n "$PARENT" ] && [ "$PARENT" != null ]; then
+  OPEN=$(gh issue list --state open --search "in:body \"Parent PRD\" \"#$PARENT\"" \
+    --json number -q '.[].number')
+  IN_PR=$(gh pr view --json closingIssuesReferences -q '.closingIssuesReferences[].number')
+  [ -n "$(grep -vxF -f <(printf '%s\n' $IN_PR) <<<"$OPEN")" ] ||
+    echo "PRD #$PARENT has no slice left to ship. Once $(gh pr view --json url -q .url) is merged, run /stenswf:review $PARENT."
+fi
+```
+
 ## Envelope (when dispatched as a subagent)
 
 Final line must be exactly one of:

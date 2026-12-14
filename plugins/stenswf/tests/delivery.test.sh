@@ -87,5 +87,12 @@ done
 assert_nomatch "no slice defers its archive to a slice that may never wait" \
   "$(cat "$HERE/../references/pr-ci-merge.md")" "the slice that waits"
 
+# The last slice of a PRD prompts its review, whichever shipper ships it (#86 K4).
+for f in skills/ship/post-dispatch.md skills/ship-light/SKILL.md; do
+  assert_match "$f runs the last-slice check" "$(cat "$HERE/../$f")" "pr-ci-merge.md#last-slice-of-a-prd"
+done
+assert_match "the last-slice check prompts the PRD review" \
+  "$(between '^## Last slice of a PRD' "$HERE/../references/pr-ci-merge.md" '^## ')" 'run /stenswf:review $PARENT'
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

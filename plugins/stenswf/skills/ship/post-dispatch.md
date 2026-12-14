@@ -206,28 +206,26 @@ wrap-up would go stale the moment an entry is superseded. Run it either
 side of the archive below — the script resolves the anchor
 live-or-archived.
 
+Read the parent PRD before the archive moves the manifest:
+
+```bash
+PARENT=$(jq -r '.prd // empty' ".stenswf/$ARGUMENTS/manifest.json")
+```
+
 Archive the local plan tree, then sweep every other closed one, per
 [Archive](../../references/pr-ci-merge.md#archive). When the
 [merge wait](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only)
 was deferred, skip this block: a later sweep archives the tree after the merge.
 
 ```bash
-PARENT=$(jq -r '.prd // empty' ".stenswf/$ARGUMENTS/manifest.json")
 DATE=$(date +%Y-%m-%d)
 mkdir -p .stenswf/.archive
 mv ".stenswf/$ARGUMENTS" ".stenswf/.archive/$ARGUMENTS-$DATE"
 bash ../../scripts/archive-closed.sh
 ```
 
-If this was the last open slice of a parent PRD:
-
-```bash
-OPEN=$(gh issue list --state open \
-  --search "in:body \"Parent PRD\" \"#$PARENT\"" --json number -q 'length')
-if [ "$OPEN" = "0" ]; then
-  echo "All slices of PRD #$PARENT shipped. Run /stenswf:review $PARENT."
-fi
-```
+Run the [last-slice check](../../references/pr-ci-merge.md#last-slice-of-a-prd)
+with that `PARENT`, deferred merge wait or not.
 
 Emit the feedback boundary ping per
 [../../references/feedback-session.md](../../references/feedback-session.md).
