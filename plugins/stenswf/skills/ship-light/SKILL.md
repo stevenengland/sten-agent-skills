@@ -331,6 +331,8 @@ Same session, no subagent. Orthogonal to `clean-code`:
   `## Conventions (from PRD)` verbatim. Drift → fix or hand off.
 - **Scope drift + ponytail (subtractive).** `git diff $BASE_SHA..HEAD`
   — anything not required by an AC → delete or justify in one sentence.
+  In PRD scope `$BASE_SHA` is Phase 1's branch tip, before this slice's first
+  commit; the delivery checkpoint still runs the full suite.
   Then run the subtractive ladder per
   [../../references/ponytail-pass.md](../../references/ponytail-pass.md).
   A contentious cut is a heavy decision: ASK when available, PARK when
