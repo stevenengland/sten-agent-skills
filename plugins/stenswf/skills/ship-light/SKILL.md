@@ -278,9 +278,16 @@ Per-AC gate based on the tag:
   [Structural completion](../../references/behavior-change-signal.md#structural-completion).
   Commit.
 
+**ACs that share one implementation.** When one piece of code meets
+several `(behavior)` ACs (a current plan-light task groups them, or the
+code shows it), take them as one step: write each AC's failing test and
+see each fail for its own reason, then one minimal implementation, one
+commit. Otherwise one step per AC. Grouping moves only the commit
+boundary; each AC still needs its own completion evidence.
+
 Every per-AC commit passes the
 [before-commit checkpoint](../../references/behavior-change-signal.md#verification-checkpoints).
-For each AC in order, follow the gate above. Names, shapes, layouts
+For each AC, or group, in order, follow the gate above. Names, shapes, layouts
 match `## Conventions (from PRD)` verbatim — on conflict, stop and
 hand off to `/stenswf:plan` + `/stenswf:ship`. Log
 `contract_violation` if the conflict was discovered late.
