@@ -108,6 +108,8 @@ case "\$*" in
   "merge-base --is-ancestor "*)
     # Fast-forwardable exactly when the suite says so.
     [ -f "$WORK/diverged" ] && exit 1 || exit 0 ;;
+  "push -u origin "*)
+    [ -f "$WORK/push-fails" ] && exit 1; printf '%s\n' "\$*" >> "$WORK/pushed" ;;
   "merge --ff-only "*)
     target=\${!#}; printf '%s\n' "\$target" > "$LOCALSHA" ;;
   *) echo "fake git: unhandled: \$*" >&2; exit 3 ;;
@@ -163,6 +165,8 @@ case "\$1 \$2" in
       cat "\$HEADREF"
     elif printf '%s' "\$args" | grep -q 'closingIssuesReferences'; then
       cat "\$CLOSES"
+    elif printf '%s' "\$args" | grep -q -- '--json url'; then
+      echo "https://github.com/o/r/pull/\$3"
     elif printf '%s' "\$args" | grep -q -- '--json body'; then
       [ -f "\$WORK/body-read-fails" ] && exit 1; cat "\$WORK/pr-body"
     elif printf '%s' "\$args" | grep -q 'author'; then
@@ -621,6 +625,54 @@ assert_eq "so the PR body stays untouched" "$(cat "$WORK/pr-body")" "$before"
 rm "$WORK/body-read-fails"; : > "$WORK/pr-body"
 prd_pr_close 90 58 "$EV" 58 2>/dev/null && fail "an empty body read is refused" || ok "an empty body read is refused"
 [ ! -e "$WORK/edited" ] && ok "before any edit" || fail "before any edit"
+
+# --- the PRD-scope procedure: scope, checkout, push, merge wait -----------
+# prd_scope is prd_target behind the prScope switch; slice scope prints nothing.
+printf 'main\n' > "$BRANCH"; echo '[]' > "$WORK/open-prs.json"
+assert_eq "slice scope (the default) has no PRD target" "$(STENSWF_PR_SCOPE='' prd_scope 54)" ""
+assert_eq "prScope=prd resolves the slice's PRD target" \
+  "$(STENSWF_PR_SCOPE=prd prd_scope 54 | jq -c .)" '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":null,"closes":[54]}'
+STENSWF_PR_SCOPE=bogus prd_scope 54 2>/dev/null && fail "an invalid prScope fails" || ok "an invalid prScope fails"
+
+# prd_push joins an open PR; without one it leaves opening the PR to the caller.
+: > "$WORK/pushed"; printf 'Why.\n\nCloses #54\n' > "$WORK/pr-body"; printf 'impl/53-one-pr-per-prd\n' > "$BRANCH"
+assert_eq "with no open PR, prd_push pushes nothing and prints nothing" \
+  "$(prd_push '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":null,"closes":[54]}' 54 "$EV"):$(cat "$WORK/pushed")" ":"
+URL=$(prd_push '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":90,"closes":[55,53]}' 55 "$EV")
+assert_eq "with an open PR, prd_push pushes the branch and prints the PR's URL" \
+  "$(cat "$WORK/pushed")|$URL" "push -u origin impl/53-one-pr-per-prd|https://github.com/o/r/pull/90"
+assert_eq "and closes the slice's issues on it" "$(grep -c '^Closes #5[35]$' "$WORK/pr-body")" "2"
+touch "$WORK/push-fails"; : > "$WORK/edited.flag"; rm -f "$WORK/edited"
+prd_push '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":90,"closes":[58]}' 58 "$EV" >/dev/null 2>&1 \
+  && fail "a failed push fails prd_push" || ok "a failed push fails prd_push"
+[ ! -e "$WORK/edited" ] && ok "before the PR is edited" || fail "before the PR is edited"
+rm "$WORK/push-fails"; printf 'feature-branch\n' > "$BRANCH"
+
+# prd_waits: only the PR that closes the PRD, or closes ten issues, waits.
+T53='{"prd":53,"branch":"impl/53-x","pr":90,"closes":[58,53]}'
+printf '54\n55\n' > "$CLOSES"; prd_waits "$T53" && fail "a PR that leaves the PRD open does not wait" || ok "a PR that leaves the PRD open does not wait"
+printf '54\n53\n' > "$CLOSES"; prd_waits "$T53" && ok "the PR that closes the PRD waits" || fail "the PR that closes the PRD waits"
+seq 101 110 > "$CLOSES"; prd_waits "$T53" && ok "a PR closing ten issues waits" || fail "a PR closing ten issues waits"
+printf '121\n' > "$CLOSES"
+
+# prd_checkout, with real git: fast-forward a branch on origin, reuse a local
+# one, else branch from origin/<default>.
+(
+  PATH=${PATH#"$WORK:"}; G="$WORK/co"; mkdir -p "$G"; cd "$G" || exit 1
+  c() { git commit -q --allow-empty -m "$1"; }
+  git init -q --bare origin.git && git clone -q origin.git dev 2>/dev/null && cd dev
+  c A; git push -q origin HEAD:main 2>/dev/null; git checkout -q -b impl/53-x; c S1; git push -q origin impl/53-x 2>/dev/null
+  git clone -q "$G/origin.git" "$G/me" 2>/dev/null
+  c S2; git push -q origin impl/53-x 2>/dev/null; cd "$G/me" && git checkout -q main
+  prd_checkout '{"branch":"impl/53-x"}' main >/dev/null 2>&1 || echo "checkout failed"
+  echo "remote: $(git branch --show-current) $(git log -1 --format=%s)"
+  git checkout -q main; prd_checkout '{"branch":"impl/53-new"}' main >/dev/null 2>&1 || echo "checkout failed"
+  echo "new: $(git branch --show-current) $(git log -1 --format=%s)"
+  c L; git checkout -q main; prd_checkout '{"branch":"impl/53-new"}' main >/dev/null 2>&1 || echo "checkout failed"
+  echo "local: $(git branch --show-current) $(git log -1 --format=%s)"
+) > "$WORK/co.out" 2>&1
+assert_eq "prd_checkout fast-forwards to origin, branches from the default, reuses a local branch" \
+  "$(cat "$WORK/co.out")" "$(printf 'remote: impl/53-x S2\nnew: impl/53-new A\nlocal: impl/53-new L')"
 
 # --- assert_pr_branch guards the sole writer ------------------------------
 assert_pr_branch 77 >/dev/null 2>&1 && ok "assert_pr_branch passes on the PR's branch" || fail "assert_pr_branch passes on the PR's branch"

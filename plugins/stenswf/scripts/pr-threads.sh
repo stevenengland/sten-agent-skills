@@ -19,6 +19,7 @@
 
 . "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" || return 1
 . "$(dirname -- "${BASH_SOURCE[0]}")/extractors.sh" || return 1
+. "$(dirname -- "${BASH_SOURCE[0]}")/config.sh" || return 1
 # Stable fingerprint for a finding. Deliberately excludes the line
 # number so the same finding survives a line-shifting diff and is not
 # reposted on a later pass (PRD #12, D6). Inputs are the file path, a
@@ -274,6 +275,53 @@ prd_pr_close() {
   printf '%s\n' "$new" > "$f"
   gh pr edit "$pr" --body-file "$f"; local rc=$?
   rm -f "$f"; return $rc
+}
+
+# The PRD-scope procedure of ../references/pr-ci-merge.md#prd-scope, one
+# function per step. <target> is prd_scope's JSON.
+#
+# prd_scope <slice>: prd_target with prScope=prd; nothing in slice scope.
+# Idempotent, so a later step re-runs it instead of keeping state.
+prd_scope() {
+  local s
+  s=$(stenswf_config prScope) || return 1
+  [ "$s" != prd ] || prd_target "$1"
+}
+
+# prd_checkout <target> <default>: check out the target's branch,
+# fast-forwarded to origin when it is there, else a local one, else a new
+# branch from origin/<default>.
+prd_checkout() {
+  local br
+  br=$(jq -r .branch <<<"$1") || return 1
+  git fetch origin "$2"; git fetch origin "$br" 2>/dev/null || true
+  if git rev-parse -q --verify "origin/$br" >/dev/null; then
+    git checkout "$br" && git merge --ff-only "origin/$br"
+  else
+    git checkout "$br" 2>/dev/null || git checkout -b "$br" "origin/$2"
+  fi
+}
+
+# prd_push <target> <slice> <evidence-file>: with an open PR, push the branch,
+# add the slice's evidence and closing lines (prd_pr_close) and print the PR's
+# URL. Without one, print nothing: the caller opens the PR.
+prd_push() {
+  local pr
+  pr=$(jq -r '.pr // empty' <<<"$1") || return 1
+  [ -n "$pr" ] || return 0
+  git push -u origin "$(git branch --show-current)" || return 1
+  # shellcheck disable=SC2046  # one argument per closing issue
+  prd_pr_close "$pr" "$2" "$3" $(jq -r '.closes[]' <<<"$1") || return 1
+  gh pr view "$pr" --json url -q .url
+}
+
+# prd_waits <target>: 0 when the current branch's PR waits for merge, because
+# it closes the PRD or ten issues; any other slice's PR does not.
+prd_waits() {
+  local prd n
+  prd=$(jq -r .prd <<<"$1") || return 1
+  n=$(gh pr view --json closingIssuesReferences -q '.closingIssuesReferences[].number') || return 1
+  [ "$(grep -c . <<<"$n")" -ge 10 ] || grep -qx -- "$prd" <<<"$n"
 }
 
 # Guard the sole-writer rule at the filesystem level: refuse to act when

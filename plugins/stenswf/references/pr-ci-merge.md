@@ -94,20 +94,15 @@ reference (GitHub links at most ten), several open PRs of the PRD, and a PR
 that also closes another parent's issue (the check `pr_context` shares), each
 with a `ROUTE_HEAVY` message before any checkout or push.
 
-Establish the branch in place of the caller's slice-scope one:
+Establish the branch in place of the caller's slice-scope one. `prd_scope`
+prints the target in PRD scope and nothing otherwise; `prd_checkout`
+fast-forwards the branch to origin, reuses a local one or branches from
+`origin/$DEFAULT`:
 
 ```bash
-source ../../scripts/config.sh; source ../../scripts/pr-threads.sh
-S=$(stenswf_config prScope) || exit 1; T=""; [ "$S" != prd ] || T=$(prd_target "$ARGUMENTS") || exit 1
-if [ -n "$T" ]; then
-  BR=$(jq -r .branch <<<"$T")
-  git fetch origin "$DEFAULT"; git fetch origin "$BR" 2>/dev/null || true
-  if git rev-parse -q --verify "origin/$BR" >/dev/null; then
-    git checkout "$BR" && git merge --ff-only "origin/$BR"
-  else
-    git checkout "$BR" 2>/dev/null || git checkout -b "$BR" "origin/$DEFAULT"
-  fi
-fi
+source ../../scripts/pr-threads.sh
+T=$(prd_scope "$ARGUMENTS") || exit 1
+[ -z "$T" ] || { BR=$(jq -r .branch <<<"$T") && prd_checkout "$T" "$DEFAULT"; } || exit 1
 ```
 
 The PR body's closing lines are one `Closes #<n>` per `.closes[]`. With an
@@ -120,19 +115,15 @@ retry; a failed or empty body read aborts before any edit).
 ## Push and open PR
 
 Pass the [delivery checkpoint](#delivery-checkpoint) first. In
-[PRD scope](#prd-scope), re-run the `S=` line above first (it is
-idempotent), then push and `prd_pr_close` when `.pr` is set:
+[PRD scope](#prd-scope), re-run the `T=` line above first (it is
+idempotent); with an open PR, `prd_push` pushes, runs `prd_pr_close` and
+prints the PR's URL:
 
 ```bash
-PR=""; [ -z "${T:-}" ] || PR=$(jq -r '.pr // empty' <<<"$T")
-if [ -n "$PR" ]; then
-  BR=$(git branch --show-current); git push -u origin "$BR"
-  prd_pr_close "$PR" "$ARGUMENTS" ".stenswf/$ARGUMENTS/pr-evidence.md" $(jq -r '.closes[]' <<<"$T") || exit 1
-  PR_URL=$(gh pr view "$PR" --json url -q .url)
-fi
+PR_URL=""; [ -z "${T:-}" ] || PR_URL=$(prd_push "$T" "$ARGUMENTS" ".stenswf/$ARGUMENTS/pr-evidence.md") || exit 1
 ```
 
-Otherwise:
+When `$PR_URL` is still empty:
 
 ```bash
 set -euo pipefail
@@ -266,11 +257,10 @@ before exit.
 
 In [PRD scope](#prd-scope), only the slice whose PR closes the PRD or now
 closes ten issues waits; any other slice returns `PR_OPENED` and defers its
-archive to the slice that waits. Re-run the `S=` line first, then:
+archive to the slice that waits. Re-run the `T=` line first, then:
 
 ```bash
-[ -z "${T:-}" ] || gh pr view --json closingIssuesReferences -q "[.closingIssuesReferences[].number] \
-  | length >= 10 or any(.[]; . == $(jq .prd <<<"$T"))" | grep -qx true || WAIT_FOR_MERGE=no
+[ -z "${T:-}" ] || prd_waits "$T" || WAIT_FOR_MERGE=no
 ```
 
 ```bash
