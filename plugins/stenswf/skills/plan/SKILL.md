@@ -54,6 +54,10 @@ splitting via `prd-to-issues`.
 
 ## Phase 0 — Issue Pre-flight
 
+First capture the feedback baseline per
+[feedback-session.md](../../references/feedback-session.md#at-session-start-capture-baseline);
+the self-review ends with the boundary ping.
+
 Fetch the issue and read front-matter via
 [../../references/extractors.md](../../references/extractors.md)
 (canonical source: `../../scripts/extractors.sh`):
@@ -374,6 +378,12 @@ artifact shape, not reasoning quality. Pause and step back:
   and the never-override precedence rule.
 
 If the answer changes the plan, revise and re-run the validator.
+
+Then run the boundary ping per
+[feedback-session.md](../../references/feedback-session.md#at-session-exit-boundary-ping) and report the plan.
+
+**[Coordinated](../../references/coordination.md):** return the `Decided by coordinator` digest and end with
+`NEXT_STEP: /stenswf:ship $ARGUMENTS`.
 
 ---
 

@@ -25,6 +25,10 @@ Break a PRD into independently-grabbable issues using vertical slices
 
 ## Process
 
+First capture the feedback baseline per
+[feedback-session.md](../../references/feedback-session.md#at-session-start-capture-baseline);
+Step 8 runs the boundary ping.
+
 ### 1. Locate the PRD (or bug-brief)
 
 **Fast-path:** if chained from `prd-from-grill-me` or `triage-issue`,
@@ -296,6 +300,16 @@ Existing inherited stubs are frozen: reruns never update or remove them
 after a later PRD supersession. Reruns append only active PRD IDs not
 already used by an active or superseded slice entry. See
 [../../references/decision-anchor-link.md](../../references/decision-anchor-link.md).
+
+### 8. Report
+
+After Step 7b, and after bug-brief mode's Step-7+ when it is active, list the
+created slices with their numbers and run the boundary ping per
+[feedback-session.md](../../references/feedback-session.md#at-session-exit-boundary-ping).
+
+**[Coordinated](../../references/coordination.md):** return the `Decided by coordinator` digest and end with
+`NEXT_STEP: /stenswf:plan <N>` for the first unblocked slice when it is
+`lite_eligible: false`, else `NEXT_STEP: /stenswf:plan-light <N>`.
 
 ---
 

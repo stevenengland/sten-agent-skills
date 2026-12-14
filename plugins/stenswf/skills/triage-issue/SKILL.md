@@ -78,7 +78,7 @@ export STENSWF_PHASE=preflight
 
 FB_LOG=".stenswf/_feedback/$(date -u +%F).jsonl"
 mkdir -p "$(dirname "$FB_LOG")"
-SESSION_START_N=$(wc -l < "$FB_LOG" 2>/dev/null || echo 0)
+SESSION_START_N=$( { wc -l < "$FB_LOG"; } 2>/dev/null || echo 0)   # braces: the < redirect fails before 2> applies
 export SESSION_START_N
 ```
 
