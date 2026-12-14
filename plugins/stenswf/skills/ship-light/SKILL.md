@@ -302,7 +302,13 @@ git commit -m "<type>(<scope>): <imperative subject>" \
 ```
 
 `type`: `feat|fix|refactor|perf|docs|test|chore|build|ci`. Subject
-lower-case, no period, ≤72 chars. Apply `lint-escape` if blocked. No squash.
+lower-case, no period, ≤72 chars. Apply `lint-escape` if blocked. No squash;
+amend only a commit not yet pushed
+([rule](../../references/conventional-commits.md#why-no-squashing)). A commit
+that removes or replaces a test carries its one-line justification
+([coverage invariant](../../references/behavior-change-signal.md#coverage-invariant))
+as an extra `-m "<justification>"` between the subject and the `Refs:`
+paragraph.
 
 `$DEC` carries the decisions this branch has not recorded yet — the first
 commit takes the whole `plan-light` backlog, later ones only what was added
@@ -374,9 +380,12 @@ per-AC gate. Commit only when something is staged:
 ```bash
 git add <every intended path, new files included>
 DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ARGUMENTS")
-git commit -m "refactor(<scope>): self-critique pass" \
+git commit -m "<type>(<scope>): <what the pass changed>" \
            -m "$(printf 'Refs: #%s\n%s' "$ARGUMENTS" "$DEC")"
 ```
+
+`<type>` is what the pass changed: usually `refactor`, `docs` or `test` when
+it touched only those.
 
 If the rubberduck rejected a concrete alternative, append one
 `decision` entry (source `ship-light`) to
