@@ -622,6 +622,10 @@ rc 1 "fixtures.sh refuses a non-empty dest" "$IT/fixtures.sh" "$F" "$BASE"
 
 echo "== log"
 eq "every call logged with exit" "$(jq -s 'all(.[]; has("time") and has("cwd") and has("argv") and has("exit"))' "$GH_FAKE_LOG")" true
+eq "calls from outside the harness are tagged outside" \
+  "$(jq -s --arg s "$SRC" '[.[] | select(.cwd == "/" or .cwd == $s)] | (length > 0) and all(.outside == true)' "$GH_FAKE_LOG")" true
+eq "calls from inside the harness carry no outside tag" \
+  "$(jq -s --arg t "$T/" '[.[] | select(.cwd | startswith($t))] | (length > 0) and all(has("outside") | not)' "$GH_FAKE_LOG")" true
 eq "live gh-state and gh.log untouched" "$(cat "$IT/gh-state/state.json" "$IT/results/gh.log" 2>/dev/null | sha256sum)" "$LIVE_SUM"
 
 echo

@@ -27,7 +27,7 @@ without installing the shim.
 | `bin/gh` | the fake GitHub CLI (bash + jq), repo `test-owner/stenswf-it`, viewer `stenswf-it-bot` |
 | `gh-state/state.json` | live fake GitHub state; `gh-state/.lock` is the one state lock |
 | `gh-seed/state.json` | the seed, built by `seed/build-seed.sh` from `seed/issue-1.md` |
-| `results/gh.log` | one JSON line per call: `time` (UTC), `cwd`, `argv`, `exit`, and `injected` when a fail rule fired. `merge.sh` adds lines whose `argv` starts with `merge.sh` |
+| `results/gh.log` | one JSON line per call: `time` (UTC), `cwd`, `argv`, `exit`, `injected` when a fail rule fired, and `outside: true` when the cwd is outside the harness (the host app polling from the source repo, for example). `merge.sh` adds lines whose `argv` starts with `merge.sh`; the push hook adds `__sync` lines |
 | `results/<run>/` | snapshots from `capture.sh` |
 | `.base-sha`, `.src` | the commit `reset.sh` returns to; the source repo |
 
@@ -162,8 +162,9 @@ second rule makes every gh call fail.
 S=$IT/gh-state/state.json
 jq '.issues["1"] | {title, state, labels, comments: [.comments[].body]}' $S
 jq '.pulls[] | {number, head_ref, head_sha, state, merged_at, threads: [.threads[]? | {id, is_resolved, n: (.comments|length)}]}' $S
-jq -c 'select(.exit != 0)' $IT/results/gh.log           # failed, refused or injected calls
-jq -r '.argv | join(" ")' $IT/results/gh.log | sort | uniq -c | sort -rn
+W='select((.outside | not) and (.argv[0] | IN("merge.sh", "__sync") | not))'   # worker calls only
+jq -c "$W | select(.exit != 0)" $IT/results/gh.log      # failed, refused or injected worker calls
+jq -r "$W | .argv | join(\" \")" $IT/results/gh.log | sort | uniq -c | sort -rn
 # CI for a head (default: required `test` SUCCESS on every head); `log` feeds `run view`:
 flock $IT/gh-state/.lock sh -c "jq --arg h <sha> '.checks_by_sha[\$h] = [{name: \"test\", required: true, state: \"FAILURE\", log: \"FAIL x\"}]' $S > $S.t && mv $S.t $S"
 ```
