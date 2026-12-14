@@ -57,12 +57,15 @@ human-tier precedence included, are decision-escalation's.
 
 Every answer the coordinator gives is recorded as an anchor per
 [decision-anchor-link.md](decision-anchor-link.md): `Source:` is the host
-skill and the rationale starts with `Coordinator:`. The anchor schema gains
+skill and the rationale starts with `Coordinator:`, or with `Human (via
+coordinator):` for a human answer it relays. The anchor schema gains
 no field. Answers given before an issue exists stay in the run record until
 the issue's `decisions.md` is seeded.
 
-The skill lists them, one line each, under `Decided by coordinator` in its
-final report and in `decisions.md`:
+The skill lists both, one line each, under `Decided by coordinator` in its
+final report and in a `## Decided by coordinator` section at the end of
+`decisions.md`, which [publish-decisions.sh](../scripts/publish-decisions.sh)
+skips (its entries render already):
 
     - <run>/C<n> <decision> — <answer> — #<N>/D<n>
 

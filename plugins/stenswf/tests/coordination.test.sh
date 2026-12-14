@@ -24,7 +24,7 @@ in_file "$COORD" "DECISION_NEEDED <run>/C<n>" "Kind: decision | confirm | approv
   "Side effects:" "SUBAGENT_REQUEST" "prompt: <dir>/<name>.prompt.md" "output: <dir>/<name>.out.md" \
   "agent: <agent type>" "read_only: true | false" "model: <hint>" "<name>.failed" \
   "NEXT_STEP: /stenswf:<skill> <args>" ".stenswf/_runs/<run>/state.md" \
-  "stenswf_config publishIssueComment" "stenswf_config baseRef"
+  "stenswf_config publishIssueComment" "stenswf_config baseRef" "Human (via coordinator):" "## Decided by coordinator"
 assert_eq "only coordination.md defines the envelope tokens" "$(grep -rlE --include='*.md' "$ROOT" \
   -e 'decision \| confirm \| approval|coordinator \| human|NEXT_STEP: /stenswf:<skill>|read_only: true \| false' \
   -e 'DECISION_NEEDED <run>/C<n>|^(SUBAGENT_REQUEST$|Kind: |Tier: +(coordinator|human))' | grep -vxF "$COORD")" ""
