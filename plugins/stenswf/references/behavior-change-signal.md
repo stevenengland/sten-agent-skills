@@ -187,6 +187,11 @@ Find the applicable checks from the actual change:
 - Run every applicable existing check. This covers direct
   `ship-light` or `apply` runs, an absent or stale plan, re-tagged
   ACs and mixed tasks.
+- Look once per run. A check is applicable only when the repo names
+  it in one of those places; a tool none of them names (e.g.
+  `shellcheck` with no workflow running it) is not, so never probe
+  for it. With no CI workflow and no runner target, the plan's checks
+  and the suite are the whole set.
 
 No new validator is ever required. If the repo runs no check for the
 changed artifacts, the green suite is the whole evidence. If an
