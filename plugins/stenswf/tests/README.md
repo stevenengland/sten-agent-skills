@@ -28,6 +28,7 @@ Dev-only. Not packaged for end users.
 - [`heartbeat.test.sh`](heartbeat.test.sh) — the per-role heartbeat line.
 - [`repo-root.test.sh`](repo-root.test.sh) — scripts called from anywhere in the repo, or outside git.
 - [`dispatch.test.sh`](dispatch.test.sh) — dispatch directories and the wait-all check.
+- [`delivery.test.sh`](delivery.test.sh) — shipping scripts: the branch slug.
 - [`coordination.test.sh`](coordination.test.sh) — structural guards for coordinated runs.
 - Read-only skills under a coordinator — checked by [`scenarios/coordinated-runs.md`](scenarios/coordinated-runs.md), not a shell test.
 - Full PRD dry runs through every workflow skill, attended and coordinated (#86) — recorded in [`scenarios/full-prd-runs.md`](scenarios/full-prd-runs.md), with the evidence in [`scenarios/full-prd-runs/`](scenarios/full-prd-runs/).
@@ -176,6 +177,7 @@ bash plugins/stenswf/tests/codebase-design.test.sh
 bash plugins/stenswf/tests/interview-lenses.test.sh
 bash plugins/stenswf/tests/subagent-tiers.test.sh
 bash plugins/stenswf/tests/feedback-isolation.test.sh
+bash plugins/stenswf/tests/delivery.test.sh
 ```
 
 The GitHub-facing suites inject a fake `gh` on `PATH` rather than calling

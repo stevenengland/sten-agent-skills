@@ -205,8 +205,7 @@ fires `behavior_change_override`.
   DEFAULT=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)
   [ -n "$DEFAULT" ] || { echo "ROUTE_HEAVY: could not resolve default branch"; exit 1; }
   git fetch origin "$DEFAULT"
-  SLUG=$(gh issue view $ARGUMENTS --json title -q .title \
-    | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-' | cut -c1-40)
+  SLUG=$(gh issue view $ARGUMENTS --json title -q .title | bash ../../scripts/branch-slug.sh)
   BR="impl/$ARGUMENTS-$SLUG"
   git checkout -b "$BR" "origin/$DEFAULT" || {
     echo "ROUTE_HEAVY: branch creation failed (likely stale $BR from prior run; delete it or check it out manually, then re-run)"

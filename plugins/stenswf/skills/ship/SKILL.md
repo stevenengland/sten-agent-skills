@@ -100,8 +100,7 @@ Heartbeat as `shipper` (waits: a task subagent, the suite, `gh pr checks --watch
       esac
     else
       git fetch origin "$DEFAULT"
-      SLUG=$(gh issue view $ARGUMENTS --json title -q .title \
-        | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-' | cut -c1-40)
+      SLUG=$(gh issue view $ARGUMENTS --json title -q .title | bash ../../scripts/branch-slug.sh)
       BR="impl/$ARGUMENTS-$SLUG"
       git checkout -b "$BR" "origin/$DEFAULT" || {
         echo "ERROR: branch creation failed (stale $BR from a prior run? delete or check it out, then re-run)"
