@@ -384,7 +384,7 @@ case "\$1 \$2" in
     [ "\$f" = "-" ] && cat > "\$CBODY" || cp "\$f" "\$CBODY"
     echo 4242 > "\$CMETA" ;;
   "api user") echo "octocat" ;;
-  # `trailer` asks for the default branch to scope its git-log scan.
+  # The trailer mode asks for the default branch to scope its git-log scan.
   "repo view") echo "master" ;;
   *)
     case "\$args" in
