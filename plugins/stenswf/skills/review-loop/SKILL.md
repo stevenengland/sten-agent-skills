@@ -191,11 +191,14 @@ loop forever.
 
   ```bash
   loop_cycle_bump "$STATE" || { <post cap summary comment, then LOOP_CAPPED>; exit 0; }
-  wait_for_change "$PR" "$HEAD_SHA"     # head-advanced <sha> | threads-changed | timeout
+  wait_for_change "$PR" "$HEAD_SHA"     # head-advanced <sha> | converged <sha> | threads-changed | timeout
   ```
 
   Then start the next pass. Between passes HEAD advances as the
-  implementer pushes fixes — the next delta picks those up.
+  implementer pushes fixes — the next delta picks those up. On
+  `converged <sha>` the PR already carries a convergence for the head this
+  pass read: stop with `LOOP_CONVERGED <pr-url> <sha>` rather than review
+  that head again.
 
 **Cap.** `loop_cycle_bump` enforces `LOOP_MAX_CYCLES` (default 5) and
 returns non-zero once it is passed; on that signal post a summary comment

@@ -313,14 +313,16 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
 
    **If Phase 0 was driven by an existing issue (`$ORIG` set):** comment
    on the original and close it after the PRD issue exists — the original
-   stays as the durable intake record, but its lifecycle ends here.
+   stays as the durable intake record, but its lifecycle ends here. Both
+   are [effects](../../references/coordination.md#intake):
 
    ```bash
    if [ -n "${ORIG:-}" ]; then
-     gh issue comment "$ORIG" --body \
-"Triaged → PRD #$N. The request is preserved here as the intake record;
-status updates will appear on the PRD and its slices."
-     gh issue close "$ORIG" --reason completed
+     EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"
+     printf '%s\n' "Triaged → PRD #$N. The request is preserved here as the intake record;
+status updates will appear on the PRD and its slices." > "/tmp/intake-$ORIG.md"
+     $EFFECT issue_comment "intake-$ORIG" "$ORIG" "/tmp/intake-$ORIG.md" >/dev/null
+     $EFFECT issue_close "$ORIG" completed >/dev/null
    fi
    ```
 
@@ -349,8 +351,8 @@ status updates will appear on the PRD and its slices."
    >
    > Default: N
 
-   **[Coordinated](../../references/coordination.md):** skip the prompt; return the `Decided by coordinator` digest and end with
-   `NEXT_STEP: /stenswf:prd-to-issues <N>`.
+   **[Coordinated](../../references/coordination.md):** skip the prompt; return the `Decided by coordinator` digest,
+   run `run_close "$RUN"` and end with `NEXT_STEP: /stenswf:prd-to-issues <N>`.
 
    **HARD STOP.** Do not invoke `prd-to-issues`. Do not draft slices. Do
    not dispatch any subagent. Do not read any further files. End your

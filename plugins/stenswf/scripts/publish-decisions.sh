@@ -270,6 +270,18 @@ emitted_keys() {
   return 0
 }
 
+# Succeeds when a recorded trailer line holds <text> (with -x, is <text>):
+# one this branch holds or, for an inherited PRD decision ($_inh=1), one any
+# commit HEAD reaches holds, such as a sibling slice merged before this
+# branch was cut.
+#   recorded [-x] <text>
+recorded() {
+  _rx=""; [ "$1" = -x ] && { _rx=x; shift; }
+  printf '%s\n' "$_seen" | grep -q"$_rx"F -- "$1" && return 0
+  [ "$_inh" = 1 ] && git log HEAD --format=%B --fixed-strings --grep="$1" 2>/dev/null \
+    | grep -q"$_rx"F -- "$1"
+}
+
 # Emit one trailer, wrapped to a readable width. Folding takes the whole
 # `Token: value` line, not just the value, so the token's own width counts
 # toward the limit. Continuation lines are indented, which is what keeps a
@@ -319,8 +331,15 @@ trailer() {
 
     # Anchor IDs are local to an issue (references/local-id-hygiene.md), so a
     # bare D1 is ambiguous the moment two issues' commits share a history.
-    _key="#$_issue/$id"
-    if printf '%s\n' "$_seen" | grep -qF "Decision: $_key ["; then
+    # An inherited stub is its PRD's decision and keeps the PRD's key, so a
+    # PRD decision is recorded once, not once per slice (#86 K36).
+    _key="#$_issue/$id" _inh=0
+    if [ "$cat" = "inherited" ]; then
+      _inh=1
+      _src_key=$(printf '%s' "$src" | sed -n 's|^\(#[0-9][0-9]*/D[0-9][0-9]*\)$|\1|p')
+      [ -z "$_src_key" ] || _key=$_src_key
+    fi
+    if recorded "Decision: $_key ["; then
       continue
     fi
 
@@ -351,7 +370,7 @@ trailer() {
 
     _dec=$(emit "Decision: $_key [${cat:-decision}] $_title")
     # Without labels the key is gone, so the recorded first line is the key.
-    if [ "$_off" = 1 ] && printf '%s\n' "$_seen" | grep -qxF "${_dec%%
+    if [ "$_off" = 1 ] && recorded -x "${_dec%%
 *}"; then
       continue
     fi

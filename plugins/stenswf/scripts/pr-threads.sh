@@ -198,7 +198,7 @@ prd_target() {
     return 1
   fi
   base="impl/$prd-$(gh api "repos/{owner}/{repo}/issues/$prd" -q .title \
-    | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-' | cut -c1-40)"
+    | bash "$(dirname -- "${BASH_SOURCE[0]}")/branch-slug.sh")" || return 1
   subs=$(gh api --paginate "repos/{owner}/{repo}/issues/$prd/sub_issues" \
     --jq '.[] | "\(.number) \(.state)"') || return 1
   def=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name) || return 1

@@ -25,6 +25,8 @@ as `run_effect <run> <type> <key> <arg>...`, which records it and runs its
 refused), so a replacement replays it by handler rather than by inspection.
 It prints what the handler prints, such as a new issue's URL, and reports
 `acted: <id>` (`present: <id>` when the effect already exists) on stderr.
+A site that also runs attended passes `"${RUN:--}"`: with `-` the handler
+runs unrecorded, the same `gh` call an attended run makes.
 Before its final line a finished skill runs `run_close <run>`, which records
 phase `done` and fails, naming them, while any checkpoint is not applied; a
 turn that ends waiting for an answer, or `PARKED`, leaves the run open.
@@ -70,10 +72,11 @@ human-tier precedence included, are decision-escalation's.
   human-tier checkpoint for that clause alone.
 - **External effects** (a PR, an issue, a PR body or comment edit) are
   recorded with the answer — `checkpoint_answer <id> "<answer>" <type> <key>
-  <arg>...` — and run by `checkpoint_act <id>`, which marks them applied.
+  <arg>...` — and run by `checkpoint_act <id>`, which marks them applied;
+  `checkpoint_applied <id> "<rationale>"` follows it.
   An answer that sets several effects in motion (four issues) records none
   itself: each runs as `run_effect <id> <type> <key> <arg>...`, which links
-  it to that answer, and `checkpoint_applied <id>` follows the last.
+  it to that answer, and `checkpoint_applied <id> "<rationale>"` follows the last.
   Only [registered types](coordination-recovery.md#replay-policy) have
   handlers; act by hand on any other.
 

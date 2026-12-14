@@ -131,11 +131,9 @@ For each remaining thread — **regardless of author** (the paired reviewer
 
 1. **Verify (mandatory — D7).** Apply
    [../../references/review-finding-validation.md](../../references/review-finding-validation.md).
-   A behavior thread MUST NOT be marked applied without a reproducing
-   failing test written first when its remedy changes behaviour. When the
-   safe remedy only brings a doc or comment in line with what the code
-   does, no test can fail first: reproduce the claim (a run, or a test
-   pinning the current behaviour) and cite that as the evidence.
+   A behavior thread MUST NOT be marked applied without the reproduction
+   it asks for: a failing test written first, or for a doc-only remedy the
+   cited run or pinning test.
 
 2. **Confirmed, safe, non-rollback remedy.** Fix it autonomously →
    conventional commit → note `<node-id> <sha>` for *End of pass* below.
@@ -289,9 +287,9 @@ never loop forever.
 the converged and the cap-reached path:
 
 ```bash
-jq -e '.in_scope == [.target]' <<<"$CTX" >/dev/null \
-  && bash ../../scripts/publish-decisions.sh pr "$ISSUE" "$PR"
-bash ../../scripts/publish-decisions.sh issue "$ISSUE"
+EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"   # effects: coordination.md#intake
+jq -e '.in_scope == [.target]' <<<"$CTX" >/dev/null && $EFFECT publish_pr "$ISSUE" "$PR"
+$EFFECT publish_issue "$ISSUE"
 ```
 
 The PR body is refreshed only when the PR closes `$ISSUE` alone. A PR

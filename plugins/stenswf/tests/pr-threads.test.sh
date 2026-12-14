@@ -528,6 +528,11 @@ printf 'main\n' > "$BRANCH"; echo '[]' > "$WORK/open-prs.json"; : > "$WORK/remot
 assert_eq "the first slice of a PRD opens a PR on impl/<PRD>-<slug>" \
   "$(tgt 54)" '{"prd":53,"branch":"impl/53-one-pr-per-prd","pr":null,"closes":[54]}'
 assert_eq "a slice with no prd_ref keeps slice scope (no output)" "$(tgt 121)" ""
+cp "$ISSUES" "$ISSUES.saved"
+jq '."53".title = "Archive stale folders with --archive flag and more"' "$ISSUES.saved" > "$ISSUES"
+assert_eq "the PRD branch slug comes from branch-slug.sh: whole words, one dash" \
+  "$(tgt 54 | jq -r .branch)" "impl/53-archive-stale-folders-with-archive-flag"
+mv "$ISSUES.saved" "$ISSUES"
 
 openpr 90 impl/53-one-pr-per-prd main 54; openpr 91 impl/530-x main 54
 openpr 92 impl/53-elsewhere main 121; openpr 93 impl/53-release release 54

@@ -390,7 +390,7 @@ non-decision even when it rejected an alternative: it stays in
 Then publish, whether or not an entry was added:
 
 ```bash
-bash ../../scripts/publish-decisions.sh issue "$ARGUMENTS"
+bash ../../scripts/run-record.sh run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
 ```
 
 Empty anchor → nothing posted. The plan artifact is gitignored, so a
@@ -423,7 +423,7 @@ Then tell the user:
 > Plan written to `.stenswf/$ARGUMENTS/plan-light.md`. Run
 > `/stenswf:ship-light $ARGUMENTS` or `/stenswf:slice-e2e $ARGUMENTS`.
 
-**[Coordinated](../../references/coordination.md):** end with `NEXT_STEP: /stenswf:ship-light $ARGUMENTS` in place of `READY`.
+**[Coordinated](../../references/coordination.md):** run `run_close "$RUN"`, then end with `NEXT_STEP: /stenswf:ship-light $ARGUMENTS` in place of `READY`.
 
 Print exactly one final line: `READY` (or `PARKED: <decision>` /
 `ROUTE_HEAVY: <reason>`).

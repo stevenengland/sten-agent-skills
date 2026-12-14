@@ -190,18 +190,21 @@ block or edit inside its `<!-- stenswf:decisions:… -->` markers.
 
 ## Phase 5 — Wrap-up + archive
 
-Post a single wrap-up comment on the issue:
+Write a single wrap-up comment to `.stenswf/$ARGUMENTS/wrap-up.md`:
 
 - Brief summary of approach.
 - Task list by T-ID and commit SHA (from manifest).
 - Any `lint-escape` actions taken.
 - Any justified review-step absences.
 
-Then upsert the issue's **separate** decisions comment — the one `plan`
-already posted, if it ran:
+Post it, then upsert the issue's **separate** decisions comment — the one
+`plan` already posted, if it ran. Both are
+[effects](../../references/coordination.md#intake):
 
 ```bash
-bash ../../scripts/publish-decisions.sh issue "$ARGUMENTS"
+EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"
+$EFFECT issue_comment "wrap-up-$ARGUMENTS" "$ARGUMENTS" ".stenswf/$ARGUMENTS/wrap-up.md" >/dev/null
+$EFFECT publish_issue "$ARGUMENTS"
 ```
 
 Decisions get their own comment rather than riding in the wrap-up prose
