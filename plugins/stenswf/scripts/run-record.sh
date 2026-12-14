@@ -7,7 +7,8 @@
 #   checkpoint_open <run> [<question> [<issue>]]
 #                                        print the next <run>/C<n>, recorded pending,
 #                                        and keep its question and context; given the
-#                                        issue, also write its pending anchor there
+#                                        issue, also write its pending anchor there,
+#                                        titled with the question's first line
 #   checkpoint_question <id>             print that question and context
 #   checkpoint_answer <id> [<answer> [<type> <key> [<arg>...]]]
 #                                        mark a pending ID answered (before its
@@ -18,8 +19,12 @@
 #                                        print what the handler prints (or the effect
 #                                        found present), then mark it applied; exit 3
 #                                        without a handler
-#   checkpoint_applied <id>              mark an answered or parked ID applied (after
-#                                        its effects) and resolve its pending anchor
+#   checkpoint_applied <id> [<rationale>]
+#                                        mark an answered or parked ID applied (after
+#                                        its effects) and resolve its pending anchor;
+#                                        given the rationale, write it there and list
+#                                        the anchor in the `## Decided by coordinator`
+#                                        digest
 #   checkpoint_unapplied <run>           print `<id> <answer>` per answered ID not applied
 #   checkpoint_replay <run>              recover each answered ID not applied: replay a
 #                                        registered action, print `redo: <id> <answer>`
@@ -129,7 +134,7 @@ _rr_anchor() {
   n=$(awk 'match($0, /^### (~~)?D[0-9]+/) { match($0, /D[0-9]+/); v = substr($0, RSTART + 1, RLENGTH - 1) + 0
     if (v > m) m = v } END { print m + 1 }' "$d")
   E=$(printf '### D%s — %s\n\n- **Category:** decision\n- **Source:** %s\n- **Rationale:** Open checkpoint %s.\n- **Refs:** .stenswf/_runs/%s/state.md\n- **Status:** parked' \
-    "$n" "$(head -n1 <<<"$4" | cut -c1-60)" "${id%-*}" "$id" "${id%/C*}") \
+    "$n" "$(head -n1 <<<"$4")" "${id%-*}" "$id" "${id%/C*}") \
     awk '/^## Decided by coordinator/ && !done { print ENVIRON["E"]; print ""; done = 1 } { print }
       END { if (!done) { print ""; print ENVIRON["E"] } }' "$d" > "$d.tmp" && mv "$d.tmp" "$d" \
     && printf '%s D%s\n' "$3" "$n" > "${f%/*}/${id##*/}.anchor"
@@ -177,9 +182,9 @@ _rr_answer() {
 }
 
 checkpoint_applied() {
-  local id=${1:?usage: checkpoint_applied <id>} f
+  local id=${1:?usage: checkpoint_applied <id> [<rationale>]} f
   f=$(_rr_file "${id%/C*}") || return 1
-  _rr_locked "$f" _rr_applied "$f" "$id"
+  _rr_locked "$f" _rr_applied "$f" "$id" "${2:-}"
 }
 
 _rr_applied() {
@@ -189,18 +194,32 @@ _rr_applied() {
   elif ! awk -v id="$2" '$1 == "applied:" && $2 == id { f = 1 } END { exit !f }' "$1"; then
     echo "ignored: $2 not answered" >&2; return 1
   fi
-  _rr_resolve "$1" "$2" || return 1
+  _rr_resolve "$1" "$2" "$3" || return 1
   echo "applied: $2"
 }
 
 # Drop the `Status: parked` line of <id>'s pending anchor, if it has one.
+# Given a rationale, write it in the anchor and list the anchor once in the
+# digest at the end of decisions.md:
+#   - <id> <title> — <answer> — #<issue>/D<n>
 _rr_resolve() {
-  local a="${1%/*}/${2##*/}.anchor" issue dn d
+  local a="${1%/*}/${2##*/}.anchor" issue dn d ans
   [ -s "$a" ] || return 0
   read -r issue dn < "$a"
   d="$(_rr_root)/.stenswf/$issue/decisions.md"
   [ -f "$d" ] || return 0
-  awk -v h="### $dn " '/^#/ { e = index($0, h) == 1 } !(e && /^- \*\*Status:\*\* parked/)' "$d" > "$d.tmp" && mv "$d.tmp" "$d"
+  ans=$(awk -v id="$2" '$1 == "applied:" && $2 == id { sub(/^applied: [^ ]+ ?/, ""); print }' "$1")
+  H="### $dn " W=${3//$'\n'/ } ID=$2 A=$ans REF="#$issue/$dn" awk '
+    /^#/ { e = index($0, ENVIRON["H"]) == 1
+           if (e) { t = substr($0, length(ENVIRON["H"]) + 1); t = substr(t, index(t, " ") + 1) } }
+    e && /^- \*\*Status:\*\* parked/ { next }
+    e && ENVIRON["W"] != "" && /^- \*\*Rationale:\*\* / { $0 = "- **Rationale:** " ENVIRON["W"] }
+    /^## Decided by coordinator/ { dig = 1 }
+    dig && index($0, "- " ENVIRON["ID"] " ") == 1 { listed = 1 }
+    { print }
+    END { if (ENVIRON["W"] == "" || listed) exit
+          if (!dig) { print ""; print "## Decided by coordinator"; print "" }
+          print "- " ENVIRON["ID"] " " t " — " ENVIRON["A"] " — " ENVIRON["REF"] }' "$d" > "$d.tmp" && mv "$d.tmp" "$d"
 }
 
 checkpoint_unapplied() {

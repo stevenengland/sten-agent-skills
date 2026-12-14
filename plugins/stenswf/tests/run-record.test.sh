@@ -123,6 +123,27 @@ rr checkpoint_answer "$C5" A >/dev/null; rr checkpoint_applied "$C5" >/dev/null
 assert_nomatch "applying the answer resolves its anchor" "$(between '^### D2 ' "$DEC" '^#')" "Status:"
 assert_match "and only its own" "$(between '^### D1 ' "$DEC" '^#')" "- **Status:** parked"
 
+# The question's first line is the anchor's title, whole (#86 K9). Given the
+# rationale, applying completes the anchor and lists it in the digest, once.
+LONG="Should the archive skip a closed issue whose heartbeat is fresh, or archive it anyway?"
+C6=$(rr checkpoint_open "$RUN" "$(printf '%s\nA: skip\nB: archive' "$LONG")" 77)
+assert_match "the title is the question's whole first line" "$(between '^### D3 ' "$DEC" '^#')" "### D3 — $LONG"
+rr checkpoint_answer "$C6" "A: skip" >/dev/null
+assert_eq "applying with a rationale reports it" "$(rr checkpoint_applied "$C6" "Coordinator: a live run may still need it.")" "applied: $C6"
+D3=$(between '^### D3 ' "$DEC" '^#')
+assert_match "and writes the rationale" "$D3" "- **Rationale:** Coordinator: a live run may still need it."
+assert_nomatch "in place of the open note" "$D3" "Open checkpoint"
+assert_nomatch "resolving it" "$D3" "Status:"
+DIG=$(awk '/^## Decided by coordinator/ { on = 1; next } on' "$DEC")
+assert_match "and lists it in the digest" "$DIG" "- $C6 $LONG — A: skip — #77/D3"
+rr checkpoint_applied "$C6" "Coordinator: again." >/dev/null
+assert_eq "once" "$(grep -c "^- $C6 " "$DEC")" "1"
+DEC2="$WORK/repo/.stenswf/78/decisions.md"
+C7=$(rr checkpoint_open "$RUN" "Keep it?" 78); rr checkpoint_answer "$C7" yes >/dev/null
+rr checkpoint_applied "$C7" "Human (via coordinator): keep it." >/dev/null
+assert_eq "a decisions.md without a digest gains one at its end" \
+  "$(tail -n3 "$DEC2")" "$(printf '## Decided by coordinator\n\n- %s Keep it? — yes — #78/D1' "$C7")"
+
 # --- default-deny replay of external actions ------------------------------------
 # A worker records an answer's external action (type, stable key, arguments)
 # with the answer, then acts through its handler. A replacement worker replays
