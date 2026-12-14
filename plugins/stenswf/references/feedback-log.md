@@ -48,19 +48,8 @@ See [../scripts/log-issue.sh](../scripts/log-issue.sh).
 
 ## Boundary ping (user-facing)
 
-At workflow-skill exit (`ship`, `ship-light`, `apply`), count entries
-written in this run and emit one line to stdout:
-
-```bash
-N=$(wc -l < ".stenswf/_feedback/$(date -u +%F).jsonl" 2>/dev/null || echo 0)
-SESSION_N=$((N - SESSION_START_N))
-if [ "$SESSION_N" -gt 0 ]; then
-  echo "stenswf: $SESSION_N workflow issues reported this session — see .stenswf/_feedback/"
-fi
-```
-
-`SESSION_START_N` is captured at skill entry. No details in the ping —
-just the count and the pointer.
+At workflow-skill exit, one line with the count of this session's entries:
+[feedback-session.md](feedback-session.md#at-session-exit-boundary-ping).
 
 ## Who must log
 

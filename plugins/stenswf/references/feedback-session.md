@@ -6,11 +6,10 @@ emit a boundary ping on exit. See
 
 ## At session start (capture baseline)
 
+As the skill's first step, note the start time; the exit ping needs it:
+
 ```bash
-FB_LOG=".stenswf/_feedback/$(date -u +%F).jsonl"
-mkdir -p "$(dirname "$FB_LOG")"
-SESSION_START_N=$(wc -l < "$FB_LOG" 2>/dev/null || echo 0)
-export SESSION_START_N
+date -u +%FT%TZ   # keep the printed value as FB_SINCE
 ```
 
 ## During the session (logging)
@@ -27,10 +26,11 @@ Categories: `contract_violation`, `ambiguous_instruction`,
 ## At session exit (boundary ping)
 
 ```bash
-FB_LOG=".stenswf/_feedback/$(date -u +%F).jsonl"
-N=$(wc -l < "$FB_LOG" 2>/dev/null || echo 0)
-SESSION_N=$((N - ${SESSION_START_N:-0}))
-if [ "$SESSION_N" -gt 0 ]; then
-  echo "stenswf: $SESSION_N workflow issues reported this session — see .stenswf/_feedback/"
-fi
+STENSWF_SKILL=<skill-name> STENSWF_ISSUE=$ARGUMENTS \
+  bash ../../scripts/log-issue.sh --ping "<FB_SINCE>"
 ```
+
+It prints one line when this skill logged entries for this issue since
+`FB_SINCE`, and nothing otherwise. The day log is shared with every
+session in the checkout, a peer loop's included, so never count its lines.
+Print the line as is: no details, just the count and the pointer.
