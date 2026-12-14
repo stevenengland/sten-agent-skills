@@ -4,6 +4,9 @@ A manual acceptance tool: a fake GitHub, a local bare "remote" and a clone,
 for running the stenswf skills end to end without touching real GitHub. It
 is not a per-commit test, and nothing here is picked up as a suite.
 
+To run the workflow on it (briefs, owner, relay, coordinator, capture,
+acceptance and audit), follow [run-kit/RUNBOOK.md](run-kit/RUNBOOK.md).
+
 ## Setup
 
 ```bash
@@ -181,7 +184,9 @@ It needs the shim installed for `$IT`, and it writes only to throwaway
 copies under `$IT/.selftest`, which it removes when everything passes. It
 checks routing, refusals, the lock under parallel writers, git isolation,
 `merge.sh`, `capture.sh` with `reset.sh`, failure injection, `fixtures.sh`,
-and every skill `gh` form from the gap check.
+every skill `gh` form from the gap check, and the run kit's `render.sh` and
+`stallwatch.sh` (read from the source repo; the kit is not copied into `$IT`,
+so workers never see the owner's sheet or the runbook).
 
 ## Teardown
 

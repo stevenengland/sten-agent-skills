@@ -144,7 +144,10 @@ Dev-only. Not packaged for end users.
   acceptance fixtures (`fixtures.sh`). Not a per-commit test and not part of
   the bash suite: build it with `setup.sh <dir>` and check it with its own
   `selftest.sh`. [`harness/GAP-CHECK.md`](harness/GAP-CHECK.md) maps the
-  skills' `gh` calls to the fake.
+  skills' `gh` calls to the fake;
+  [`harness/run-kit/RUNBOOK.md`](harness/run-kit/RUNBOOK.md) runs the
+  workflow on it (worker, relay and owner briefs, stall watch, acceptance
+  and audit prompts).
 - [`fixtures/`](fixtures/) — hand-authored issue bodies exercising the
   front-matter parser (`references/extractors.md`) and the
   route-selection gates in `plan-light`, `ship-light`, `plan`,
