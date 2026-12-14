@@ -252,7 +252,10 @@ heavy, leading with your recommendation.
 - [ ] Show the `Decided without asking` digest from the lens pass; a vetoed
       line becomes an interview question.
 - [ ] Get user approval on the plan — a separate checkpoint, even when no
-      question needed the user. Shape the task split per the template's
+      question needed the user. Ask one question: does the plan deliver the
+      slice (the behaviors to test, each AC's task)? Show the digest and the
+      task split beneath it for veto; do not ask about settled items one by
+      one. Shape the task split per the template's
       [AC mapping](../../references/plan-task-template.md) before you show
       it; if Phase 2 or the self-review changes the approved tasks or their
       ACs, ask for approval again. Unattended, it parks with the digest
