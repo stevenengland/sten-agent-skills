@@ -102,6 +102,14 @@ Then review only `<last-reviewed-sha>..$HEAD_SHA` (delta scope; the first
 pass starts at the merge-base, so changes merged into the base stay out:
 `pr_merge_base "$(jq -r .base <<<"$CTX")" "$HEAD_SHA"`). Reading fetched objects
 needs no checkout, so this stays read-only against the working tree.
+To run the suites at the reviewed head, use a temporary detached worktree
+and never the checkout `apply-loop` writes in:
+
+```bash
+T=$(mktemp -d) && git worktree add --quiet --detach "$T" "$HEAD_SHA"
+( cd "$T" && <the repo's test command> )
+git worktree remove --force "$T"
+```
 Cache `last_reviewed_sha` in `$STATE` — a cache, not the record: the PR is
 the authority, and this pass must be correct with `$STATE` deleted.
 
