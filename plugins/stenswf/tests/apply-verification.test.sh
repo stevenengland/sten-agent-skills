@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+. "$HERE/lib/sandbox.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 REF="references/review-finding-validation.md"
 

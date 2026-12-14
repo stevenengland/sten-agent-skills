@@ -15,6 +15,7 @@
 set -uo pipefail
 
 HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+. "$HERE/lib/sandbox.sh"
 ROOT=$(CDPATH= cd -- "$HERE/.." && pwd)
 REPO_ROOT=$(CDPATH= cd -- "$ROOT/../.." && pwd)
 PRBODY="$ROOT/skills/visual-pr/scripts/pr-body.sh"

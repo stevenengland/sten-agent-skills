@@ -17,6 +17,7 @@
 set -uo pipefail
 
 HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+. "$HERE/lib/sandbox.sh"
 SCRIPT="$HERE/../scripts/publish-decisions.sh"
 
 PASS=0

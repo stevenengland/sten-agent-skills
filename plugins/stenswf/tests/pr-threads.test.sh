@@ -13,6 +13,7 @@
 set -uo pipefail
 
 HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+. "$HERE/lib/sandbox.sh"
 SCRIPTS="$HERE/../scripts"
 
 # shellcheck source=../scripts/extractors.sh

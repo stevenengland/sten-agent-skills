@@ -11,6 +11,7 @@
 set -uo pipefail
 
 HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+. "$HERE/lib/sandbox.sh"
 . "$HERE/lib/assert.sh"
 SCRIPT="$HERE/../scripts/base-ref.sh"
 

@@ -121,6 +121,10 @@ Dev-only. Not packaged for end users.
   check for subagent tiers: the shared reference's rules and the tier link at
   each dispatch point. Whether callers pick sensible tiers, and whether
   quality holds at lower tiers, needs a live run.
+- [`feedback-isolation.test.sh`](feedback-isolation.test.sh) — no suite
+  writes into the repo's real `.stenswf/_feedback`, even with `STENSWF_*`
+  exported: every suite sources `lib/sandbox.sh`, which reruns it from a
+  throwaway repo. Also: no `.stenswf/` directory under `plugins/`.
 - Behavior-change classifier and tdd scope — no shell test. The classifier
   (`references/behavior-change-signal.md`) and the tdd `## Scope` and
   `## Anti-Pattern: Ceremony tests` sections change agent decisions, so
@@ -163,6 +167,7 @@ bash plugins/stenswf/tests/deepening-trigger.test.sh
 bash plugins/stenswf/tests/codebase-design.test.sh
 bash plugins/stenswf/tests/interview-lenses.test.sh
 bash plugins/stenswf/tests/subagent-tiers.test.sh
+bash plugins/stenswf/tests/feedback-isolation.test.sh
 ```
 
 The GitHub-facing suites inject a fake `gh` on `PATH` rather than calling
