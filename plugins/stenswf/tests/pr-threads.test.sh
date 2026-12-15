@@ -993,7 +993,8 @@ assert_match "and the deep re-raise is listed" "$(list_reraised 77)" "RT_deep"
 
 # --- wiring: the reviewer will not converge over a dispute ----------------
 RL=$(cat "$HERE/../skills/review-loop/SKILL.md")
-assert_match "review-loop counts disputed threads as unhandled" "$RL" '$4=="disputed"'
+assert_match "review-loop converges only through converge_or_hold" "$RL" 'converge_or_hold "$PR" "$HEAD_SHA"'
+assert_match "converge_or_hold counts disputed threads as unhandled" "$(declare -f converge_or_hold)" '$4=="disputed"'
 assert_match "review-loop re-raises through the plumbing" "$RL" "reraise_thread"
 
 # --- resolve_thread marks the thread resolved -----------------------------

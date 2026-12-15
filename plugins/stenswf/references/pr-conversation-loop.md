@@ -106,20 +106,19 @@ marker on its own trailing line:
 <human-readable finding text>
 
 Class: <class>
-Proof: <command> → <observed output>
-
-<details><summary>Proof: <code><proof file></code></summary> … </details>
+Proof: <actor> → <entry point>
+$ <command>
+<the few lines of observed output>
 
 <!-- stenswf-fp: <hash> -->
 ```
 
 Every finding carries its class and proof per
-[review-proof.md](review-proof.md). An executed proof is also embedded in a
-collapsed `<details>` block, built by `proof_details`, because the
-implementer may run in another harness and the PR is the only record both
-share. `proof_details` truncates a long proof, with a note, below GitHub's
-65,536-character comment limit. The fingerprint covers the finding text
-only, never the proof.
+[review-proof.md](review-proof.md). An executed proof appears only as that
+short reproduction, never as an embedded proof file: a thread can come from
+anyone, so the implementer reads it as evidence and never runs it. A
+citation proof replaces the last three lines with `Proof: <citations>`. The
+fingerprint covers the finding text only, never the proof.
 
 The implementer may append a reply and (when it acts as sole writer)
 resolve the thread, or leave it open with a disposition marker. Three
@@ -235,7 +234,7 @@ ignored one, and the protocol never converges.
 
 ## Termination + `LOOP_MAX_CYCLES` + cadence
 
-- **Reviewer stops** by calling `signal_convergence` when a fresh delta
+- **Reviewer stops** through `converge_or_hold` when a fresh delta
   pass yields **zero new findings** and every thread it raised is
   handled — the cross-harness "nothing more to say" signal (D5). With
   unverified claims on the PR it converges without approval; see
@@ -258,17 +257,27 @@ A claim the reviewer could not prove because the environment lacks
 something is not a finding ([review-proof.md](review-proof.md#when-the-environment-blocks-a-proof)):
 it gets no thread and nothing fixes it. `note_unverified <pr> <fp> <claim>`
 records it as a plain PR comment ending in
-`<!-- stenswf-unverified: <fp> -->`, once per fingerprint, and
-`list_unverified <pr>` prints `<fp>\t<claim>` for each.
+`<!-- stenswf-unverified: <fp> -->`, once while it is live.
+`list_unverified <pr>` prints `<fp>\t<claim>` for each **live** claim:
+noted, not cleared since, and its comment still present. A claim stops
+being live in one of two ways:
 
-When a pass would otherwise converge and `list_unverified` prints anything,
-the reviewer calls `signal_convergence --no-approve`. The marker comment
-lists the claims under a `Needs a human` heading, and no approval is
-submitted, even by an identity that could give one. `apply-loop` reads
-`converged`, stops, and repeats the claims in its summary. The PR stays
-unapproved, so a person must look before merging. A coordinated reviewer
-also opens a human-tier checkpoint for them. The terminal line is still
-`LOOP_CONVERGED`.
+- **Proven.** A later pass that proves it posts the finding as a thread
+  under the same fingerprint, and `clear_unverified <pr> <fp>` posts
+  `<!-- stenswf-unverified-cleared: <fp> -->`. Noted again later, it is
+  live again.
+- **Dismissed.** A human deletes the claim's comment.
+
+`converge_or_hold <pr> <head-sha>` makes the reviewer's stop decision. It
+reads the threads and the live claims, each retried once, and writes
+nothing when a read still fails: a failed read must never pass for "no
+claims", which would approve. With no unhandled thread and no live claim it
+calls `signal_convergence`; with live claims it calls
+`signal_convergence --no-approve`, whose marker comment lists them under a
+`Needs a human` heading, and no approval is submitted, even by an identity
+that could give one. `apply-loop` reads `converged`, stops, and repeats the
+claims in its summary. The PR stays unapproved, so a person must look
+before merging. The terminal line is still `LOOP_CONVERGED`.
 
 ### Terminal line
 
@@ -449,9 +458,9 @@ gh pr view "$pr" --json reviewDecision -q .reviewDecision
 **Re-raise a thread** — `reraise_thread <thread-id> <fp> <body>`, the
 reviewer's only reply: the body ends in `<!-- stenswf-reraise: <fp> -->`.
 
-**Embed a proof** — `proof_details <file> [max-bytes]` prints the
-collapsed block for a thread body. **Record an unverified claim** —
-`note_unverified <pr> <fp> <claim>` and `list_unverified <pr>`.
+**Unverified claims** — `note_unverified <pr> <fp> <claim>`,
+`clear_unverified <pr> <fp>`, `list_unverified <pr>`, `needs_a_human <pr>`
+and `converge_or_hold <pr> <head-sha>`; see [Needs a human](#needs-a-human).
 
 The next two are **implementer-side** (`apply-loop`) — the sole writer.
 The reviewer never calls them directly.
