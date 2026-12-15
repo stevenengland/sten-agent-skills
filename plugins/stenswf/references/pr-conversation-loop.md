@@ -264,8 +264,10 @@ being live in one of two ways:
 
 - **Proven.** A later pass that proves it posts the finding as a thread
   under the same fingerprint, and `clear_unverified <pr> <fp>` posts
-  `<!-- stenswf-unverified-cleared: <fp> -->`. Noted again later, it is
-  live again.
+  `<!-- stenswf-unverified-cleared: <fp> -->`. It clears only when a thread
+  with that fingerprint exists on the PR, so a thread GitHub rejected never
+  clears a claim, and a pass that finds the thread already posted retries a
+  clearing an earlier pass missed. Noted again later, it is live again.
 - **Dismissed.** A human deletes the claim's comment.
 
 `converge_or_hold <pr> <head-sha>` makes the reviewer's stop decision. It

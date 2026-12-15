@@ -579,18 +579,25 @@ list_reraised() {
 }
 
 # Post a resolvable review thread on a PR line. The fingerprint marker is
-# appended to the body so a later pass can dedup by fingerprint.
+# appended to the body so a later pass can dedup by fingerprint. Prints the
+# new thread's id. Non-zero when GitHub rejects the mutation (a line it
+# cannot resolve, say) or answers without a thread id: a caller must never
+# treat a finding as posted when no thread exists.
 #   add_thread <pr> <path> <line> <fingerprint> <body>
 add_thread() {
-  local pr="$1" path="$2" line="$3" fp="$4" body="$5" pr_id
-  pr_id=$(_pr_node_id "$pr")
+  local pr="$1" path="$2" line="$3" fp="$4" body="$5" pr_id out id
+  pr_id=$(_pr_node_id "$pr") && [ -n "$pr_id" ] \
+    || { echo "add_thread: no node id for PR $pr" >&2; return 1; }
   local full="$body
 
 <!-- stenswf-fp: $fp -->"
-  gh api graphql \
+  out=$(gh api graphql \
     -f query='mutation($prId:ID!,$body:String!,$path:String!,$line:Int!){addPullRequestReviewThread(input:{pullRequestId:$prId,body:$body,path:$path,line:$line,subjectType:LINE}){thread{id}}}' \
-    -f prId="$pr_id" -f body="$full" -f path="$path" -F line="$line" \
-    | jq -r '.data.addPullRequestReviewThread.thread.id'
+    -f prId="$pr_id" -f body="$full" -f path="$path" -F line="$line") \
+    || { echo "add_thread: GitHub rejected the thread on $path:$line" >&2; return 1; }
+  id=$(printf '%s' "$out" | jq -r '.data.addPullRequestReviewThread.thread.id // empty' 2>/dev/null)
+  [ -n "$id" ] || { echo "add_thread: no thread id returned for $path:$line" >&2; return 1; }
+  printf '%s\n' "$id"
 }
 
 # Dispute a left-open disposition: reply with the evidence the implementer's
@@ -706,13 +713,19 @@ note_unverified() {
 
 # A later pass proved a recorded claim: it is now a finding thread, so the
 # note stops counting. Posts `<!-- stenswf-unverified-cleared: <fp> -->`
-# under the same fingerprint, only while the claim is live. Fails, posting
-# nothing, when the PR's comments cannot be read.
+# under the same fingerprint, only while the claim is live AND a review
+# thread with that fingerprint exists, so a thread GitHub rejected can never
+# release the hold on approval. A no-op otherwise, so a pass may call it
+# again for a thread an earlier pass posted but failed to clear. Fails,
+# posting nothing, when the PR's comments or threads cannot be read.
 #   clear_unverified <pr> <fingerprint>
 clear_unverified() {
-  local pr="$1" fp="$2" live
+  local pr="$1" fp="$2" live fps
   live=$(_read_or_fail list_unverified "$pr") || return 1
   printf '%s\n' "$live" | cut -f1 | grep -qxF "$fp" || return 0
+  # Only a thread that exists on the PR may release the hold on approval.
+  fps=$(_read_or_fail list_fingerprints "$pr") || return 1
+  printf '%s\n' "$fps" | grep -qxF "$fp" || return 0
   gh pr comment "$pr" --body "Proven on a later pass; now a finding thread.
 
 <!-- stenswf-unverified-cleared: $fp -->"

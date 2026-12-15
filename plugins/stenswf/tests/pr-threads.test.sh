@@ -217,6 +217,18 @@ case "\$1 \$2" in
     elif printf '%s' "\$args" | grep -q 'addPullRequestReviewThread'; then
       body=\$(param body "\$@")
       printf '%s' "\$body" > "\$POSTED"
+      # GitHub rejects a line it cannot resolve: gh prints a null thread and
+      # exits 1. add-thread-null answers a null thread with exit 0.
+      if [ -f "\$WORK/add-thread-rejects" ]; then
+        echo '{"data":{"addPullRequestReviewThread":null},"errors":[{"message":"Line could not be resolved"}]}'
+        echo "GraphQL: Line could not be resolved" >&2; exit 1
+      elif [ -f "\$WORK/add-thread-null" ]; then
+        echo '{"data":{"addPullRequestReviewThread":null}}'; exit 0
+      fi
+      if [ -f "\$WORK/record-threads" ]; then              # the thread now exists
+        jq --arg b "\$body" '. + [{"id":"RT_new","isResolved":false,"author":"reviewer-bot","body":\$b,"replies":[]}]' \\
+          "\$THREADS" > "\$THREADS.t" && mv "\$THREADS.t" "\$THREADS"
+      fi
       echo '{"data":{"addPullRequestReviewThread":{"thread":{"id":"RT_new"}}}}'
     elif printf '%s' "\$args" | grep -q 'node(id:'; then
       # One thread's full comment list, two per page. Reached only for a
@@ -426,6 +438,16 @@ printf 'REVIEW_REQUIRED' > "$STATE"; : > "$PRCOMMENTS"
 # deleting its comment. Either way it stops withholding approval.
 CLAIM="Unverified (environment): stale read under failover — needs a replica set"
 : > "$PRCOMMENTS"
+note_unverified 77 "fedcba654321" "Unverified (environment): cache race — needs two nodes"
+clear_unverified 77 "fedcba654321"
+assert_eq "clear_unverified keeps a claim no thread on the PR carries" \
+  "$(list_unverified 77 | cut -f1)" "fedcba654321"
+: > "$PRCOMMENTS"
+# From here on the PR carries the (already resolved) finding thread that
+# proved abc123def456, so clearing that claim is allowed.
+jq '. + [{"id":"RT_proved","isResolved":true,"author":"reviewer-bot",
+          "body":"proven stale read\n\n<!-- stenswf-fp: abc123def456 -->","replies":[]}]' \
+  "$THREADS" > "$THREADS.t" && mv "$THREADS.t" "$THREADS"
 note_unverified 77 "abc123def456" "$CLAIM"
 clear_unverified 77 "abc123def456"
 assert_match "clear_unverified posts the cleared marker under the same fingerprint" \
@@ -496,6 +518,44 @@ clear_unverified 77 "abc123def456"; : > "$WORK/review-calls"
 OUT=$(converge_or_hold 77 "sha-base"); RC=$?
 assert_eq "once the only claim is cleared it approves" "$OUT/$RC" "approved-route/0"
 assert_match "the approval is submitted" "$(cat "$WORK/review-calls")" "--approve"
+
+# A thread GitHub rejects must not clear the claim it was meant to prove.
+# Zero open threads, one live claim, distinct identities: the documented
+# post-then-clear sequence keeps the claim live and the PR unapproved.
+REJ="Unverified (environment): lost write on failover — needs a replica set"
+for mode in add-thread-rejects add-thread-null; do
+  reset_converge
+  note_unverified 77 "0badf00d0001" "$REJ"
+  touch "$WORK/$mode"
+  TID=$(add_thread 77 "src/store.js" 12 "0badf00d0001" "lost write on failover" 2>/dev/null); RC=$?
+  rm -f "$WORK/$mode"
+  assert_eq "$mode: add_thread fails" "$RC" "1"
+  assert_eq "$mode: add_thread prints no thread id" "$TID" ""
+  clear_unverified 77 "0badf00d0001"
+  assert_eq "$mode: a clear without a thread leaves the claim live" \
+    "$(list_unverified 77 | cut -f1)" "0badf00d0001"
+  OUT=$(converge_or_hold 77 "sha-base"); RC=$?
+  assert_eq "$mode: the next zero-finding pass holds for a human" "$OUT/$RC" "needs-human 1/0"
+  assert_nomatch "$mode: and submits no approval" "$(cat "$WORK/review-calls")" "--approve"
+done
+
+# Posted, but the clear was lost (a crash, a failed read): the next pass finds
+# the fingerprint already on the PR and retries the clear before it skips.
+reset_converge
+note_unverified 77 "0badf00d0002" "$REJ"
+touch "$WORK/record-threads"
+TID=$(add_thread 77 "src/store.js" 12 "0badf00d0002" "lost write on failover"); RC=$?
+rm -f "$WORK/record-threads"
+assert_eq "a posted thread returns its id" "$RC/$TID" "0/RT_new"
+assert_eq "the claim stays live until it is cleared" "$(list_unverified 77 | cut -f1)" "0badf00d0002"
+assert_match "the fingerprint is on the PR, so the next pass skips the finding" \
+  "$(list_fingerprints 77)" "0badf00d0002"
+clear_unverified 77 "0badf00d0002"
+assert_eq "the next pass's retried clear releases the claim" "$(list_unverified 77)" ""
+jq 'map(.isResolved = true)' "$THREADS" > "$THREADS.t" && mv "$THREADS.t" "$THREADS"   # implementer fixed it
+: > "$WORK/review-calls"
+OUT=$(converge_or_hold 77 "sha-base"); RC=$?
+assert_eq "then the loop converges on the approval route" "$OUT/$RC" "approved-route/0"
 
 reset_converge
 cp "$WORK/threads.saved" "$THREADS"
@@ -995,6 +1055,13 @@ assert_match "and the deep re-raise is listed" "$(list_reraised 77)" "RT_deep"
 RL=$(cat "$HERE/../skills/review-loop/SKILL.md")
 assert_match "review-loop converges only through converge_or_hold" "$RL" 'converge_or_hold "$PR" "$HEAD_SHA"'
 assert_match "converge_or_hold counts disputed threads as unhandled" "$(declare -f converge_or_hold)" '$4=="disputed"'
+assert_match "review-loop stops when add_thread fails, before any clear" "$RL" \
+  '|| <stop: the thread was not posted, so its claim stays live'
+assert_match "review-loop retries the clear for a thread already on the PR" "$RL" \
+  'Before skipping, run
+   `clear_unverified "$PR" "$fp"'
+assert_match "clear_unverified checks for a thread carrying the fingerprint" \
+  "$(declare -f clear_unverified)" 'list_fingerprints'
 assert_match "review-loop re-raises through the plumbing" "$RL" "reraise_thread"
 
 # --- resolve_thread marks the thread resolved -----------------------------

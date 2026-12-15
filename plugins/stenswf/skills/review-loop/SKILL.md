@@ -135,7 +135,10 @@ instead of the index. For each finding it produces:
 2. Skip the finding if `fp` already appears in `list_fingerprints $PR`.
    That set spans **resolved** threads too, so a finding the implementer
    has already fixed and closed stays deduped rather than being posted
-   afresh the next time the delta touches that code.
+   afresh the next time the delta touches that code. Before skipping, run
+   `clear_unverified "$PR" "$fp" || <stop: report the failed read, no terminal line>`:
+   it clears a claim an earlier pass posted the thread for but failed to clear,
+   and does nothing otherwise.
 3. Otherwise post it with its class and proof. An executed proof stays in
    `.stenswf/$ISSUE/pr-$PR/proofs/$fp.<ext>`; the thread carries only a
    short reproduction, never the file:
@@ -146,9 +149,16 @@ instead of the index. For each finding it produces:
    Class: <class>
    Proof: <actor> → <entry point>
    $ <command>
-   <the few lines of observed output>"
-   clear_unverified "$PR" "$fp"   # no-op unless this finding proves a recorded claim
+   <the few lines of observed output>" >/dev/null \
+     || <stop: the thread was not posted, so its claim stays live; report it, no terminal line>
+   clear_unverified "$PR" "$fp" \
+     || <stop: report the failed read, no terminal line; the next pass retries the clearing>
    ```
+
+   `add_thread` fails when GitHub rejects the thread or returns no thread id.
+   `clear_unverified` clears only a live claim whose fingerprint a thread on
+   the PR carries, so nothing but a posted finding releases the hold on
+   approval.
 
    A finding without an executed proof puts its citations in `Proof:`. The
    fingerprint covers the message only, never the proof.
