@@ -221,7 +221,10 @@ Dispatch ONE `Explore` subagent (thoroughness: medium, ≤300 words), starting
 at `standard/medium` per [subagent-tiers.md](../../references/subagent-tiers.md)
 when the report gives a directly observable anchor (repro steps, a failing
 command, an error message or a stack trace);
-without one, reproduction is diagnosis and starts at `strong/medium`:
+without one, reproduction is diagnosis and starts at `strong/medium`.
+Every Phase 2 attempt — bounded, unbounded and the `strong` recheck — is role
+`triage-repro`, each at its own starting tier; `triage-root-cause` is Phase 3
+only ([Overrides](../../references/subagent-tiers.md#overrides)):
 
 > Read GitHub issue #$ARGUMENTS body and comments at
 > `/tmp/triage-$ARGUMENTS.json` and `/tmp/triage-$ARGUMENTS-comments.md`. Attempt to identify the failing code
@@ -272,7 +275,8 @@ Per
 > The Phase 5 CONVERT path requires a root cause stated as a
 > falsifiable claim with a cited origin and symptom site.
 
-Dispatch ONE `Explore` subagent (thoroughness: thorough, ≤500 words), starting
+Dispatch ONE `Explore` subagent (thoroughness: thorough, ≤500 words) as role
+`triage-root-cause`, starting
 at `strong/medium` per [subagent-tiers.md](../../references/subagent-tiers.md) — the
 root cause gates every fix:
 

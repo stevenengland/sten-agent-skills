@@ -76,8 +76,8 @@ question through the caller or another path that has an eligible pair.
 |---|---|---|
 | `explore` | Retrieval Explore (orientation, paths, conventions, targeted follow-ups) | `fast/medium` |
 | `explore-lookup` | Retrieval Explore, single lookup | `fast/low` |
-| `triage-repro` | Triage reproduction, bounded | `standard/medium` |
-| `triage-root-cause` | Triage root cause | `strong/medium` |
+| `triage-repro` | Triage reproduction, every Phase 2 attempt (unbounded and the `strong` recheck start at `strong/medium`) | `standard/medium` |
+| `triage-root-cause` | Triage root cause (Phase 3 only) | `strong/medium` |
 | `friction-scan` | Architecture friction scan | `strong/medium` |
 | `precedent-lens` | Precedent lens | `standard/medium` |
 | `design-lens` | Design lens | `strong/medium` |

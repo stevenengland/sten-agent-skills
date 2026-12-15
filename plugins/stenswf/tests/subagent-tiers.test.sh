@@ -117,8 +117,8 @@ while IFS='=' read -r id role tier; do
 done <<'ROWS'
 explore=Retrieval Explore (orientation, paths, conventions, targeted follow-ups)=fast/medium
 explore-lookup=Retrieval Explore, single lookup=fast/low
-triage-repro=Triage reproduction, bounded=standard/medium
-triage-root-cause=Triage root cause=strong/medium
+triage-repro=Triage reproduction, every Phase 2 attempt (unbounded and the `strong` recheck start at `strong/medium`)=standard/medium
+triage-root-cause=Triage root cause (Phase 3 only)=strong/medium
 friction-scan=Architecture friction scan=strong/medium
 precedent-lens=Precedent lens=standard/medium
 design-lens=Design lens=strong/medium
@@ -129,6 +129,15 @@ design-it-twice=Design-it-twice sub-agents=strong/medium
 task-implementer=Ship per-task implementers=standard/medium
 slice-e2e-worker=`slice-e2e` workers (`plan-light`, `ship-light`)=standard/medium
 ROWS
+# Triage role routing (#52): every Phase 2 attempt is triage-repro, so an
+# override of that role decides whether the strong recheck may run.
+TRIAGE_SKILL=$(cat "$ROOT/skills/triage-issue/SKILL.md")
+assert_match "triage Phase 2 attempts all use triage-repro" "$TRIAGE_SKILL" \
+  "Every Phase 2 attempt — bounded, unbounded and the \`strong\` recheck — is role"
+assert_match "triage-root-cause is Phase 3 only" "$TRIAGE_SKILL" \
+  "\`triage-repro\`, each at its own starting tier; \`triage-root-cause\` is Phase 3"
+assert_match "triage Phase 3 dispatch names triage-root-cause" "$TRIAGE_SKILL" \
+  "Dispatch ONE \`Explore\` subagent (thoroughness: thorough, ≤500 words) as role"
 # Role ids (#52): the first cell of every row of the Starting points tables.
 IDS=$(grep -oE '^[|] `[^`]+` [|]' <<<"$START" | sed 's/^| `//; s/` |$//')
 assert_eq "role ids are unique" "$(sort <<<"$IDS" | uniq -d)" ""
