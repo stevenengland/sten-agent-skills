@@ -173,7 +173,7 @@ UNATTENDED=$(between '^## Unattended runs' "$LENSES" '^## ')
 assert_match "unattended detection uses STENSWF_UNATTENDED" "$UNATTENDED" "STENSWF_UNATTENDED"
 assert_match "the PARK carries the research in the DECISION_NEEDED envelope" "$UNATTENDED" "DECISION_NEEDED"
 PARKED=$(between '^### The parked block' "$LENSES" '^###? ')
-for field in Decision Reversible Alternatives Recommendation; do
+for field in Decision Context Reversible Alternatives Recommendation; do
   assert_match "the parked block maps a verdict onto the envelope's $field" "$PARKED" "\`$field\`"
 done
 assert_match "the parked block keeps the verdicts as research" "$PARKED" "\`Research\`"

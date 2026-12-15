@@ -6,8 +6,10 @@ description: Interview the user relentlessly about a plan or design until every 
 ## Token Efficiency
 
 **Load and apply the `brevity` skill now, before the first question.**
-Keep interview questions, reasoning, and recommendations tight. Self-check
-every message against its rules before sending.
+Keep reasoning and recommendations tight. Keep interview questions tight in
+words but complete in facts, per
+[../../references/owner-questions.md](../../references/owner-questions.md).
+Self-check every message against its rules before sending.
 
 ---
 
@@ -20,7 +22,8 @@ dependencies between decisions one-by-one.
 instead.
 - Propose 2-3 different approaches with trade-offs.
 - When a branch is structural (flow, layout, ownership, interface), Load `show-me` and present the options as views.
-- Lead with your recommended option and explain why. Weigh options per
+- Lead the options with your recommended one, after the problem, and explain
+  why. Weigh options per
   [../../references/decision-weighting.md](../../references/decision-weighting.md)
   — prefer quality, simplicity, robustness, scalability, and maintainability
   over build cost.

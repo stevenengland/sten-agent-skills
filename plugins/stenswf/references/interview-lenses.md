@@ -376,12 +376,16 @@ wire format, unchanged, filled from the verified verdict:
 | Envelope field | Filled from |
 |---|---|
 | `Decision` | the question, in one sentence |
+| `Context` | what the owner needs to choose: the question's background and the fact that decides it |
 | `Reversible` | the verified `reversible` |
 | `Alternatives` | one line per option: `<option> — evidence: <…>; downsides: <…>` |
 | `Recommendation` | the verified recommendation, with its tiebreaker or the heavy trigger |
 
-A parked checkpoint fills the same fields from the caller's proposal. Below the
-envelopes, in the same tracker write, add the verified verdicts under a
+A parked checkpoint fills the same fields from the caller's proposal. The
+tracker write follows
+[PARK step 1](decision-escalation.md#park--heavy-decision-no-answer-obtainable):
+a plain write-up per question, then the envelopes folded. Inside the same
+`<details>`, below the envelopes, add the verified verdicts under a
 `Research` heading — the full option lines, `contradicts`, `also_solves`,
 `tiebreaker` and `uncertain`. An unattended run keeps verdicts nowhere else,
 so a resumed run asks from this block.

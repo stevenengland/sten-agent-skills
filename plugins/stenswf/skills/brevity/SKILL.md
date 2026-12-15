@@ -6,7 +6,7 @@ description: Plain-English brevity for internal reasoning and dialogue, preservi
 ## Activation
 
 Active from turn 1. Applies to every internal reasoning step, dialogue turn,
-interview question, subagent prompt, tool-use narration, and status update —
+subagent prompt, tool-use narration, and status update —
 **including the very first response and all "thinking" text.**
 
 No exceptions for "just this once".
@@ -15,7 +15,6 @@ No exceptions for "just this once".
 
 **Brief (this skill applies):**
 - Reasoning and chain-of-thought narration
-- Questions to the user
 - Subagent dispatch messages
 - Tool-call explanations and status updates
 - Progress reports mid-task
@@ -27,6 +26,11 @@ No exceptions for "just this once".
 - Review plans and CI_BLOCKER reports
 - Security warnings, destructive-action confirmations
 - Final user-facing explanations when the user explicitly asks "explain" / "why"
+
+**Questions to the owner** follow
+[owner-questions.md](../../references/owner-questions.md). The Rules below
+still apply inside them: no filler, hedges or pleasantries. Fewer words, not
+fewer concepts.
 
 ## Rules
 

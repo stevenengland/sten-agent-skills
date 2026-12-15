@@ -140,6 +140,14 @@ Dev-only. Not packaged for end users.
   check for subagent tiers: the shared reference's rules and the tier link at
   each dispatch point. Whether callers pick sensible tiers, and whether
   quality holds at lower tiers, needs a live run.
+- [`owner-questions.test.sh`](owner-questions.test.sh) — structural smoke
+  check for owner questions: the shared guide's sections and links, the link
+  to it at each site that words or relays a question, the `Context:` line in
+  `DECISION_NEEDED`, `brevity` no longer compressing questions, and every
+  other question site still loading `brevity`.
+
+  **Not covered — by design:** whether a question is actually clear to the
+  owner. That needs a live run.
 - [`feedback-isolation.test.sh`](feedback-isolation.test.sh) — no suite
   writes into the repo's real `.stenswf/_feedback`, even with `STENSWF_*`
   exported: every suite sources `lib/sandbox.sh`, which reruns it from a
@@ -195,6 +203,7 @@ bash plugins/stenswf/tests/show-me.test.sh
 bash plugins/stenswf/tests/visual-pr.test.sh
 bash plugins/stenswf/tests/strategic-programming.test.sh
 bash plugins/stenswf/tests/deliberation.test.sh
+bash plugins/stenswf/tests/owner-questions.test.sh
 bash plugins/stenswf/tests/issue-comments.test.sh
 bash plugins/stenswf/tests/deepening-trigger.test.sh
 bash plugins/stenswf/tests/codebase-design.test.sh
