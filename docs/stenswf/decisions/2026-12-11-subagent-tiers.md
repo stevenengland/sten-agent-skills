@@ -36,8 +36,10 @@ This record keeps only why.
   session preference, not a plugin need, and starved deep research, hard
   review and failing diagnosis. Never above the caller remains the cost
   control.
-- **A per-user tier ceiling override now.** The starting points already meet
-  the logged cap; one may be added later as a lower-only setting outside the repo.
+- ~~**A per-user tier ceiling override now.** The starting points already meet
+  the logged cap; one may be added later as a lower-only setting outside the repo.~~
+  Superseded by [2026-12-15-tier-overrides.md](2026-12-15-tier-overrides.md):
+  per-role overrides, in both directions, from #52.
 
 ## Open question
 

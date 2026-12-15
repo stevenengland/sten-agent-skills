@@ -58,7 +58,7 @@ assert_eq "sourcing defines stenswf_config" \
 # --- Invalid input -------------------------------------------------------------
 ERR=$(cfg noSuchKey 2>&1); RC=$?
 assert_eq "an unknown key exits non-zero" "$RC" "1"
-assert_match "an unknown key names the allowed keys" "$ERR" "publishPrBody publishIssueComment publishTrailers idLabels ciMode baseRef prScope"
+assert_match "an unknown key names the allowed keys" "$ERR" "publishPrBody publishIssueComment publishTrailers idLabels ciMode baseRef prScope tiers"
 
 ERR=$(STENSWF_CI_MODE=foo cfg ciMode 2>&1); RC=$?
 assert_eq "ciMode=foo exits non-zero" "$RC" "1"
@@ -80,6 +80,21 @@ for kv in publishPrBody:PUBLISH_PR_BODY publishIssueComment:PUBLISH_ISSUE_COMMEN
   ( export "STENSWF_${kv#*:}=$v"; cfg "${kv%%:*}" ) >/dev/null 2>&1
   assert_eq "${kv%%:*}='$v' exits non-zero" "$?" "1"
 done
+
+# --- tiers: only the ordered reader, never a collapsed value ----------------
+: > "$GIT_CONFIG_GLOBAL"; git init -q "$WORK/t"
+src() { ( cd "$WORK/t" && . "$SCRIPT" && stenswf_config_sources tiers ); }
+T=$(printf '\t')
+assert_eq "no source set: the reader prints nothing" "$(src)" ""
+git config --global stenswf.tiers '*=standard/medium'
+git -C "$WORK/t" config stenswf.tiers 'thermo-reviewer=strong/high'
+assert_eq "every source in order, labelled" "$(STENSWF_TIERS='plan=fast/low' src)" \
+  "env${T}plan=fast/low"$'\n'"git local${T}thermo-reviewer=strong/high"$'\n'"git global${T}*=standard/medium"
+git -C "$WORK/t" config stenswf.tiers ''
+assert_eq "empty sources are omitted" "$(STENSWF_TIERS= src)" "git global${T}*=standard/medium"
+ERR=$( cd "$WORK/t" && STENSWF_TIERS='plan=fast/low' bash "$SCRIPT" tiers 2>&1 ); RC=$?
+assert_eq "stenswf_config tiers refuses" "$RC" "1"
+assert_match "the refusal names the reader" "$ERR" "stenswf_config_sources tiers"
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

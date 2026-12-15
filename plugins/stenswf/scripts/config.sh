@@ -4,9 +4,10 @@
 #
 # Precedence: STENSWF_<UPPER_SNAKE> env (non-empty), the clone's git config,
 # the global git config, then a default that reproduces today's behaviour.
-# Unknown keys and invalid values exit 1 and name what is allowed.
+# Unknown keys and invalid values exit 1 and name what is allowed. `tiers`
+# resolves per entry, so only `stenswf_config_sources tiers` reads it.
 
-STENSWF_CONFIG_KEYS="publishPrBody publishIssueComment publishTrailers idLabels ciMode baseRef prScope"
+STENSWF_CONFIG_KEYS="publishPrBody publishIssueComment publishTrailers idLabels ciMode baseRef prScope tiers"
 
 stenswf_config() {
   local key="${1:-}" def allowed env val
@@ -16,6 +17,7 @@ stenswf_config() {
     ciMode)  def=watch; allowed="watch final-only skip" ;;
     prScope) def=slice; allowed="slice prd" ;;
     baseRef) def="";    allowed="" ;;
+    tiers)   echo "stenswf_config: read tiers with stenswf_config_sources tiers" >&2; return 1 ;;
     *) echo "stenswf_config: unknown key '$key'; allowed keys: $STENSWF_CONFIG_KEYS" >&2
        return 1 ;;
   esac
@@ -33,6 +35,15 @@ stenswf_config() {
     return 1
   fi
   printf '%s\n' "$val"
+}
+
+# Each non-empty source of <key> as `<label>\t<value>`, highest first.
+stenswf_config_sources() {
+  local env="STENSWF_$(printf '%s' "$1" | sed 's/\([A-Z]\)/_\1/g' | tr '[:lower:]' '[:upper:]')" v
+  [ -z "${!env:-}" ] || printf 'env\t%s\n' "${!env}"
+  v=$(git config --local --get "stenswf.$1" 2>/dev/null) && [ -n "$v" ] && printf 'git local\t%s\n' "$v"
+  v=$(git config --global --get "stenswf.$1" 2>/dev/null) && [ -n "$v" ] && printf 'git global\t%s\n' "$v"
+  return 0
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then

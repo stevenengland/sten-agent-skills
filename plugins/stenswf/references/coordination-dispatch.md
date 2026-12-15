@@ -22,7 +22,8 @@ this at a request site.
    with only that path, your return's summary line if it has one, and at most
    five bullets." It names each skill to load by its absolute SKILL.md path
    (`<PLUGIN>/skills/<name>/SKILL.md`, beside the worker's own), never by
-   name. `model` is free text, from the run's policy.
+   name. Announce each item's `role` and `tier` per
+   [subagent-tiers.md](subagent-tiers.md#announce).
 3. Emit one request for all of the site's items and end the turn.
 4. On resume, wait for all: `dispatch_pending "$DIR"` prints nothing and
    exits zero once every item has an `.out.md` or a `.failed` (a missing or

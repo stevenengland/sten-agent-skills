@@ -43,7 +43,7 @@ assert_match "the offset names the lens contract's re-verification" "$CLASS" "(i
 assert_match "nothing offsets diagnosis or design judgment" "$CLASS" "Nothing offsets diagnosis or design judgment"
 assert_match "a bounded reproduction is defined" "$CLASS" "A bounded reproduction follows a directly observable anchor"
 assert_match "a tentative negative gets a strong check" "$CLASS" \
-  "A tentative negative from a \`standard\` worker gets a \`strong\` check"
+  "A tentative negative from a worker below \`strong\`"
 EFFORT=$(between '^## Effort' "$TIERS" '^## ')
 for e in low medium high; do
   assert_match "effort $e is defined" "$EFFORT" "- \`$e\` —"
@@ -99,26 +99,49 @@ assert_match "over the rails: the exact BLOCKED outcome" "$OVER" \
   "BLOCKED: tier — <role> needs <class>/<effort>; caller runs <class>/<effort>"
 assert_match "over the rails: never dispatch below the need" "$OVER" "Never dispatch below the need."
 ANNOUNCE=$(between '^## Announce' "$TIERS" '^## ')
-assert_match "the requested announce line" "$ANNOUNCE" "Tier: <class>/<effort> — <one-clause reason>"
+assert_match "the requested announce line" "$ANNOUNCE" "Tier: <class>/<effort> — <role>, <source> — <one-clause reason>"
 assert_match "the fallback announce line" "$ANNOUNCE" \
   "Tier: <requested> → <effective> (harness fallback) — <reason>"
 
 # --- 4. Per-role starting points (AC3) ---------------------------------------
+# POSIX word edges: \b is a GNU extension.
+B='(^|[^[:alnum:]_])' E='([^[:alnum:]_]|$)'
+VENDOR="${B}(haiku|sonnet|opus)${E}"
 START=$(between '^## Starting points' "$TIERS" '^## ')
-while IFS='=' read -r role tier; do
-  assert_match "starting point: $role at $tier" "$START" "| $role | \`$tier\` |"
-done <<'EOF'
-Retrieval Explore (orientation, paths, conventions, targeted follow-ups)=fast/medium
-Retrieval Explore, single lookup=fast/low
-Triage reproduction, bounded=standard/medium
-Triage root cause=strong/medium
-Architecture friction scan=strong/medium
-Precedent lens=standard/medium
-Design and Strategy lenses=strong/medium
-Thermo and deepening reviewers=strong/medium
-Design-it-twice sub-agents=strong/medium
-Ship per-task implementers and `slice-e2e` workers=standard/medium
-EOF
+IDS=$(grep -oE '^[|] `[a-z0-9-]+` [|]' <<<"$START" | sed 's/^| `//; s/` |$//')
+while IFS='=' read -r id tier; do
+  assert_match "role $id starts at $tier" "$(grep "^| \`$id\` |" <<<"$START")" "| \`$tier\` |"
+done <<'ROWS'
+explore=fast/medium
+explore-lookup=fast/low
+triage-repro=standard/medium
+triage-root-cause=strong/medium
+friction-scan=strong/medium
+precedent-lens=standard/medium
+design-lens=strong/medium
+strategy-lens=strong/medium
+thermo-reviewer=strong/medium
+deepening-reviewer=strong/medium
+design-it-twice=strong/medium
+task-implementer=standard/medium
+slice-e2e-worker=standard/medium
+ROWS
+assert_eq "role ids are unique" "$(sort <<<"$IDS" | uniq -d)" ""
+assert_eq "role ids are kebab-case" "$(grep -vE '^[a-z][a-z0-9]*(-[a-z0-9]+)*$' <<<"$IDS")" ""
+for id in $IDS; do
+  [ -d "$ROOT/skills/$id" ] && fail "role id $id is not a skill name" || ok "role id $id is not a skill name"
+done
+# Worker roles live only in the README routing table, one valid tier per row.
+ROUTING=$(between '^### Recommended tier routing' "$ROOT/README.md" '^### ')
+for sk in $(grep -oE '^[|] `/stenswf:[a-z0-9-]+`' <<<"$ROUTING" | sed 's/^| `\/stenswf://; s/`$//'); do
+  rt=$(cell "\`/stenswf:$sk\`" 1 <<<"$ROUTING")
+  [[ "$rt" =~ ^\`(fast|standard|strong)/(low|medium|high)\`$ ]] || [ "$sk" = slice-e2e ] \
+    && ok "routing row $sk has a valid tier" || fail "routing row $sk has a valid tier: $rt"
+done
+for sk in review-loop apply-loop; do
+  assert_match "routing table has $sk" "$ROUTING" "| \`/stenswf:$sk\` |"
+done
+assert_nomatch "the reference keeps no worker table" "$START" "| \`plan\` |"
 assert_nomatch "no single hardest-question rule for a lens" "$START" "hardest question routed to it"
 assert_match "a batch takes class and effort per question" "$START" \
   "minimum class and minimum effort separately"
@@ -140,9 +163,6 @@ for rule in "**Reversible** —" "A tiebreaker exists" "BOTH hold" "two-way door
 done
 
 # --- 6. Vendor names only in the example row (AC5) ---------------------------
-# POSIX word edges: \b is a GNU extension.
-B='(^|[^[:alnum:]_])' E='([^[:alnum:]_]|$)'
-VENDOR="${B}(haiku|sonnet|opus)${E}"
 VLINES=$(grep -iE "$VENDOR" "$TIERS" 2>/dev/null)
 assert_eq "vendor model names sit on two lines of the reference" "$(grep -c . <<<"$VLINES")" "2"
 assert_eq "those lines are the example rows" \
@@ -248,7 +268,7 @@ assert_match "the facade checks class and effort" "$FACADE" "lower tier (class o
 assert_match "the facade stops at intake, before preflight" "$FACADE" "before Phase 0"
 assert_match "the pipeline lists the tier stop first" \
   "$(between '^Pipeline for slice issue' "$ROOT/skills/slice-e2e/SKILL.md" '^---')" \
-  "0. Below \`standard/medium\`: print the \`BLOCKED: tier\` line and exit."
+  "0. Below \`slice-e2e-worker\`'s tier, with no owner choice"
 assert_nomatch "the bare cheapest-model instruction is gone" \
   "$(read_file "$ROOT/skills/slice-e2e/SKILL.md")" "cheapest available model"
 assert_nomatch "the README no longer routes slice-e2e to any model" \
@@ -290,23 +310,56 @@ candidates "$ROOT" "$POINTS" | sed 's/^/#   /'
 # --- 10. Registration, decision record and links (AC6) ------------------------
 RDT=$(read_file "$ROOT/README.md")
 assert_match "the README routing section points subagents at the reference" \
-  "$(between '^### Recommended model routing' "$ROOT/README.md" '^### ')" "(references/subagent-tiers.md)"
+  "$ROUTING" "(references/subagent-tiers.md)"
 TRD=$(read_file "$HERE/README.md")
 assert_match "tests/README describes this suite" "$TRD" "[\`subagent-tiers.test.sh\`](subagent-tiers.test.sh)"
 assert_match "tests/README runs this suite" "$TRD" "bash plugins/stenswf/tests/subagent-tiers.test.sh"
 assert_file "the decision record exists" "$ADR"
+OADR="$REPO/docs/stenswf/decisions/2026-12-15-tier-overrides.md"
+assert_match "the override record cites #52" "$(read_file "$OADR")" "#52"
+assert_match "the ceiling rejection is superseded" "$(read_file "$ADR")" "(2026-12-15-tier-overrides.md)"
 ADRT=$(read_file "$ADR")
 for h in "## Decision" "## Rejected alternatives" "## Open question"; do
   assert_match "the decision record has $h" "$ADRT" "$h"
 done
 assert_match "the record cites the commit that added the model line" "$ADRT" "9ea8764"
-for f in "$TIERS" "$LENSES" "$ROOT/README.md" "$ADR"; do
+for f in "$TIERS" "$LENSES" "$ROOT/README.md" "$ADR" "$OADR"; do
   d=$(dirname "$f"); bad=""
   while IFS= read -r link; do
     [ -e "$d/$link" ] || bad="$bad $link"
   done < <(grep -oE '\]\([^)#:]+\)' "$f" 2>/dev/null | sed 's/^](//; s/)$//' | sort -u)
   assert_eq "links resolve: ${f#"$REPO"/}" "$bad" ""
 done
+
+# --- 11. Owner overrides (#52): stable markers ----------------------------
+OV=$(between '^## Overrides' "$TIERS" '^## ')
+for m in '`role=class/effort`' '`*`' '**Owner instructions**' '**Owner preferences**' '**Skill defaults**' \
+  '`Model policy: <entries>`' 'stenswf_config_sources tiers' 'never a collapsed read' 'time order' \
+  'An owner choice is absolute' 'never what counts as' 'no move, task minimum,'; do
+  assert_match "overrides: $m" "$OV" "$m"
+done
+n1=$(grep -n 'Owner instructions' <<<"$OV" | cut -d: -f1); n2=$(grep -n 'Owner preferences' <<<"$OV" | cut -d: -f1)
+n3=$(grep -n 'Skill defaults' <<<"$OV" | cut -d: -f1)
+[ "${n1:-0}" -gt 0 ] && [ "$n1" -lt "${n2:-0}" ] && [ "$n2" -lt "${n3:-0}" ] \
+  && ok "overrides: three layers in order" || fail "overrides: three layers in order"
+assert_match "overrides: env, git local, git global in order" "$OV" "\`env\`, \`git local\`, \`git global\`"
+assert_match "rails: an owner choice is exempt" "$RAILS" "owner choice is exempt"
+assert_eq "no CLI or vendor name in the overrides" "$(grep -ciE "$VENDOR|copilot|claude" <<<"$OV")" "0"
+POLICY=$(between '^## Policy configuration' "$ROOT/README.md" '^## ')
+assert_match "README: the tiers key and its env override" "$POLICY" "| \`tiers\` |"
+assert_match "README: STENSWF_TIERS" "$POLICY" "\`STENSWF_TIERS\`"
+# Scenario: the owner's *=fast/low at slice-e2e intake never stops.
+SE2E=$(read_file "$ROOT/skills/slice-e2e/SKILL.md")
+assert_match "scenario wildcard: the README walks it" "$POLICY" "\`*=fast/low\`, slice-e2e"
+assert_match "scenario wildcard: the stop needs no owner choice" "$SE2E" "Unless an owner choice sets it"
+assert_nomatch "scenario wildcard: intake no longer checks a fixed tier" "$SE2E" "0. Below \`standard/medium\`"
+# Scenario: a negative below strong, its recheck pinned lower, is inconclusive.
+TR=$(read_file "$ROOT/skills/triage-issue/SKILL.md")
+assert_match "scenario pinned triage: every Phase 2 attempt is triage-repro" "$TR" "is role \`triage-repro\`"
+assert_match "scenario pinned triage: root cause is triage-root-cause" "$TR" "as role"
+assert_match "scenario pinned triage: a negative below strong is tentative" "$TR" "came from below \`strong\`"
+assert_match "scenario pinned triage: a pinning owner choice goes inconclusive" "$TR" "owner choice pins the role lower"
+assert_match "scenario pinned triage: the README walks it" "$POLICY" "\`cannot-locate\` turns \`inconclusive\`"
 
 # --- footer (append new sections above this line) --------------------------
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"

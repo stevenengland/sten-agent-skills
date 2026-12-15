@@ -31,8 +31,8 @@ A bounded reproduction follows a directly observable anchor the report gives
 — repro steps, a failing command, an error message or a stack trace — to a
 code path the caller checks cheaply at the cited `file:line`, so it can run at
 `standard`. Reproduction with no such anchor is diagnosis.
-A tentative negative from a `standard` worker gets a `strong` check before it
-ends the investigation: a worker that could not locate or reproduce the
+A tentative negative from a worker below `strong` gets a `strong` check before
+it ends the investigation: a worker that could not locate or reproduce the
 failure may have missed it.
 When that check cannot run, the negative is inconclusive and never ends the
 investigation.
@@ -71,25 +71,53 @@ the worker runs at the highest of each, so `strong/low` with `standard/high`
 makes `strong/high`. When the caller runs below that pair, route the outlying
 question through the caller or another path that has an eligible pair.
 
-| Role | Tier |
-|---|---|
-| Retrieval Explore (orientation, paths, conventions, targeted follow-ups) | `fast/medium` |
-| Retrieval Explore, single lookup | `fast/low` |
-| Triage reproduction, bounded | `standard/medium` |
-| Triage root cause | `strong/medium` |
-| Architecture friction scan | `strong/medium` |
-| Precedent lens | `standard/medium` |
-| Design and Strategy lenses | `strong/medium` |
-| Thermo and deepening reviewers | `strong/medium` |
-| Design-it-twice sub-agents | `strong/medium` |
-| Ship per-task implementers and `slice-e2e` workers | `standard/medium` |
+| Id | Role | Tier |
+|---|---|---|
+| `explore` | Retrieval Explore (orientation, paths, conventions, targeted follow-ups) | `fast/medium` |
+| `explore-lookup` | Retrieval Explore, single lookup | `fast/low` |
+| `triage-repro` | Triage reproduction, every Phase 2 attempt (unbounded and the recheck start at `strong/medium`) | `standard/medium` |
+| `triage-root-cause` | Triage root cause (Phase 3 only) | `strong/medium` |
+| `friction-scan` | Architecture friction scan | `strong/medium` |
+| `precedent-lens` | Precedent lens | `standard/medium` |
+| `design-lens` | Design lens | `strong/medium` |
+| `strategy-lens` | Strategy lens | `strong/medium` |
+| `thermo-reviewer` | Thermo reviewer | `strong/medium` |
+| `deepening-reviewer` | Deepening reviewer | `strong/medium` |
+| `design-it-twice` | Design-it-twice sub-agents | `strong/medium` |
+| `task-implementer` | Ship per-task implementers | `standard/medium` |
+| `slice-e2e-worker` | `slice-e2e` workers (`plan-light`, `ship-light`) | `standard/medium` |
 
 Explore that retrieves is `fast`; Explore that diagnoses — unbounded reproduction,
 root cause, friction — is not.
 
+A workflow skill a coordinator dispatches is role `<skill name>`, at its row
+in the [README routing table](../README.md#recommended-tier-routing).
+
+## Overrides
+
+An override is comma-separated `role=class/effort` entries; `*` matches every
+role the source does not name. Whitespace is ignored; an unknown or malformed
+entry is reported once and skipped. Each role takes the first layer, and source, that
+sets it:
+
+1. **Owner instructions** — `session`, in plain words, in time order: a
+   later instruction replaces an earlier one for every role it covers.
+   Coordinated, they arrive as the brief's `Model policy: <entries>` line
+   (label `run policy`).
+2. **Owner preferences** — `env`, `git local`, `git global`, highest first,
+   from `source ../../scripts/config.sh && stenswf_config_sources tiers`;
+   never a collapsed read. Inside a source a named role beats `*`.
+3. **Skill defaults** — the starting point, moved per this file.
+
+An owner choice is absolute, attended or coordinated: no move, task minimum,
+batch rule or caller rail applies, and it never goes over the rails. The
+effective tier still resolves. It changes the tier, never what counts as
+evidence.
+
 ## Rails
 
 Never above the caller's model or effort. This rail is the cost control.
+An owner choice is exempt ([Overrides](#overrides)).
 
 ## Effective tier
 
@@ -126,13 +154,16 @@ Never dispatch below the need.
 
 ## Announce
 
-Before each dispatch, state the requested tier:
+Before each dispatch, the requester (the skill that dispatches or emits a
+`SUBAGENT_REQUEST` item) states the role, the tier and its source, `default`
+or `override (<label>)`:
 
 ```
-Tier: <class>/<effort> — <one-clause reason>
+Tier: <class>/<effort> — <role>, <source> — <one-clause reason>
 ```
 
-When the resolved tier differs from the requested one, state what runs:
+When the resolved tier differs, state what runs; a coordinator running a
+request item reports only this:
 
 ```
 Tier: <requested> → <effective> (harness fallback) — <reason>

@@ -23,7 +23,7 @@ has "availability" "$(between '^## Availability' "$ROOT/references/decision-esca
   available coordinated unattended STENSWF_COORDINATED
 in_file "$COORD" "DECISION_NEEDED <run>/C<n>" "Kind: decision | confirm | approval" "Tier: coordinator | human" \
   "Side effects:" "SUBAGENT_REQUEST" "prompt: <dir>/<name>.prompt.md" "output: <dir>/<name>.out.md" \
-  "agent: <agent type>" "read_only: true | false" "model: <hint>" "<name>.failed" \
+  "agent: <agent type>" "read_only: true | false" "role: <id>" "tier: <class>/<effort>" "<name>.failed" \
   "NEXT_STEP: /stenswf:<skill> <args>" ".stenswf/_runs/<run>/state.md" \
   "stenswf_config publishIssueComment" "stenswf_config baseRef" "Human (via coordinator):" "## Decided by coordinator" "run_effect <run> <type> <key> <arg>..." \
   'REF=$(prd_read_ref <N>) && READ_SHA=$(base_ref "$RUN" "$REF")' "read the PR head they fetch, not \`base_ref\`" \
@@ -31,6 +31,10 @@ in_file "$COORD" "DECISION_NEEDED <run>/C<n>" "Kind: decision | confirm | approv
 assert_eq "only coordination.md defines the envelope tokens" "$(grep -rlE --include='*.md' "$ROOT" \
   -e 'decision \| confirm \| approval|coordinator \| human|NEXT_STEP: /stenswf:<skill>|read_only: true \| false' \
   -e 'DECISION_NEEDED <run>/C<n>|^(SUBAGENT_REQUEST$|Kind: |Tier: +(coordinator|human))' | grep -vxF "$COORD")" ""
+# tiers in requests and briefs (#52)
+assert_nomatch "a request item carries no model hint" "$(between '^SUBAGENT_REQUEST$' "$COORD" '^```$')" "model:"
+has "coordinate brief" "$(between '^## Brief' "$SK/coordinate/SKILL.md" '^## ')" "Model policy: <owner entries>"
+assert_eq "no Coordinator policy line anywhere" "$(grep -rl 'Coordinator policy' --include='*.md' "$ROOT")" ""
 assert_nomatch "interview-lenses no longer says Do not override the model" \
   "$(flat "$(read_file "$ROOT/references/interview-lenses.md")")" "Do not override the model"
 

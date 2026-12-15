@@ -39,9 +39,9 @@ If during triage the issue turns out to be a feature/refactor request
 rather than a bug, exit with a routing recommendation
 (`/stenswf:prd-from-grill-me <N>`) — do not invoke that skill.
 
-Recommended model: **Opus**. Phase 3 root-cause investigation is the
-expensive part; backward tracing through unfamiliar code is the same
-workload `plan` and `review` are routed to Opus for.
+Recommended tier: **`strong/medium`**. Phase 3 root-cause investigation is
+the expensive part; backward tracing through unfamiliar code is the same
+workload `plan` and `review` are routed to `strong` for.
 
 ## Audience
 
@@ -221,7 +221,8 @@ Dispatch ONE `Explore` subagent (thoroughness: medium, ≤300 words), starting
 at `standard/medium` per [subagent-tiers.md](../../references/subagent-tiers.md)
 when the report gives a directly observable anchor (repro steps, a failing
 command, an error message or a stack trace);
-without one, reproduction is diagnosis and starts at `strong/medium`:
+without one, reproduction is diagnosis and starts at `strong/medium`. Every
+Phase 2 attempt, the recheck included, is role `triage-repro`:
 
 > Read GitHub issue #$ARGUMENTS body and comments at
 > `/tmp/triage-$ARGUMENTS.json` and `/tmp/triage-$ARGUMENTS-comments.md`. Attempt to identify the failing code
@@ -241,10 +242,11 @@ without one, reproduction is diagnosis and starts at `strong/medium`:
 Check a positive result's `evidence` at the cited source. A positive with no
 citation, or one that does not hold there, counts as `cannot-locate`.
 
-If `repro_status: cannot-locate` came from a `standard` dispatch, the negative
-is tentative: re-dispatch it once at `strong/medium` before trusting it.
-If that retry cannot launch — the caller runs below `strong`, or no eligible
-pair exists — set `repro_status: inconclusive` and print
+If `repro_status: cannot-locate` came from below `strong`, whatever the
+override, the negative is tentative: re-dispatch it once at `strong/medium`.
+If that retry cannot launch at `strong` — the caller runs below `strong`, no
+eligible pair exists, or an owner choice pins the role lower — set
+`repro_status: inconclusive` and print
 `BLOCKED: tier — triage reproduction needs strong/medium; caller runs <class>/<effort>`.
 A check the caller runs itself can still find a cited positive, which
 continues as `likely`; its negative stays inconclusive. An inconclusive result
@@ -268,7 +270,8 @@ Per
 > The Phase 5 CONVERT path requires a root cause stated as a
 > falsifiable claim with a cited origin and symptom site.
 
-Dispatch ONE `Explore` subagent (thoroughness: thorough, ≤500 words), starting
+Dispatch ONE `Explore` subagent (thoroughness: thorough, ≤500 words) as role
+`triage-root-cause`, starting
 at `strong/medium` per [subagent-tiers.md](../../references/subagent-tiers.md) — the
 root cause gates every fix:
 

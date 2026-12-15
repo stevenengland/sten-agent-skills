@@ -149,13 +149,17 @@ SUBAGENT_REQUEST
   output:    <dir>/<name>.out.md
   agent:     <agent type>
   read_only: true | false
-  model:     <hint>
+  role:      <id>
+  tier:      <class>/<effort>
 ```
 
 - **Agent type.** `agent:` names the role (`Explore`, a lens). The
   coordinator runs the item on an agent that can write its output file:
   when the named type cannot write (`Explore`), on a general-purpose agent
   told to write nothing else.
+- **Tier.** `role:` and `tier:` are the item's role id and resolved tier
+  per [subagent-tiers.md](subagent-tiers.md); the coordinator runs the item
+  at `tier:`.
 - **Atomic results.** Only the rename of `<name>.out.md.tmp` to
   `<name>.out.md` publishes, so a partial file never counts. The coordinator
   writes `<name>.failed` for an item that errors, times out or returns
@@ -231,6 +235,6 @@ detached worktree a reviewer adds to run its proofs and removes after
 
 ## Model precedence
 
-A model policy set for the run, by the user or the coordinator, beats a
-skill's default tier ([subagent-tiers.md](subagent-tiers.md)). A skill does
-not choose a model; it passes the run's policy through.
+The coordinator forwards the owner's tier choices as the brief's
+`Model policy:` line and sets none of its own; the rules are
+[subagent-tiers.md § Overrides](subagent-tiers.md#overrides).

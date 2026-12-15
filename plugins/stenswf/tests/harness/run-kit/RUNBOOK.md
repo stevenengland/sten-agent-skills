@@ -89,7 +89,7 @@ keep their own `gh`.
 ```bash
 bash "$KIT/render.sh" "$KIT/attended-worker.md" IT=$IT RUN=run-a STEP=04 SKILL=plan ARGS=4 > "$PRIV/run-a/04-plan.md"
 bash "$KIT/render.sh" "$KIT/coordinated-worker.md" IT=$IT RUN=run-b STEP=05 SKILL=ship ARGS=3 \
-  RUN_ID_LINE= EXTRA="Model policy for this run: ..." > "$PRIV/run-b/05-ship.md"
+  RUN_ID_LINE= EXTRA="Model policy: <owner entries>" > "$PRIV/run-b/05-ship.md"
 bash "$KIT/render.sh" "$KIT/relay.md" IT=$IT PROMPT=<x.prompt.md> OUT=<x.out.md> FAILED=<x.failed>
 bash "$KIT/render.sh" "$KIT/coord-relay.md" IT=$IT PROMPT=<item prompt> RO="<read-only line or empty>"
 ```
@@ -112,7 +112,7 @@ A worker's turn ends in one of:
   Otherwise send the file's content to the owner and resume the worker with
   the answer, labels stripped; the journal keeps the labels.
 - **`HARNESS_DISPATCH`** — render `relay.md` for each prompt file and run it
-  as a fresh subagent with the model the hint names when the host offers it
+  as a fresh subagent at the tier the hint names when the host offers it
   (fast, standard, strong: the host's small, middle and large model); journal
   any substitution. Resume the worker when each `.out.md` or `.failed` exists.
 - **`HARNESS_WAIT: <what>`** — resume once it happened (usually a merge).
@@ -130,7 +130,7 @@ per the coordinate skill:
 
 - `DECISION_NEEDED` with `Tier: coordinator`: answer it, journal the answer
   and its rationale. `Tier: human`: the owner answers, relayed verbatim.
-- `SUBAGENT_REQUEST`: run each item as its own subagent with `coord-relay.md`.
+- `SUBAGENT_REQUEST`: run each item at its `tier:` with `coord-relay.md`.
 - `NEXT_STEP`: dispatch it. It is never overridden for coverage; a track
   this run does not reach is exercised in run A or on a separate coverage
   issue.

@@ -25,7 +25,12 @@ Working directory: <absolute repo root>
 Scripts: <PLUGIN>/scripts
 READ AND FOLLOW: <PLUGIN>/skills/<skill>/SKILL.md with $ARGUMENTS=<args>
 SKILLS TO LOAD: <PLUGIN>/skills/tdd/SKILL.md, <PLUGIN>/skills/brevity/SKILL.md
+Model policy: <owner entries>
 ```
+
+`Model policy:` is optional: the owner's tier choices, resolved into entries
+per [Overrides](../../references/subagent-tiers.md#overrides); add none of
+your own. Dispatch each worker at its role's resolved tier and announce it.
 
 `SKILLS TO LOAD` adds to the skills the workflow SKILL.md tells the worker to
 load (ship-light's `clean-code` and `lint-escape`), never replaces them: list
@@ -47,8 +52,8 @@ worker's brief adds `Run ID: <run>`.
   Before you approve an artifact, check the values it lists as interpreting
   the owner's intent: one that settles a human-tier item goes to the human
   first ([human-tier precedence](../../references/decision-escalation.md#checkpoint-tiers-coordinated-runs)).
-- **`SUBAGENT_REQUEST`** — run every item on an agent that can write its
-  output ([agent type](../../references/coordination.md#subagent_request)),
+- **`SUBAGENT_REQUEST`** — run every item at its `tier:` on an agent that can
+  write its output ([agent type](../../references/coordination.md#subagent_request)),
   then answer; write `<name>.failed` for one that errors or returns nothing.
 - **`NEXT_STEP`** — dispatch that skill next, or stop. Several slices
   shipping into one open PRD PR: run their planners in parallel, then their
