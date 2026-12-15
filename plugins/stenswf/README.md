@@ -227,27 +227,30 @@ Three ways to take a slice issue from creation to merged PR:
 Both light skills' preflight gates abort cleanly to `plan` + `ship` if
 a slice doesn't qualify — nothing is posted to the issue on abort.
 
-### Recommended model routing
+### Recommended tier routing
 
-These workflow skills benefit from different model strengths. Configure
-your harness (or manually invoke) accordingly.
+These workflow skills benefit from different tiers (`<class>/<effort>`, per
+[references/subagent-tiers.md](references/subagent-tiers.md)). Each row is the
+skill's worker role: a coordinator dispatches the skill at that tier unless
+an [override](references/subagent-tiers.md#overrides) names it. Attended,
+start the session at it.
 
-| Skill | Recommended model | Rationale |
+| Skill | Tier | Rationale |
 |---|---|---|
-| `/stenswf:wayfinder` | Opus | Breadth-first fog-mapping + destination naming across a large, unclear space |
-| `/stenswf:triage-issue` | Opus | Backward tracing + root-cause analysis on unfamiliar code |
-| `/stenswf:grill-me` | Sonnet | Fast interactive Q&A; relentlessness over depth |
-| `/stenswf:prd-from-grill-me` | Opus | Long-context design synthesis; industry-pattern research |
-| `/stenswf:prd-to-issues` | Sonnet | Structured slicing; tight templates |
-| `/stenswf:plan` | Opus | Architecture, invariants, deep file-structure reasoning |
-| `/stenswf:ship` | Sonnet | Orchestrator dispatch; subagents do the heavy lifting |
-| `/stenswf:plan-light` | Any (Sonnet or Opus) | Bounded planning, single artifact, no interview |
-| `/stenswf:ship-light` | Any (Sonnet or Opus) | Single-session lite path; preflight-gated |
-| `/stenswf:visual-pr` | Sonnet | Standalone PR description; ship, ship-light and apply PRD-mode load it in body-only mode |
+| `/stenswf:wayfinder` | `strong/medium` | Breadth-first fog-mapping + destination naming across a large, unclear space |
+| `/stenswf:triage-issue` | `strong/medium` | Backward tracing + root-cause analysis on unfamiliar code |
+| `/stenswf:grill-me` | `standard/medium` | Fast interactive Q&A; relentlessness over depth |
+| `/stenswf:prd-from-grill-me` | `strong/medium` | Long-context design synthesis; industry-pattern research |
+| `/stenswf:prd-to-issues` | `standard/medium` | Structured slicing; tight templates |
+| `/stenswf:plan` | `strong/medium` | Architecture, invariants, deep file-structure reasoning |
+| `/stenswf:ship` | `standard/medium` | Orchestrator dispatch; subagents do the heavy lifting |
+| `/stenswf:plan-light` | `standard/medium` | Bounded planning, single artifact, no interview |
+| `/stenswf:ship-light` | `standard/medium` | Single-session lite path; preflight-gated |
+| `/stenswf:visual-pr` | `standard/medium` | Standalone PR description; ship, ship-light and apply PRD-mode load it in body-only mode |
 | `/stenswf:slice-e2e` | Cheapest at or above its workers' tier | Thin facade; dispatches subagents; zero judgment calls |
-| `/stenswf:review` | Opus | Capstone synthesis; 5-axis architectural critique |
-| `/stenswf:apply` | Sonnet | Execution against a structured findings list |
-| `/stenswf:improve-codebase-architecture` | Opus | Hot-spot exploration, deletion-test judgment and before/after design synthesis |
+| `/stenswf:review` | `strong/medium` | Capstone synthesis; 5-axis architectural critique |
+| `/stenswf:apply` | `standard/medium` | Execution against a structured findings list |
+| `/stenswf:improve-codebase-architecture` | `strong/medium` | Hot-spot exploration, deletion-test judgment and before/after design synthesis |
 
 Subagents a skill dispatches pick their own model class and effort per
 [references/subagent-tiers.md](references/subagent-tiers.md).
@@ -742,6 +745,7 @@ Read them with `stenswf_config <key>` from [scripts/config.sh](scripts/config.sh
 | `ciMode` | `watch`, `final-only`, `skip` | `watch` | `STENSWF_CI_MODE` |
 | `baseRef` | any ref ([Base ref](references/coordination.md#base-ref)) | unset (read the working tree) | `STENSWF_BASE_REF` |
 | `prScope` | `slice`, `prd` | `slice` | `STENSWF_PR_SCOPE` |
+| `tiers` | `role=class/effort` entries ([Overrides](references/subagent-tiers.md#overrides)) | unset (starting points) | `STENSWF_TIERS` |
 
 The publishing and `idLabels` keys apply in
 [scripts/publish-decisions.sh](scripts/publish-decisions.sh).
@@ -750,6 +754,10 @@ head ([CI mode](references/pr-ci-merge.md#ci-mode)); stenswf never cancels a
 run, so give the workflow a `concurrency` group with `cancel-in-progress: true`.
 `prScope=prd` ships a PRD's slices on one branch and PR
 ([PRD scope](references/pr-ci-merge.md#prd-scope)).
+`tiers` sets subagent and worker tiers per role. Its precedence works per
+entry, so read `STENSWF_TIERS`, the clone's and the global value each on its
+own, as [Overrides](references/subagent-tiers.md#overrides) says; one
+`stenswf_config tiers` read gives only the first non-empty source.
 
 ## Decision Anchor Contract
 

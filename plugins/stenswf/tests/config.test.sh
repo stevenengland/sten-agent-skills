@@ -33,6 +33,8 @@ assert_eq "ciMode defaults to watch"             "$(cfg ciMode)" "watch"
 assert_eq "prScope defaults to slice"            "$(cfg prScope)" "slice"
 assert_eq "baseRef defaults to empty (read the working tree)" "$(cfg baseRef)" ""
 assert_eq "an unset baseRef still exits 0" "$(cfg baseRef >/dev/null; echo $?)" "0"
+assert_eq "tiers defaults to empty (the starting points)" "$(cfg tiers)" ""
+assert_eq "tiers takes free text" "$(STENSWF_TIERS='plan=strong/high, *=fast/low' cfg tiers)" "plan=strong/high, *=fast/low"
 
 # --- Precedence ---------------------------------------------------------------
 git config --global stenswf.ciMode skip
@@ -58,7 +60,7 @@ assert_eq "sourcing defines stenswf_config" \
 # --- Invalid input -------------------------------------------------------------
 ERR=$(cfg noSuchKey 2>&1); RC=$?
 assert_eq "an unknown key exits non-zero" "$RC" "1"
-assert_match "an unknown key names the allowed keys" "$ERR" "publishPrBody publishIssueComment publishTrailers idLabels ciMode baseRef prScope"
+assert_match "an unknown key names the allowed keys" "$ERR" "publishPrBody publishIssueComment publishTrailers idLabels ciMode baseRef prScope tiers"
 
 ERR=$(STENSWF_CI_MODE=foo cfg ciMode 2>&1); RC=$?
 assert_eq "ciMode=foo exits non-zero" "$RC" "1"

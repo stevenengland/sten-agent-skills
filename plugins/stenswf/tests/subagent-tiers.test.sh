@@ -104,21 +104,54 @@ assert_match "the fallback announce line" "$ANNOUNCE" \
   "Tier: <requested> → <effective> (harness fallback) — <reason>"
 
 # --- 4. Per-role starting points (AC3) ---------------------------------------
+# POSIX word edges: \b is a GNU extension.
+B='(^|[^[:alnum:]_])' E='([^[:alnum:]_]|$)'
+VENDOR="${B}(haiku|sonnet|opus)${E}"
 START=$(between '^## Starting points' "$TIERS" '^## ')
-while IFS='=' read -r role tier; do
-  assert_match "starting point: $role at $tier" "$START" "| $role | \`$tier\` |"
-done <<'EOF'
-Retrieval Explore (orientation, paths, conventions, targeted follow-ups)=fast/medium
-Retrieval Explore, single lookup=fast/low
-Triage reproduction, bounded=standard/medium
-Triage root cause=strong/medium
-Architecture friction scan=strong/medium
-Precedent lens=standard/medium
-Design and Strategy lenses=strong/medium
-Thermo and deepening reviewers=strong/medium
-Design-it-twice sub-agents=strong/medium
-Ship per-task implementers and `slice-e2e` workers=standard/medium
-EOF
+while IFS='=' read -r id role tier; do
+  assert_match "starting point: $id ($role) at $tier" "$START" "| \`$id\` | $role | \`$tier\` |"
+done <<'ROWS'
+explore=Retrieval Explore (orientation, paths, conventions, targeted follow-ups)=fast/medium
+explore-lookup=Retrieval Explore, single lookup=fast/low
+triage-repro=Triage reproduction, bounded=standard/medium
+triage-root-cause=Triage root cause=strong/medium
+friction-scan=Architecture friction scan=strong/medium
+precedent-lens=Precedent lens=standard/medium
+design-lens=Design lens=strong/medium
+strategy-lens=Strategy lens=strong/medium
+thermo-reviewer=Thermo reviewer=strong/medium
+deepening-reviewer=Deepening reviewer=strong/medium
+design-it-twice=Design-it-twice sub-agents=strong/medium
+task-implementer=Ship per-task implementers=standard/medium
+slice-e2e-worker=`slice-e2e` workers (`plan-light`, `ship-light`)=standard/medium
+ROWS
+# Role ids (#52): the first cell of every row of the Starting points tables.
+IDS=$(grep -oE '^[|] `[^`]+` [|]' <<<"$START" | sed 's/^| `//; s/` |$//')
+assert_eq "role ids are unique" "$(sort <<<"$IDS" | uniq -d)" ""
+assert_eq "role ids are kebab-case" "$(grep -vE '^[a-z][a-z0-9]*(-[a-z0-9]+)*$' <<<"$IDS")" ""
+assert_nomatch "no role row names two roles" "$START" "| Design and Strategy lenses |"
+assert_nomatch "no role row names two reviewers" "$START" "| Thermo and deepening reviewers |"
+assert_nomatch "no role row names implementers and slice-e2e workers" "$START" \
+  "| Ship per-task implementers and \`slice-e2e\` workers |"
+# Worker roles: one per skill in the README routing table, at its tier there.
+ROUTING=$(between '^### Recommended tier routing' "$ROOT/README.md" '^### ')
+SKILLS=$(grep -oE '^[|] `/stenswf:[a-z0-9-]+`' <<<"$ROUTING" | sed 's/^| `\/stenswf://; s/`$//')
+[ -n "$SKILLS" ] && ok "the README routing table lists skills" || fail "the README routing table lists skills"
+for sk in $SKILLS; do
+  assert_eq "worker role $sk has an id" "$(grep -cxF "$sk" <<<"$IDS")" "1"
+  rt=$(cell "\`/stenswf:$sk\`" 1 <<<"$ROUTING")
+  case $rt in
+    \`*\`) assert_match "worker role $sk sits at the README's $rt" "$START" "| \`$sk\` | \`$sk\` worker | $rt |" ;;
+    *) assert_match "worker role $sk keeps the at-or-above rule" "$START" \
+         "| \`$sk\` | \`$sk\` worker | cheapest at or above \`slice-e2e-worker\`'s resolved tier |" ;;
+  esac
+done
+for id in $IDS; do
+  grep -qxF "$id" <<<"$SKILLS" && continue
+  [ -d "$ROOT/skills/$id" ] && fail "inner role id $id is not a skill name" || ok "inner role id $id is not a skill name"
+done
+assert_match "the README routing table shows tiers" "$ROUTING" "| Skill | Tier | Rationale |"
+assert_eq "the README routing section names no vendor model" "$(grep -ciE "$VENDOR" <<<"$ROUTING")" "0"
 assert_nomatch "no single hardest-question rule for a lens" "$START" "hardest question routed to it"
 assert_match "a batch takes class and effort per question" "$START" \
   "minimum class and minimum effort separately"
@@ -140,9 +173,6 @@ for rule in "**Reversible** —" "A tiebreaker exists" "BOTH hold" "two-way door
 done
 
 # --- 6. Vendor names only in the example row (AC5) ---------------------------
-# POSIX word edges: \b is a GNU extension.
-B='(^|[^[:alnum:]_])' E='([^[:alnum:]_]|$)'
-VENDOR="${B}(haiku|sonnet|opus)${E}"
 VLINES=$(grep -iE "$VENDOR" "$TIERS" 2>/dev/null)
 assert_eq "vendor model names sit on two lines of the reference" "$(grep -c . <<<"$VLINES")" "2"
 assert_eq "those lines are the example rows" \
@@ -290,7 +320,7 @@ candidates "$ROOT" "$POINTS" | sed 's/^/#   /'
 # --- 10. Registration, decision record and links (AC6) ------------------------
 RDT=$(read_file "$ROOT/README.md")
 assert_match "the README routing section points subagents at the reference" \
-  "$(between '^### Recommended model routing' "$ROOT/README.md" '^### ')" "(references/subagent-tiers.md)"
+  "$(between '^### Recommended tier routing' "$ROOT/README.md" '^### ')" "(references/subagent-tiers.md)"
 TRD=$(read_file "$HERE/README.md")
 assert_match "tests/README describes this suite" "$TRD" "[\`subagent-tiers.test.sh\`](subagent-tiers.test.sh)"
 assert_match "tests/README runs this suite" "$TRD" "bash plugins/stenswf/tests/subagent-tiers.test.sh"
@@ -307,6 +337,63 @@ for f in "$TIERS" "$LENSES" "$ROOT/README.md" "$ADR"; do
   done < <(grep -oE '\]\([^)#:]+\)' "$f" 2>/dev/null | sed 's/^](//; s/)$//' | sort -u)
   assert_eq "links resolve: ${f#"$REPO"/}" "$bad" ""
 done
+
+# --- 11. Owner overrides (#52) ----------------------------------------------
+OV=$(between '^## Overrides' "$TIERS" '^## ')
+[ -n "$OV" ] && ok "the reference has an Overrides section" || fail "the reference has an Overrides section"
+assert_match "overrides: entries are role=class/effort" "$OV" "comma-separated list of \`role=class/effort\`"
+assert_match "overrides: * matches roles the source does not name" "$OV" \
+  "\`*\` matches every role that this source does not name"
+assert_match "overrides: whitespace is ignored" "$OV" "Whitespace is ignored."
+OVF=$(tr -s '[:space:]' ' ' <<<"$OV")
+assert_match "overrides: a bad entry is reported once and skipped" "$OVF" \
+  "unknown role, class or effort, or a malformed entry, is reported once and skipped"
+# Source order: each label's line number rises down the list.
+prev=0
+for src in '1. `session`' '2. `env` — the `STENSWF_TIERS`' '3. `git local`' '4. `git global`' "5. The role's starting point."; do
+  n=$(grep -nF -- "$src" <<<"$OV" | head -1 | cut -d: -f1)
+  [ -n "$n" ] && [ "$n" -gt "$prev" ] && ok "source order: $src" || fail "source order: $src"
+  prev=${n:-$prev}
+done
+assert_match "overrides: plain words in the session count" "$OV" "in plain words"
+assert_match "overrides: a brief's Model policy line is the session source" "$OV" \
+  "as a \`Model policy: <entries>\` line in each worker brief"
+assert_match "overrides: the brief's line is labelled run policy" "$OV" "labelled \`run policy\`"
+for cmd in '${STENSWF_TIERS:-}' 'git config --local --get stenswf.tiers' 'git config --global --get stenswf.tiers'; do
+  assert_match "overrides: read the source on its own: $cmd" "$OV" "$cmd"
+done
+assert_match "overrides: no collapsed read" "$OV" "never one collapsed value"
+assert_nomatch "overrides: no stenswf_config read stands in for the rule" "$OV" "stenswf_config tiers"
+assert_match "overrides: the first source naming the role or * wins" "$OVF" \
+  "the first source that has the role or a \`*\` wins"
+assert_match "overrides: inside a source a named role beats *" "$OV" "a named role beats \`*\`"
+assert_match "overrides: apply to every dispatch" "$OV" "every dispatch, attended and coordinated"
+assert_match "overrides: an override is absolute" "$OV" "An overridden role dispatches at the override."
+for rule in "task-minimum" "\"highest of each\"" "\"never above the caller\" rail" "\`BLOCKED: tier\`"; do
+  assert_match "overrides: exempt from $rule" "$OV" "$rule"
+done
+assert_match "overrides: effective-tier resolution still runs" "$OV" "resolution still runs"
+assert_match "overrides: other roles keep every rule" "$OV" "role that is not overridden stays as written"
+assert_match "rails: an overridden role is exempt" "$RAILS" "overridden role is exempt"
+assert_match "announce: an override names its source" "$ANNOUNCE" "Tier: <class>/<effort> — override (<source>)"
+for src in session "run policy" env "git local" "git global"; do
+  assert_match "announce: source label $src" "$ANNOUNCE" "\`$src\`"
+done
+assert_eq "no CLI or vendor model name in the overrides" "$(grep -ciE "$VENDOR|copilot|claude" <<<"$OV")" "0"
+POLICY=$(between '^## Policy configuration' "$ROOT/README.md" '^## ')
+assert_match "the README registers the tiers key and its env override" "$POLICY" \
+  "| \`tiers\` | \`role=class/effort\` entries ([Overrides](references/subagent-tiers.md#overrides)) | unset (starting points) | \`STENSWF_TIERS\` |"
+assert_match "config.sh knows the tiers key" "$(read_file "$ROOT/scripts/config.sh")" "prScope tiers\""
+OADR="$REPO/docs/stenswf/decisions/2026-12-15-tier-overrides.md"
+assert_file "the override decision record exists" "$OADR"
+assert_match "the override record cites #52" "$(read_file "$OADR")" "#52"
+assert_match "the old ceiling rejection is superseded" "$ADRT" \
+  "Superseded by [2026-12-15-tier-overrides.md](2026-12-15-tier-overrides.md)"
+d=$(dirname "$OADR"); bad=""
+while IFS= read -r link; do
+  [ -e "$d/$link" ] || bad="$bad $link"
+done < <(grep -oE '\]\([^)#:]+\)' "$OADR" 2>/dev/null | sed 's/^](//; s/)$//' | sort -u)
+assert_eq "links resolve: ${OADR#"$REPO"/}" "$bad" ""
 
 # --- footer (append new sections above this line) --------------------------
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"

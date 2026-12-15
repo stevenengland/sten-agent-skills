@@ -39,9 +39,9 @@ If during triage the issue turns out to be a feature/refactor request
 rather than a bug, exit with a routing recommendation
 (`/stenswf:prd-from-grill-me <N>`) — do not invoke that skill.
 
-Recommended model: **Opus**. Phase 3 root-cause investigation is the
-expensive part; backward tracing through unfamiliar code is the same
-workload `plan` and `review` are routed to Opus for.
+Recommended tier: **`strong/medium`**. Phase 3 root-cause investigation is
+the expensive part; backward tracing through unfamiliar code is the same
+workload `plan` and `review` are routed to `strong` for.
 
 ## Audience
 

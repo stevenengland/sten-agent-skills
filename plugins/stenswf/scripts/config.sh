@@ -5,8 +5,10 @@
 # Precedence: STENSWF_<UPPER_SNAKE> env (non-empty), the clone's git config,
 # the global git config, then a default that reproduces today's behaviour.
 # Unknown keys and invalid values exit 1 and name what is allowed.
+# `tiers` resolves per entry across sources; this prints only the first
+# non-empty one (references/subagent-tiers.md#overrides).
 
-STENSWF_CONFIG_KEYS="publishPrBody publishIssueComment publishTrailers idLabels ciMode baseRef prScope"
+STENSWF_CONFIG_KEYS="publishPrBody publishIssueComment publishTrailers idLabels ciMode baseRef prScope tiers"
 
 stenswf_config() {
   local key="${1:-}" def allowed env val
@@ -15,7 +17,7 @@ stenswf_config() {
              def=true;  allowed="true false" ;;
     ciMode)  def=watch; allowed="watch final-only skip" ;;
     prScope) def=slice; allowed="slice prd" ;;
-    baseRef) def="";    allowed="" ;;
+    baseRef|tiers) def=""; allowed="" ;;
     *) echo "stenswf_config: unknown key '$key'; allowed keys: $STENSWF_CONFIG_KEYS" >&2
        return 1 ;;
   esac

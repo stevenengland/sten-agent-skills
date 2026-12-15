@@ -23,7 +23,7 @@ has "availability" "$(between '^## Availability' "$ROOT/references/decision-esca
   available coordinated unattended STENSWF_COORDINATED
 in_file "$COORD" "DECISION_NEEDED <run>/C<n>" "Kind: decision | confirm | approval" "Tier: coordinator | human" \
   "Side effects:" "SUBAGENT_REQUEST" "prompt: <dir>/<name>.prompt.md" "output: <dir>/<name>.out.md" \
-  "agent: <agent type>" "read_only: true | false" "model: <hint>" "<name>.failed" \
+  "agent: <agent type>" "read_only: true | false" "tier: <class>/<effort>" "<name>.failed" \
   "NEXT_STEP: /stenswf:<skill> <args>" ".stenswf/_runs/<run>/state.md" \
   "stenswf_config publishIssueComment" "stenswf_config baseRef" "Human (via coordinator):" "## Decided by coordinator" "run_effect <run> <type> <key> <arg>..." \
   'REF=$(prd_read_ref <N>) && READ_SHA=$(base_ref "$RUN" "$REF")' "read the PR head they fetch, not \`base_ref\`" \
@@ -31,6 +31,20 @@ in_file "$COORD" "DECISION_NEEDED <run>/C<n>" "Kind: decision | confirm | approv
 assert_eq "only coordination.md defines the envelope tokens" "$(grep -rlE --include='*.md' "$ROOT" \
   -e 'decision \| confirm \| approval|coordinator \| human|NEXT_STEP: /stenswf:<skill>|read_only: true \| false' \
   -e 'DECISION_NEEDED <run>/C<n>|^(SUBAGENT_REQUEST$|Kind: |Tier: +(coordinator|human))' | grep -vxF "$COORD")" ""
+# tiers in requests and briefs (#52)
+assert_nomatch "a request item carries no model hint" \
+  "$(between '^SUBAGENT_REQUEST$' "$COORD" '^```$')" "model:"
+has "request item tier" "$(between '^- [*][*]Tier[.][*][*]' "$COORD" '^- [*][*]Atomic')" \
+  "the item's resolved tier per [subagent-tiers.md](subagent-tiers.md)" "runs the item at that tier"
+has "model precedence" "$(between '^## Model precedence' "$COORD" '^## ')" "(subagent-tiers.md#overrides)" "Model policy:"
+has "dispatch step 2" "$(read_file "$ROOT/references/coordination-dispatch.md")" \
+  "\`tier\` is the item's resolved tier per [subagent-tiers.md](subagent-tiers.md#overrides)"
+assert_nomatch "dispatch step 2 no longer takes a free-text model" \
+  "$(flat "$(read_file "$ROOT/references/coordination-dispatch.md")")" "\`model\` is free text"
+CBRIEF=$(between '^## Brief' "$SK/coordinate/SKILL.md" '^## ')
+has "coordinate brief" "$CBRIEF" "Model policy: <entries>" "(../../references/subagent-tiers.md#overrides)" \
+  "Dispatch each worker at its worker role's resolved tier" "(../../references/subagent-tiers.md#announce)"
+has "coordinate request answer" "$(read_file "$SK/coordinate/SKILL.md")" "run every item at its \`tier:\`"
 assert_nomatch "interview-lenses no longer says Do not override the model" \
   "$(flat "$(read_file "$ROOT/references/interview-lenses.md")")" "Do not override the model"
 

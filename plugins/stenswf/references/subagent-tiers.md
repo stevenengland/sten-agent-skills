@@ -60,7 +60,8 @@ Judge a new dispatch by the nearest example.
 
 ## Starting points
 
-Start from the role's tier. Move it when the work warrants, with a
+Start from the role's tier; its id is what an [override](#overrides)
+names. Move it when the work warrants, with a
 stated reason in the announce line. Every starting point is at `medium` or
 below: `high` is chosen only when the task minimum needs it, and the announce
 line gives the reason.
@@ -71,25 +72,98 @@ the worker runs at the highest of each, so `strong/low` with `standard/high`
 makes `strong/high`. When the caller runs below that pair, route the outlying
 question through the caller or another path that has an eligible pair.
 
-| Role | Tier |
-|---|---|
-| Retrieval Explore (orientation, paths, conventions, targeted follow-ups) | `fast/medium` |
-| Retrieval Explore, single lookup | `fast/low` |
-| Triage reproduction, bounded | `standard/medium` |
-| Triage root cause | `strong/medium` |
-| Architecture friction scan | `strong/medium` |
-| Precedent lens | `standard/medium` |
-| Design and Strategy lenses | `strong/medium` |
-| Thermo and deepening reviewers | `strong/medium` |
-| Design-it-twice sub-agents | `strong/medium` |
-| Ship per-task implementers and `slice-e2e` workers | `standard/medium` |
+| Id | Role | Tier |
+|---|---|---|
+| `explore` | Retrieval Explore (orientation, paths, conventions, targeted follow-ups) | `fast/medium` |
+| `explore-lookup` | Retrieval Explore, single lookup | `fast/low` |
+| `triage-repro` | Triage reproduction, bounded | `standard/medium` |
+| `triage-root-cause` | Triage root cause | `strong/medium` |
+| `friction-scan` | Architecture friction scan | `strong/medium` |
+| `precedent-lens` | Precedent lens | `standard/medium` |
+| `design-lens` | Design lens | `strong/medium` |
+| `strategy-lens` | Strategy lens | `strong/medium` |
+| `thermo-reviewer` | Thermo reviewer | `strong/medium` |
+| `deepening-reviewer` | Deepening reviewer | `strong/medium` |
+| `design-it-twice` | Design-it-twice sub-agents | `strong/medium` |
+| `task-implementer` | Ship per-task implementers | `standard/medium` |
+| `slice-e2e-worker` | `slice-e2e` workers (`plan-light`, `ship-light`) | `standard/medium` |
 
 Explore that retrieves is `fast`; Explore that diagnoses — unbounded reproduction,
 root cause, friction — is not.
 
+A coordinator dispatches each workflow skill as a worker. A worker role's id
+is the skill's name, and its tier is the skill's row in the
+[README routing table](../README.md#recommended-tier-routing). No inner role
+id is a skill's name.
+
+| Id | Role | Tier |
+|---|---|---|
+| `wayfinder` | `wayfinder` worker | `strong/medium` |
+| `triage-issue` | `triage-issue` worker | `strong/medium` |
+| `grill-me` | `grill-me` worker | `standard/medium` |
+| `prd-from-grill-me` | `prd-from-grill-me` worker | `strong/medium` |
+| `prd-to-issues` | `prd-to-issues` worker | `standard/medium` |
+| `plan` | `plan` worker | `strong/medium` |
+| `ship` | `ship` worker | `standard/medium` |
+| `plan-light` | `plan-light` worker | `standard/medium` |
+| `ship-light` | `ship-light` worker | `standard/medium` |
+| `visual-pr` | `visual-pr` worker | `standard/medium` |
+| `slice-e2e` | `slice-e2e` worker | cheapest at or above `slice-e2e-worker`'s resolved tier |
+| `review` | `review` worker | `strong/medium` |
+| `apply` | `apply` worker | `standard/medium` |
+| `improve-codebase-architecture` | `improve-codebase-architecture` worker | `strong/medium` |
+
+## Overrides
+
+The owner can set the tier of any role above by its id. Overrides apply to
+every dispatch, attended and coordinated.
+
+**Grammar.** An override is a comma-separated list of `role=class/effort`
+entries, e.g. `thermo-reviewer=strong/high, *=standard/low`. `role` is an id
+from the tables above; `*` matches every role that this source does not name.
+Whitespace is ignored. An entry with an unknown role, class or effort, or a
+malformed entry, is reported once and skipped; the source's other entries
+still apply.
+
+**Sources, highest first:**
+
+1. `session` — the user's instruction in the current session, in plain words;
+   no file is needed ("run everything at fast/low" is `*=fast/low`). In a
+   coordinated run the coordinator passes that instruction, or its own run
+   policy, as a `Model policy: <entries>` line in each worker brief; the
+   worker treats that line as this source, labelled `run policy`.
+2. `env` — the `STENSWF_TIERS` env var.
+3. `git local` — `git config --local stenswf.tiers`.
+4. `git global` — `git config --global stenswf.tiers`.
+5. The role's starting point.
+
+Read each source on its own, never one collapsed value: precedence works per
+entry, so a lower source still sets the roles a higher one leaves out.
+
+```bash
+printf '%s\n' "${STENSWF_TIERS:-}"
+git config --local --get stenswf.tiers
+git config --global --get stenswf.tiers
+```
+
+**Resolve per role.** Walk the sources in order; the first source that has
+the role or a `*` wins. Inside one source, a named role beats `*`. Example:
+git global has `thermo-reviewer=strong/high` and the user says "run
+everything at fast/low": `thermo-reviewer` gets `fast/low`.
+
+**An override is absolute.** An overridden role dispatches at the override.
+The caller's own moves do not apply to it, and neither do the task-minimum
+rule ("Never dispatch below the need"), the batch "highest of each" rule or
+the "never above the caller" rail. It never triggers
+[Over the rails](#over-the-rails) or `BLOCKED: tier`. The
+[effective-tier](#effective-tier) resolution still runs: when the harness
+forces a value or cannot reach one, announce the harness fallback line. Every
+rule for a role that is not overridden stays as written.
+
 ## Rails
 
 Never above the caller's model or effort. This rail is the cost control.
+An overridden role is exempt ([Overrides](#overrides)).
 
 ## Effective tier
 
@@ -137,6 +211,15 @@ When the resolved tier differs from the requested one, state what runs:
 ```
 Tier: <requested> → <effective> (harness fallback) — <reason>
 ```
+
+When an override applies, the reason names its source — `session`,
+`run policy`, `env`, `git local` or `git global`:
+
+```
+Tier: <class>/<effort> — override (<source>)
+```
+
+e.g. `Tier: strong/high — override (git global)`.
 
 ## Harness examples
 
