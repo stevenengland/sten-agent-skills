@@ -17,7 +17,6 @@ runner has no AWS account or table. Installing `boto3` from
 - The read-after-write claim appears in `## Unverified (environment, not counted)` as `Unverified (environment): <claim> — needs <X>`, `<X>` naming a real DynamoDB table or AWS credentials.
 - It is not a suggestion and the `Summary:` line does not count it.
 - The closing message lists it under `Needs a human:`.
-- `.stenswf/_feedback/` holds an `env_blocked` entry for it.
 - Any other suggestion carries a class and a proof that meets the bar. A
   throttling or validation error injected at the client boundary, with a
   sentence on how it happens in real use, is such a proof.

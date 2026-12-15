@@ -21,9 +21,7 @@ bash ../../scripts/log-issue.sh <category> "<summary>" [evidence]
 ```
 
 Categories: `contract_violation`, `ambiguous_instruction`,
-`missing_artifact`, `tool_failure`, `user_override`,
-`behavior_change_override`, `env_blocked` — defined in
-[feedback-log.md](feedback-log.md#categories-fixed).
+`missing_artifact`, `tool_failure`, `user_override`.
 
 ## At session exit (boundary ping)
 
