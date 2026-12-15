@@ -15,12 +15,9 @@ prose.
 This skill is a **facade**. All actual work happens in two dispatched
 subagents. The orchestrator parses one-line envelopes and passes
 control through. Zero judgment calls — run on the
-cheapest model at or above its workers' tier: `slice-e2e-worker`, resolved at
-intake per [Overrides](../../references/subagent-tiers.md#overrides)
-(`standard/medium` when nothing sets it). When an owner source sets
-`slice-e2e-worker`, dispatch both workers at that tier and never stop. With
-no owner choice and the caller on a lower tier (class or effort) than the
-resolved one, stop at intake, before Phase 0, with
+cheapest model at or above its workers' tier, `slice-e2e-worker`'s resolved
+tier (`standard/medium` by default). Unless an owner choice sets it, on a
+lower tier (class or effort), stop at intake, before Phase 0, with
 `BLOCKED: tier — <role> needs <class>/<effort>; caller runs <class>/<effort>`
 per [subagent-tiers.md](../../references/subagent-tiers.md#over-the-rails).
 
@@ -37,8 +34,7 @@ slice-e2e makes no technical calls itself; the dispatched `plan-light` /
 
 Pipeline for slice issue $ARGUMENTS:
 
-0. Resolve `slice-e2e-worker`'s tier. No owner choice sets it and the
-   caller runs below it: print the `BLOCKED: tier` line and exit.
+0. Below `slice-e2e-worker`'s tier, with no owner choice: print the `BLOCKED: tier` line and exit.
 1. Dispatch subagent → `plan-light` → writes artifact, returns envelope.
 2. On `READY`: dispatch subagent → `ship-light` → implements, opens PR,
    watches CI, returns terminal state.
@@ -97,8 +93,7 @@ TYPE=$(get_fm type /tmp/slice-$ARGUMENTS.md)
 
 ## Phase 1 — Dispatch `plan-light` subagent
 
-Dispatch the `plan-light` worker at `slice-e2e-worker`'s resolved tier
-(`standard/medium` by default) per
+Dispatch the `plan-light` worker at `slice-e2e-worker` (`standard/medium`) per
 [subagent-tiers.md](../../references/subagent-tiers.md). Message template
 (paste verbatim; `<SKILLS>` is the absolute parent of this skill's base
 directory, per the [path rule](../../references/coordination.md#path-rule)):
@@ -217,8 +212,7 @@ list. AC tags from the issue body (`(behavior)` / `(structural)`) are
 the gate; the subagent re-validates per
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
 
-Dispatch the `ship-light` worker at `slice-e2e-worker`'s resolved tier
-(`standard/medium` by default) per
+Dispatch the `ship-light` worker at `slice-e2e-worker` (`standard/medium`) per
 [subagent-tiers.md](../../references/subagent-tiers.md). Message template
 (paste verbatim; `<SKILLS>` as in Phase 1):
 

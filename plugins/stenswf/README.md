@@ -229,11 +229,8 @@ a slice doesn't qualify — nothing is posted to the issue on abort.
 
 ### Recommended tier routing
 
-These workflow skills benefit from different tiers (`<class>/<effort>`, per
-[references/subagent-tiers.md](references/subagent-tiers.md)). Each row is the
-skill's worker role: a coordinator dispatches the skill at that tier unless
-an [override](references/subagent-tiers.md#overrides) names it. Attended,
-start the session at it.
+Each row is the skill's role and default tier when a coordinator dispatches
+it; attended, start the session at it.
 
 | Skill | Tier | Rationale |
 |---|---|---|
@@ -756,11 +753,11 @@ head ([CI mode](references/pr-ci-merge.md#ci-mode)); stenswf never cancels a
 run, so give the workflow a `concurrency` group with `cancel-in-progress: true`.
 `prScope=prd` ships a PRD's slices on one branch and PR
 ([PRD scope](references/pr-ci-merge.md#prd-scope)).
-`tiers` sets subagent and worker tiers per role. Its precedence works per
-entry ([Overrides](references/subagent-tiers.md#overrides)), so read it with
-`stenswf_config_sources tiers`, which prints each non-empty source as
-`<label>\t<value>`, highest first (`env`, `git local`, `git global`);
-`stenswf_config tiers` refuses rather than collapse them.
+`tiers` resolves per entry: read it with `stenswf_config_sources tiers`
+(`stenswf_config tiers` refuses). With the owner's `*=fast/low`, slice-e2e
+intake never stops, and triage's `cannot-locate` turns `inconclusive`: its
+`strong` recheck is pinned lower. "thermo-reviewer at strong/high", then
+"everything at fast/low", leaves `thermo-reviewer` at `fast/low`.
 
 ## Decision Anchor Contract
 

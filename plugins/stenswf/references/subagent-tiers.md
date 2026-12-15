@@ -60,8 +60,7 @@ Judge a new dispatch by the nearest example.
 
 ## Starting points
 
-Start from the role's tier; its id is what an [override](#overrides)
-names. Move it when the work warrants, with a
+Start from the role's tier. Move it when the work warrants, with a
 stated reason in the announce line. Every starting point is at `medium` or
 below: `high` is chosen only when the task minimum needs it, and the announce
 line gives the reason.
@@ -76,7 +75,7 @@ question through the caller or another path that has an eligible pair.
 |---|---|---|
 | `explore` | Retrieval Explore (orientation, paths, conventions, targeted follow-ups) | `fast/medium` |
 | `explore-lookup` | Retrieval Explore, single lookup | `fast/low` |
-| `triage-repro` | Triage reproduction, every Phase 2 attempt (unbounded and the `strong` recheck start at `strong/medium`) | `standard/medium` |
+| `triage-repro` | Triage reproduction, every Phase 2 attempt (unbounded and the recheck start at `strong/medium`) | `standard/medium` |
 | `triage-root-cause` | Triage root cause (Phase 3 only) | `strong/medium` |
 | `friction-scan` | Architecture friction scan | `strong/medium` |
 | `precedent-lens` | Precedent lens | `standard/medium` |
@@ -91,88 +90,34 @@ question through the caller or another path that has an eligible pair.
 Explore that retrieves is `fast`; Explore that diagnoses — unbounded reproduction,
 root cause, friction — is not.
 
-A coordinator dispatches each workflow skill as a worker. A worker role's id
-is the skill's name, and its tier is the skill's row in the
-[README routing table](../README.md#recommended-tier-routing), the only table
-of worker roles. No inner role id is a skill's name.
+A workflow skill a coordinator dispatches is role `<skill name>`, at its row
+in the [README routing table](../README.md#recommended-tier-routing).
 
 ## Overrides
 
-The owner can set the tier of any role by its id. Owner choices apply to
-every dispatch, attended and coordinated, and are absolute.
+An override is comma-separated `role=class/effort` entries; `*` matches every
+role the source does not name. Whitespace is ignored; an unknown or malformed
+entry is reported once and skipped. Each role takes the first layer, and source, that
+sets it:
 
-**Grammar.** An override is a comma-separated list of `role=class/effort`
-entries, e.g. `thermo-reviewer=strong/high, *=standard/low`. `role` is an
-inner role id above or a worker role id; `*` matches every role that this
-source does not name. Whitespace is ignored. An entry with an unknown role,
-class or effort, or a malformed entry, is reported once and skipped; the
-source's other entries still apply.
+1. **Owner instructions** — `session`, in plain words, in time order: a
+   later instruction replaces an earlier one for every role it covers.
+   Coordinated, they arrive as the brief's `Model policy: <entries>` line
+   (label `run policy`).
+2. **Owner preferences** — `env`, `git local`, `git global`, highest first,
+   from `source ../../scripts/config.sh && stenswf_config_sources tiers`;
+   never a collapsed read. Inside a source a named role beats `*`.
+3. **Skill defaults** — the starting point, moved per this file.
 
-**Owner sources, highest first:**
-
-1. `session` — the owner's instructions in the current session, in plain
-   words; no file is needed ("run everything at fast/low" is `*=fast/low`).
-   They resolve in time order per role: a later instruction replaces an
-   earlier one for every role it covers, so "thermo-reviewer at strong/high"
-   followed by "everything at fast/low" gives `thermo-reviewer` `fast/low`.
-   In a coordinated run the coordinator resolves them into entries and passes
-   them as a `Model policy: <entries>` line in each worker brief; the worker
-   treats that line as this source, labelled `run policy`.
-2. `env` — the `STENSWF_TIERS` env var.
-3. `git local` — the clone's `stenswf.tiers`.
-4. `git global` — the global `stenswf.tiers`.
-
-**Below them:**
-
-5. `coordinator policy` — the coordinator's own run policy, passed as a
-   separate `Coordinator policy: <entries>` line in each worker brief. It
-   fills only the roles no owner source sets.
-6. The role's starting point.
-
-Read the persisted sources with the ordered reader, never one collapsed
-value: precedence works per entry, so a lower source still sets the roles a
-higher one leaves out. It prints one `<label>\t<value>` line per non-empty
-source, highest first, labelled `env`, `git local`, `git global`;
-`stenswf_config tiers` refuses:
-
-```bash
-source ../../scripts/config.sh && stenswf_config_sources tiers
-```
-
-**Resolve per role.** Walk the sources in order; the first source that has
-the role or a `*` wins. Inside any source but the session, a named role beats
-`*`.
-
-**Owner choices are absolute.** A role an owner source sets dispatches at
-that tier. The caller's own moves do not apply to it, and neither do the
-task-minimum rule ("Never dispatch below the need"), the batch "highest of
-each" rule or the "never above the caller" rail. It never triggers
-[Over the rails](#over-the-rails) or a dispatch `BLOCKED: tier`. The
-[effective-tier](#effective-tier) resolution still runs: when the harness
-forces a value or cannot reach one, announce the harness fallback line. A
-`coordinator policy` entry is not an owner choice: it is a requested tier
-that obeys every rule, as a moved starting point does. Every rule for a role
-no owner source sets stays as written.
-
-**Evidence does not change.** An override changes the tier, never what
-counts as evidence. A negative from a worker below `strong` stays tentative
-and needs its `strong` check; when an owner choice pins that check's role
-below `strong`, the check cannot run at `strong`, and the negative is
-inconclusive.
-
-**Worked examples.** Both take the owner's `*=fast/low`.
-
-- `slice-e2e` intake: `slice-e2e` and `slice-e2e-worker` both resolve to
-  `fast/low`, set by the owner. Intake does not stop; both workers dispatch
-  at `fast/low`.
-- Triage reproduction: the pass runs at `fast/low`. Its `cannot-locate` is
-  tentative; the `strong` check resolves to `fast/low` too, so it cannot run
-  at `strong`, and the result is `inconclusive`.
+An owner choice is absolute, attended or coordinated: no move, task minimum,
+batch rule or caller rail applies, and it never goes over the rails. The
+effective tier still resolves. It changes the tier, never what counts as
+evidence.
 
 ## Rails
 
 Never above the caller's model or effort. This rail is the cost control.
-A role an owner source sets is exempt ([Overrides](#overrides)).
+An owner choice is exempt ([Overrides](#overrides)).
 
 ## Effective tier
 
@@ -209,27 +154,20 @@ Never dispatch below the need.
 
 ## Announce
 
-The requester — the skill that dispatches, or that emits a
-`SUBAGENT_REQUEST` item — announces each dispatch while it still knows the
-role and where its tier came from:
+Before each dispatch, the requester (the skill that dispatches or emits a
+`SUBAGENT_REQUEST` item) states the role, the tier and its source, `default`
+or `override (<label>)`:
 
 ```
 Tier: <class>/<effort> — <role>, <source> — <one-clause reason>
 ```
 
-`<source>` is `default` for a starting point, moved or not;
-`override (<label>)` for an owner source, labelled `session`, `run policy`,
-`env`, `git local` or `git global`; or `coordinator policy`. E.g.
-`Tier: strong/high — thermo-reviewer, override (git global) — owner pinned`.
-
-When the resolved tier differs from the requested one, state what runs:
+When the resolved tier differs, state what runs; a coordinator running a
+request item reports only this:
 
 ```
 Tier: <requested> → <effective> (harness fallback) — <reason>
 ```
-
-A coordinator running a request item at its `tier:` reports only this
-fallback line, and only when one happened.
 
 ## Harness examples
 

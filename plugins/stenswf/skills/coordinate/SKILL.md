@@ -26,18 +26,11 @@ Scripts: <PLUGIN>/scripts
 READ AND FOLLOW: <PLUGIN>/skills/<skill>/SKILL.md with $ARGUMENTS=<args>
 SKILLS TO LOAD: <PLUGIN>/skills/tdd/SKILL.md, <PLUGIN>/skills/brevity/SKILL.md
 Model policy: <owner entries>
-Coordinator policy: <entries>
 ```
 
-Both policy lines are optional, as `role=class/effort` entries per
-[Overrides](../../references/subagent-tiers.md#overrides); never merge them.
-`Model policy:` holds only the owner's choices: resolve the owner's
-instructions in this session in time order, a later one replacing an earlier
-one for every role it covers. `Coordinator policy:` holds your own run
-policy, which fills only roles no owner source sets and obeys every normal
-rule. Dispatch each worker at its worker role's resolved tier (the role id is
-the skill name) and announce role, tier and source per
-[Announce](../../references/subagent-tiers.md#announce).
+`Model policy:` is optional: the owner's tier choices, resolved into entries
+per [Overrides](../../references/subagent-tiers.md#overrides); add none of
+your own. Dispatch each worker at its role's resolved tier and announce it.
 
 `SKILLS TO LOAD` adds to the skills the workflow SKILL.md tells the worker to
 load (ship-light's `clean-code` and `lint-escape`), never replaces them: list
@@ -59,10 +52,9 @@ worker's brief adds `Run ID: <run>`.
   Before you approve an artifact, check the values it lists as interpreting
   the owner's intent: one that settles a human-tier item goes to the human
   first ([human-tier precedence](../../references/decision-escalation.md#checkpoint-tiers-coordinated-runs)).
-- **`SUBAGENT_REQUEST`** — run every item at its `tier:` (report only an
-  actual harness fallback) on an agent that can write its output
-  ([agent type](../../references/coordination.md#subagent_request)), then
-  answer; write `<name>.failed` for one that errors or returns nothing.
+- **`SUBAGENT_REQUEST`** — run every item at its `tier:` on an agent that can
+  write its output ([agent type](../../references/coordination.md#subagent_request)),
+  then answer; write `<name>.failed` for one that errors or returns nothing.
 - **`NEXT_STEP`** — dispatch that skill next, or stop. Several slices
   shipping into one open PRD PR: run their planners in parallel, then their
   shippers one at a time in blocker order; hold the `review-loop` each names

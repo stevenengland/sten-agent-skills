@@ -157,11 +157,9 @@ SUBAGENT_REQUEST
   coordinator runs the item on an agent that can write its output file:
   when the named type cannot write (`Explore`), on a general-purpose agent
   told to write nothing else.
-- **Tier.** `role:` is the item's role id and `tier:` its resolved tier per
-  [subagent-tiers.md](subagent-tiers.md), overrides included. The requester
-  announces both, with the tier's source, before it emits the request. The
-  coordinator runs the item at `tier:` and reports only an actual harness
-  fallback.
+- **Tier.** `role:` and `tier:` are the item's role id and resolved tier
+  per [subagent-tiers.md](subagent-tiers.md); the coordinator runs the item
+  at `tier:`.
 - **Atomic results.** Only the rename of `<name>.out.md.tmp` to
   `<name>.out.md` publishes, so a partial file never counts. The coordinator
   writes `<name>.failed` for an item that errors, times out or returns
@@ -237,10 +235,6 @@ detached worktree a reviewer adds to run its proofs and removes after
 
 ## Model precedence
 
-Who sets a tier, and in what order, is
-[subagent-tiers.md § Overrides](subagent-tiers.md#overrides). A brief keeps
-the two kinds of policy apart. `Model policy:` holds only the owner's
-choices: the worker treats it as the session source, and those choices are
-absolute. `Coordinator policy:` holds the coordinator's own entries: they rank
-below every owner source, fill only roles no owner source sets, and obey
-every normal rule.
+The coordinator forwards the owner's tier choices as the brief's
+`Model policy:` line and sets none of its own; the rules are
+[subagent-tiers.md § Overrides](subagent-tiers.md#overrides).

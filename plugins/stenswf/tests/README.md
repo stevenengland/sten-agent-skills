@@ -137,8 +137,8 @@ Dev-only. Not packaged for end users.
   is free. A green run says the lens pass is wired up, never that
   its verdicts are right.
 - [`subagent-tiers.test.sh`](subagent-tiers.test.sh) — structural smoke
-  check for subagent tiers: the shared reference's rules, its role ids and
-  owner overrides (#52), and the tier link at each dispatch point. Whether callers pick sensible tiers, and whether
+  check for subagent tiers: the shared reference's rules and the tier link at
+  each dispatch point. Whether callers pick sensible tiers, and whether
   quality holds at lower tiers, needs a live run.
 - [`feedback-isolation.test.sh`](feedback-isolation.test.sh) — no suite
   writes into the repo's real `.stenswf/_feedback`, even with `STENSWF_*`

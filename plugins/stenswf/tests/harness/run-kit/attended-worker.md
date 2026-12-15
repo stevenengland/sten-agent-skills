@@ -37,7 +37,7 @@ If the skill waits for something only the human does (for example a merge), you 
 You have no tool to dispatch a subagent. Whenever the skill dispatches one (a subagent, Task, Explore, reviewer, implementer…), write each subagent's complete prompt to {{IT}}/results/{{RUN}}/relay/{{STEP}}-<name>.prompt.md and end your turn with exactly:
 
 HARNESS_DISPATCH
-<one absolute prompt-file path per line, each followed by " role=<id> tier=<class>/<effort>" when the skill names a tier: the role id and its resolved tier, overrides included (for example role=explore tier=fast/medium)>
+<one absolute prompt-file path per line, each followed by " role=<id> tier=<class>/<effort>" when the skill names a tier (for example role=explore tier=fast/medium)>
 
 You will be resumed when each output exists at the same path with `.out.md` (or `.failed`). Do not do a subagent's work yourself unless the skill itself says to fall back to that. The prompt must stand alone: the subagent knows only what the prompt says (give it the working directory and the plugin path).
 

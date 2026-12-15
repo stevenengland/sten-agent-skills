@@ -94,10 +94,7 @@ bash "$KIT/render.sh" "$KIT/relay.md" IT=$IT PROMPT=<x.prompt.md> OUT=<x.out.md>
 bash "$KIT/render.sh" "$KIT/coord-relay.md" IT=$IT PROMPT=<item prompt> RO="<read-only line or empty>"
 ```
 
-`EXTRA` holds the optional `Model policy:` line (owner choices) and, on its
-own line, the optional `Coordinator policy:` line
-([Overrides](../../../references/subagent-tiers.md#overrides)); never merge
-them, and leave `EXTRA` empty for neither. A replacement worker gets `RUN_ID_LINE="Run ID: <run>"`. For a
+A replacement worker gets `RUN_ID_LINE="Run ID: <run>"`. For a
 `read_only` request item, `RO="This item is read-only: write nothing except
 the output your prompt says to publish."` `render.sh` fails when a
 placeholder is left without a value.
@@ -116,8 +113,8 @@ A worker's turn ends in one of:
   the answer, labels stripped; the journal keeps the labels.
 - **`HARNESS_DISPATCH`** — render `relay.md` for each prompt file and run it
   as a fresh subagent at the tier the hint names when the host offers it
-  (class fast, standard, strong: the host's small, middle and large model;
-  effort low, medium, high); journal any substitution. Resume the worker when each `.out.md` or `.failed` exists.
+  (fast, standard, strong: the host's small, middle and large model); journal
+  any substitution. Resume the worker when each `.out.md` or `.failed` exists.
 - **`HARNESS_WAIT: <what>`** — resume once it happened (usually a merge).
 - the skill's own final line — the step is done.
 
@@ -133,9 +130,7 @@ per the coordinate skill:
 
 - `DECISION_NEEDED` with `Tier: coordinator`: answer it, journal the answer
   and its rationale. `Tier: human`: the owner answers, relayed verbatim.
-- `SUBAGENT_REQUEST`: run each item as its own subagent with `coord-relay.md`,
-  at its `tier:` as for `HARNESS_DISPATCH`; journal only an actual
-  substitution.
+- `SUBAGENT_REQUEST`: run each item at its `tier:` with `coord-relay.md`.
 - `NEXT_STEP`: dispatch it. It is never overridden for coverage; a track
   this run does not reach is exercised in run A or on a separate coverage
   issue.

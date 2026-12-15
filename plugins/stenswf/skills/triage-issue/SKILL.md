@@ -221,10 +221,8 @@ Dispatch ONE `Explore` subagent (thoroughness: medium, ≤300 words), starting
 at `standard/medium` per [subagent-tiers.md](../../references/subagent-tiers.md)
 when the report gives a directly observable anchor (repro steps, a failing
 command, an error message or a stack trace);
-without one, reproduction is diagnosis and starts at `strong/medium`.
-Every Phase 2 attempt — bounded, unbounded and the `strong` recheck — is role
-`triage-repro`, each at its own starting tier; `triage-root-cause` is Phase 3
-only ([Overrides](../../references/subagent-tiers.md#overrides)):
+without one, reproduction is diagnosis and starts at `strong/medium`. Every
+Phase 2 attempt, the recheck included, is role `triage-repro`:
 
 > Read GitHub issue #$ARGUMENTS body and comments at
 > `/tmp/triage-$ARGUMENTS.json` and `/tmp/triage-$ARGUMENTS-comments.md`. Attempt to identify the failing code
@@ -244,15 +242,12 @@ only ([Overrides](../../references/subagent-tiers.md#overrides)):
 Check a positive result's `evidence` at the cited source. A positive with no
 citation, or one that does not hold there, counts as `cannot-locate`.
 
-If `repro_status: cannot-locate` came from a dispatch below `strong` (`fast`
-or `standard`), the negative is tentative: re-dispatch it once at
-`strong/medium` before trusting it. An owner override changes the tier, never
-this rule ([Overrides](../../references/subagent-tiers.md#overrides)).
+If `repro_status: cannot-locate` came from below `strong`, whatever the
+override, the negative is tentative: re-dispatch it once at `strong/medium`.
 If that retry cannot launch at `strong` — the caller runs below `strong`, no
-eligible pair exists, or an owner choice pins the role below `strong` — set
+eligible pair exists, or an owner choice pins the role lower — set
 `repro_status: inconclusive` and print
-`BLOCKED: tier — triage reproduction needs strong/medium; caller runs <class>/<effort>`
-(under a pinning owner choice, `<class>/<effort>` is the pinned tier).
+`BLOCKED: tier — triage reproduction needs strong/medium; caller runs <class>/<effort>`.
 A check the caller runs itself can still find a cited positive, which
 continues as `likely`; its negative stays inconclusive. An inconclusive result
 skips Phase 3 and never falls through to REJECT(`needs-info`): Phase 4 offers
