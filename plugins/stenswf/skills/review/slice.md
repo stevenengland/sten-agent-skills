@@ -323,23 +323,22 @@ SL=$(echo "$SUM" | grep -oE '[0-9]+[[:space:]]*low'    | grep -oE '[0-9]+')
 awk '
   /^## / { on = ($0 == "## Suggestions") }
   !on { next }
-  /^[0-9]+\. \*\*What:\*\*/ { n++; c[n] = ""; p[n] = 0 }
+  /^[0-9]+\. \*\*What:\*\*/ { n++; c[n] = ""; p[n] = 0; e[n] = 0 }
   /\*\*Class:\*\*/ { c[n] = $0; sub(/.*\*\*Class:\*\*[[:space:]]*`?/, "", c[n]); sub(/[`[:space:]].*/, "", c[n]) }
-  /\*\*Proof:\*\*[[:space:]]*[^[:space:]]/ { p[n] = 1 }
+  /\*\*Proof:\*\*/ { p[n]++; if ($0 !~ /\*\*Proof:\*\*[[:space:]]*[^[:space:]]/) e[n] = 1 }
   /\*\*Priority:\*\*[[:space:]]*low/ && c[n] != "docs" { print "schema: S" n " is low but not docs"; bad = 1 }
   END { for (i = 1; i <= n; i++) {
           if (c[i] !~ /^(behaviour|security|ops|spec|maintainability|docs)$/) { print "schema: S" i " has no valid Class"; bad = 1 }
-          if (!p[i]) { print "schema: S" i " has no Proof"; bad = 1 } }
+          if (p[i] != 1) { print "schema: S" i " needs exactly one Proof, has " p[i]; bad = 1 }
+          else if (e[i]) { print "schema: S" i " has a blank Proof"; bad = 1 } }
         exit bad }' "$OUT" || exit 1
 ```
 
 If `acceptance-criteria.md` was present, also require `## AC coverage matrix`.
 
-If `## Unverified (environment, not counted)` lists a claim, route it to a
-human per
+If `## Unverified (environment, not counted)` lists a claim, route it per
 [Routing in `review`](../../references/review-proof.md#when-the-environment-blocks-a-proof)
-before the closing message; record each answer in that section. In
-`review-loop`, its `note_unverified` takes the place of this section.
+before the closing message.
 
 Tell the user:
 

@@ -253,9 +253,15 @@ BAD=$(grep -oE '<finding[^>]*>' "$OUT" | grep -vE 'class="(behaviour|security|op
 [ -z "$BAD" ] || { echo "schema: finding without valid class"; exit 1; }
 BAD=$(grep -oE '<finding[^>]*>' "$OUT" | grep 'severity="low"' | grep -v 'class="docs"' || true)
 [ -z "$BAD" ] || { echo "schema: low finding that is not docs"; exit 1; }
-# One proof per finding.
-[ "$(grep -c '<finding ' "$OUT")" = "$(grep -c '<proof>' "$OUT")" ] \
-  || { echo "schema: every finding needs one <proof>"; exit 1; }
+# Each finding holds exactly one <proof>, and it is not blank.
+awk '
+  /<finding[ >]/ { on = 1; buf = ""; id = $0; sub(/.*<finding[^>]*id="/, "", id); sub(/".*/, "", id) }
+  on { buf = buf $0 "\n" }
+  on && /<\/finding>/ { on = 0; n = gsub(/<proof>/, "&", buf)
+    if (n != 1) { print "schema: " id " needs exactly one <proof>, has " n; bad = 1; next }
+    p = buf; sub(/.*<proof>/, "", p); sub(/<\/proof>.*/, "", p)
+    if (p !~ /[^[:space:]]/) { print "schema: " id " has a blank <proof>"; bad = 1 } }
+  END { exit bad }' "$OUT" || exit 1
 # <counts> matches the findings.
 for SEV in critical high medium low; do
   N=$(grep -oE "<finding[^>]*severity=\"$SEV\"" "$OUT" | wc -l | tr -d ' ')
