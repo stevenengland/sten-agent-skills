@@ -59,13 +59,13 @@ Dev-only. Not packaged for end users.
   and that its links resolve.
 - [`review-proof.test.sh`](review-proof.test.sh) — guards for "no proof,
   no finding" (#87) and the review severity floor (#49): the shared contract
-  in `references/review-proof.md`, a proof on every finding in slice, PRD,
-  bug-brief and `review-loop` mode, Low for docs only, thermo and deepening
-  without `low`, the reachability clause in the validation contract, the
-  environment-blocked ladder ending at a human (and `env_blocked` accepted by
-  the logger), and `review-loop` embedding the proof and converging without
-  approval. The slice and PRD schema checks are extracted and executed on
-  sample artifacts.
+  in `references/review-proof.md` (a runtime claim needs a run whatever its
+  class), its wiring in slice, PRD, bug-brief and `review-loop` mode, Low for
+  docs only, thermo and deepening without `low`, the implementer never told
+  to run a reviewer's proof, and `review-loop` converging through
+  `converge_or_hold` with clearable unverified claims. The slice and PRD
+  schema checks, one non-blank proof per finding included, are extracted and
+  executed on sample artifacts.
 
   **Not covered — by design:** whether a reviewer's proof is sound or its
   entry point really user-reachable. That is judgment, checked by the

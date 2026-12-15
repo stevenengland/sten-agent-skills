@@ -128,8 +128,7 @@ echo "Deepening trigger: $([ -n "$DEEPEN_HIT" ] && echo on || echo off)"
 ### Five perspectives (axis-by-axis; do not collapse)
 
 **Guard:** If a perspective has no significant findings, say so
-explicitly. Do not invent issues. A candidate becomes a finding only once
-it is proven per [Prove every finding](#prove-every-finding).
+explicitly. Do not invent issues.
 
 **Ponytail-marker guard.** A `// ponytail:` comment marks a deliberate,
 recorded simplification with its known ceiling and upgrade path. Do NOT
@@ -211,25 +210,15 @@ If `DEEPEN_HIT` is empty: one line — `Deepening: skipped (no production code i
 ### Prove every finding
 
 Before a candidate from any perspective or subagent enters `## Suggestions`,
-give it a class and a proof per
-[../../references/review-proof.md](../../references/review-proof.md):
-
-- `behaviour`, `security`, `ops` — run a proof through a user-reachable
-  entry point in one disposable copy of HEAD plus the staged diff (in
-  `review-loop`, the fetched head). Write it to
-  `.stenswf/$ARGUMENTS/review/proofs/S<n>.<ext>` (in `review-loop`, to its
-  `pr-<pr>/proofs/<fp>.<ext>`). Run only that proof, never the full suite.
-- `spec` — the AC, plan line or decision, and the code that deviates. An AC
-  the matrix marks `not covered` needs nothing more.
-- `maintainability` — the thermo, deepening, architect or test-quality
-  evidence at `file:line`.
-- `docs` — the quote and what it contradicts.
-
-No proof, or a proof that runs without showing the gap → drop the
-candidate. A proof the environment blocks → the
-[ladder](../../references/review-proof.md#when-the-environment-blocks-a-proof);
-whatever is still blocked goes under `## Unverified (environment, not counted)`,
-never into the suggestions.
+give it a class and the proof
+[../../references/review-proof.md](../../references/review-proof.md) asks for.
+A claim about runtime needs an executed proof even when it quotes an AC; write
+it to `.stenswf/$ARGUMENTS/review/proofs/S<n>.<ext>`. A `not covered` row of
+the matrix needs the paths you searched and the command you ran. No proof, or
+a proof that runs without showing the gap → drop the candidate. Still blocked
+by the environment after the
+[ladder](../../references/review-proof.md#when-the-environment-blocks-a-proof)
+→ `## Unverified (environment, not counted)`, never the suggestions.
 
 ### Severity guide
 
@@ -251,8 +240,8 @@ Single numbered list of suggestions. Per item:
 2. **Why:** why it improves the code.
 3. **Class:** `behaviour` | `security` | `ops` | `spec` |
    `maintainability` | `docs`.
-4. **Proof:** per its class — for an executed proof, the proof file, the
-   command and the observed output.
+4. **Proof:** exactly one, per
+   [review-proof.md](../../references/review-proof.md#what-the-proof-holds).
 5. **Priority:** `high` | `medium` | `low` (`low` for `docs` only) — on
    its own line as `**Priority:** <level>`, like every field as
    `**<Field>:** <value>` (schema check below depends on this).

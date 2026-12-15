@@ -31,9 +31,6 @@ The only writes this skill performs are:
 - scratch files under `/tmp/`,
 - the run record under `.stenswf/_runs/` (coordinated runs only).
 
-Running a proof in the disposable copy is not an edit: the copy is never the
-checkout under review, and nothing in it is kept.
-
 No other writes; no `git add/commit/push/reset/rebase/merge`, no
 `gh issue comment`.
 
@@ -47,11 +44,8 @@ deepening per its sibling), each starting at `strong/medium` per
 this does not relax the plan-only invariant — the subagent makes no edits and
 the orchestrator's only writes remain those listed above.
 
-**No proof, no finding.** Every finding carries a proof that a real user can
-hit it, and only Critical, High and Medium findings are raised (Low only for
-documentation), per
-[../../references/review-proof.md](../../references/review-proof.md). Claims
-the environment keeps you from proving are not findings: they go to a human.
+**No proof, no finding.** Every finding follows
+[../../references/review-proof.md](../../references/review-proof.md).
 
 **Constraint reminder before loading mode-specific logic.** The mode
 files (`slice.md`, `prd.md`) are long; the no-source-edits invariant

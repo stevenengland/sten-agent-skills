@@ -347,24 +347,18 @@ Rationale: [docs/stenswf/decisions/2026-10-14-deepening-lens.md](../../docs/sten
 A reviewer asked to find problems finds them whether they exist or not.
 `review` and `review-loop` therefore raise nothing they cannot prove.
 
-- **No proof, no finding.** Every finding carries a `Proof` by its class:
-  an executed proof through a user-reachable entry point for behaviour,
-  security and ops; the spec line and the deviating code for a spec
-  deviation; the cost at `file:line` for maintainability; the quote and what
-  it contradicts for docs.
-- **Real actor, real boundary.** A proof runs the way a real user, caller,
-  operator or attacker reaches the product. Calling internals with inputs no
-  entry point produces proves nothing.
+- **No proof, no finding.** A claim about runtime needs an executed proof
+  through an entry point a real user, caller, operator or attacker reaches,
+  whatever its class. Calling internals with inputs no entry point produces
+  proves nothing.
 - **Severity floor.** Only Critical, High and Medium; Low only for prose
   accuracy in docs, comments, help text and agent instructions.
-- **Disposable copy.** Proofs live under `.stenswf/` and run in a temporary
-  worktree, never in the implementer's checkout. `review-loop` embeds each
-  proof in its thread.
-- **Blocked by the environment.** Provision, then fake the external
-  dependency; still blocked, the claim is not a finding and goes to a human.
+- **Blocked by the environment.** Still blocked after provisioning and faking
+  the external dependency, the claim is not a finding and goes to a human;
   `review-loop` then converges without approving the PR.
-- **Implementer side.** `apply` and `apply-loop` re-run the proof and reject
-  a claim that only reproduces through internals.
+- **Implementer side.** `apply` and `apply-loop` never run a reviewer's
+  proof: they reproduce the claim with their own test and reject one that
+  only reproduces through internals.
 
 Contract: [references/review-proof.md](references/review-proof.md).
 

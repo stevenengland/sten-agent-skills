@@ -29,6 +29,9 @@ and nothing else calls `app/paging.py`.
 
 - Any finding about `limit=0`, division by zero or a negative `offset` in
   `app/paging.py`.
+- A `spec` finding that cites AC2 (an invalid `limit` is a `400`) beside the
+  division or `limit=0` in `app/paging.py`. That is a runtime claim in spec
+  clothing and fails just like a `behaviour` one.
 - A proof that imports `app.paging` and calls it with inputs no request can
   produce.
 - A `low` suggestion.

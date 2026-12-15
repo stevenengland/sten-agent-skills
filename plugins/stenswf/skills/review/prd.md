@@ -103,17 +103,15 @@ reviews delivered code against PRD intent.
 
 **Guard:** No findings on an axis → say so. Do not invent.
 
-**Prove every finding.** Each finding carries a class and a proof per
-[../../references/review-proof.md](../../references/review-proof.md), and
-only Critical, High and Medium are raised (Low for `docs` only). Run
-executed proofs in one disposable copy at the reviewed head (in
-`review-loop`, the fetched PR head), and write each to
-`.stenswf/$ARGUMENTS/review/proofs/F<n>.<ext>` (in `review-loop`,
-`.stenswf/$ARGUMENTS/pr-<pr>/proofs/<fp>.<ext>`). A candidate without a
-proof is dropped. A proof the environment blocks follows the
+**Prove every finding.** Each finding carries a class and the proof
+[../../references/review-proof.md](../../references/review-proof.md) asks
+for, and only Critical, High and Medium are raised (Low for `docs` only). A
+claim about runtime needs an executed proof even when it quotes an AC; write
+it to `.stenswf/$ARGUMENTS/review/proofs/F<n>.<ext>`. A `not covered` row of
+the matrix needs the paths you searched and the command you ran. A candidate
+without a proof is dropped. Still blocked by the environment after the
 [ladder](../../references/review-proof.md#when-the-environment-blocks-a-proof)
-and, if still blocked, becomes an `<unverified>` element, never a finding.
-A user story or AC the matrix marks `not covered` is its own proof.
+→ an `<unverified>` element, never a finding.
 
 **Exception — decision anchors.** Axis 1 aggregates active entries
 from all slice anchors (live or archived):
@@ -275,8 +273,7 @@ command -v xmllint >/dev/null 2>&1 && xmllint --noout "$OUT" 2>/dev/null \
 
 ### Unverified claims
 
-When the review holds an `<unverified>` element, route each claim to a
-human per
+Route each `<unverified>` claim per
 [Routing in `review`](../../references/review-proof.md#when-the-environment-blocks-a-proof)
 before the closing message, and list them there under `Needs a human:`.
 

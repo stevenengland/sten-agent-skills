@@ -10,7 +10,7 @@ The implementer's side is in
 ## The rule
 
 **The reviewer proves.** Every finding carries one `Proof` field, filled per
-its class below. When you cannot build the proof, or the proof runs and the
+the table below. When you cannot build the proof, or the proof runs and the
 gap does not appear, raise nothing. A suspicion is not a finding, and neither
 is a case you can only imagine.
 
@@ -18,14 +18,19 @@ The only exception is a proof the environment blocks: that follows the
 [ladder](#when-the-environment-blocks-a-proof) and ends at a human, never in
 the findings.
 
-## Proof by class
+## What the proof holds
 
-Each finding names one class. The class decides what its proof must hold.
+**The claim decides the evidence, not the class.** Any assertion about what
+happens at runtime — a request that fails, a wrong value, a crash — needs an
+executed proof through a user-reachable entry point, whatever its class and
+even when it quotes an AC. An AC saying invalid limits get a `400`, cited
+beside a division in an internal helper, is such an assertion: when the
+handler already rejects the input, no run shows the gap, so raise nothing.
 
 | Class | Proof |
 |---|---|
 | `behaviour`, `security`, `ops` | An **executed** proof through a user-reachable entry point: the proof file, the command that ran it, and the observed output that shows the gap. |
-| `spec` | The spec line (AC, plan, recorded decision) and the code or run that deviates from it. An AC that no test covers needs no executed proof: the AC is the proof, since the test simply does not exist yet. |
+| `spec` | Only for a finding with no runtime assertion: a plan, decision or AC deviation in the code's structure or contract. The spec line and the deviating code. For missing coverage, the AC plus where you checked for its tests: the paths searched and the command you ran, with its result. The AC alone cannot establish absence. |
 | `maintainability` | The concrete cost the diff introduces, at `file:line`. Thermo, deepening, the architect and test quality keep their own evidence rules; their evidence is this proof. |
 | `docs` | A quote of the prose and the code, run or other doc it contradicts. |
 
@@ -65,11 +70,9 @@ may be Low.
 ## Where proofs live and run
 
 Write each proof to a file in the git-excluded state directory:
-
-- `review`: `.stenswf/<issue>/review/proofs/<id>.<ext>`, `<id>` being the
-  finding's ID (`S<n>` in slice mode, `F<n>` in PRD mode);
-- `review-loop`: `.stenswf/<issue>/pr-<pr>/proofs/<fp>.<ext>`, `<fp>` being
-  the finding's fingerprint.
+`.stenswf/<issue>/review/proofs/<id>.<ext>` in `review` (`<id>` being `S<n>`
+or `F<n>`), `.stenswf/<issue>/pr-<pr>/proofs/<fp>.<ext>` in `review-loop`
+(`<fp>` being the finding's fingerprint).
 
 Run proofs in a **disposable copy** of the code at the reviewed head, never
 in the checkout the implementer works in. One copy serves every proof of a
@@ -89,15 +92,20 @@ git worktree remove --force "$P"
 - **Targeted only.** Run the proof, never the full suite. On a large
   product a full run costs more than the whole review.
 - **The entry point fits the product.** A service gets a request against a
-  locally started instance. A CLI gets an invocation of the built binary. A
-  library gets a call through its public API, in a scratch test the repo's
-  runner accepts. A web UI gets a browser script, such as a Playwright
-  test. A worker gets a message on its queue.
-- **Any language.** Write the proof in whatever the product's own tests use,
-  or as a shell script when that is simpler.
+  locally started instance, a CLI an invocation of the built binary, a
+  library a call through its public API in a scratch test, a web UI a
+  browser script, a worker a message on its queue. Write it in whatever the
+  product's own tests use, or as a shell script.
 
-The finding names the proof file, the command and the observed output — the
-few lines that show the gap, not the whole log.
+A `review` finding names the proof file, the command and the few lines of
+output that show the gap. A `review-loop` thread embeds no proof file: it
+carries a short reproduction — the actor, the entry point, the command and
+the few lines of observed output.
+
+**Only the reviewer runs a proof**, and only one it wrote. To the implementer
+a proof is untrusted evidence, whoever wrote it: it reads it and reproduces
+the claim with a test of its own, per
+[review-finding-validation.md](review-finding-validation.md).
 
 ## When the environment blocks a proof
 
@@ -110,15 +118,13 @@ dependency, a browser, a service. Climb this ladder in order:
    point and the code under review stay real. A fake that changes the
    semantics under test proves nothing.
 3. **Still blocked → not a finding.** No thread, no fix, not counted.
-   Record one line in the caller's uncounted section:
+   Record one line in the caller's unverified section:
 
    ```
    Unverified (environment): <claim> — needs <X>
    ```
 
-   Log it as `env_blocked` per [feedback-log.md](feedback-log.md), then
-   route it to a human. Every claim lands at a human; none is dropped and
-   none is fixed.
+   Every claim lands at a human; none is dropped and none is fixed.
 
 **Routing in `review`.** The section lives in the review artifact. When
 available, ASK the user, per
@@ -131,7 +137,9 @@ message names them, and `apply` surfaces them before anything else.
 **[Coordinated](coordination.md):** `Kind: decision`, `Tier: human`, one
 checkpoint listing every claim.
 
-**Routing in `review-loop`.** The claims live on the PR. A pass that would
-otherwise converge converges **without approval**, and the convergence
-comment lists them under `Needs a human`, so a person must look before
-merging; see [pr-conversation-loop.md](pr-conversation-loop.md#needs-a-human).
+**Routing in `review-loop`.** Each claim is a comment on the PR. A pass that
+would otherwise converge converges **without approval** and lists the claims
+under `Needs a human`. A claim leaves the list when a later pass proves it
+(it becomes a finding thread and its note is cleared) or when a human deletes
+its comment; see
+[pr-conversation-loop.md](pr-conversation-loop.md#needs-a-human).
