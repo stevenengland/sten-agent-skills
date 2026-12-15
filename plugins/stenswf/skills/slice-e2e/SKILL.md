@@ -16,8 +16,8 @@ This skill is a **facade**. All actual work happens in two dispatched
 subagents. The orchestrator parses one-line envelopes and passes
 control through. Zero judgment calls — run on the
 cheapest model at or above its workers' tier, `slice-e2e-worker`'s resolved
-tier (`standard/medium` by default). Unless an owner choice sets it, on a
-lower tier (class or effort), stop at intake, before Phase 0, with
+tier (`standard/medium` by default). Unless an owner choice sets it, a caller
+on a lower tier (class or effort) stops at intake, before Phase 0, with
 `BLOCKED: tier — <role> needs <class>/<effort>; caller runs <class>/<effort>`
 per [subagent-tiers.md](../../references/subagent-tiers.md#over-the-rails).
 
@@ -93,7 +93,8 @@ TYPE=$(get_fm type /tmp/slice-$ARGUMENTS.md)
 
 ## Phase 1 — Dispatch `plan-light` subagent
 
-Dispatch the `plan-light` worker at `slice-e2e-worker` (`standard/medium`) per
+Dispatch the `plan-light` worker at `slice-e2e-worker`'s resolved tier
+(`standard/medium` by default) per
 [subagent-tiers.md](../../references/subagent-tiers.md). Message template
 (paste verbatim; `<SKILLS>` is the absolute parent of this skill's base
 directory, per the [path rule](../../references/coordination.md#path-rule)):
@@ -212,7 +213,8 @@ list. AC tags from the issue body (`(behavior)` / `(structural)`) are
 the gate; the subagent re-validates per
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
 
-Dispatch the `ship-light` worker at `slice-e2e-worker` (`standard/medium`) per
+Dispatch the `ship-light` worker at `slice-e2e-worker`'s resolved tier
+(`standard/medium` by default) per
 [subagent-tiers.md](../../references/subagent-tiers.md). Message template
 (paste verbatim; `<SKILLS>` as in Phase 1):
 
