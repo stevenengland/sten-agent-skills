@@ -33,8 +33,6 @@ assert_eq "ciMode defaults to watch"             "$(cfg ciMode)" "watch"
 assert_eq "prScope defaults to slice"            "$(cfg prScope)" "slice"
 assert_eq "baseRef defaults to empty (read the working tree)" "$(cfg baseRef)" ""
 assert_eq "an unset baseRef still exits 0" "$(cfg baseRef >/dev/null; echo $?)" "0"
-assert_eq "tiers defaults to empty (the starting points)" "$(cfg tiers)" ""
-assert_eq "tiers takes free text" "$(STENSWF_TIERS='plan=strong/high, *=fast/low' cfg tiers)" "plan=strong/high, *=fast/low"
 
 # --- Precedence ---------------------------------------------------------------
 git config --global stenswf.ciMode skip
@@ -82,6 +80,33 @@ for kv in publishPrBody:PUBLISH_PR_BODY publishIssueComment:PUBLISH_ISSUE_COMMEN
   ( export "STENSWF_${kv#*:}=$v"; cfg "${kv%%:*}" ) >/dev/null 2>&1
   assert_eq "${kv%%:*}='$v' exits non-zero" "$?" "1"
 done
+
+# --- tiers: one ordered reader, never a collapsed value -----------------------
+# Fresh configs, so the precedence checks above leave nothing behind.
+: > "$GIT_CONFIG_GLOBAL"; rm -rf "$WORK/t"; git init -q "$WORK/t"
+src() { ( cd "$WORK/t" && . "$SCRIPT" && stenswf_config_sources "$@" ); }
+TAB=$(printf '\t')
+assert_eq "no source set: the reader prints nothing" "$(src tiers)" ""
+assert_eq "no source set: the reader exits 0" "$(src tiers >/dev/null; echo $?)" "0"
+git config --global stenswf.tiers '*=standard/medium'
+git -C "$WORK/t" config stenswf.tiers 'thermo-reviewer=strong/high'
+assert_eq "every source comes back in order with its label" \
+  "$(STENSWF_TIERS='plan=fast/low' src tiers)" \
+  "env${TAB}plan=fast/low
+git local${TAB}thermo-reviewer=strong/high
+git global${TAB}*=standard/medium"
+git -C "$WORK/t" config --unset stenswf.tiers
+assert_eq "an empty source is omitted" "$(STENSWF_TIERS= src tiers)" "git global${TAB}*=standard/medium"
+assert_eq "the CLI form prints the same" \
+  "$( cd "$WORK/t" && STENSWF_TIERS='plan=fast/low' bash "$SCRIPT" --sources tiers )" \
+  "env${TAB}plan=fast/low
+git global${TAB}*=standard/medium"
+ERR=$(src noSuchKey 2>&1); RC=$?
+assert_eq "the reader refuses an unknown key" "$RC" "1"
+ERR=$( cd "$WORK/t" && STENSWF_TIERS='plan=fast/low' bash "$SCRIPT" tiers 2>&1 ); RC=$?
+assert_eq "stenswf_config tiers refuses a collapsed read" "$RC" "1"
+assert_match "the refusal names the ordered reader" "$ERR" "stenswf_config_sources tiers"
+assert_nomatch "the refusal prints no value" "$ERR" "plan=fast/low"
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
