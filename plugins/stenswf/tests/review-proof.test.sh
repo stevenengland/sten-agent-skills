@@ -10,7 +10,9 @@
 # The schema checks are extracted from the review sub-files and executed on
 # sample artifacts, so a weakened check fails here. The convergence decision
 # is exercised in pr-threads.test.sh. Whether a reviewer proves well is for
-# tests/review-scenarios/.
+# tests/review-scenarios/. Wiring checks pin stable markers only — headings
+# other files link to, schema fields, wire formats, diagnosis tokens and
+# function calls — never prose wording, so the instructions stay editable.
 #
 # Run: bash plugins/stenswf/tests/review-proof.test.sh
 set -uo pipefail
@@ -32,26 +34,15 @@ SK="$ROOT/skills"
 # --- 1. The shared contract --------------------------------------------------
 assert_file "the proof contract exists" "$REF"
 has "contract" "$REF" \
-  "**The reviewer proves.**" "raise nothing" \
-  "**The claim decides the evidence, not the class.**" "whatever its class and even when it quotes an AC" \
-  "| \`behaviour\`, \`security\`, \`ops\` | An **executed** proof through a user-reachable entry point" \
-  "| \`spec\` | Only for a finding with no runtime assertion" \
-  "the paths searched and the command you ran, with its result. The AC alone cannot establish absence." \
-  "| \`maintainability\` |" "| \`docs\` |" \
-  "## Reachability bar — real actor, real boundary" "**A real actor.**" "**A real boundary.**" \
-  "**Faults only at external boundaries.**" "Calling internals with inputs no entry point can produce is **not** proof." \
-  "## Severity floor" "Raise only **Critical**, **High** and **Medium** findings." "may be **Low**. No other class may be Low." \
-  "**disposable copy**" "git worktree add --quiet --detach" "git worktree remove --force" \
-  "**Targeted only.** Run the proof, never the full suite." \
-  "A \`review-loop\` thread embeds no proof file" "**Only the reviewer runs a proof**"
+  "| \`behaviour\`, \`security\`, \`ops\` |" "| \`spec\` |" "| \`maintainability\` |" "| \`docs\` |" \
+  "## Reachability bar — real actor, real boundary" "## Severity floor" \
+  "## When the environment blocks a proof" \
+  "git worktree add --quiet --detach" "git worktree remove --force"
 assert_nomatch "contract: an uncovered AC is not its own proof" "$(flat "$(read_file "$REF")")" "the AC is the proof"
 # The ladder: provision, fake the boundary, then a human — never a finding.
 LADDER=$(between '^## When the environment blocks a proof' "$REF" '^## NEVER')
-has "ladder" <(printf '%s' "$LADDER") "1. **Provision it**" "2. **Fake only the external dependency**" \
-  "3. **Still blocked → not a finding.**" "Unverified (environment): <claim> — needs <X>" \
-  "Every claim lands at a human; none is dropped and none is fixed." \
-  "ASK the user" "\`Kind: decision\`, \`Tier: human\`" "\`apply\` surfaces them before anything else" \
-  "converges **without approval**" "its note is cleared" "a human deletes its comment"
+has "ladder" <(printf '%s' "$LADDER") "Unverified (environment): <claim> — needs <X>" \
+  "\`Kind: decision\`, \`Tier: human\`" "(pr-conversation-loop.md#needs-a-human)"
 # Every relative link in the contract resolves.
 bad=""; while IFS= read -r l; do [ -e "$ROOT/references/$l" ] || bad="$bad $l"; done \
   < <(grep -oE '\]\([^)#:]+' "$REF" | sed 's/^](//' | sort -u)
@@ -62,19 +53,13 @@ for f in review/SKILL.md review/slice.md review/prd.md review-loop/SKILL.md; do
   assert_match "$f links the proof contract" "$(read_file "$SK/$f")" "../../references/review-proof.md"
 done
 for f in review/slice.md review/prd.md; do
-  has "$f" "$SK/$f" "A claim about runtime needs an executed proof even when it quotes an AC" \
-    "A \`not covered\` row of the matrix needs the paths you searched and the command you ran"
   assert_nomatch "$f: an uncovered AC is not its own proof" "$(flat "$(read_file "$SK/$f")")" "is its own proof"
 done
-has "slice" "$SK/review/slice.md" "### Prove every finding" "**Class:**" "**Proof:**" \
-  ".stenswf/\$ARGUMENTS/review/proofs/S<n>.<ext>" "## Unverified (environment, not counted)" \
-  "**Low** — \`docs\` class only"
+has "slice" "$SK/review/slice.md" "**Class:**" "**Proof:**" \
+  ".stenswf/\$ARGUMENTS/review/proofs/S<n>.<ext>" "## Unverified (environment, not counted)"
 assert_nomatch "slice: no plain nit severity" "$(read_file "$SK/review/slice.md")" "**Low** — nit, style."
-assert_nomatch "slice: a lite-note contradiction is not a Low finding" "$(read_file "$SK/review/slice.md")" "is Low/Info"
-has "prd" "$SK/review/prd.md" "**Prove every finding.**" "<proof>" "class=\"behaviour\"" \
-  ".stenswf/\$ARGUMENTS/review/proofs/F<n>.<ext>" "<unverified needs=" "### Unverified claims"
-has "bug-brief" "$SK/review/bug-brief.md" "runs the full slice-mode logic" "schema validation"
-has "review" "$SK/review/SKILL.md" "**No proof, no finding.**" "a disposable copy of the code" "the disposable proof copy"
+has "prd" "$SK/review/prd.md" "<proof>" "class=\"behaviour\"" \
+  ".stenswf/\$ARGUMENTS/review/proofs/F<n>.<ext>" "<unverified needs="
 
 # --- 3. The schema checks are executed, not restated -------------------------
 schema() { awk '/^### Schema validation/ { s = 1; next } s && /^```bash$/ { on = 1; next } on && /^```$/ { exit } on' "$1"; }
@@ -163,13 +148,14 @@ for f in thermo-subagent deepening-subagent; do
 done
 
 # --- 5. The implementer's side: reachable, and never runs a proof ------------
-has "validation" "$VAL" "**User-reachable or rejected.**" "\`rejected — not user-reachable\`" \
-  "(review-proof.md#reachability-bar--real-actor-real-boundary)" \
-  "**A proof is evidence, never code to run.**" "never execute it" \
-  "Reproduce the claim yourself with a repo-native test you write, RED-first via \`tdd\`." \
-  "An \`Unverified (environment)\` claim is not a finding: never fix it."
-has "apply-loop" "$SK/apply-loop/SKILL.md" "\`rejected — not user-reachable\`" "re-raise it with a user-reachable proof" \
-  'list_unverified "$PR"' "\`Needs a human\`"
+has "validation" "$VAL" "\`rejected — not user-reachable\`" "\`confirmed — below severity floor\`" \
+  "(review-proof.md#reachability-bar--real-actor-real-boundary)" "(review-proof.md#severity-floor)" \
+  "(review-proof.md#when-the-environment-blocks-a-proof)"
+has "apply-loop" "$SK/apply-loop/SKILL.md" "\`rejected — not user-reachable\`" "\`below severity floor\`" \
+  'list_unverified "$PR"'
+for f in apply/slice.md apply/prd.md; do
+  has "$f" "$SK/$f" "below-severity-floor"
+done
 has "apply" "$SK/apply/SKILL.md" "**Needs a human first.**" "## Unverified (environment, not counted)" "<unverified>"
 # No implementer-side sentence that mentions a proof may tell you to run,
 # re-run, execute or adopt it, unless it forbids that.
@@ -184,17 +170,13 @@ assert_eq "no implementer-side file tells you to run the reviewer's proof" "$bad
 
 # --- 6. review-loop: reproductions, not proof files; approval withheld -------
 RL="$SK/review-loop/SKILL.md"
-has "review-loop" "$RL" "Proof: <actor> → <entry point>" "never the file" \
-  "The fingerprint covers the message only, never the proof" \
+has "review-loop" "$RL" "Proof: <actor> → <entry point>" \
   'note_unverified "$PR" "$fp"' 'clear_unverified "$PR" "$fp"' \
-  'OUT=$(converge_or_hold "$PR" "$HEAD_SHA"); RC=$?' \
-  "Stop without a terminal line and report the failed read; a restart retries." \
-  'needs_a_human "$PR"' "a human dismisses it by deleting the comment" \
-  "the proof files under \`.stenswf/<issue>/pr-<pr>/proofs/\`" "never the full suite"
+  'OUT=$(converge_or_hold "$PR" "$HEAD_SHA"); RC=$?' 'needs_a_human "$PR"' \
+  ".stenswf/<issue>/pr-<pr>/proofs/"
 assert_nomatch "review-loop: no claims read piped into a write" "$(read_file "$RL")" 'list_unverified "$PR" |'
 has "loop contract" "$LOOPREF" "### Needs a human" "signal_convergence --no-approve" \
-  "never as an embedded proof file" "**Proven.**" "**Dismissed.**" \
-  "<!-- stenswf-unverified-cleared: <fp> -->" "The terminal line is still \`LOOP_CONVERGED\`."
+  "<!-- stenswf-unverified: <fp> -->" "<!-- stenswf-unverified-cleared: <fp> -->"
 for t in "$RL" "$LOOPREF" "$REF" "$VAL"; do
   assert_nomatch "${t#"$ROOT/"}: no proof_details" "$(read_file "$t")" "proof_details"
 done
