@@ -137,6 +137,9 @@ assert_nomatch "no role row names implementers and slice-e2e workers" "$START" \
 ROUTING=$(between '^### Recommended tier routing' "$ROOT/README.md" '^### ')
 SKILLS=$(grep -oE '^[|] `/stenswf:[a-z0-9-]+`' <<<"$ROUTING" | sed 's/^| `\/stenswf://; s/`$//')
 [ -n "$SKILLS" ] && ok "the README routing table lists skills" || fail "the README routing table lists skills"
+for sk in review-loop apply-loop; do
+  assert_eq "the coordinator-dispatched $sk has a routing row" "$(grep -cxF "$sk" <<<"$SKILLS")" "1"
+done
 for sk in $SKILLS; do
   assert_eq "worker role $sk has an id" "$(grep -cxF "$sk" <<<"$IDS")" "1"
   rt=$(cell "\`/stenswf:$sk\`" 1 <<<"$ROUTING")

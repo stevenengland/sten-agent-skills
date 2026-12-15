@@ -110,7 +110,9 @@ id is a skill's name.
 | `visual-pr` | `visual-pr` worker | `standard/medium` |
 | `slice-e2e` | `slice-e2e` worker | cheapest at or above `slice-e2e-worker`'s resolved tier |
 | `review` | `review` worker | `strong/medium` |
+| `review-loop` | `review-loop` worker | `strong/medium` |
 | `apply` | `apply` worker | `standard/medium` |
+| `apply-loop` | `apply-loop` worker | `standard/medium` |
 | `improve-codebase-architecture` | `improve-codebase-architecture` worker | `strong/medium` |
 
 ## Overrides

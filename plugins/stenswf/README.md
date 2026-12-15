@@ -249,7 +249,9 @@ start the session at it.
 | `/stenswf:visual-pr` | `standard/medium` | Standalone PR description; ship, ship-light and apply PRD-mode load it in body-only mode |
 | `/stenswf:slice-e2e` | Cheapest at or above its workers' tier | Thin facade; dispatches subagents; zero judgment calls |
 | `/stenswf:review` | `strong/medium` | Capstone synthesis; 5-axis architectural critique |
+| `/stenswf:review-loop` | `strong/medium` | Runs the review engine's passes on each PR head until it converges |
 | `/stenswf:apply` | `standard/medium` | Execution against a structured findings list |
+| `/stenswf:apply-loop` | `standard/medium` | Applies each pass's findings and answers PR threads until the loop converges |
 | `/stenswf:improve-codebase-architecture` | `strong/medium` | Hot-spot exploration, deletion-test judgment and before/after design synthesis |
 
 Subagents a skill dispatches pick their own model class and effort per
