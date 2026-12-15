@@ -14,7 +14,8 @@ to write a test follows from the AC tag, not from this skill. See
 Review staged changes against issue number $ARGUMENTS.
 
 **Hard constraint — plan-only.** Read-only against the codebase and
-plan artifacts. Permitted writes are limited to `.stenswf/$ARGUMENTS/review/`,
+plan artifacts. Permitted writes are limited to `.stenswf/$ARGUMENTS/review/`
+(proof files under `review/proofs/` included), the disposable proof copy,
 `/tmp/`, the `.stenswf/_feedback/` log, and the drift-continue append
 to `.stenswf/$ARGUMENTS/decisions.md` documented in the parent
 [SKILL.md](SKILL.md). No `git add`, no `git commit`, no
@@ -79,9 +80,9 @@ Inputs (read ranged, not full):
   Absence is a context note, not a finding.
 - `.stenswf/$ARGUMENTS/lite-notes.md` if present (lite-path assumptions
   from `plan-light` / `ship-light`). Treated as **soft constraints**:
-  a staged change that contradicts a listed assumption is Low/Info
-  unless it also contradicts `decisions.md` or an AC (then normal
-  severity rules apply). Absence is a context note.
+  a staged change that contradicts a listed assumption is a context
+  note, not a finding, unless it also contradicts `decisions.md` or an
+  AC (then normal severity rules apply). Absence is a context note.
 - `.stenswf/$ARGUMENTS/file-structure.md` if present (architectural context).
 
 ### Define success
@@ -206,15 +207,30 @@ List any `follow-up:` lines under `## Follow-ups (not counted)` in the output, n
 
 If `DEEPEN_HIT` is empty: one line — `Deepening: skipped (no production code in diff).`
 
+### Prove every finding
+
+Before a candidate from any perspective or subagent enters `## Suggestions`,
+give it a class and the proof
+[../../references/review-proof.md](../../references/review-proof.md) asks for.
+A claim about runtime needs an executed proof even when it quotes an AC; write
+it to `.stenswf/$ARGUMENTS/review/proofs/S<n>.<ext>`. A `not covered` row of
+the matrix needs the paths you searched and the command you ran. No proof, or
+a proof that runs without showing the gap → drop the candidate. Still blocked
+by the environment after the
+[ladder](../../references/review-proof.md#when-the-environment-blocks-a-proof)
+→ `## Unverified (environment, not counted)`, never the suggestions.
+
 ### Severity guide
 
 - **Critical** — data loss, security breach, or crash on happy path.
 - **High** — incorrect behavior, runtime bug, or plan deviation.
 - **Medium** — maintainability, clarity, coverage gap with real cost.
-- **Low** — nit, style.
+- **Low** — `docs` class only: an inaccuracy in prose (docs, READMEs, code
+  comments, help text, agent instructions). Any other Low is dropped.
 
-Thermo and deepening findings are maintainability only (no Critical); they enter as ordinary
-suggestions at their mapped Priority.
+Critical enters as `high`. Thermo and deepening findings are maintainability
+only (no Critical, no Low); they enter as ordinary suggestions at their mapped
+Priority.
 
 ## Slice-mode Output
 
@@ -222,8 +238,13 @@ Single numbered list of suggestions. Per item:
 
 1. **What:** what should change.
 2. **Why:** why it improves the code.
-3. **Priority:** `high` | `medium` | `low` — each on its own line as
-   `**Priority:** <level>` (schema check below depends on this).
+3. **Class:** `behaviour` | `security` | `ops` | `spec` |
+   `maintainability` | `docs`.
+4. **Proof:** exactly one, per
+   [review-proof.md](../../references/review-proof.md#what-the-proof-holds).
+5. **Priority:** `high` | `medium` | `low` (`low` for `docs` only) — on
+   its own line as `**Priority:** <level>`, like every field as
+   `**<Field>:** <value>` (schema check below depends on this).
 
 Include the AC coverage matrix (if produced) as its own section above
 the suggestions. Close with: `Summary: N high | M medium | K low`.
@@ -244,6 +265,8 @@ Write to `.stenswf/$ARGUMENTS/review/slice.md`:
 ## Suggestions
 1. **What:** …
    **Why:** …
+   **Class:** behaviour
+   **Proof:** `.stenswf/<N>/review/proofs/S1.sh` — `bash S1.sh` → `<observed output>`
    **Priority:** high
 
 Summary: N high | M medium | K low
@@ -251,6 +274,10 @@ Summary: N high | M medium | K low
 ## Follow-ups (not counted)
 <!-- omit when the deepening pass returned no follow-up lines -->
 - follow-up: <module> — <friction> — /stenswf:improve-codebase-architecture <module>
+
+## Unverified (environment, not counted)
+<!-- omit when every proof ran -->
+- Unverified (environment): <claim> — needs <X>
 
 <!-- reviewed-at: <HEAD-SHA> diff-sha256: <staged-diff-sha256> -->
 ```
@@ -281,13 +308,33 @@ SM=$(echo "$SUM" | grep -oE '[0-9]+[[:space:]]*medium' | grep -oE '[0-9]+')
 SL=$(echo "$SUM" | grep -oE '[0-9]+[[:space:]]*low'    | grep -oE '[0-9]+')
 [ "$HIGH" = "$SH" ] && [ "$MED" = "$SM" ] && [ "$LOW" = "$SL" ] \
   || { echo "schema: Summary counts mismatch (found H=$HIGH M=$MED L=$LOW vs summary H=$SH M=$SM L=$SL)"; exit 1; }
+# Every suggestion carries a class and a proof; only docs may be low.
+awk '
+  /^## / { on = ($0 == "## Suggestions") }
+  !on { next }
+  /^[0-9]+\. \*\*What:\*\*/ { n++; c[n] = ""; p[n] = 0; e[n] = 0 }
+  /\*\*Class:\*\*/ { c[n] = $0; sub(/.*\*\*Class:\*\*[[:space:]]*`?/, "", c[n]); sub(/[`[:space:]].*/, "", c[n]) }
+  /\*\*Proof:\*\*/ { p[n]++; if ($0 !~ /\*\*Proof:\*\*[[:space:]]*[^[:space:]]/) e[n] = 1 }
+  /\*\*Priority:\*\*[[:space:]]*low/ && c[n] != "docs" { print "schema: S" n " is low but not docs"; bad = 1 }
+  END { for (i = 1; i <= n; i++) {
+          if (c[i] !~ /^(behaviour|security|ops|spec|maintainability|docs)$/) { print "schema: S" i " has no valid Class"; bad = 1 }
+          if (p[i] != 1) { print "schema: S" i " needs exactly one Proof, has " p[i]; bad = 1 }
+          else if (e[i]) { print "schema: S" i " has a blank Proof"; bad = 1 } }
+        exit bad }' "$OUT" || exit 1
 ```
 
 If `acceptance-criteria.md` was present, also require `## AC coverage matrix`.
+
+If `## Unverified (environment, not counted)` lists a claim, route it per
+[Routing in `review`](../../references/review-proof.md#when-the-environment-blocks-a-proof)
+before the closing message.
 
 Tell the user:
 
 > Slice review written to `.stenswf/$ARGUMENTS/review/slice.md`. Run
 > `/stenswf:apply $ARGUMENTS` to walk suggestions interactively.
+
+When claims remain unverified, add one line per claim after it, under
+`Needs a human:`.
 
 Emit the feedback-log boundary ping.

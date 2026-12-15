@@ -57,6 +57,19 @@ Dev-only. Not packaged for end users.
 - [`apply-verification.test.sh`](apply-verification.test.sh) — wiring checks
   that `apply`/`apply-loop` load `references/review-finding-validation.md`
   and that its links resolve.
+- [`review-proof.test.sh`](review-proof.test.sh) — guards for "no proof,
+  no finding" (#87) and the review severity floor (#49): the shared contract
+  in `references/review-proof.md` (a runtime claim needs a run whatever its
+  class), its wiring in slice, PRD, bug-brief and `review-loop` mode, Low for
+  docs only, thermo and deepening without `low`, the implementer never told
+  to run a reviewer's proof, and `review-loop` converging through
+  `converge_or_hold` with clearable unverified claims. The slice and PRD
+  schema checks, one non-blank proof per finding included, are extracted and
+  executed on sample artifacts.
+
+  **Not covered — by design:** whether a reviewer's proof is sound or its
+  entry point really user-reachable. That is judgment, checked by the
+  proof scenarios in [`review-scenarios/`](review-scenarios/README.md).
 - [`hitl-escape-hatch.test.sh`](hitl-escape-hatch.test.sh) — behavior tests
   for the HITL escape hatch's silent-failure modes: `source_signature`
   drifting apart across its three computation sites, the Phase-0 gate missing
@@ -166,6 +179,7 @@ bash plugins/stenswf/tests/pr-threads.test.sh
 bash plugins/stenswf/tests/wayfinder.test.sh
 bash plugins/stenswf/tests/inherit-decisions.test.sh
 bash plugins/stenswf/tests/apply-verification.test.sh
+bash plugins/stenswf/tests/review-proof.test.sh
 bash plugins/stenswf/tests/hitl-escape-hatch.test.sh
 bash plugins/stenswf/tests/publish-decisions.test.sh
 bash plugins/stenswf/tests/config.test.sh

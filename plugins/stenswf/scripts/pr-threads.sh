@@ -539,7 +539,8 @@ EOF
 # Every review thread — resolved ones included — as TSV:
 #   <node-id>\t<isResolved>\t<author>\t<disposition>\t<fingerprint>\t<first-comment-body>
 list_threads() {
-  _threads_json "$1" | jq -r '[.id, (.resolved | tostring), .author,
+  local j; j=$(_threads_json "$1") || return 1
+  printf '%s\n' "$j" | jq -r '[.id, (.resolved | tostring), .author,
                                .disposition, .fp, (.body | gsub("\n"; " "))]
                               | @tsv'
 }
@@ -547,7 +548,8 @@ list_threads() {
 # The same TSV restricted to open (unresolved) threads — the implementer's
 # work list.
 list_open_threads() {
-  _threads_json "$1" | jq -r 'select(.resolved == false)
+  local j; j=$(_threads_json "$1") || return 1
+  printf '%s\n' "$j" | jq -r 'select(.resolved == false)
                               | [.id, (.resolved | tostring), .author,
                                  .disposition, .fp, (.body | gsub("\n"; " "))]
                               | @tsv'
@@ -558,7 +560,8 @@ list_open_threads() {
 # already fixed and resolved must still suppress a repost, so this
 # deliberately does not filter on `isResolved`.
 list_fingerprints() {
-  _threads_json "$1" | jq -r 'select(.fp != "") | .fp'
+  local j; j=$(_threads_json "$1") || return 1
+  printf '%s\n' "$j" | jq -r 'select(.fp != "") | .fp'
 }
 
 # Node ids of open threads whose latest marker is the reviewer's
@@ -571,23 +574,30 @@ list_fingerprints() {
 # GitHub, never from the disposable loop-state cache.
 #   list_reraised <pr>
 list_reraised() {
-  _threads_json "$1" \
-    | jq -r 'select(.resolved == false and .marker == "reraise") | .id'
+  local j; j=$(_threads_json "$1") || return 1
+  printf '%s\n' "$j" | jq -r 'select(.resolved == false and .marker == "reraise") | .id'
 }
 
 # Post a resolvable review thread on a PR line. The fingerprint marker is
-# appended to the body so a later pass can dedup by fingerprint.
+# appended to the body so a later pass can dedup by fingerprint. Prints the
+# new thread's id. Non-zero when GitHub rejects the mutation (a line it
+# cannot resolve, say) or answers without a thread id: a caller must never
+# treat a finding as posted when no thread exists.
 #   add_thread <pr> <path> <line> <fingerprint> <body>
 add_thread() {
-  local pr="$1" path="$2" line="$3" fp="$4" body="$5" pr_id
-  pr_id=$(_pr_node_id "$pr")
+  local pr="$1" path="$2" line="$3" fp="$4" body="$5" pr_id out id
+  pr_id=$(_pr_node_id "$pr") && [ -n "$pr_id" ] \
+    || { echo "add_thread: no node id for PR $pr" >&2; return 1; }
   local full="$body
 
 <!-- stenswf-fp: $fp -->"
-  gh api graphql \
+  out=$(gh api graphql \
     -f query='mutation($prId:ID!,$body:String!,$path:String!,$line:Int!){addPullRequestReviewThread(input:{pullRequestId:$prId,body:$body,path:$path,line:$line,subjectType:LINE}){thread{id}}}' \
-    -f prId="$pr_id" -f body="$full" -f path="$path" -F line="$line" \
-    | jq -r '.data.addPullRequestReviewThread.thread.id'
+    -f prId="$pr_id" -f body="$full" -f path="$path" -F line="$line") \
+    || { echo "add_thread: GitHub rejected the thread on $path:$line" >&2; return 1; }
+  id=$(printf '%s' "$out" | jq -r '.data.addPullRequestReviewThread.thread.id // empty' 2>/dev/null)
+  [ -n "$id" ] || { echo "add_thread: no thread id returned for $path:$line" >&2; return 1; }
+  printf '%s\n' "$id"
 }
 
 # Dispute a left-open disposition: reply with the evidence the implementer's
@@ -653,17 +663,136 @@ _converged_marker() {
 # Pass the SHA the pass actually reviewed. Defaulting to the current head
 # is only right when nothing moved during the pass; the reviewer knows what
 # it read and should say so.
-#   signal_convergence <pr> [body] [reviewed-sha]
+#
+# --no-approve posts the marker alone, also for an identity that could
+# approve. The reviewer uses it when claims it could not prove still need a
+# human: the loop converges, the implementer reads `converged` and stops, and
+# the PR stays unapproved so a person must look before merging.
+#   signal_convergence [--no-approve] <pr> [body] [reviewed-sha]
 signal_convergence() {
+  local approve=1
+  [ "${1:-}" = "--no-approve" ] && { approve=0; shift; }
   local pr="$1" body="${2:-reviewer loop: nothing more to say}" sha="${3:-}"
   [ -n "$sha" ] || sha=$(gh pr view "$pr" --json headRefOid -q .headRefOid) || return 1
   [ -n "$sha" ] || { echo "CONVERGE: no head SHA for PR $pr" >&2; return 1; }
-  if assert_can_approve "$pr"; then
+  if [ "$approve" = 1 ] && assert_can_approve "$pr"; then
     submit_approval "$pr" "$body" || return 1
   fi
   gh pr comment "$pr" --body "$body
 
 $(_converged_marker "$sha")"
+}
+
+# A read that gates a write. Runs <cmd...> and prints its output, retrying
+# once; on a second failure it prints nothing and returns non-zero. A caller
+# that piped a read straight into its formatting (`cmd | cut …`) would turn a
+# failed GitHub query into an empty list, and an empty list of unverified
+# claims or unhandled threads is exactly what lets the reviewer approve.
+#   _read_or_fail <cmd> [args...]
+_read_or_fail() {
+  local out
+  out=$("$@") || out=$("$@") || return 1
+  printf '%s' "$out"
+}
+
+# Record a claim the reviewer could not prove because the environment lacks
+# something (references/review-proof.md). It is not a finding, so it gets no
+# thread: a plain PR comment ending in `<!-- stenswf-unverified: <fp> -->`,
+# posted once while the claim is live. The PR is the record, so a later pass,
+# the convergence step and a human all read it from there. Fails, posting
+# nothing, when the PR's comments cannot be read.
+#   note_unverified <pr> <fingerprint> <claim-line>
+note_unverified() {
+  local pr="$1" fp="$2" claim="$3" live
+  live=$(_read_or_fail list_unverified "$pr") || return 1
+  printf '%s\n' "$live" | cut -f1 | grep -qxF "$fp" && return 0
+  gh pr comment "$pr" --body "$claim
+
+<!-- stenswf-unverified: $fp -->"
+}
+
+# A later pass proved a recorded claim: it is now a finding thread, so the
+# note stops counting. Posts `<!-- stenswf-unverified-cleared: <fp> -->`
+# under the same fingerprint, only while the claim is live AND a review
+# thread with that fingerprint exists, so a thread GitHub rejected can never
+# release the hold on approval. A no-op otherwise, so a pass may call it
+# again for a thread an earlier pass posted but failed to clear. Fails,
+# posting nothing, when the PR's comments or threads cannot be read.
+#   clear_unverified <pr> <fingerprint>
+clear_unverified() {
+  local pr="$1" fp="$2" live fps
+  live=$(_read_or_fail list_unverified "$pr") || return 1
+  printf '%s\n' "$live" | cut -f1 | grep -qxF "$fp" || return 0
+  # Only a thread that exists on the PR may release the hold on approval.
+  fps=$(_read_or_fail list_fingerprints "$pr") || return 1
+  printf '%s\n' "$fps" | grep -qxF "$fp" || return 0
+  gh pr comment "$pr" --body "Proven on a later pass; now a finding thread.
+
+<!-- stenswf-unverified-cleared: $fp -->"
+}
+
+# Print each LIVE claim as `<fp>\t<claim-line>`, the claim being the line
+# that starts `Unverified (environment):` before the marker. Live means
+# noted, not cleared since, and its comment still exists: a human dismisses
+# a claim by deleting the comment. Comments are read in order, so a claim
+# noted again after clearing is live again. Non-zero when the read fails.
+#   list_unverified <pr>
+list_unverified() {
+  local bodies
+  bodies=$(gh pr view "$1" --json comments -q '.comments[].body') || return 1
+  printf '%s\n' "$bodies" | awk '
+    /^Unverified \(environment\):/ { claim = $0 }
+    match($0, /<!-- stenswf-unverified: [0-9a-f]+ -->/) {
+      fp = substr($0, RSTART + 25, RLENGTH - 29)
+      if (!(fp in live)) order[++n] = fp
+      live[fp] = 1; text[fp] = claim; claim = ""
+    }
+    match($0, /<!-- stenswf-unverified-cleared: [0-9a-f]+ -->/) {
+      delete live[substr($0, RSTART + 33, RLENGTH - 37)]
+    }
+    END { for (i = 1; i <= n; i++) if ((order[i] in live) && !(order[i] in done)) {
+            done[order[i]] = 1; printf "%s\t%s\n", order[i], text[order[i]] } }'
+}
+
+# The `## Needs a human` section listing every live claim, or nothing when
+# there is none. Retries a failed read once, then returns non-zero.
+#   needs_a_human <pr>
+needs_a_human() {
+  local live
+  live=$(_read_or_fail list_unverified "$1") || return 1
+  [ -n "$live" ] || return 0
+  printf '## Needs a human\n'
+  printf '%s\n' "$live" | cut -f2- | sed 's/^/- /'
+}
+
+# The reviewer's stop decision, for a pass that raised no new finding.
+# Every read it rests on is checked before anything is written:
+#
+#   0  converged — posted the signal for <head-sha>. With no live claim it
+#      approves where this identity may; with claims it posts the marker
+#      alone (`--no-approve`) and lists them under `Needs a human`.
+#      Prints `approved-route` or `needs-human <n>`.
+#   1  a read failed twice — posted nothing: no approval, no marker.
+#   2  not converged — threads still unhandled; prints `unhandled <n>`.
+#   converge_or_hold <pr> <head-sha>
+converge_or_hold() {
+  local pr="$1" sha="$2" threads open needs
+  [ -n "$sha" ] || { echo "CONVERGE: no head SHA for PR $pr" >&2; return 1; }
+  threads=$(_read_or_fail list_threads "$pr") \
+    || { echo "CONVERGE: could not read the review threads of PR $pr; nothing posted" >&2; return 1; }
+  open=$(printf '%s\n' "$threads" | awk -F'\t' '$4=="none" || $4=="disputed"' | grep -c .)
+  [ "$open" -eq 0 ] || { printf 'unhandled %s\n' "$open"; return 2; }
+  needs=$(needs_a_human "$pr") \
+    || { echo "CONVERGE: could not read the unverified claims of PR $pr; nothing posted" >&2; return 1; }
+  if [ -z "$needs" ]; then
+    signal_convergence "$pr" "reviewer loop: nothing more to say" "$sha" >/dev/null || return 1
+    printf 'approved-route\n'
+  else
+    signal_convergence --no-approve "$pr" "reviewer loop: nothing more to say, but not approved.
+
+$needs" "$sha" >/dev/null || return 1
+    printf 'needs-human %s\n' "$(printf '%s\n' "$needs" | grep -c '^- ')"
+  fi
 }
 
 # Does the PR carry the convergence marker for <sha>? The marker rides on

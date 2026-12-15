@@ -97,16 +97,17 @@ DST=$(read_file "$DS"); TCT=$(read_file "$TC")
 assert_match "deepening loads codebase-design" "$DST" "SKILLS TO LOAD: codebase-design, brevity"
 assert_match "thermo loads its skill" "$TCT" "SKILLS TO LOAD: thermo-nuclear-code-quality-review, brevity"
 for t in "$DST" "$TCT"; do
-  assert_match "a finding block starts with its severity" "$t" "  severity: high | medium | low"
+  assert_match "a finding block starts with its severity" "$t" "  severity: high | medium"
+  assert_nomatch "a subagent raises no low finding" "$t" "  severity: high | medium | low"
 done
-assert_match "deepening ends with its summary line" "$DST" "DEEPENING_SUMMARY: <H> high | <M> medium | <L> low"
-assert_match "thermo ends with its summary line" "$TCT" "THERMO_SUMMARY: <H> high | <M> medium | <L> low"
+assert_match "deepening ends with its summary line" "$DST" "DEEPENING_SUMMARY: <H> high | <M> medium"
+assert_match "thermo ends with its summary line" "$TCT" "THERMO_SUMMARY: <H> high | <M> medium"
 assert_match "the follow-up line format" "$DST" "follow-up: <module> — <friction> — /stenswf:improve-codebase-architecture <module>"
 assert_match "slice: the deepening skip line" "$SLT" "\`Deepening: skipped (no production code in diff).\`"
 assert_match "slice: the uncounted follow-ups section" "$SLT" "## Follow-ups (not counted)"
 assert_match "slice: the Summary schema" "$SLT" "Close with: \`Summary: N high | M medium | K low\`."
 assert_match "slice: the Priority schema" "$SLT" "\`**Priority:** <level>\`"
-assert_match "PRD: the finding schema" "$PRT" "<finding id=\"F<n>\" severity=\"high|medium|low\">"
+assert_match "PRD: the finding schema" "$PRT" "<finding id=\"F<n>\" severity=\"high|medium\" class=\"maintainability\">"
 assert_match "PRD: the follow-up element" "$PRT" "<follow-up module=\"<module>\">"
 assert_match "review-loop: the specialists' skip line" "$RLT" "\`Thermo and deepening: skipped (run on the first pass only).\`"
 # codebase-design's glossary is the vocabulary the deepening dispatch requires.
@@ -149,10 +150,13 @@ for s in codebase-design improve-codebase-architecture; do
 done
 
 # --- 8. Review scenarios are complete --------------------------------------
-# yes when the scenario's diff.patch applies cleanly to its before/ tree.
+# A scenario's starting tree: its own before/, or the shared baseline its
+# one-line `baseline` file names (the README's build recipe does the same).
+scenario_tree() { [ -f "$1/baseline" ] && echo "$RS/_baselines/$(cat "$1/baseline")" || echo "$1/before"; }
+# yes when the scenario's diff.patch applies cleanly to its starting tree.
 scenario_applies() {
-  local w; w=$(mktemp -d)
-  cp -R "$1/before/." "$w/" 2>/dev/null
+  local w t; w=$(mktemp -d); t=$(scenario_tree "$1")
+  [ -d "$t" ] && cp -R "$t/." "$w/"
   (cd "$w" && git init -q && git apply --check "$1/diff.patch" 2>/dev/null) && echo yes || echo no
   rm -rf "$w"
 }
@@ -160,6 +164,13 @@ for s in redundant-pass-through single-implementation-domain-port coupling-behin
          pre-existing-shallow-module decision-settled-abstraction; do
   assert_file "$s has expected verdicts" "$RS/$s/expected.md"
   assert_eq "$s's diff applies to its before tree" "$(scenario_applies "$RS/$s")" "yes"
+done
+for s in unreachable-internal-edge-case reachable-pagination-gap env-blocked-eventual-consistency; do
+  assert_eq "$s builds from the shared baseline" "$(cat "$RS/$s/baseline" 2>/dev/null)" "orders-api"
+  assert_file "$s has expected verdicts" "$RS/$s/expected.md"
+  assert_file "$s has its issue body" "$RS/$s/issue.md"
+  assert_eq "$s's diff applies to its before tree" "$(scenario_applies "$RS/$s")" "yes"
+  assert_match "the scenario table lists $s" "$(read_file "$RS/README.md")" "| \`$s\` |"
 done
 assert_file "decision-settled-abstraction's parent anchor is archived, dated" \
   "$RS/decision-settled-abstraction/before/dot-stenswf/.archive/890-2026-09-30/decisions.md"

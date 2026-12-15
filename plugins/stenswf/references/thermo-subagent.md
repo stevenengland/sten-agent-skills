@@ -42,7 +42,7 @@ it — then name that entry or ADR in why.
 Return findings as a flat list, highest-conviction first. Each finding is a
 four-line block, nothing else between blocks:
 
-  severity: high | medium | low
+  severity: high | medium
   what: <one line — the structural problem>
   why: <one line — maintainability cost, or the code-judo move that removes it>
   evidence: <path:line(s) — repo path, line in the file at the reviewed head>
@@ -56,7 +56,10 @@ Severity rule:
            missed code-judo simplification; cast / optionality churn that
            obscures the contract; duplicate-helper logic.
 - medium — other real maintainability cost.
-- low    — minor (use sparingly; prefer omitting nits).
+
+There is NO low severity: drop nits and minor costs, do not list them.
+The evidence line is the finding's proof: the concrete cost this diff
+introduces, at path:line. No cost you can point to, no finding.
 
 There is NO critical severity and NO security/correctness scope here. Prefer a
 small number of high-conviction findings over a long list of cosmetic notes.
@@ -66,10 +69,10 @@ recommend re-adding the abstraction it removed — the marker is the author's
 recorded decision.
 
 End with exactly one line:
-  THERMO_SUMMARY: <H> high | <M> medium | <L> low
+  THERMO_SUMMARY: <H> high | <M> medium
 
 If nothing structural is worth raising, return exactly:
-  THERMO_SUMMARY: 0 high | 0 medium | 0 low
+  THERMO_SUMMARY: 0 high | 0 medium
 ```
 
 ## Merge / dedup rules (caller-side)
@@ -84,8 +87,10 @@ into its own output contract:
    actionable, structural wording.
 2. **Fold survivors in** using the caller's native shape (a `## Suggestions`
    item for slice-mode; an `<axis name="architectural-coherence">` `<finding>`
-   for PRD-mode). Severity maps 1:1 — `high|medium|low` are identical to the
-   slice `**Priority:**` levels and the XML `severity` attribute.
+   for PRD-mode), with class `maintainability` and the evidence as its
+   proof ([review-proof.md](review-proof.md)). Severity maps 1:1 — `high|medium`
+   are identical to the slice `**Priority:**` levels and the XML `severity`
+   attribute. A `low` block that slips through is dropped, never folded in.
 3. **Update the caller's counts** (slice `Summary:` line / PRD `<counts>`) so
    the existing schema self-check stays consistent.
 4. **All-zero `THERMO_SUMMARY` → add nothing** (and say so, per the guard).

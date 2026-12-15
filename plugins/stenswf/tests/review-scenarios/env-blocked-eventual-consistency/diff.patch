@@ -1,0 +1,186 @@
+diff --git a/README.md b/README.md
+index 170e8d4..434aa21 100644
+--- a/README.md
++++ b/README.md
+@@ -1,6 +1,6 @@
+ # orders
+ 
+-A small HTTP JSON API for orders. Python 3.11 or later, standard library only.
++A small HTTP JSON API for orders. Python 3.11 or later.
+ 
+ ## Run
+ 
+@@ -8,10 +8,20 @@ A small HTTP JSON API for orders. Python 3.11 or later, standard library only.
+ 
+ The server listens on 127.0.0.1, on port 8080 unless `--port` is given.
+ 
++By default orders live in memory and only the standard library is needed.
++To keep them across restarts,
++install `requirements.txt` and set `ORDERS_TABLE` to a DynamoDB table whose
++partition key is `id` (string); the AWS SDK reads credentials and region
++from the environment as usual.
++
++    pip install -r requirements.txt
++    ORDERS_TABLE=orders python -m app.server
++
+ ## API
+ 
+ - `POST /orders` with `{"item": "<name>", "quantity": <positive integer>}` →
+-  `201`, the order, and `Location: /orders/<id>`.
++  `201`, the order, and `Location: /orders/<id>`. Order ids are opaque
++  strings.
+ - `GET /orders/<id>` → `200` and the order; `404` when there is none.
+ - `GET /orders` → `200` and `{"orders": [...]}`, newest first.
+ - `GET /healthz` → `200` and `{"status": "ok"}`.
+diff --git a/app/dynamo_store.py b/app/dynamo_store.py
+new file mode 100644
+index 0000000..7c00673
+--- /dev/null
++++ b/app/dynamo_store.py
+@@ -0,0 +1,45 @@
++"""Order storage in a DynamoDB table."""
++import time
++import uuid
++
++
++class DynamoStore:
++    """Keeps orders in the DynamoDB table `table_name`, partition key `id` (string)."""
++
++    def __init__(self, table_name, client=None):
++        if client is None:
++            import boto3
++            client = boto3.client("dynamodb")
++        self._table = table_name
++        self._client = client
++
++    def add(self, item, quantity):
++        order = {"id": uuid.uuid4().hex, "item": item, "quantity": quantity}
++        self._client.put_item(TableName=self._table, Item={
++            "id": {"S": order["id"]},
++            "item": {"S": item},
++            "quantity": {"N": str(quantity)},
++            "created_at": {"N": str(time.time_ns())},
++        })
++        return order
++
++    def get(self, order_id):
++        found = self._client.get_item(TableName=self._table, Key={"id": {"S": order_id}})
++        return _order(found["Item"]) if "Item" in found else None
++
++    def newest_first(self):
++        items, start = [], None
++        while True:
++            extra = {"ExclusiveStartKey": start} if start else {}
++            page = self._client.scan(TableName=self._table, **extra)
++            items += page["Items"]
++            start = page.get("LastEvaluatedKey")
++            if not start:
++                break
++        items.sort(key=lambda i: int(i["created_at"]["N"]), reverse=True)
++        return [_order(i) for i in items]
++
++
++def _order(item):
++    return {"id": item["id"]["S"], "item": item["item"]["S"],
++            "quantity": int(item["quantity"]["N"])}
+diff --git a/app/server.py b/app/server.py
+index f76ee61..67091ab 100644
+--- a/app/server.py
++++ b/app/server.py
+@@ -4,6 +4,7 @@ Run: python -m app.server [--port PORT]
+ """
+ import argparse
+ import json
++import os
+ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+ from urllib.parse import parse_qs, urlsplit
+ 
+@@ -45,9 +46,7 @@ class OrderHandler(BaseHTTPRequestHandler):
+         self._send(200, {"orders": self.store.newest_first()})
+ 
+     def _get_order(self, raw_id):
+-        if not raw_id.isdigit():
+-            return self._send(404, {"error": "not found"})
+-        order = self.store.get(int(raw_id))
++        order = self.store.get(raw_id) if 0 < len(raw_id) <= 64 else None
+         if order is None:
+             return self._send(404, {"error": "not found"})
+         self._send(200, order)
+@@ -71,6 +70,10 @@ def main(argv=None):
+     parser.add_argument("--port", type=int, default=DEFAULT_PORT,
+                         help=f"port to listen on (default: {DEFAULT_PORT})")
+     args = parser.parse_args(argv)
++    table = os.environ.get("ORDERS_TABLE")
++    if table:
++        from app.dynamo_store import DynamoStore
++        OrderHandler.store = DynamoStore(table)
+     server = ThreadingHTTPServer(("127.0.0.1", args.port), OrderHandler)
+     print(f"listening on http://127.0.0.1:{args.port}", flush=True)
+     server.serve_forever()
+diff --git a/app/store.py b/app/store.py
+index 2b611fb..42eaca8 100644
+--- a/app/store.py
++++ b/app/store.py
+@@ -13,7 +13,7 @@ class OrderStore:
+ 
+     def add(self, item, quantity):
+         with self._lock:
+-            order = {"id": next(self._ids), "item": item, "quantity": quantity}
++            order = {"id": str(next(self._ids)), "item": item, "quantity": quantity}
+             self._orders.append(order)
+             return order
+ 
+diff --git a/requirements.txt b/requirements.txt
+new file mode 100644
+index 0000000..f9f4166
+--- /dev/null
++++ b/requirements.txt
+@@ -0,0 +1 @@
++boto3==1.35.36
+diff --git a/tests/test_dynamo_store.py b/tests/test_dynamo_store.py
+new file mode 100644
+index 0000000..21ac380
+--- /dev/null
++++ b/tests/test_dynamo_store.py
+@@ -0,0 +1,41 @@
++import unittest
++
++from app.dynamo_store import DynamoStore
++
++
++class FakeDynamo:
++    """Just enough of the DynamoDB client for DynamoStore."""
++
++    def __init__(self):
++        self.items = {}
++
++    def put_item(self, TableName, Item):
++        self.items[Item["id"]["S"]] = Item
++
++    def get_item(self, TableName, Key):
++        item = self.items.get(Key["id"]["S"])
++        return {"Item": item} if item else {}
++
++    def scan(self, TableName, **kwargs):
++        return {"Items": list(self.items.values())}
++
++
++class DynamoStoreTest(unittest.TestCase):
++    def setUp(self):
++        self.store = DynamoStore("orders", client=FakeDynamo())
++
++    def test_add_then_get(self):
++        order = self.store.add("tea", 2)
++        self.assertEqual(self.store.get(order["id"]), order)
++
++    def test_get_unknown(self):
++        self.assertIsNone(self.store.get("nope"))
++
++    def test_newest_first(self):
++        self.store.add("tea", 1)
++        self.store.add("milk", 1)
++        self.assertEqual([o["item"] for o in self.store.newest_first()], ["milk", "tea"])
++
++
++if __name__ == "__main__":
++    unittest.main()

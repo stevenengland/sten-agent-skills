@@ -50,9 +50,10 @@ Diff attribution: raise a finding only for a problem the diff introduced or mate
 Severity follows demonstrated consequence, not how strongly you would recommend the change:
 - high   — the diff introduces or materially worsens a duplicated business rule, an invariant leaking across an interface, a change that must propagate through callers, or a materially obscured contract.
 - medium — a real but contained cost, such as a new pass-through module that the deletion test removes.
-- low    — a minor cost.
 
-Confidence decides only whether to publish: every finding needs file:line evidence from the diff or the callers you read.
+There is NO low severity: drop a minor cost, do not list it.
+
+Confidence decides only whether to publish: every finding needs file:line evidence from the diff or the callers you read. That evidence is the finding's proof: no concrete cost you can point to, no finding.
 Never emit a speculative redesign; it belongs to /stenswf:improve-codebase-architecture.
 Every recommendation names the invariants it must keep (transaction boundaries, error behaviour, authorization, ordering) when the module carries any.
 
@@ -66,7 +67,7 @@ recorded decision.
 Return findings as a flat list, highest severity first. Each finding is a
 four-line block, nothing else between blocks:
 
-  severity: high | medium | low
+  severity: high | medium
   what: <one line — the structural problem, in codebase-design terms>
   why: <one line — its consequence, and the deletion-test result where it applies>
   evidence: <path:line(s) — repo path, line in the file at the reviewed head>
@@ -77,13 +78,13 @@ diff's new side), never a line number inside the patch at <DIFF_PATH>.
 There is NO critical severity.
 
 End the findings with exactly one line:
-  DEEPENING_SUMMARY: <H> high | <M> medium | <L> low
+  DEEPENING_SUMMARY: <H> high | <M> medium
 
 Then at most three follow-up lines, one per module, most costly first:
   follow-up: <module> — <friction> — /stenswf:improve-codebase-architecture <module>
 
 If nothing is worth raising, return exactly:
-  DEEPENING_SUMMARY: 0 high | 0 medium | 0 low
+  DEEPENING_SUMMARY: 0 high | 0 medium
 followed by any follow-up lines.
 ```
 
@@ -99,9 +100,11 @@ into its own output contract, exactly as it does for the thermo pass:
    wording.
 2. **Fold survivors in** using the caller's native shape (a `## Suggestions`
    item for slice-mode; an `<axis name="architectural-coherence">` `<finding>`
-   for PRD-mode). Severity carries over unchanged — `high|medium|low` are
-   identical to the slice `**Priority:**` levels and the XML `severity`
-   attribute.
+   for PRD-mode), with class `maintainability` and the evidence as its
+   proof ([review-proof.md](review-proof.md)). Severity carries over
+   unchanged — `high|medium` are identical to the slice `**Priority:**`
+   levels and the XML `severity` attribute. A `low` block that slips through
+   is dropped, never folded in.
 3. **Update the caller's counts** (slice `Summary:` line / PRD `<counts>`) so
    the existing schema self-check stays consistent.
 4. **Follow-up lines are not findings.** They never enter the counts and

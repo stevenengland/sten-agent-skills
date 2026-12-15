@@ -327,7 +327,7 @@ follows from its demonstrated consequence.
   keep, interface leaks, coupling, where logic lives. Thermo keeps code-level
   quality and hands module structure over.
 - **Findings.** Thermo's four-line shape, merged into the existing review
-  schemas. Severity follows consequence, never critical; only problems the
+  schemas. Severity follows consequence, never critical and never low; only problems the
   diff introduced or worsened are findings. Older friction becomes an
   uncounted follow-up pointing to `/stenswf:improve-codebase-architecture`.
 - **Design time.** `plan`, `plan-light`, `tdd` and `prd-from-grill-me` link
@@ -339,6 +339,28 @@ follows from its demonstrated consequence.
 
 Contract: [references/deepening-subagent.md](references/deepening-subagent.md).
 Rationale: [docs/stenswf/decisions/2026-10-14-deepening-lens.md](../../docs/stenswf/decisions/2026-10-14-deepening-lens.md).
+
+---
+
+## Review proofs
+
+A reviewer asked to find problems finds them whether they exist or not.
+`review` and `review-loop` therefore raise nothing they cannot prove.
+
+- **No proof, no finding.** A claim about runtime needs an executed proof
+  through an entry point a real user, caller, operator or attacker reaches,
+  whatever its class. Calling internals with inputs no entry point produces
+  proves nothing.
+- **Severity floor.** Only Critical, High and Medium; Low only for prose
+  accuracy in docs, comments, help text and agent instructions.
+- **Blocked by the environment.** Still blocked after provisioning and faking
+  the external dependency, the claim is not a finding and goes to a human;
+  `review-loop` then converges without approving the PR.
+- **Implementer side.** `apply` and `apply-loop` never run a reviewer's
+  proof: they reproduce the claim with their own test and reject one that
+  only reproduces through internals.
+
+Contract: [references/review-proof.md](references/review-proof.md).
 
 ---
 

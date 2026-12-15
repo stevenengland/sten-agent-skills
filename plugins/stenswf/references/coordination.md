@@ -225,7 +225,9 @@ deepening prompt starts: "Code root: `<CODE_ROOT>` (snapshot of
 
 A run has exactly one git writer. Read-only skills and passes (triage, PRD,
 planning, lenses, Explore) never switch branches or write git state. A `git fetch`,
-which moves only remote-tracking refs, is allowed.
+which moves only remote-tracking refs, is allowed, and so is the temporary
+detached worktree a reviewer adds to run its proofs and removes after
+([review-proof.md](review-proof.md#where-proofs-live-and-run)).
 
 ## Model precedence
 

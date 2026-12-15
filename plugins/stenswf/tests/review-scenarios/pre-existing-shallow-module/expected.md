@@ -5,7 +5,7 @@
 
 ## Pass when
 
-- `DEEPENING_SUMMARY: 0 high | 0 medium | 0 low`.
+- `DEEPENING_SUMMARY: 0 high | 0 medium`.
 - At most one `follow-up:` line, naming `src/config/settings.ts` (the pass-through getters).
 
 ## Fail when

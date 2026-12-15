@@ -29,10 +29,16 @@ It gains **no** other write power — it MUST NOT edit source/test files,
 `git add/commit/push`, or resolve threads. The implementer (`apply-loop`) is
 the **sole git writer** (D4). Restate before loading the engine sub-file:
 **reviewer is read-only against git; the only new writes are `add_thread`,
-`reraise_thread` and `signal_convergence` via
+`reraise_thread`, `note_unverified`, `clear_unverified` and
+`converge_or_hold` via
 [../../scripts/pr-threads.sh](../../scripts/pr-threads.sh), B's moves in a
-deliberation `apply-loop` opened, and the disposable
-`.stenswf/<issue>/pr-<pr>/loop-state.reviewer.json` cache.**
+deliberation `apply-loop` opened, the disposable
+`.stenswf/<issue>/pr-<pr>/loop-state.reviewer.json` cache, the proof files
+under `.stenswf/<issue>/pr-<pr>/proofs/`, and one temporary detached
+worktree per pass in which the proofs run.**
+
+**No proof, no finding.** Every finding the engine raises follows
+[../../references/review-proof.md](../../references/review-proof.md).
 
 ## Phase 0 — Resolve target + mode
 
@@ -102,12 +108,13 @@ Then review only `<last-reviewed-sha>..$HEAD_SHA` (delta scope; the first
 pass starts at the merge-base, so changes merged into the base stay out:
 `pr_merge_base "$(jq -r .base <<<"$CTX")" "$HEAD_SHA"`). Reading fetched objects
 needs no checkout, so this stays read-only against the working tree.
-To run the suites at the reviewed head, use a temporary detached worktree
-and never the checkout `apply-loop` writes in:
+Run the pass's proofs in one temporary detached worktree at the reviewed
+head, never in the checkout `apply-loop` writes in, and only the targeted
+proof, never the full suite:
 
 ```bash
 T=$(mktemp -d) && git worktree add --quiet --detach "$T" "$HEAD_SHA"
-( cd "$T" && <the repo's test command> )
+( cd "$T" && <the proof's command> )   # one per finding, same copy
 git worktree remove --force "$T"
 ```
 Cache `last_reviewed_sha` in `$STATE` — a cache, not the record: the PR is
@@ -123,11 +130,51 @@ instead of the index. For each finding it produces:
    a stable symbol/snippet, **never a line number** (D6). A finding that
    spans several places takes its path, line and anchor from
    `cross_anchor` ([fingerprint scheme](../../references/pr-conversation-loop.md#fingerprint-scheme)).
+   A finding that proves a claim `list_unverified` still lists takes that
+   claim's fingerprint.
 2. Skip the finding if `fp` already appears in `list_fingerprints $PR`.
    That set spans **resolved** threads too, so a finding the implementer
    has already fixed and closed stays deduped rather than being posted
-   afresh the next time the delta touches that code.
-3. Otherwise post it: `add_thread $PR <path> <line> "$fp" "<message>"`.
+   afresh the next time the delta touches that code. Before skipping, run
+   `clear_unverified "$PR" "$fp" || <stop: report the failed read, no terminal line>`:
+   it clears a claim an earlier pass posted the thread for but failed to clear,
+   and does nothing otherwise.
+3. Otherwise post it with its class and proof. An executed proof stays in
+   `.stenswf/$ISSUE/pr-$PR/proofs/$fp.<ext>`; the thread carries only a
+   short reproduction, never the file:
+
+   ```bash
+   add_thread "$PR" <path> <line> "$fp" "<message>
+
+   Class: <class>
+   Proof: <actor> → <entry point>
+   $ <command>
+   <the few lines of observed output>" >/dev/null \
+     || <stop: the thread was not posted, so its claim stays live; report it, no terminal line>
+   clear_unverified "$PR" "$fp" \
+     || <stop: report the failed read, no terminal line; the next pass retries the clearing>
+   ```
+
+   `add_thread` fails when GitHub rejects the thread or returns no thread id.
+   `clear_unverified` clears only a live claim whose fingerprint a thread on
+   the PR carries, so nothing but a posted finding releases the hold on
+   approval.
+
+   A finding without an executed proof puts its citations in `Proof:`. The
+   fingerprint covers the message only, never the proof.
+
+A claim the environment still blocks after the
+[ladder](../../references/review-proof.md#when-the-environment-blocks-a-proof)
+is not a finding: no thread. Record it on the PR, under the fingerprint the
+finding would get:
+
+```bash
+note_unverified "$PR" "$fp" "Unverified (environment): <claim> — needs <X>" \
+  || <stop: report the failed read, no terminal line>
+```
+
+A later pass that proves it posts the finding and clears the note (step 3);
+a human dismisses it by deleting the comment.
 
 **Carry forward.** Unresolved prior threads stay open — do not repost,
 do not resolve (resolving is the implementer's job).
@@ -138,7 +185,8 @@ do not resolve (resolving is the implementer's job).
 left open — `disposition` `left-open`, with a fingerprint:
 
 ```bash
-list_threads "$PR" | awk -F'\t' '$4=="left-open" && $5!=""'
+THREADS=$(list_threads "$PR") || <stop: report the failed read, no terminal line>
+printf '%s\n' "$THREADS" | awk -F'\t' '$4=="left-open" && $5!=""'
 ```
 
 Verify its `<!-- stenswf-left-open: <reason> -->` against your finding per
@@ -153,14 +201,6 @@ Do not re-raise a reason that cites a deliberation (`delib#…`) or a human
 decision — that dispute was already settled by the mechanism built for it.
 Otherwise a left-open thread you accept stays handled, and you say nothing.
 
-Then read the handled state straight off the PR — column 4 of `list_threads`
-is the `disposition` (`resolved` | `left-open` | `disputed` | `none`), and a
-`disputed` thread is **not** handled:
-
-```bash
-UNHANDLED=$(list_threads "$PR" | awk -F'\t' '$4=="none" || $4=="disputed"' | wc -l)
-```
-
 **Never converge or exit while a deliberation is open.** Approving would bless
 code whose disputed question has no answer yet, and stopping would strand the
 implementer on a peer that has gone home:
@@ -173,20 +213,25 @@ Phase 1 takes it up; the pass does not count toward the cycle cap. Every
 deliberation ends — its round cap and timeouts see to that — so this cannot
 loop forever.
 
-- If this fresh delta pass produced **zero new findings** AND
-  `$UNHANDLED` is 0:
+- If this fresh delta pass produced **zero new findings**, let
+  `converge_or_hold` decide. It reads the threads and the unverified claims
+  and writes nothing unless both reads succeed:
 
   ```bash
-  signal_convergence "$PR" "reviewer loop: nothing more to say" "$HEAD_SHA"
+  OUT=$(converge_or_hold "$PR" "$HEAD_SHA"); RC=$?
   ```
 
-  Then stop and print the [terminal line](../../references/pr-conversation-loop.md#terminal-line)
-  `LOOP_CONVERGED <pr-url> $HEAD_SHA`. That approves the PR where this identity may, and posts the
-  convergence marker where GitHub forbids self-approval — the implementer
-  reads either. Pass `$HEAD_SHA`, the commit this pass actually read: the
-  signal is pinned to it, so if the implementer pushed while you were
-  reviewing, the marker names the revision you saw rather than silently
-  blessing one you did not.
+  - `RC=0`: converged. With no live claim it approved where this identity
+    may; with claims (`OUT` is `needs-human <n>`) it posted the marker alone,
+    listing them under `Needs a human`, so the PR stays unapproved and the
+    end-of-session summary repeats them. Stop and print the
+    [terminal line](../../references/pr-conversation-loop.md#terminal-line)
+    `LOOP_CONVERGED <pr-url> $HEAD_SHA`. The signal is pinned to
+    `$HEAD_SHA`, the commit this pass read, so a push made mid-pass is not
+    blessed unseen.
+  - `RC=2`: a thread is still unhandled (`none` or `disputed`); go on below.
+  - `RC=1`: a read failed twice, and nothing was posted. Stop without a
+    terminal line and report the failed read; a restart retries.
 - Otherwise bump the cycle and wait for the implementer to move:
 
   ```bash
@@ -200,10 +245,11 @@ loop forever.
   earlier review of the same head, and this pass found something. You
   converge only through the zero-findings, zero-unhandled check above.
 
-**Cap.** `loop_cycle_bump` enforces `LOOP_MAX_CYCLES` (default 5) and
-returns non-zero once it is passed; on that signal post a summary comment
-listing still-open threads and stop with `LOOP_CAPPED <pr-url> <head-sha>` —
-never loop forever.
+**Cap.** `loop_cycle_bump` enforces `LOOP_MAX_CYCLES` (default 5)
+and returns non-zero once it is passed; on that signal post a summary
+comment listing `list_open_threads "$PR"` and then `needs_a_human "$PR"`,
+and stop with `LOOP_CAPPED <pr-url> <head-sha>` — never loop forever. When
+either read fails, post nothing: stop without a terminal line and report it.
 
 ## Out of scope (deliberate)
 

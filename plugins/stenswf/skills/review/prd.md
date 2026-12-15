@@ -103,6 +103,16 @@ reviews delivered code against PRD intent.
 
 **Guard:** No findings on an axis → say so. Do not invent.
 
+**Prove every finding.** Each finding carries a class and the proof
+[../../references/review-proof.md](../../references/review-proof.md) asks
+for, and only Critical, High and Medium are raised (Low for `docs` only). A
+claim about runtime needs an executed proof even when it quotes an AC; write
+it to `.stenswf/$ARGUMENTS/review/proofs/F<n>.<ext>`. A `not covered` row of
+the matrix needs the paths you searched and the command you ran. A candidate
+without a proof is dropped. Still blocked by the environment after the
+[ladder](../../references/review-proof.md#when-the-environment-blocks-a-proof)
+→ an `<unverified>` element, never a finding.
+
 **Exception — decision anchors.** Axis 1 aggregates active entries
 from all slice anchors (live or archived):
 
@@ -145,11 +155,11 @@ with `DIFF_PATH=$DIFF_PATH` and `<N>=$ARGUMENTS`, starting at `strong/medium` pe
 [subagent-tiers.md](../../references/subagent-tiers.md). Dedup its findings against this axis's native
 findings per that reference; survivors are emitted into this axis's
 `<finding>` list at Step 5 (continuing the `F`-number sequence). Thermo is
-code-quality only — no `critical`.
+code-quality only — no `critical`, no `low`.
 
 **Deepening subagent pass.** On every PRD review (no gate), dispatch a **read-only** deepening subagent on the delivered diff per
 [../../references/deepening-subagent.md](../../references/deepening-subagent.md), with `DIFF_PATH=$DIFF_PATH`, `<N>=$ARGUMENTS` and `<MODE>=prd`, starting at `strong/medium` per [subagent-tiers.md](../../references/subagent-tiers.md).
-Dedup its findings against this axis's native and thermo findings per that reference; survivors are emitted into this axis's `<finding>` list at Step 5 (continuing the `F`-number sequence) with the severity the subagent assigned. Deepening contributes no `critical`.
+Dedup its findings against this axis's native and thermo findings per that reference; survivors are emitted into this axis's `<finding>` list at Step 5 (continuing the `F`-number sequence) with the severity the subagent assigned. Deepening contributes no `critical` and no `low`.
 
 ### Axis 4 — Test strategy
 
@@ -187,10 +197,11 @@ Write `.stenswf/$ARGUMENTS/review/prd-review.xml`:
 </coverage-matrix>
 
 <axis name="alignment">
-<finding id="F1" severity="high">
+<finding id="F1" severity="high" class="behaviour">
 <what>...</what>
 <why>...</why>
 <evidence>file.ts L42–L55; PRD user story #7</evidence>
+<proof>.stenswf/<N>/review/proofs/F1.sh — bash F1.sh → observed output</proof>
 </finding>
 </axis>
 
@@ -199,15 +210,23 @@ Write `.stenswf/$ARGUMENTS/review/prd-review.xml`:
 <axis name="test-strategy">...</axis>
 <axis name="ops-readiness">...</axis>
 
-<counts>critical: 0 | high: 2 | medium: 3 | low: 4</counts>
+<unverified needs="<X>">Unverified (environment): <claim> — needs <X></unverified>
+
+<counts>critical: 0 | high: 2 | medium: 3 | low: 1</counts>
 </prd-review>
 ```
 
+Every `<finding>` carries `class` (`behaviour`, `security`, `ops`, `spec`,
+`maintainability` or `docs`) and one `<proof>` per its class.
+`severity="low"` is allowed only with `class="docs"`. `<unverified>`
+elements are not findings: no `id`, no `severity`, not counted in
+`<counts>`; omit them when every proof ran.
+
 Deduped thermo and deepening survivors (from the Axis-3 passes) are emitted as ordinary
-`<finding id="F<n>" severity="high|medium|low">` elements **inside
+`<finding id="F<n>" severity="high|medium" class="maintainability">` elements **inside
 `<axis name="architectural-coherence">`**, continuing the `F`-number sequence
-so IDs stay unique, and counted in `<counts>`. Thermo and deepening contribute no
-`critical`.
+so IDs stay unique, and counted in `<counts>`; their evidence is their proof.
+Thermo and deepening contribute no `critical` and no `low`.
 
 Deepening `follow-up:` lines become `<follow-up module="<module>">friction — /stenswf:improve-codebase-architecture <module></follow-up>` elements inside `<axis name="architectural-coherence">`, after its findings. They are not findings: no `id`, no `severity`, not counted in `<counts>`.
 
@@ -225,13 +244,38 @@ grep -c '</prd-review>' "$OUT" | grep -q '^1$' || { echo "schema: </prd-review> 
 # Unique finding IDs.
 DUPES=$(grep -oE 'id="F[0-9]+"' "$OUT" | sort | uniq -d)
 [ -z "$DUPES" ] || { echo "schema: duplicate finding IDs: $DUPES"; exit 1; }
-# Every finding has a valid severity.
+# Every finding has a valid severity and class; only docs may be low.
 BAD=$(grep -oE '<finding[^>]*>' "$OUT" | grep -vE 'severity="(critical|high|medium|low)"' || true)
 [ -z "$BAD" ] || { echo "schema: finding without valid severity"; exit 1; }
+BAD=$(grep -oE '<finding[^>]*>' "$OUT" | grep -vE 'class="(behaviour|security|ops|spec|maintainability|docs)"' || true)
+[ -z "$BAD" ] || { echo "schema: finding without valid class"; exit 1; }
+BAD=$(grep -oE '<finding[^>]*>' "$OUT" | grep 'severity="low"' | grep -v 'class="docs"' || true)
+[ -z "$BAD" ] || { echo "schema: low finding that is not docs"; exit 1; }
+# Each finding holds exactly one <proof>, and it is not blank.
+awk '
+  /<finding[ >]/ { on = 1; buf = ""; id = $0; sub(/.*<finding[^>]*id="/, "", id); sub(/".*/, "", id) }
+  on { buf = buf $0 "\n" }
+  on && /<\/finding>/ { on = 0; n = gsub(/<proof>/, "&", buf)
+    if (n != 1) { print "schema: " id " needs exactly one <proof>, has " n; bad = 1; next }
+    p = buf; sub(/.*<proof>/, "", p); sub(/<\/proof>.*/, "", p)
+    if (p !~ /[^[:space:]]/) { print "schema: " id " has a blank <proof>"; bad = 1 } }
+  END { exit bad }' "$OUT" || exit 1
+# <counts> matches the findings.
+for SEV in critical high medium low; do
+  N=$(grep -oE "<finding[^>]*severity=\"$SEV\"" "$OUT" | wc -l | tr -d ' ')
+  C=$(grep -oE '<counts>.*</counts>' "$OUT" | grep -oE "$SEV: [0-9]+" | grep -oE '[0-9]+')
+  [ "$N" = "${C:-0}" ] || { echo "schema: <counts> $SEV=${C:-0}, findings $N"; exit 1; }
+done
 # Optional XML well-formedness (if xmllint available).
 command -v xmllint >/dev/null 2>&1 && xmllint --noout "$OUT" 2>/dev/null \
   || true   # do not fail when xmllint is not installed
 ```
+
+### Unverified claims
+
+Route each `<unverified>` claim per
+[Routing in `review`](../../references/review-proof.md#when-the-environment-blocks-a-proof)
+before the closing message, and list them there under `Needs a human:`.
 
 ### Zero findings path
 
