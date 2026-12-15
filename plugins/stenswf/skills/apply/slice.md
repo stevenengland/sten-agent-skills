@@ -102,8 +102,8 @@ For each numbered suggestion:
      "$STATE" > /tmp/as.json && mv /tmp/as.json "$STATE"
    ```
 
-   Use `status: "skipped"` with a `reason` for declined, rejected, or
-   inconclusive suggestions.
+   Use `status: "skipped"` with a `reason` for declined, rejected,
+   inconclusive or below-severity-floor suggestions.
 
 Do not implement anything during this phase.
 

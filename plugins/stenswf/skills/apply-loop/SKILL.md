@@ -151,13 +151,15 @@ For each remaining thread — **regardless of author** (the paired reviewer
    Emits nothing once every entry is recorded, so calling it on each of a
    long loop's commits is safe — that is exactly the case it is built for.
 
-3. **Rejected or inconclusive after verification (D8).** Leave the thread
+3. **Rejected, inconclusive or below the severity floor after verification (D8).** Leave the thread
    **open**: note `<node-id>` with the verification result and its
    `<!-- stenswf-left-open: <reason> -->` marker for *End of pass*. Do
    **not** resolve. Collect it for the end-of-session summary. A claim
    that reproduces only through internals is left open with the reason
    `rejected — not user-reachable` and the evidence; the reviewer may
-   re-raise it with a user-reachable proof.
+   re-raise it with a user-reachable proof. A confirmed finding below the
+   floor is left open with the reason `below severity floor` and the impact
+   you judged, whoever raised it.
 
 4. **Rollback, or confirmed with no safe remedy.** The thread stays
    unresolved and unhandled — a rollback until the shared approval gate

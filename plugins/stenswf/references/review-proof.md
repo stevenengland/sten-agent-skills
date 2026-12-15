@@ -67,6 +67,10 @@ READMEs, code comments, help and usage text, agent instruction files. There
 precision is the point, so a `docs` finding may be **Low**. No other class
 may be Low.
 
+The floor binds the implementer too: whoever raised a finding, a confirmed
+one below it is not fixed, per
+[review-finding-validation.md](review-finding-validation.md).
+
 ## Where proofs live and run
 
 Write each proof to a file in the git-excluded state directory:
