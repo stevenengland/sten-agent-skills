@@ -20,8 +20,9 @@ owner say "this role, this tier" for one run or for every run.
 
 **The fix.** Every role has a stable id, worker roles included (the skill's
 name). An override is `role=class/effort` entries, read per entry from the
-session, `STENSWF_TIERS`, the clone's git config and the global one, before
-the starting point. The rules live in
+owner's sources (the session, `STENSWF_TIERS`, the clone's git config and the
+global one), then the coordinator's own policy, then the starting point.
+The rules live in
 [subagent-tiers.md](../../../plugins/stenswf/references/subagent-tiers.md#overrides);
 this record keeps only why.
 
@@ -30,17 +31,26 @@ text from the harness. Model and CLI names go out of date and differ per
 harness, so the README routing table now shows tiers, and a request item
 carries `tier: <class>/<effort>`, not a model hint.
 
-**Why an override is absolute.** An owner who sets a tier means it. If the
+**Why only the owner's choices are absolute.** An owner who sets a tier
+means it. If the
 task-minimum rule, the batch rule or the never-above-the-caller rail could
 move an overridden role, the owner could not cap cost below a starting
 point, or buy depth above the caller, and could not predict what runs. The
 harness may still force or refuse a value; the announce line then shows the
-fallback, so the gap stays visible.
+fallback, so the gap stays visible. A coordinator's policy is another
+agent's judgment, not the owner's, so it ranks below every owner source,
+fills only the roles they leave unset, and obeys every normal rule; the brief
+carries it on its own line so a worker can tell the two apart. An override
+changes the tier, never what counts as evidence: a negative from below
+`strong` still needs its `strong` check, or it stays inconclusive.
 
-**Why per entry, not one collapsed value.** A global default such as
+**Why per entry, not one collapsed value, and one ordered reader.** A global default such as
 `*=standard/medium` must not hide a clone's single-role entry, and a session
 instruction for one role must not erase the rest. So the first source that
-names the role, or has a `*`, wins for that role alone.
+names the role, or has a `*`, wins for that role alone. One reader prints
+every persisted source in order, and the single-value reader refuses the key,
+so no caller gets a collapsed value by accident. In the session, the owner's
+latest instruction wins for every role it covers, as a person would expect.
 
 **Why plain words count.** The owner should be able to say "run everything
 at fast/low" without writing a file. A coordinator passes that on as a
@@ -53,7 +63,10 @@ at fast/low" without writing a file. A coordinator passes that on as a
 - **Vendor model names in overrides.** They tie configuration to one harness
   and go stale; the harness examples table maps classes to models instead.
 - **A resolver script.** The sources include the session's plain words,
-  which a script cannot read; the rule stays prose for the agent.
+  which a script cannot read; the rule stays prose for the agent, and the
+  script only lists the persisted sources in order.
+- **A second worker table in the tier reference.** Two tables drift; the
+  README routing table is the only one.
 - **Overrides bound by the rails.** Silent clamping would make an override
   a suggestion and hide why a run cost what it did.
 
