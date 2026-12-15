@@ -89,14 +89,15 @@ keep their own `gh`.
 ```bash
 bash "$KIT/render.sh" "$KIT/attended-worker.md" IT=$IT RUN=run-a STEP=04 SKILL=plan ARGS=4 > "$PRIV/run-a/04-plan.md"
 bash "$KIT/render.sh" "$KIT/coordinated-worker.md" IT=$IT RUN=run-b STEP=05 SKILL=ship ARGS=3 \
-  RUN_ID_LINE= EXTRA="Model policy: <entries>" > "$PRIV/run-b/05-ship.md"
+  RUN_ID_LINE= EXTRA="Model policy: <owner entries>" > "$PRIV/run-b/05-ship.md"
 bash "$KIT/render.sh" "$KIT/relay.md" IT=$IT PROMPT=<x.prompt.md> OUT=<x.out.md> FAILED=<x.failed>
 bash "$KIT/render.sh" "$KIT/coord-relay.md" IT=$IT PROMPT=<item prompt> RO="<read-only line or empty>"
 ```
 
-`EXTRA` is the optional `Model policy:` line
-([Overrides](../../../references/subagent-tiers.md#overrides)); leave it
-empty for none. A replacement worker gets `RUN_ID_LINE="Run ID: <run>"`. For a
+`EXTRA` holds the optional `Model policy:` line (owner choices) and, on its
+own line, the optional `Coordinator policy:` line
+([Overrides](../../../references/subagent-tiers.md#overrides)); never merge
+them, and leave `EXTRA` empty for neither. A replacement worker gets `RUN_ID_LINE="Run ID: <run>"`. For a
 `read_only` request item, `RO="This item is read-only: write nothing except
 the output your prompt says to publish."` `render.sh` fails when a
 placeholder is left without a value.
@@ -133,7 +134,8 @@ per the coordinate skill:
 - `DECISION_NEEDED` with `Tier: coordinator`: answer it, journal the answer
   and its rationale. `Tier: human`: the owner answers, relayed verbatim.
 - `SUBAGENT_REQUEST`: run each item as its own subagent with `coord-relay.md`,
-  at its `tier:` as for `HARNESS_DISPATCH`.
+  at its `tier:` as for `HARNESS_DISPATCH`; journal only an actual
+  substitution.
 - `NEXT_STEP`: dispatch it. It is never overridden for coverage; a track
   this run does not reach is exercised in run A or on a separate coverage
   issue.

@@ -757,9 +757,10 @@ run, so give the workflow a `concurrency` group with `cancel-in-progress: true`.
 `prScope=prd` ships a PRD's slices on one branch and PR
 ([PRD scope](references/pr-ci-merge.md#prd-scope)).
 `tiers` sets subagent and worker tiers per role. Its precedence works per
-entry, so read `STENSWF_TIERS`, the clone's and the global value each on its
-own, as [Overrides](references/subagent-tiers.md#overrides) says; one
-`stenswf_config tiers` read gives only the first non-empty source.
+entry ([Overrides](references/subagent-tiers.md#overrides)), so read it with
+`stenswf_config_sources tiers`, which prints each non-empty source as
+`<label>\t<value>`, highest first (`env`, `git local`, `git global`);
+`stenswf_config tiers` refuses rather than collapse them.
 
 ## Decision Anchor Contract
 

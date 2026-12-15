@@ -241,11 +241,15 @@ without one, reproduction is diagnosis and starts at `strong/medium`:
 Check a positive result's `evidence` at the cited source. A positive with no
 citation, or one that does not hold there, counts as `cannot-locate`.
 
-If `repro_status: cannot-locate` came from a `standard` dispatch, the negative
-is tentative: re-dispatch it once at `strong/medium` before trusting it.
-If that retry cannot launch — the caller runs below `strong`, or no eligible
-pair exists — set `repro_status: inconclusive` and print
-`BLOCKED: tier — triage reproduction needs strong/medium; caller runs <class>/<effort>`.
+If `repro_status: cannot-locate` came from a dispatch below `strong` (`fast`
+or `standard`), the negative is tentative: re-dispatch it once at
+`strong/medium` before trusting it. An owner override changes the tier, never
+this rule ([Overrides](../../references/subagent-tiers.md#overrides)).
+If that retry cannot launch at `strong` — the caller runs below `strong`, no
+eligible pair exists, or an owner choice pins the role below `strong` — set
+`repro_status: inconclusive` and print
+`BLOCKED: tier — triage reproduction needs strong/medium; caller runs <class>/<effort>`
+(under a pinning owner choice, `<class>/<effort>` is the pinned tier).
 A check the caller runs itself can still find a cited positive, which
 continues as `likely`; its negative stays inconclusive. An inconclusive result
 skips Phase 3 and never falls through to REJECT(`needs-info`): Phase 4 offers

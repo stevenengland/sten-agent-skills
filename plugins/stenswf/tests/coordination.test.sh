@@ -23,7 +23,7 @@ has "availability" "$(between '^## Availability' "$ROOT/references/decision-esca
   available coordinated unattended STENSWF_COORDINATED
 in_file "$COORD" "DECISION_NEEDED <run>/C<n>" "Kind: decision | confirm | approval" "Tier: coordinator | human" \
   "Side effects:" "SUBAGENT_REQUEST" "prompt: <dir>/<name>.prompt.md" "output: <dir>/<name>.out.md" \
-  "agent: <agent type>" "read_only: true | false" "tier: <class>/<effort>" "<name>.failed" \
+  "agent: <agent type>" "read_only: true | false" "role: <id>" "tier: <class>/<effort>" "<name>.failed" \
   "NEXT_STEP: /stenswf:<skill> <args>" ".stenswf/_runs/<run>/state.md" \
   "stenswf_config publishIssueComment" "stenswf_config baseRef" "Human (via coordinator):" "## Decided by coordinator" "run_effect <run> <type> <key> <arg>..." \
   'REF=$(prd_read_ref <N>) && READ_SHA=$(base_ref "$RUN" "$REF")' "read the PR head they fetch, not \`base_ref\`" \
@@ -35,16 +35,27 @@ assert_eq "only coordination.md defines the envelope tokens" "$(grep -rlE --incl
 assert_nomatch "a request item carries no model hint" \
   "$(between '^SUBAGENT_REQUEST$' "$COORD" '^```$')" "model:"
 has "request item tier" "$(between '^- [*][*]Tier[.][*][*]' "$COORD" '^- [*][*]Atomic')" \
-  "the item's resolved tier per [subagent-tiers.md](subagent-tiers.md)" "runs the item at that tier"
-has "model precedence" "$(between '^## Model precedence' "$COORD" '^## ')" "(subagent-tiers.md#overrides)" "Model policy:"
+  "\`role:\` is the item's role id and \`tier:\` its resolved tier per [subagent-tiers.md](subagent-tiers.md)" \
+  "The requester announces both, with the tier's source, before it emits the request." \
+  "The coordinator runs the item at \`tier:\` and reports only an actual harness fallback."
+has "model precedence" "$(between '^## Model precedence' "$COORD" '^## ')" "(subagent-tiers.md#overrides)" \
+  "\`Model policy:\` holds only the owner's choices" "\`Coordinator policy:\` holds the coordinator's own entries" \
+  "rank below every owner source" "obey every normal rule"
 has "dispatch step 2" "$(read_file "$ROOT/references/coordination-dispatch.md")" \
-  "\`tier\` is the item's resolved tier per [subagent-tiers.md](subagent-tiers.md#overrides)"
+  "\`role\` is the item's role id and \`tier\` its resolved tier per [subagent-tiers.md](subagent-tiers.md#overrides)" \
+  "\`Model policy:\` and \`Coordinator policy:\` lines included" "(subagent-tiers.md#announce)"
 assert_nomatch "dispatch step 2 no longer takes a free-text model" \
   "$(flat "$(read_file "$ROOT/references/coordination-dispatch.md")")" "\`model\` is free text"
 CBRIEF=$(between '^## Brief' "$SK/coordinate/SKILL.md" '^## ')
-has "coordinate brief" "$CBRIEF" "Model policy: <entries>" "(../../references/subagent-tiers.md#overrides)" \
+has "coordinate brief" "$CBRIEF" "Model policy: <owner entries>" "Coordinator policy: <entries>" "never merge them" \
+  "resolve the owner's instructions in this session in time order" \
+  "fills only roles no owner source sets and obeys every normal rule" "(../../references/subagent-tiers.md#overrides)" \
   "Dispatch each worker at its worker role's resolved tier" "(../../references/subagent-tiers.md#announce)"
-has "coordinate request answer" "$(read_file "$SK/coordinate/SKILL.md")" "run every item at its \`tier:\`"
+has "coordinate request answer" "$(read_file "$SK/coordinate/SKILL.md")" "run every item at its \`tier:\` (report only an actual harness fallback)"
+KIT="$HERE/harness/run-kit"
+has "run-kit coordinated worker" "$(read_file "$KIT/coordinated-worker.md")" "\`role:\` field" "\`tier:\` field"
+has "run-kit attended worker" "$(read_file "$KIT/attended-worker.md")" "role=<id> tier=<class>/<effort>"
+has "run-kit RUNBOOK" "$(read_file "$KIT/RUNBOOK.md")" 'EXTRA="Model policy: <owner entries>"' "\`Coordinator policy:\` line" "never merge"
 assert_nomatch "interview-lenses no longer says Do not override the model" \
   "$(flat "$(read_file "$ROOT/references/interview-lenses.md")")" "Do not override the model"
 
