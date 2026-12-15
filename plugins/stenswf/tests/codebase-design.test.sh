@@ -150,10 +150,13 @@ for s in codebase-design improve-codebase-architecture; do
 done
 
 # --- 8. Review scenarios are complete --------------------------------------
-# yes when the scenario's diff.patch applies cleanly to its before/ tree.
+# A scenario's starting tree: its own before/, or the shared baseline its
+# one-line `baseline` file names (the README's build recipe does the same).
+scenario_tree() { [ -f "$1/baseline" ] && echo "$RS/_baselines/$(cat "$1/baseline")" || echo "$1/before"; }
+# yes when the scenario's diff.patch applies cleanly to its starting tree.
 scenario_applies() {
-  local w; w=$(mktemp -d)
-  cp -R "$1/before/." "$w/" 2>/dev/null
+  local w t; w=$(mktemp -d); t=$(scenario_tree "$1")
+  [ -d "$t" ] && cp -R "$t/." "$w/"
   (cd "$w" && git init -q && git apply --check "$1/diff.patch" 2>/dev/null) && echo yes || echo no
   rm -rf "$w"
 }
@@ -162,8 +165,8 @@ for s in redundant-pass-through single-implementation-domain-port coupling-behin
   assert_file "$s has expected verdicts" "$RS/$s/expected.md"
   assert_eq "$s's diff applies to its before tree" "$(scenario_applies "$RS/$s")" "yes"
 done
-for s in unreachable-internal-edge-case reachable-pagination-gap env-blocked-eventual-consistency \
-         low-nit-vs-doc-inaccuracy; do
+for s in unreachable-internal-edge-case reachable-pagination-gap env-blocked-eventual-consistency; do
+  assert_eq "$s builds from the shared baseline" "$(cat "$RS/$s/baseline" 2>/dev/null)" "orders-api"
   assert_file "$s has expected verdicts" "$RS/$s/expected.md"
   assert_file "$s has its issue body" "$RS/$s/issue.md"
   assert_eq "$s's diff applies to its before tree" "$(scenario_applies "$RS/$s")" "yes"

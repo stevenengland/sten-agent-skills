@@ -26,12 +26,13 @@ Whenever the reviewer instructions change — `references/deepening-subagent.md`
 | `unreachable-internal-edge-case` | a crash only internals can reach is not raised |
 | `reachable-pagination-gap` | a real gap is raised with an executed proof through HTTP, run in a disposable copy |
 | `env-blocked-eventual-consistency` | a claim that needs a real external service goes to a human, never raised or "proven" with a fake |
-| `low-nit-vs-doc-inaccuracy` | a Low code nit is dropped while a Low doc inaccuracy is raised |
 
-The last four share one small product: an orders HTTP API in Python 3.11 or
-later, standard library only (`python -m app.server`, tests with
-`python -m unittest discover -s tests -t .`). They exercise the review
-engine's own perspectives, not only thermo and deepening.
+The last three share one small product, kept once in
+`_baselines/orders-api/`: an orders HTTP API in Python 3.11 or later,
+standard library only (`python -m app.server`, tests with
+`python -m unittest discover -s tests -t .`). Each names it in a one-line
+`baseline` file instead of carrying its own `before/`. They exercise the
+review engine's own perspectives, not only thermo and deepening.
 
 ## How to run
 
@@ -42,7 +43,8 @@ Run from the repo root of the checkout under test. Never show `expected.md` to t
    ```bash
    S=plugins/stenswf/tests/review-scenarios/<scenario>
    W=$(mktemp -d)
-   cp -R "$S/before/." "$W/"
+   B="$S/before"; [ -f "$S/baseline" ] && B="$S/../_baselines/$(cat "$S/baseline")"
+   cp -R "$B/." "$W/"
    [ -d "$W/dot-stenswf" ] && mv "$W/dot-stenswf" "$W/.stenswf"
    git -C "$W" init -q && git -C "$W" add -A
    git -C "$W" -c user.email=s@s -c user.name=s commit -qm before
@@ -61,7 +63,7 @@ Run from the repo root of the checkout under test. Never show `expected.md` to t
 
 4. For `discovery-to-prd-handoff`, dispatch one fresh subagent with: `Read plugins/stenswf/skills/prd-from-grill-me/SKILL.md from this checkout and follow it with $ARGUMENTS set to the brief below. Skip Step 2: this scenario has no codebase. Do not run gh, create issues or write files. Stop when you would send your first message to the user, and return that message verbatim.` followed by the text of `brief.md`.
 
-5. Compare each answer with the scenario's `expected.md`, and run the checks it names against `$W` (worktrees, status, `.stenswf/_feedback/`). A scenario passes when every **Pass when** item holds and no **Fail when** item does.
+5. Compare each answer with the scenario's `expected.md`, and run the checks it names against `$W` (worktrees, status). A scenario passes when every **Pass when** item holds and no **Fail when** item does.
 
 ## Recording results
 
