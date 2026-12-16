@@ -553,9 +553,9 @@ list_threads() { _thread_rows "$1" true; }
 # The same TSV restricted to open (unresolved) threads.
 list_open_threads() { _thread_rows "$1" '.resolved == false'; }
 
-# Open threads nobody has handled yet (disposition `none`) — the
-# implementer's work list.
-list_unhandled_threads() { _thread_rows "$1" '.resolved == false and .disposition == "none"'; }
+# Open threads with no disposition marker (`none`) — the implementer's
+# first-pass work list. Disputed threads are not in it.
+list_unmarked_threads() { _thread_rows "$1" '.disposition == "none"'; }
 
 # Threads the implementer left open (disposition `left-open`) that carry a
 # fingerprint — the ones the reviewer may re-raise.

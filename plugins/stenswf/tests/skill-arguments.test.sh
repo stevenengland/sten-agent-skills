@@ -1,27 +1,22 @@
 #!/usr/bin/env bash
-# No SKILL.md body may contain `$<digit>` or `${<digit>` (#30).
+# No SKILL.md may contain `$<digit>` or `${<digit>` (#30).
 #
-# The skill loader replaces `$0`…`$9` and `${N}` in a SKILL.md body with the
-# invocation's arguments, inside code blocks too. `awk '{print $1}'` became
-# `awk '{print want}'`, and a concept hash went silently empty. Files read by
-# path (references, sub-files) are not expanded, so only SKILL.md is checked.
+# Loading a skill substitutes its arguments for `$0`…`$9` and `${N}` in the
+# SKILL.md body, inside code blocks too, so `awk '{print $1}'` prints an
+# argument word. Files read by path are not substituted.
 #
 # Run: bash plugins/stenswf/tests/skill-arguments.test.sh
 set -uo pipefail
 
 HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-ROOT=$(CDPATH= cd -- "$HERE/.." && pwd)
-REPO=$(CDPATH= cd -- "$ROOT/../.." && pwd)
+REPO=$(CDPATH= cd -- "$HERE/../../.." && pwd)
 . "$HERE/lib/sandbox.sh"
 . "$HERE/lib/assert.sh"
 
-SKILLS=$(find "$REPO/skills" "$REPO/plugins" -name SKILL.md -path '*/skills/*' 2>/dev/null | sort)
-assert_eq "the guard finds the stenswf skills" \
-  "$(printf '%s\n' "$SKILLS" | grep -c '/plugins/stenswf/skills/')" \
-  "$(find "$ROOT/skills" -name SKILL.md | wc -l | tr -d ' ')"
-
-hits=$(printf '%s\n' "$SKILLS" | xargs grep -nE '\$[0-9]|\$\{[0-9]' 2>/dev/null | sed "s|^$REPO/||")
-assert_eq "no SKILL.md holds a \$-digit token the loader would expand" "$hits" ""
+cd "$REPO" || exit 1
+assert_file "found stenswf skills" plugins/stenswf/skills/review/SKILL.md
+grep -rnHE --include=SKILL.md '\$\{?[0-9]' skills plugins/*/skills
+assert_eq "only grep's no-match status passes" "$?" 1
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

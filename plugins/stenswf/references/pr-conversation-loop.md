@@ -340,12 +340,10 @@ The `gh` CLI is the seam (swap it for `glab`/`gitea` adapters).
 The snippets below are what `pr-threads.sh` wraps.
 
 **List threads** — `list_threads <pr>` (all), `list_open_threads <pr>`
-(unresolved only), `list_unhandled_threads <pr>` (unresolved, disposition
-`none`), `list_left_open_threads <pr>` (disposition `left-open`, with a
+(unresolved only), `list_unmarked_threads <pr>` (disposition `none`),
+`list_left_open_threads <pr>` (disposition `left-open`, with a
 fingerprint) and `list_fingerprints <pr>` (the dedup set) all read the
-same query. Callers use these filters instead of indexing the TSV
-columns: the skill loader replaces an `awk` field such as `$4` in a
-SKILL.md with an argument (#30).
+same query. Callers use these filters instead of indexing the TSV columns.
 
 ```graphql
 query($owner:String!,$name:String!,$pr:Int!,$cursor:String){
