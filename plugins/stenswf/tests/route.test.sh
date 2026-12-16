@@ -443,6 +443,10 @@ assert_eq "a planner run that cannot be read: blocked, never shipped" "$(route_n
 assert_eq "the same in a PRD's route" "$(route_next 480 2>/dev/null)" \
   "HANDBACK blocked $U/481 — cannot read the planner runs of #481"
 rmdir .stenswf/_runs/plan-light-20261203T000000Z
+mv .stenswf/_runs "$WORK/runs.saved" && : > .stenswf/_runs   # a run listing that cannot be read
+assert_eq "planner runs that cannot be listed: blocked, never shipped" "$(route_next 162 2>/dev/null)" \
+  "HANDBACK blocked $U/162 — cannot read the planner runs of #162"
+rm .stenswf/_runs && mv "$WORK/runs.saved" .stenswf/_runs
 
 # A failed read never lets review start early: the hold cannot be checked.
 assert_eq "NEXT_STEP review-loop from an issue gh cannot read: blocked, not the pair" \

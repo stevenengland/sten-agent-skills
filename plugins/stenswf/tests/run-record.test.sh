@@ -503,6 +503,19 @@ assert_eq "a run whose record cannot be read: run_find fails" "$RC" "1"
 assert_match "and names it" "$ERR" "coordinate-20261206T100000Z"
 rmdir "$F/.stenswf/_runs/coordinate-20261206T100000Z"
 
+# The run listing itself must be read: no _runs yet is a confirmed nothing,
+# a _runs that cannot be listed is an error, not "no match".
+N="$WORK/noruns"; git init -q "$N"
+assert_eq "no _runs directory yet: nothing, exit 0" "$( cd "$N" && bash "$SCRIPT" run_find coordinate 7; echo "rc=$?")" "rc=0"
+mkdir -p "$N/.stenswf" && : > "$N/.stenswf/_runs"
+ERR=$( cd "$N" && bash "$SCRIPT" run_find coordinate 7 2>&1 >/dev/null ); RC=$?
+assert_eq "a _runs that is not a directory: run_find fails" "$RC" "1"
+assert_match "and says the runs cannot be listed" "$ERR" "cannot list the runs"
+rm "$N/.stenswf/_runs"; mkdir "$N/.stenswf/_runs"
+mkdir "$WORK/badfind"; printf '#!/bin/sh\necho "find: boom" >&2\nexit 1\n' > "$WORK/badfind/find"; chmod +x "$WORK/badfind/find"
+RC=$( cd "$N" && PATH="$WORK/badfind:$PATH" bash "$SCRIPT" run_find coordinate 7 >/dev/null 2>&1; echo $? )
+assert_eq "a find that exits non-zero: run_find fails" "$RC" "1"
+
 # --- outside a git repository ---------------------------------------------------
 mkdir "$WORK/plain"
 ERR=$( cd "$WORK/plain" && bash "$SCRIPT" run_start plan 2>&1 ); RC=$?
