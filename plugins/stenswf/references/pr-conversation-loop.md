@@ -216,35 +216,21 @@ fix commit carries a `Stenswf-Thread: <node-id>` trailer:
 SHA=$(git log -1 --format=%H --grep="^Stenswf-Thread: <node-id>\$" HEAD)
 ```
 
-A miss prints nothing and still succeeds. A match is only a candidate:
-check the fix and its evidence at `$SHA^`, at `$SHA` and at HEAD as the
-verification step would, then note `<node-id> $SHA` as usual. With no
+A match is only a candidate: check the fix and its evidence at `$SHA^`
+and at HEAD as the verification step would, then note `<node-id> $SHA` as usual. With no
 match, attribute the fix to a commit by its diff and evidence, or leave
 the thread unresolved and report it.
 
 **Leftover changes in the work tree.** A dirty tree alone proves no
-ownership: a human may have edited, staged or added files.
+ownership: a human may have edited, staged or added files. Before touching
+a path, check what else changed in it; stop and name any file with mixed
+or unclear ownership. A change that clearly belongs to an eligible thread
+is that thread's fix in progress: verify and finish it through the pass's
+normal steps. Leave every other change as it is, staged or not, and report
+it. Never discard anything.
 
-- Resume only changes tied to an eligible thread, through the pass's
-  normal verification and commit steps.
-- Before editing, staging or stashing a path, check what else changed in
-  it. Stop and name any file with mixed or unclear ownership.
-- Leave every other change untouched, staged or not, and report it.
-- Work that is clearly the stopped run's and fails verification goes to a
-  named stash, untracked files included. `git reset` first, so a staged
-  rename is stashed whole:
-
-  ```bash
-  git reset -q -- <files>
-  git stash push --include-untracked \
-    -m "stenswf apply-loop PR <pr>: leftover from an interrupted pass" -- <files>
-  ```
-
-  Then check that `leftover_changes` no longer lists those files, report
-  the stash and redo the fix from the thread. Never discard anything.
-
-A [coordinated](coordination.md) run never prompts: stops, untouched
-changes and stashes go in its final report.
+A [coordinated](coordination.md) run never prompts: stops and untouched
+changes go in its final report.
 
 ## When a thread cannot be settled — deliberation
 

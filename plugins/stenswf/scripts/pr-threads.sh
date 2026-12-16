@@ -940,10 +940,11 @@ assert_pr_synced() {
 # merge decision — not something a sync step should make silently on the
 # way to editing code.
 #
-# Ahead is not diverged: commits the PR head lacks, on top of it, are the
-# applier's own between a pass's commits and its end-of-pass push — still
-# there after an interruption or a failed push. They are kept, and the next
-# push carries them.
+# Ahead is not diverged: commits the PR head lacks, on top of it, are kept,
+# and the next push carries them — a pass's commits awaiting its end-of-pass
+# push, still there after an interruption or a failed push. This relies on
+# the applier being the sole git writer: a human's local commit in the same
+# checkout would be pushed too.
 #   sync_to_pr_head <pr>
 sync_to_pr_head() {
   local pr="$1" remote local_sha

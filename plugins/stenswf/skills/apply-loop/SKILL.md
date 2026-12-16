@@ -148,12 +148,12 @@ For each remaining thread — **regardless of author** (the paired reviewer
    in the repo and not only on the PR, and one `Stenswf-Thread` trailer per
    thread the commit fixes, so a resumed run can find it. Commit by path,
    so a change someone else staged never rides along. A renamed file adds
-   both its old and its new path to `<fix paths>`:
+   both its old and its new path to `<fix paths>`; `git add` takes only
+   those that exist:
 
    ```bash
    DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ISSUE")
-   git reset -q -- <fix paths>    # splits a staged rename, so add sees both paths
-   git add -- <fix paths>
+   git add -- <fix paths that exist>
    git commit -m "<type>(<scope>): <imperative summary>" \
               -m "$(printf 'Refs: #%s\nStenswf-Thread: %s\n%s' "$ISSUE" "<node-id>" "$DEC")" \
               -- <fix paths>
@@ -248,12 +248,11 @@ command from step 2 still prints:
 
 ```bash
 DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ISSUE")
+# --only with no path leaves anything staged out of the commit
 [ -z "$DEC" ] || git commit --only --allow-empty -m "chore(decisions): record #$ISSUE decisions" \
                    -m "$(printf 'Refs: #%s\n%s' "$ISSUE" "$DEC")"
 git push || exit 1      # every pass, even with no new commit: a stopped run's commits go out here
 ```
-
-`--only` with no path leaves anything staged out of the commit.
 
 then, for each noted fix, `add_reply <node-id> "<what changed>, fixed
 in <sha>"` → `resolve_thread <node-id>`, and for each noted left-open
@@ -333,8 +332,8 @@ Then, whether the loop converged or hit the cap, print every thread
 `<!-- stenswf-left-open: <reason> -->` reason, and every thread still
 **disputed**, with its deliberation's outcome, so the user can adjudicate
 the disputes. A converged run with nothing left open says so
-explicitly. List any leftover change it did not commit, and any stash it
-made ([resuming](../../references/pr-conversation-loop.md#resuming-an-interrupted-applier)).
+explicitly. List any leftover change it did not commit
+([resuming](../../references/pr-conversation-loop.md#resuming-an-interrupted-applier)).
 
 State **how** it converged. `converged` means the reviewer posted only
 the marker — it shared the PR author's identity, or it withheld approval
