@@ -191,11 +191,46 @@ fetched object against `headRefOid`, and prints that SHA. The reviewer
 diffs against it without checking anything out.
 
 The implementer, which does write, calls **`sync_to_pr_head <pr>` at the
-start of every pass**: it fast-forwards onto the PR head, and refuses
-(rather than rebasing) when the branch has diverged. Once at startup is
+start of every pass**: it fast-forwards onto the PR head, keeps local
+commits that sit on top of it (see [Resuming an interrupted
+applier](#resuming-an-interrupted-applier)), and refuses (rather than
+rebasing) when the branch has diverged. Once at startup is
 not enough — the loop's whole purpose is to wait, and `head-advanced` is
 one of the things it waits for. Being the sole *agent* writer never meant
 being the only writer.
+
+## Resuming an interrupted applier
+
+A usage limit, a crash or a failed push can stop `apply-loop` mid-pass.
+Its next run picks up from git and the PR, never from memory. Phase 0 only
+detects leftover changes (`leftover_changes`). Recovery happens in the
+first pass, after `sync_to_pr_head` and a successful thread read, before
+any fix. A thread read that stops with `PENDING_REVIEW` stops it too.
+
+**Commits from the stopped run.** `sync_to_pr_head` keeps commits ahead of
+the PR head, and the end-of-pass push publishes them before any reply. Their
+threads still have disposition `none`, so the pass re-verifies them. Each
+fix commit carries a `Stenswf-Thread: <node-id>` trailer:
+
+```bash
+SHA=$(git log -1 --format=%H --grep="^Stenswf-Thread: <node-id>\$" HEAD)
+```
+
+A match is only a candidate: check the fix and its evidence at `$SHA^`
+and at HEAD as the verification step would, then note `<node-id> $SHA` as usual. With no
+match, attribute the fix to a commit by its diff and evidence, or leave
+the thread unresolved and report it.
+
+**Leftover changes in the work tree.** A dirty tree alone proves no
+ownership: a human may have edited, staged or added files. Before touching
+a path, check what else changed in it; stop and name any file with mixed
+or unclear ownership. A change that clearly belongs to an eligible thread
+is that thread's fix in progress: verify and finish it through the pass's
+normal steps. Leave every other change as it is, staged or not, and report
+it. Never discard anything.
+
+A [coordinated](coordination.md) run never prompts: stops and untouched
+changes go in its final report.
 
 ## When a thread cannot be settled — deliberation
 
@@ -441,6 +476,11 @@ mode on each child the PR closes, `slice` runs slice mode.
 `git rev-parse --abbrev-ref HEAD` against the PR's `headRefName` and
 fails when they differ. The implementer calls it before any write, so a
 mis-targeted session stops there instead of committing to another branch.
+
+**List leftover changes** — `leftover_changes` is
+`git status --porcelain=v1 --untracked-files=all`: empty on a clean tree,
+non-zero when git cannot read it. The implementer runs it at Phase 0; see
+[Resuming an interrupted applier](#resuming-an-interrupted-applier).
 
 **Post a pass's findings** — `queue_finding <queue> <path> <line> <fp> <body>`
 appends one finding to a JSON-lines file, with the

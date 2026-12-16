@@ -401,6 +401,13 @@ assert_pr_branch() {
   return 1
 }
 
+# What an interrupted applier may have left in the working tree, in git's
+# own short format: staged and unstaged columns, `??` for untracked, both
+# paths of a rename. The git-excluded `.stenswf/` never shows. Prints
+# nothing on a clean tree and fails when git cannot read it.
+#   leftover_changes
+leftover_changes() { git status --porcelain=v1 --untracked-files=all; }
+
 # Repository owner and name, space-separated. Internal helper.
 _owner_repo() {
   gh repo view --json owner,name -q '.owner.login + " " + .name'
@@ -932,12 +939,22 @@ assert_pr_synced() {
 # someone else have both committed, and choosing how those reconcile is a
 # merge decision — not something a sync step should make silently on the
 # way to editing code.
+#
+# Ahead is not diverged: commits the PR head lacks, on top of it, are kept,
+# and the next push carries them — a pass's commits awaiting its end-of-pass
+# push, still there after an interruption or a failed push. This relies on
+# the applier being the sole git writer: a human's local commit in the same
+# checkout would be pushed too.
 #   sync_to_pr_head <pr>
 sync_to_pr_head() {
   local pr="$1" remote local_sha
   remote=$(fetch_pr_head "$pr") || return 1
   local_sha=$(git rev-parse HEAD)
   [ "$remote" = "$local_sha" ] && return 0
+  if git merge-base --is-ancestor "$remote" "$local_sha" 2>/dev/null; then
+    printf 'ahead of PR head %s: keeping unpushed commits up to %s\n' "$remote" "$local_sha"
+    return 0
+  fi
   if git merge-base --is-ancestor "$local_sha" "$remote" 2>/dev/null \
      && git merge --ff-only "$remote" >/dev/null 2>&1; then
     printf 'synced %s -> %s\n' "$local_sha" "$remote"

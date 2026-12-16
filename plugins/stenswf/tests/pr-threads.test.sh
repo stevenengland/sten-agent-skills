@@ -108,8 +108,13 @@ case "\$*" in
       *) echo "fake git: no such ref: \$ref" >&2; exit 1 ;;
     esac ;;
   "merge-base --is-ancestor "*)
-    # Fast-forwardable exactly when the suite says so.
-    [ -f "$WORK/diverged" ] && exit 1 || exit 0 ;;
+    # <a> <b>: is a an ancestor of b? Order matters. By default the local
+    # HEAD is behind the PR head; \$WORK/ahead puts it ahead, and
+    # \$WORK/diverged makes neither contain the other.
+    a=\$3; b=\$4
+    [ "\$a" = "\$b" ] && exit 0
+    [ -f "$WORK/diverged" ] && exit 1
+    if [ -f "$WORK/ahead" ]; then [ "\$a" = "\$(cat "$HEADOID")" ]; else [ "\$a" = "\$(cat "$LOCALSHA")" ]; fi ;;
   "push -u origin "*)
     [ -f "$WORK/push-fails" ] && exit 1; printf '%s\n' "\$*" >> "$WORK/pushed"
     echo "branch '\${!#}' set up to track 'origin/\${!#}'." ;;   # git prints this to stdout
@@ -689,6 +694,15 @@ sync_to_pr_head 77 >/dev/null 2>&1 \
   || fail "sync_to_pr_head fast-forwards onto a head someone else pushed"
 assert_eq "the working tree is now the PR head" "$(git rev-parse HEAD)" "sha-pushed-by-a-human"
 
+# Ahead is the applier's normal state between its commits and the single
+# end-of-pass push. A pass restarted after an interruption keeps them.
+: > "$WORK/ahead"; printf 'sha-unpushed-fix\n' > "$LOCALSHA"
+OUT=$(sync_to_pr_head 77 2>&1); RC=$?
+assert_eq "sync_to_pr_head keeps local commits ahead of the PR head" "$RC" "0"
+assert_match "and says so" "$OUT" "ahead of PR head sha-pushed-by-a-human"
+assert_eq "the working tree keeps its unpushed commits" "$(git rev-parse HEAD)" "sha-unpushed-fix"
+rm -f "$WORK/ahead"; printf 'sha-pushed-by-a-human\n' > "$LOCALSHA"
+
 # Diverged means this harness and someone else have both committed. How
 # those reconcile is a merge decision, not something a sync step makes on
 # its way into an edit.
@@ -1016,6 +1030,23 @@ assert_pr_branch 77 >/dev/null 2>&1 && ok "assert_pr_branch passes on the PR's b
 printf 'some-other-branch\n' > "$HEADREF"
 assert_pr_branch 77 >/dev/null 2>&1 && fail "assert_pr_branch refuses a mismatched branch" || ok "assert_pr_branch refuses a mismatched branch"
 printf 'feature-branch\n' > "$HEADREF"
+
+# --- leftover_changes: what an interrupted applier left in the tree -------
+# Real git: a clean tree prints nothing, a rename shows both paths, and a
+# tree git cannot read fails rather than looking clean.
+(
+  PATH=${PATH#"$WORK:"}; G="$WORK/lo"; mkdir -p "$G"; cd "$G" || exit 1
+  git init -q . && git config user.email t@t && git config user.name t
+  printf 'o\n' > old.sh && git add . && git commit -q -m base
+  echo "clean: [$(leftover_changes)] rc=$?"
+  git mv old.sh new.sh
+  leftover_changes
+  printf 'garbage' > .git/index
+  leftover_changes >/dev/null 2>&1 || echo "unreadable: failed"
+) > "$WORK/lo.out" 2>&1
+assert_eq "leftover_changes: clean is empty, a rename shows both paths, an unreadable tree fails" \
+  "$(cat "$WORK/lo.out")" \
+  "$(printf 'clean: [] rc=0\nR  old.sh -> new.sh\nunreadable: failed')"
 
 # --- linked-issue mode drives slice-vs-PRD dispatch -----------------------
 prd_body="$WORK/issue-prd.md"

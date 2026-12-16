@@ -4,6 +4,11 @@ Dev-only. Not packaged for end users.
 
 - [`pr-threads.test.sh`](pr-threads.test.sh) — behavior tests for the PR
   conversation loop's plumbing (`scripts/pr-threads.sh`).
+- [`apply-loop-restart.test.sh`](apply-loop-restart.test.sh) — restart
+  scenarios for `apply-loop` with real git and a local remote, running the
+  skill's own commit and push blocks: a run stopped before its push gets its
+  fix published even when the next pass commits nothing, and a human's
+  staged edit stays staged and out of every fix and decision commit.
 - [`wayfinder.test.sh`](wayfinder.test.sh) — behavior tests for the
   wayfinder tracker plumbing (`scripts/wayfinder.sh`).
 - [`inherit-decisions.test.sh`](inherit-decisions.test.sh) — behavior tests
@@ -187,6 +192,7 @@ Dev-only. Not packaged for end users.
 
 ```bash
 bash plugins/stenswf/tests/pr-threads.test.sh
+bash plugins/stenswf/tests/apply-loop-restart.test.sh
 bash plugins/stenswf/tests/wayfinder.test.sh
 bash plugins/stenswf/tests/inherit-decisions.test.sh
 bash plugins/stenswf/tests/apply-verification.test.sh

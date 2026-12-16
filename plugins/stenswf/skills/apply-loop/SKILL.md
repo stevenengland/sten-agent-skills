@@ -80,7 +80,12 @@ STATE=".stenswf/$ISSUE/pr-$PR/loop-state.implementer.json"   # per PR and role: 
 gh issue view "$ISSUE" --json body -q .body > /tmp/al-$ISSUE.md
 [ "$MODE" != prd ] || gh issue view "$(jq -r .parent <<<"$CTX")" --json body -q .body > /tmp/al-prd-$PR.md
 get_comments "$ISSUE"
+leftover_changes || exit 1             # git status; empty when clean
 ```
+
+Phase 0 only detects. If anything is listed, leave it alone for now: the
+first pass handles it after its sync and thread read, before any fix
+([resuming](../../references/pr-conversation-loop.md#resuming-an-interrupted-applier)).
 
 Load the matching engine sub-file for fix logic — but drive it from PR
 threads, not a local artifact:
@@ -109,12 +114,14 @@ verifying and committing on top of what that push replaced is how a fix
 silently reverts a human's:
 
 ```bash
-sync_to_pr_head "$PR" || exit 1   # fast-forwards, or stops before any edit
+sync_to_pr_head "$PR" || exit 1   # fast-forwards, keeps unpushed commits, or stops before any edit
 ```
 
 It refuses rather than rebases when the branch has diverged — that is a
 merge decision, and it belongs to the user, not to a sync step on its way
-into an edit.
+into an edit. Unpushed commits from an interrupted pass stay, and End of
+pass publishes them
+([resuming](../../references/pr-conversation-loop.md#resuming-an-interrupted-applier)).
 
 Process only open threads with disposition `none`. The PR records prior
 replies, so restarting without `$STATE` won't repeat them. Escalate disputes
@@ -138,12 +145,18 @@ For each remaining thread — **regardless of author** (the paired reviewer
    Do not push, reply or resolve yet.
 
    Commit with the decision trailers, so a decision reached mid-loop lands
-   in the repo and not only on the PR:
+   in the repo and not only on the PR, and one `Stenswf-Thread` trailer per
+   thread the commit fixes, so a resumed run can find it. Commit by path,
+   so a change someone else staged never rides along. A renamed file adds
+   both its old and its new path to `<fix paths>`; `git add` takes only
+   those that exist:
 
    ```bash
    DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ISSUE")
+   git add -- <fix paths that exist>
    git commit -m "<type>(<scope>): <imperative summary>" \
-              -m "$(printf 'Refs: #%s\n%s' "$ISSUE" "$DEC")"
+              -m "$(printf 'Refs: #%s\nStenswf-Thread: %s\n%s' "$ISSUE" "<node-id>" "$DEC")" \
+              -- <fix paths>
    ```
 
    Emits nothing once every entry is recorded, so calling it on each of a
@@ -235,9 +248,10 @@ command from step 2 still prints:
 
 ```bash
 DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ISSUE")
-[ -z "$DEC" ] || git commit --allow-empty -m "chore(decisions): record #$ISSUE decisions" \
+# --only with no path leaves anything staged out of the commit
+[ -z "$DEC" ] || git commit --only --allow-empty -m "chore(decisions): record #$ISSUE decisions" \
                    -m "$(printf 'Refs: #%s\n%s' "$ISSUE" "$DEC")"
-git push || exit 1      # once per pass; skip when the pass made no commit
+git push || exit 1      # every pass, even with no new commit: a stopped run's commits go out here
 ```
 
 then, for each noted fix, `add_reply <node-id> "<what changed>, fixed
@@ -318,7 +332,8 @@ Then, whether the loop converged or hit the cap, print every thread
 `<!-- stenswf-left-open: <reason> -->` reason, and every thread still
 **disputed**, with its deliberation's outcome, so the user can adjudicate
 the disputes. A converged run with nothing left open says so
-explicitly.
+explicitly. List any leftover change it did not commit
+([resuming](../../references/pr-conversation-loop.md#resuming-an-interrupted-applier)).
 
 State **how** it converged. `converged` means the reviewer posted only
 the marker — it shared the PR author's identity, or it withheld approval
