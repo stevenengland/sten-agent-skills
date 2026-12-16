@@ -157,11 +157,11 @@ _rr_issues() {
 run_find() {
   local skill=${1:?usage: run_find <skill> <issue>} n=${2:?usage: run_find <skill> <issue>} root d
   root=$(_rr_root) || return 1
-  for d in $(find "$root/.stenswf/_runs" -mindepth 1 -maxdepth 1 -type d -name "$skill-*" 2>/dev/null | sort -r); do
+  while IFS= read -r d; do
     [[ ${d##*/} =~ ^$skill-[0-9]{8}T[0-9]{6}Z$ ]] || continue
     [ "$(sed -n 's/^phase: //p' "$d/state.md")" != done ] || continue
     _rr_issues "$d/state.md" | grep -qxF -- "$n" && { printf '%s\n' "${d##*/}"; return 0; }
-  done
+  done < <(find "$root/.stenswf/_runs" -mindepth 1 -maxdepth 1 -type d -name "$skill-*" 2>/dev/null | sort -r)
   return 0
 }
 

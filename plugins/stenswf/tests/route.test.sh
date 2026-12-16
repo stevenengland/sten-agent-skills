@@ -438,6 +438,18 @@ D=$(bash "$RR" checkpoint_open "$DRUN" "effect: issue_comment"); W=$(bash "$RR" 
 bash "$RR" checkpoint_answer "$D" effect "" issue_comment "park-$W" 502 /dev/null >/dev/null
 assert_eq "unattended: a checkpoint the driver has not parked, or whose post failed, holds back nothing" \
   "$(unattended 500)" "HANDBACK parked $U/500 — waiting on the owner: $P501 posted on $U/501"
+# Every slice has pushed to the PRD's PR, 501 with its question still parked:
+# the loop pair waits, also after the last shipper names it.
+PR5=https://github.com/o/r/pull/530
+jq --arg u "$PR5" '.pulls["530"] = {number: 530, url: $u, state: "OPEN", headRefName: "impl/500-x", baseRefName: "master",
+  headRefOid: "5eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", closingIssuesReferences: [{number: 501}, {number: 502}, {number: 503},
+  {number: 504}, {number: 500}], comments: [], checks: []}' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+assert_eq "unattended: a parked slice that has pushed holds back the loop pair" "$(unattended 500)" \
+  "HANDBACK parked $U/500 — waiting on the owner: $P501 posted on $U/501"
+assert_eq "unattended: the last shipper's review is held while a slice is parked" \
+  "$(unattended 504 "$(env_file "PR_OPENED $PR5" "NEXT_STEP: /stenswf:review-loop $PR5")")" \
+  "HANDBACK parked $U/500 — waiting on the owner: $P501 posted on $U/501"
+jq 'del(.pulls["530"])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 bash "$RR" checkpoint_answer "$P501" "90 days" "Human (via coordinator): owner answered" >/dev/null
 assert_eq "unattended: once the parked checkpoint is answered, its slice goes on" "$(unattended 500)" "DISPATCH plan-light 501"
 set_issue 504 '.state = "open" | .state_reason = null'
@@ -473,6 +485,48 @@ assert_eq "a triaged bug: its one slice (listed by the bug brief's manifest), no
 assert_eq "the bug brief routes the same slice" "$(route_next 411)" "DISPATCH plan-light 412"
 raw 450 "Triaged → PRD #451"; raw 451 "Triaged → PRD #450"
 assert_eq "links that lead back: stopped, not looped" "$(route_next 450)" "HANDBACK stopped $U/450 — the route leads back to #450"
+
+# --- review findings on #118 ------------------------------------------------------
+# A planner whose run is still open has not finished: its plan may predate
+# its plan review. Re-entry resumes the planner, never ships its draft.
+mkrun() { mkdir -p ".stenswf/_runs/$1"; printf '# Run x\n\nphase: %s\nissue: %s\n' "$2" "$3" > ".stenswf/_runs/$1/state.md"; }
+issue 162 "slice — AFK" true 107; plan_lite 162; mkrun plan-light-20261201T000000Z step-5 162
+assert_eq "a lite plan whose planner's run is still open: resume plan-light, not ship-light" "$(route_next 162)" "DISPATCH plan-light 162"
+mkrun plan-light-20261201T000000Z done 162
+assert_eq "its planner's run done: ship-light" "$(route_next 162)" "DISPATCH ship-light 162"
+issue 163 "slice — AFK" false 107; plan_heavy 163; mkrun plan-20261201T000000Z step-3 163
+assert_eq "a heavy plan whose planner's run is still open: resume plan, not ship" "$(route_next 163)" "DISPATCH plan 163"
+prd 480; issue 481 "slice — AFK" true 480; set_issue 480 '.sub_issues = [481]'; plan_lite 481
+mkrun plan-light-20261202T000000Z step-5 481
+assert_eq "in a PRD's route too: the unfinished planner, not the shipper" "$(route_next 480)" "DISPATCH plan-light 481"
+rm -rf .stenswf/_runs/plan-light-2026120[12]T000000Z .stenswf/_runs/plan-20261201T000000Z
+
+# A failed read never lets review start early: the hold cannot be checked.
+assert_eq "NEXT_STEP review-loop from an issue gh cannot read: blocked, not the pair" \
+  "$(route_next 997 "$(env_file "PR_OPENED $PR" "NEXT_STEP: /stenswf:review-loop $PR")" 2>/dev/null)" \
+  "HANDBACK blocked #997 — cannot read #997 to tell whether its PRD has slices left before review"
+assert_eq "in slice scope there is no hold, so no read: the pair" \
+  "$(STENSWF_PR_SCOPE=slice route_next 997 "$(env_file "NEXT_STEP: /stenswf:review-loop $PR")" 2>/dev/null)" \
+  "DISPATCH review-loop+apply-loop $PR"
+
+# In slice scope a slice's own open PR means it has pushed, though
+# blockers_unmet counts it met only once closed: its loop pair, not its shipper.
+issue 164 "slice — AFK" true 107; plan_lite 164
+P164=https://github.com/o/r/pull/165
+jq --arg u "$P164" '.pulls["165"] = {number: 165, url: $u, state: "OPEN", headRefName: "impl/164-x", baseRefName: "master",
+  headRefOid: "5fffffffffffffffffffffffffffffffffffffff", closingIssuesReferences: [{number: 164}], comments: [], checks: []}' \
+  "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+assert_eq "slice scope, a planned slice with its own open PR: the loop pair on it" \
+  "$(STENSWF_PR_SCOPE=slice route_next 164)" "DISPATCH review-loop+apply-loop $P164"
+prd 482; issue 483 "slice — AFK" true 482; set_issue 482 '.sub_issues = [483]'; plan_lite 483
+jq '.pulls["165"].closingIssuesReferences = [{number: 483}]' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+assert_eq "slice scope, a PRD's one slice with its own open PR: the loop pair on it" \
+  "$(STENSWF_PR_SCOPE=slice route_next 482)" "DISPATCH review-loop+apply-loop $P164"
+jq 'del(.pulls["165"])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+
+# The driver records a slice's PRD too, so re-entry on the PRD finds the run.
+assert_eq "route_prd: a slice's PRD" "$(route_prd 108)" "107"
+assert_eq "route_prd: a PRD has none" "$(route_prd 107)" ""
 
 # --- every brief the driver writes names PRD scope, unless the owner set one -------
 ENV_BLOCK=$(fenced_bash "\`STENSWF_PR_SCOPE\`; this prints the line, or nothing:" "$ROOT/skills/coordinate/SKILL.md")
