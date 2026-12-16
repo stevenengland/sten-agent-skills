@@ -139,9 +139,12 @@ _route_slice() {
   st=$(gh api "repos/{owner}/{repo}/issues/$n" -q '.state + ":" + (.state_reason // "")') \
     || { _route_handback stopped "$n" "cannot read issue #$n"; return 0; }
   [ "$st" != closed:not_planned ] || { _route_handback stopped "$n" "slice #$n was closed as not planned"; return 0; }
-  prd=$(_route_prd_ref "$f")
-  if [ -n "$prd" ] && [ "$(_route_scope)" = prd ] && slices=$(_route_slices "$prd" 2>/dev/null) \
-    && grep -qxF -- "$n" <<<"$slices"; then
+  prd=$(_route_prd_ref "$f") slices=""
+  if [ -n "$prd" ] && [ "$(_route_scope)" = prd ]; then
+    slices=$(_route_slices "$prd" 2>/dev/null) \
+      || { _route_handback blocked "$n" "cannot read the slices of #$prd"; return 0; }
+  fi
+  if grep -qxF -- "$n" <<<"$slices"; then
     [ -z "$(_route_parks "$prd" $slices)" ] || { _route_prd "$prd"; return 0; }
   elif [ -n "$(_route_parks "$n" $prd)" ]; then
     _route_park_stop "$n" "$n" $prd; return 0

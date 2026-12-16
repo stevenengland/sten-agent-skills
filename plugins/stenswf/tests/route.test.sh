@@ -44,7 +44,9 @@ case "\$1" in
     jq -e --arg n "\$n" '.issues[\$n]' "\$GH" >/dev/null || { echo "HTTP 404: Not Found" >&2; exit 1; }
     case "\$P" in
       */comments)   jq -r --arg n "\$n" "[.issues[\\\$n].comments // [] | .[]] | \$(q "\$@")" "\$GH" ;;
-      */sub_issues) jq -r --arg n "\$n" ". as \\\$S | [.issues[\\\$n].sub_issues // [] | .[] | tostring | \\\$S.issues[.]] | \$(q "\$@")" "\$GH" ;;
+      */sub_issues) # A transient failure: the next sub-issue lookup fails, once.
+                    [ ! -f "$WORK/sub-issues-fail-once" ] || { rm -f "$WORK/sub-issues-fail-once"; echo "HTTP 502: Bad Gateway" >&2; exit 1; }
+                    jq -r --arg n "\$n" ". as \\\$S | [.issues[\\\$n].sub_issues // [] | .[] | tostring | \\\$S.issues[.]] | \$(q "\$@")" "\$GH" ;;
       *)            jq -r --arg n "\$n" ".issues[\\\$n] | \$(q "\$@")" "\$GH" ;;
     esac ;;
   pr)
@@ -465,6 +467,10 @@ pr530() { jq --arg u "$PR5" --argjson c "$1" '.pulls["530"] = {number: 530, url:
 pr530 '[501, 500]'
 assert_eq "unattended: a parked slice that has pushed still holds back what waits for it" "$(unattended 500)" "DISPATCH plan-light 504"
 assert_eq "unattended: entry on a dependent of a pushed parked slice, the same" "$(unattended 502)" "DISPATCH plan-light 504"
+: > "$WORK/sub-issues-fail-once"
+assert_eq "unattended: a slice lookup that fails once blocks; it is never taken for an unlisted slice" "$(unattended 502)" \
+  "HANDBACK blocked $U/502 — cannot read the slices of #500"
+rm -f "$WORK/sub-issues-fail-once"
 assert_eq "attended: a pushed parked slice's worker resumes before its shipped work is skipped" \
   "$(route_next 500)" "DISPATCH plan-light 501 & plan-light 504"
 assert_eq "attended: the same from the pushed parked slice itself" "$(route_next 501)" "DISPATCH plan-light 501 & plan-light 504"
