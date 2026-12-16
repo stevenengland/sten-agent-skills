@@ -177,6 +177,9 @@ and Task Blocker template: [dispatch.md](dispatch.md).
 Walk pending tasks in order (`T10`, `T20`, …). When all report `done`,
 proceed to [post-dispatch.md](post-dispatch.md) for Phases 2–5
 (refactor pass, review step, PR + CI + merge, archive).
+Tasks run targeted tests only. The full suite runs once all tasks are
+done, at Phase 4's
+[clean-tree gate](../../references/pr-ci-merge.md#clean-tree-gate).
 
 **Cross-task seam reflection — before handoff to `post-dispatch.md`.**
 Per-task `done` ≠ slice-level integration `done`. Each subagent

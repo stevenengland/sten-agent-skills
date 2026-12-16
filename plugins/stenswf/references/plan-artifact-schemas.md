@@ -90,7 +90,7 @@ HARD CONSTRAINTS (from CLAUDE.md — non-negotiable, verbatim, compressed):
 <compressed hard-constraints block: untouchable files, forbidden
  suppressions, required tooling, enforced commands>
 
-TEST COMMAND: <exact test command from orientation>
+TEST COMMAND: <exact test command from orientation, and how to run one test file with it>
 LINT COMMAND: <exact lint/check command from orientation>
 
 HOUSE RULES (from the plan, read before every task):

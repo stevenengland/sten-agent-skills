@@ -70,7 +70,9 @@ justification appended to `decisions.md`. **No green-by-deletion.**
 [before-commit checkpoint](../../references/behavior-change-signal.md#verification-checkpoints).
 Apply `lint-escape` if needed. Phase 4's
 [delivery checkpoint](../../references/pr-ci-merge.md#delivery-checkpoint)
-checks the whole candidate before the push.
+checks the whole candidate before the push; its
+[clean-tree gate](../../references/pr-ci-merge.md#clean-tree-gate) runs
+the full suite once, on the committed candidate.
 
 ```bash
 git add <every intended path, new files included>
@@ -146,7 +148,10 @@ jq --arg sha "$(git rev-parse HEAD)" --arg r "${REPORT:-}" \
 ## Phase 4 — PR, CI Loop, Merge Wait
 
 Run the shared PR+CI+merge procedure with `CI_MAX_CYCLES=3` and
-`WAIT_FOR_MERGE=yes`; the CI loop runs per
+`WAIT_FOR_MERGE=yes`. Its
+[clean-tree gate](../../references/pr-ci-merge.md#clean-tree-gate) runs the
+full suite before every push; name each file it restored or found created
+in the final report. The CI loop runs per
 [CI mode](../../references/pr-ci-merge.md#ci-mode). Full recipe:
 [../../references/pr-ci-merge.md](../../references/pr-ci-merge.md).
 

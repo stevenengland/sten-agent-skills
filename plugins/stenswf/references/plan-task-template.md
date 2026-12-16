@@ -65,7 +65,10 @@ For the (structural) ACs, implement directly — no RED step:
 After all steps are done:
 
 - [ ] Refactor within the slice. Tests stay green.
-- [ ] Verify: `<suite command>` and `<each applicable validator>` — all PASS.
+- [ ] Verify: `<targeted test command: this task's tests>` and
+      `<each applicable validator for the changed files>` — all PASS.
+      Never the full suite: ship runs it once, at the
+      [clean-tree gate](pr-ci-merge.md#clean-tree-gate).
       If user-visible, also run: `<manual check>`.
 - [ ] Commit using the task's `commit` attribute with a
       `Refs: #$ARGUMENTS T<id>` trailer:
@@ -125,7 +128,7 @@ updated or explicitly noted "no update needed".
 
 - [ ] Review each file from the orientation summary's doc list.
 - [ ] Update or note "no update needed" inline.
-- [ ] If any doc changed, Verify: `<suite command>` and
+- [ ] If any doc changed, Verify:
       `<each applicable validator for the changed docs>` — all PASS.
       Doc changes meet Structural completion.
 - [ ] Commit with a `Refs: #$ARGUMENTS T<last>` trailer.

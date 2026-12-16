@@ -61,9 +61,9 @@ that will actually ship:
    files.
 3. Make the working tree the candidate, so checks test what ships:
    `git diff --quiet` passes (no unstaged edits) and
-   `git ls-files --others --exclude-standard` names nothing the change
-   or its checks use. Otherwise stage what is intended, set the rest
-   aside, and repeat from step 2.
+   `git ls-files --others --exclude-standard` names nothing. Otherwise
+   stage what is intended, [set the rest aside](#clean-tree-gate), and
+   repeat from step 2.
 4. **Semantic backstop.** Review the whole candidate,
    `git diff --cached "$BASE_SHA"`, against the
    [classifier](behavior-change-signal.md#classifier). A change that
@@ -77,13 +77,49 @@ that will actually ship:
    config keys and persisted shapes finds candidates but is not the
    boundary: a removed guard, a `>` → `>=` or a changed release
    trigger may match no token.
-5. Run the full suite, lint and every applicable check, structural
-   validators included
-   ([Structural completion](behavior-change-signal.md#structural-completion)).
-6. After any fix, repeat from step 2.
-7. Commit anything staged with the caller's message and trailers, then
+5. Commit anything staged with the caller's message and trailers, then
    verify: `git diff "$BASE_SHA" HEAD` is the candidate you checked
    and `git status` shows no intended change left out.
+6. Pass the [clean-tree gate](#clean-tree-gate) on that commit: the
+   full suite, lint and every applicable check, structural validators
+   included
+   ([Structural completion](behavior-change-signal.md#structural-completion)).
+7. After any fix, repeat from step 2.
+
+### Clean-tree gate
+
+The full suite runs here, once, on the commit that ships. Task work
+runs only the tests that cover its change, per the before-commit row of
+the [verification checkpoints](behavior-change-signal.md#verification-checkpoints).
+Run every check through the gate, as one command:
+
+```bash
+bash ../../scripts/clean-tree-gate.sh sh -c '<suite> && <lint> && <each applicable check>'
+```
+
+`scripts/clean-tree-gate.sh`:
+
+- refuses, and runs nothing, unless `git status --porcelain` is empty
+  (`gate: refused dirty tree`, each entry named as `gate: dirty <entry>`);
+- runs the command at the repo's top level;
+- restores every tracked file the run rewrote, deleted or staged to
+  the commit, each named as `gate: restored <path>`;
+- leaves every untracked file the run created in place, each named as
+  `gate: created <path>`;
+- ends `gate: pass`, `gate: fail <rc>`, or `gate: fail head moved` when
+  the run moved `HEAD` (then it restores nothing).
+
+Only `gate: pass` passes. Name each restored and created file in the
+run's report: a test that writes into the tree is a finding, even on a
+pass. Never commit a restored rewrite to quiet the gate; an intended
+update is a change like any other, made before step 2.
+
+The gate never deletes a file. It cannot tell the run's own files from
+anyone else's, so a created file stays, and the next gate refuses
+until it is set aside. Setting aside never deletes or discards either:
+move an untracked file out of the working tree, save an unintended
+tracked edit as a patch outside it (`git diff -- <path>`) before
+restoring that path, and name in the report where each went.
 
 ## PRD scope
 
