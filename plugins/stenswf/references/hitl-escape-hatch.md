@@ -138,5 +138,6 @@ nothing is.
   resolutions change the signature, which already stales any dependent
   `plan-light` artifact.
 - **`review`** sees ordinary active anchors — nothing parked, nothing blocking.
-- **`slice-e2e`** stays unattended and routes heavy; resolve first with an
-  attended `/stenswf:plan-light <N>`.
+- **The driver** (`/stenswf:coordinate`) hands an unresolved HITL slice back
+  ([entry](coordination-route.md#entry)); resolve first with an attended
+  `/stenswf:plan-light <N>`.

@@ -186,7 +186,7 @@ passing the pid (`$!`) of a backgrounded command it waits on; an empty or
 bash ../../scripts/heartbeat.sh <N> <role> <run> <skill> <phase> [pid]
 ```
 
-Roles: `planner`, `shipper`, `applier`, `reviewer`, `driver` (`slice-e2e`),
+Roles: `planner`, `shipper`, `applier`, `reviewer`, `driver` (`coordinate`),
 one file each. A beat stays fresh for 60 minutes: anything that must tell,
 without the coordinator, whether a run on an issue may still be live (a
 cleanup guard) treats a fresher beat as live and an older one as ended.

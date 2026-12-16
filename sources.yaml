@@ -177,13 +177,6 @@
   status: own-invention
   notes: "Lite-path single-session shipper."
 
-- skill: plugins/stenswf/skills/slice-e2e
-  upstream: ""
-  ref: ""
-  last_reviewed: ""
-  status: own-invention
-  notes: "One-shot lite-path orchestrator."
-
 - skill: plugins/stenswf/skills/review
   upstream: ""
   ref: ""

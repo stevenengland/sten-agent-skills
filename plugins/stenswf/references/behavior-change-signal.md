@@ -5,7 +5,7 @@ detects behavior change, and the canonical ceremony-invariant
 clause that protects `tdd` against silent skip.
 
 Loaded lazily by `prd-to-issues`, `triage-issue`, `plan`,
-`plan-light`, `ship`, `ship-light`, `slice-e2e`, `apply`, `review`,
+`plan-light`, `ship`, `ship-light`, `apply`, `review`,
 and `prd-from-grill-me`.
 
 ---

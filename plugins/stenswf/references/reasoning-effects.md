@@ -96,6 +96,5 @@ out per skill.
 | `plugins/stenswf/skills/ship/SKILL.md` | pre-finalize-reflection |
 
 Anti-pattern (deliberately not inlined): `architecture`, `clean-code`,
-`tdd`, `ship-light`, `slice-e2e`, `bootstrap`, `lint-escape`, `brevity`.
-These either already do the equivalent, are deterministic, or are
-facades whose design forbids extra reasoning.
+`tdd`, `ship-light`, `bootstrap`, `lint-escape`, `brevity`.
+These either already do the equivalent or are deterministic.

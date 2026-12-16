@@ -78,6 +78,29 @@ lists. In PRD scope they ship into its one PR:
 With `STENSWF_PR_SCOPE` set to `slice` by the owner, a PRD with several
 slices gives `HANDBACK stopped`: the driver ships a PRD in one PR.
 
+## Unattended
+
+With `STENSWF_UNATTENDED` set when the owner starts the driver, a human-tier
+checkpoint is parked rather than asked. Write
+[PARK step 1](decision-escalation.md#park--heavy-decision-no-answer-obtainable)'s
+comment to a file and post it on the checkpoint's issue, keyed by its ID:
+
+```bash
+bash ../../scripts/run-record.sh run_effect "$RUN" issue_comment "park-<checkpoint-id>" <issue> <comment-file>
+```
+
+The worker's pending anchor is step 2; its run stays open for the answer.
+Then route that issue again, with no envelope. While the checkpoint is
+pending, its issue and every slice blocked by it, directly or transitively,
+wait, whether or not they have pushed; a park on the PRD holds back every
+slice. The rest goes on. When nothing else can start: `HANDBACK parked`,
+listing each checkpoint ID and the issue it is posted on.
+
+The owner answers by re-running the same command without
+`STENSWF_UNATTENDED`; an answer left on the issue is not read. That re-run
+resumes each parked worker first, even on an issue that has pushed, and its
+question goes to the owner in chat. What waits for it still waits.
+
 ## Terminal lines
 
 A skill's `NEXT_STEP` decides the edge it names. `route_edges` prints the
@@ -87,7 +110,7 @@ edge table; a test fails when it contradicts a skill's `NEXT_STEP` line.
 |---|---|
 | `NEXT_STEP` naming `<skill> <args>` | `DISPATCH <skill> <args>`. A planner (`plan`, `plan-light`) of a slice with a PRD, as slicing ends: [its PRD's slices](#a-prds-slices), as at entry. `review-loop` dispatches the pair, held in PRD scope while a slice of the PRD has not pushed: [its slices](#a-prds-slices) instead |
 | `LOOP_CONVERGED <pr-url> <sha>` | The [checks](#checks) at `<sha>` decide |
-| `LOOP_CAPPED <pr-url> <sha>` | `HANDBACK capped <pr-url>` |
+| `LOOP_CAPPED <pr-url> <sha>` | `HANDBACK capped <pr-url>`; a re-run after `capped` starts a fresh pair |
 | `CI_BLOCKER <pr-url>` | `HANDBACK blocked <pr-url>` |
 | `ROUTE_HEAVY: <reason>` | `DISPATCH plan <N>` after the [re-route](#re-route) confirmation; an unresolved HITL slice, or a HITL status that cannot be read or validated, gives `HANDBACK blocked` |
 | `BLOCKED: blocked by #<n>` | In PRD scope, #n's entry action when #n is a slice of the same PRD and can start; once #n has pushed, its shipper's review is held and the blocked slice retried ([A PRD's slices](#a-prds-slices)). Otherwise, and always in slice scope (#n is met only once closed as completed), `HANDBACK blocked`, naming #n and what must happen before the slice is retried |
@@ -110,7 +133,8 @@ After `LOOP_CONVERGED <pr-url> <sha>`, by
 - A required check not successful (skipped, neutral): `HANDBACK blocked`.
 - `final-only`: the envelope must also carry `apply-loop`'s `final_checks`
   line for `<sha>`, `ci-green` or `ci-no-checks`; any other, or none, gives
-  `HANDBACK blocked`, quoting it.
+  `HANDBACK blocked`, quoting it. Re-entry has no envelope, so the reason
+  says a re-run gives the same hand-back until a new head lands.
 - Otherwise, also with no checks at all: `HANDBACK merge <pr-url>`.
 
 ## Re-route

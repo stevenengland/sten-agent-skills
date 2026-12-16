@@ -65,8 +65,8 @@ shipper names a successor only after `PR_OPENED`.
   `ship` never waits for the merge, so a re-route still reaches review. In
   `final-only` the writer's own check outcome must be green too; `skip`
   hands back saying CI was not checked.
-- **`slice-e2e` is removed**, with no alias, in a later slice (#114). The driver started unattended on
-  a slice replaces it, and also runs the review loops.
+- **`slice-e2e` is removed (#114)**, with no alias. The driver started
+  unattended on a slice replaces it, and also runs the review loops.
 
 ## Rejected alternatives
 

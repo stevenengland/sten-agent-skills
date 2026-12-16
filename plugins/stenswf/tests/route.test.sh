@@ -42,9 +42,14 @@ case "\$1" in
   api)
     P=\$(path "\$@"); P=\${P#repos/\{owner\}/\{repo\}/issues/}; n=\${P%%/*}
     jq -e --arg n "\$n" '.issues[\$n]' "\$GH" >/dev/null || { echo "HTTP 404: Not Found" >&2; exit 1; }
+    # A state read that fails, on demand: $WORK/fail-state names the issue.
+    [ "\$P" != "\$n" ] || [ "\$(cat "$WORK/fail-state" 2>/dev/null)" != "\$n" ] || case "\$(q "\$@")" in
+      *.state*) echo "HTTP 502: Bad Gateway" >&2; exit 1 ;; esac
     case "\$P" in
       */comments)   jq -r --arg n "\$n" "[.issues[\\\$n].comments // [] | .[]] | \$(q "\$@")" "\$GH" ;;
-      */sub_issues) jq -r --arg n "\$n" ". as \\\$S | [.issues[\\\$n].sub_issues // [] | .[] | tostring | \\\$S.issues[.]] | \$(q "\$@")" "\$GH" ;;
+      */sub_issues) # A transient failure: the next sub-issue lookup fails, once.
+                    [ ! -f "$WORK/sub-issues-fail-once" ] || { rm -f "$WORK/sub-issues-fail-once"; echo "HTTP 502: Bad Gateway" >&2; exit 1; }
+                    jq -r --arg n "\$n" ". as \\\$S | [.issues[\\\$n].sub_issues // [] | .[] | tostring | \\\$S.issues[.]] | \$(q "\$@")" "\$GH" ;;
       *)            jq -r --arg n "\$n" ".issues[\\\$n] | \$(q "\$@")" "\$GH" ;;
     esac ;;
   pr)
@@ -362,8 +367,8 @@ driver_entry() { local b
   bash -c "$b"$'\n''echo "$RUN"' 2>/dev/null | tail -n1; }
 RUN0=$(driver_entry 300)
 assert_match "the driver's entry on the PRD starts a run" "$RUN0" "coordinate-"
-assert_eq "it records the PRD's whole slice set" \
-  "$(bash "$ROOT/scripts/run-record.sh" run_issues "$RUN0" | paste -sd' ' -)" "300 301 302 303 304"
+assert_eq "it records the issue and its PRD, never the slice set" \
+  "$(bash "$ROOT/scripts/run-record.sh" run_issues "$RUN0" | paste -sd' ' -)" "300"
 assert_eq "a restart on 304, before 301 pushes and before 304 is dispatched: the same run" "$(driver_entry 304)" "$RUN0"
 plan_lite 301
 at "301 planned: its shipper, and 302's planner beside it" "DISPATCH ship-light 301 & plan 302" 300 303
@@ -393,6 +398,8 @@ set_issue 300 '.' ; jq --arg m "reviewer loop: nothing more to say
 at "converged on the PR's head, a check running: wait for the checks" "WAIT checks $PR3" 300 302
 jq '.pulls["310"].checks = [{name: "test", state: "SUCCESS", required: true}]' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 at "converged, checks green: the merge hand-back" "HANDBACK merge $PR3" 300
+assert_eq "final-only re-entry has no writer's line: blocked, saying what unblocks it" "$(STENSWF_CI_MODE=final-only route_next 300)" \
+  "HANDBACK blocked $PR3 — the writer's final checks: none on re-entry; a re-run gives this hand-back until a new head lands"
 jq '.pulls["310"].headRefOid = "5ddddddddddddddddddddddddddddddddddddddd"' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 at "the head moved past the convergence: the pair again" "DISPATCH review-loop+apply-loop $PR3" 300
 assert_eq "the capstone review and apply are never dispatched" "$(grep -E '(DISPATCH| &) (review|apply) ' <<<"$SEEN")" ""
@@ -433,6 +440,102 @@ prd 461; issue 210 "slice — AFK" true 200; issue 460 "slice — AFK" true 461 
 assert_eq "a blocker of another PRD: blocked, naming it" "$(route_next 461)" \
   "HANDBACK blocked $U/461 — slice #460 is blocked by #210, which no ready slice of #461 ships"
 
+# --- unattended: a park holds back its slice and what depends on it -----------------
+# The driver parks a worker's human-tier checkpoint with the block
+# coordination-route.md#unattended gives, replayed. PRD 500: 502 waits for
+# 501, 503 for 502 (transitively for 501); 504 is independent.
+unset STENSWF_UNATTENDED
+PARK_BLOCK=$(fenced_bash "comment to a file and post it on the checkpoint's issue, keyed by its ID:" "$ROOT/references/coordination-route.md")
+assert_match "the route reference has the park block" "$PARK_BLOCK" "run_effect"
+prd 500
+issue 501 "slice — AFK" true 500; issue 502 "slice — AFK" true 500 "blocked_by: 501"
+issue 503 "slice — AFK" true 500 "blocked_by: 502"; issue 504 "slice — AFK" true 500
+set_issue 500 '.sub_issues = [501, 502, 503, 504]'
+DRUN=$(bash "$RR" run_start coordinate)
+# park <issue> <worker skill>: the worker's open checkpoint on <issue>, parked by the driver.
+park() { local w c f b
+  w=$(bash "$RR" run_start "$2"); c=$(bash "$RR" checkpoint_open "$w" "Which retention period?" "$1")
+  f=$(mktemp); echo "Which retention period?" > "$f"
+  b=${PARK_BLOCK//..\/..\/scripts/$ROOT/scripts}; b=${b//<checkpoint-id>/$c}; b=${b//<issue>/$1}; b=${b//<comment-file>/$f}
+  RUN=$DRUN bash -c "$b" >/dev/null 2>&1; rm -f "$f"
+  printf '%s\n' "$c"; }
+unattended() { STENSWF_UNATTENDED=1 route_next "$@"; }
+P501=$(park 501 plan-light)
+assert_eq "unattended: the parked slice and its direct and transitive dependents wait; an independent slice goes on" \
+  "$(unattended 500)" "DISPATCH plan-light 504"
+assert_eq "unattended: entry on the parked slice routes its PRD's other work" "$(unattended 501)" "DISPATCH plan-light 504"
+assert_eq "unattended: entry on a dependent of the parked slice, the same" "$(unattended 503)" "DISPATCH plan-light 504"
+assert_eq "unattended: slicing's planner line takes the same route, the park holding back its dependents" \
+  "$(unattended 500 "$(env_file "NEXT_STEP: /stenswf:plan-light 502")")" "DISPATCH plan-light 504"
+assert_eq "attended: the parked slice's worker resumes and asks again; the rest goes on" \
+  "$(route_next 500)" "DISPATCH plan-light 501 & plan-light 504"
+# Only 501 has pushed to the PRD's PR, its question still parked: what waits
+# for it still waits, from the PRD and from a slice that waits for it.
+PR5=https://github.com/o/r/pull/530
+pr530() { jq --arg u "$PR5" --argjson c "$1" '.pulls["530"] = {number: 530, url: $u, state: "OPEN", headRefName: "impl/500-x",
+  baseRefName: "master", headRefOid: "5eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  closingIssuesReferences: ($c | map({number: .})), comments: [], checks: []}' "$GH" > "$GH.t" && mv "$GH.t" "$GH"; }
+pr530 '[501, 500]'
+assert_eq "unattended: a parked slice that has pushed still holds back what waits for it" "$(unattended 500)" "DISPATCH plan-light 504"
+assert_eq "unattended: entry on a dependent of a pushed parked slice, the same" "$(unattended 502)" "DISPATCH plan-light 504"
+: > "$WORK/sub-issues-fail-once"
+assert_eq "unattended: a slice lookup that fails once blocks; it is never taken for an unlisted slice" "$(unattended 502)" \
+  "HANDBACK blocked $U/502 — cannot read the slices of #500"
+rm -f "$WORK/sub-issues-fail-once"
+assert_eq "attended: a pushed parked slice's worker resumes before its shipped work is skipped" \
+  "$(route_next 500)" "DISPATCH plan-light 501 & plan-light 504"
+assert_eq "attended: the same from the pushed parked slice itself" "$(route_next 501)" "DISPATCH plan-light 501 & plan-light 504"
+set_issue 504 '.state = "closed" | .state_reason = "completed"'
+assert_eq "unattended: a pushed parked slice, nothing independent left: parked" "$(unattended 502)" \
+  "HANDBACK parked $U/500 — waiting on the owner: $P501 posted on $U/501"
+set_issue 504 '.state = "open" | .state_reason = null'
+jq 'del(.pulls["530"])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+set_issue 504 '.state = "closed" | .state_reason = "completed"'
+assert_eq "unattended, nothing independent left: parked, each checkpoint ID and where it is posted" \
+  "$(unattended 500)" "HANDBACK parked $U/500 — waiting on the owner: $P501 posted on $U/501"
+W=$(bash "$RR" run_start plan-light); bash "$RR" checkpoint_open "$W" "Not parked yet" 502 >/dev/null
+D=$(bash "$RR" checkpoint_open "$DRUN" "effect: issue_comment"); W=$(bash "$RR" checkpoint_open "$W" "Post failed" 502)
+bash "$RR" checkpoint_answer "$D" effect "" issue_comment "park-$W" 502 /dev/null >/dev/null
+assert_eq "unattended: a checkpoint the driver has not parked, or whose post failed, holds back nothing" \
+  "$(unattended 500)" "HANDBACK parked $U/500 — waiting on the owner: $P501 posted on $U/501"
+# Every slice has pushed to the PRD's PR, 501 with its question still parked:
+# the loop pair waits, also after the last shipper names it.
+pr530 '[501, 502, 503, 504, 500]'
+assert_eq "unattended: a parked slice that has pushed holds back the loop pair" "$(unattended 500)" \
+  "HANDBACK parked $U/500 — waiting on the owner: $P501 posted on $U/501"
+assert_eq "unattended: the last shipper's review is held while a slice is parked" \
+  "$(unattended 504 "$(env_file "PR_OPENED $PR5" "NEXT_STEP: /stenswf:review-loop $PR5")")" \
+  "HANDBACK parked $U/500 — waiting on the owner: $P501 posted on $U/501"
+jq 'del(.pulls["530"])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+bash "$RR" checkpoint_answer "$P501" "90 days" "Human (via coordinator): owner answered" >/dev/null
+assert_eq "unattended: once the parked checkpoint is answered, its slice goes on" "$(unattended 500)" "DISPATCH plan-light 501"
+# 501 and 502 have pushed, 502's shipper with its question parked: 503 waits.
+pr530 '[501, 502, 500]'; set_issue 504 '.state = "open" | .state_reason = null'; P502=$(park 502 ship-light)
+assert_eq "unattended: a pushed parked intermediate slice holds back the slice that waits for it" \
+  "$(unattended 500)" "DISPATCH plan-light 504"
+assert_eq "attended: the pushed intermediate's shipper resumes, first as the one shipper" \
+  "$(route_next 503)" "DISPATCH ship-light 502 & plan-light 504"
+bash "$RR" checkpoint_answer "$P502" "yes" "Human (via coordinator): owner answered" >/dev/null
+assert_eq "unattended: once answered, the slice that waited goes on" "$(unattended 500)" "DISPATCH plan-light 503 & plan-light 504"
+jq 'del(.pulls["530"])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"; set_issue 504 '.state = "closed" | .state_reason = "completed"'
+set_issue 504 '.state = "open" | .state_reason = null'
+P500=$(park 500 prd-to-issues)
+assert_eq "unattended: a park on the PRD itself blocks every slice" "$(unattended 500)" \
+  "HANDBACK parked $U/500 — waiting on the owner: $P500 posted on $U/500"
+assert_eq "unattended: a park on the PRD blocks entry on a ready slice too" "$(unattended 504)" \
+  "HANDBACK parked $U/500 — waiting on the owner: $P500 posted on $U/500"
+mkdir .stenswf/_runs/coordinate-20991231T000000Z   # a driver run whose record cannot be read
+assert_eq "unattended: parks that cannot be read block" "$(unattended 500)" "HANDBACK blocked $U/500 — cannot read the driver's parks"
+assert_eq "attended: the same" "$(route_next 504)" "HANDBACK blocked $U/504 — cannot read the driver's parks"
+rmdir .stenswf/_runs/coordinate-20991231T000000Z
+raw 510; P510=$(park 510 triage-issue)
+assert_eq "unattended: a park on a raw request hands back" "$(unattended 510)" \
+  "HANDBACK parked $U/510 — waiting on the owner: $P510 posted on $U/510"
+assert_eq "attended: the raw request's triage resumes" "$(route_next 510)" "DISPATCH triage-issue 510"
+issue 520 "slice — AFK" true 107; P520=$(park 520 plan-light)
+assert_eq "unattended: a parked slice its PRD does not list hands back itself" "$(unattended 520)" \
+  "HANDBACK parked $U/520 — waiting on the owner: $P520 posted on $U/520"
+
 # --- a raw request and a bug brief: where triage left them ------------------------
 raw 401; mkdir -p .stenswf/401 && echo handoff > .stenswf/401/triage-handoff.md
 assert_eq "triage left its handoff (a feature request): the PRD interview" "$(route_next 401)" "DISPATCH prd-from-grill-me 401"
@@ -442,6 +545,13 @@ assert_eq "a request the interview turned into a PRD: that PRD's route, no secon
 raw 403; prd 410 bug-brief
 mkdir -p .stenswf/410 && echo '{"issue": 410, "kind": "bug-brief", "bug_ref": 403, "slices": []}' > .stenswf/410/manifest.json
 assert_eq "a bug triage fanned out, not yet sliced: slice its bug brief" "$(route_next 403)" "DISPATCH prd-to-issues 410"
+raw 408; echo 408 > "$WORK/fail-state"
+assert_eq "a raw request whose state cannot be read: blocked, never triaged" "$(route_next 408 2>/dev/null)" \
+  "HANDBACK blocked $U/408 — cannot read #408"
+prd 409; echo 409 > "$WORK/fail-state"
+assert_eq "a PRD with no slices whose state cannot be read: blocked, never sliced" "$(route_next 409 2>/dev/null)" \
+  "HANDBACK blocked $U/409 — cannot read #409"
+rm "$WORK/fail-state"
 raw 404; set_issue 404 '.state = "closed"'
 assert_eq "a request closed with no PRD or bug brief (rejected): stopped" "$(route_next 404)" \
   "HANDBACK stopped $U/404 — #404 is closed and names no PRD or bug brief"
@@ -474,8 +584,8 @@ assert_eq "the same in a PRD's route" "$(route_next 480 2>/dev/null)" \
   "HANDBACK blocked $U/481 — cannot read the planner runs of #481"
 rmdir .stenswf/_runs/plan-light-20261203T000000Z
 mv .stenswf/_runs "$WORK/runs.saved" && : > .stenswf/_runs   # a run listing that cannot be read
-assert_eq "runs that cannot be listed: blocked at the first run read (its PRD's slicing), never shipped" "$(route_next 162 2>/dev/null)" \
-  "HANDBACK blocked $U/107 — cannot read the slicing runs of #107"
+assert_eq "runs that cannot be listed: blocked at the first run read (the driver's parks), never shipped" "$(route_next 162 2>/dev/null)" \
+  "HANDBACK blocked $U/162 — cannot read the driver's parks"
 rm .stenswf/_runs && mv "$WORK/runs.saved" .stenswf/_runs
 
 # A failed read never lets review start early: the hold cannot be checked.
@@ -505,7 +615,7 @@ jq 'del(.pulls["165"])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 prd 500; RUN5=$(driver_entry 500)
 issue 501 "slice — AFK" true 500; issue 502 "slice — AFK" true 500 "blocked_by: 501"; set_issue 500 '.sub_issues = [501, 502]'
 assert_eq "a restart on a slice the run never recorded: its PRD's run" "$(driver_entry 502)" "$RUN5"
-assert_eq "route_issues: a slice, its PRD and the PRD's slices" "$(route_issues 502 | paste -sd' ' -)" "502 500 501"
+assert_eq "route_issues: a slice and its PRD" "$(route_issues 502 | paste -sd' ' -)" "502 500"
 assert_eq "route_issues: an issue gh cannot read is still named" "$(route_issues 999 | paste -sd' ' -)" "999"
 mkdir -p .stenswf/_runs/coordinate-20991231T000000Z   # a driver run whose record is gone
 assert_eq "route_run: a driver run that cannot be read fails, never starts a second run" \
@@ -586,8 +696,6 @@ for f in "$PL" "$SL"; do
 done
 assert_eq "no ROUTE_HEAVY line left in the shipping, loop and PR scripts" "$(grep -nE 'ROUTE_HEAVY: [^<]' \
   "$ROOT/references/pr-ci-merge.md" "$ROOT/skills/review-loop/SKILL.md" "$ROOT/skills/apply-loop/SKILL.md" "$ROOT/scripts/pr-threads.sh")" ""
-assert_match "slice-e2e passes any BLOCKED through" "$(tr -s '[:space:]' ' ' < "$ROOT/skills/slice-e2e/SKILL.md")" \
-  '**`BLOCKED: <reason>`** → print it and exit'
 HITL_BLOCK=$(fenced_bash "Gate:" "$PL")
 assert_match "plan-light's type block is found" "$HITL_BLOCK" "hitl_status"
 printf '<!-- stenswf:v1\ntype: slice — AFK\ndisqualifier: hitl-cat3\n-->\n' > "$WORK/slice-108.md"

@@ -1,8 +1,7 @@
 # Conventional Commits — shared spec
 
 Single source of truth for commit message format across `plan`, `ship`,
-`ship-light`, `apply`, and `slice-e2e` (via `ship-light`). Prevents
-drift in type list and trailer format.
+`ship-light`, and `apply`. Prevents drift in type list and trailer format.
 
 ## Format
 
@@ -21,7 +20,7 @@ Touches: <files the decision implicates>
 
 | Where used | Allowed types |
 |---|---|
-| `ship`, `ship-light`, `slice-e2e`-dispatched | `feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `chore`, `build`, `ci` |
+| `ship`, `ship-light` | `feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `chore`, `build`, `ci` |
 | `apply` (slice-mode review-fix) | All of the above plus `style`, `revert` |
 | `apply` (PRD-mode cleanup) | `refactor`, `test`, `fix`, `chore(ops)`, `feat(ops)` (axis-driven) |
 
