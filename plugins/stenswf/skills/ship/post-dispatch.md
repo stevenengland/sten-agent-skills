@@ -11,7 +11,8 @@ of behavior change is the gate; loading `tdd` is the lens; whether
 to write a test follows from the AC tag, not from this skill. See
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
 
-Runs after Phase 1 reports `all done`. All phases read
+Runs after Phase 1 reports `all done`; coordinated, in the last
+[batch](dispatch.md#batches) only. All phases read
 `manifest.json` as the source of truth for `base_sha`, task SHAs, and
 PR state.
 

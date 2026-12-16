@@ -205,6 +205,34 @@ COMMIT TRAILERS. It writes the same `TASK_REPORT` for itself — including any
 answered, it resumes inline with the chosen alternative; it re-dispatches only
 when an eligible worker now exists.
 
+## Batches
+
+[Coordinated](../../references/coordination.md) only. A run works at most
+`$BATCH` tasks (`--batch <n>`, default 10), so no worker runs out of context
+on a long plan. The driver then starts the next worker on the same branch,
+once this one has ended: the run keeps one git writer. At the first task,
+list the batch, the first `$BATCH` tasks the manifest does not mark done:
+
+```bash
+jq -r --argjson n "$BATCH" '[.tasks[] | select(.status != "done") | .id][:$n][]' "$D/manifest.json"
+```
+
+Work only those, each per [Inline execution](#inline-execution). After the
+last one's [manifest update](#1c-update-manifest), end the batch:
+
+```bash
+NEXT=$(jq -r 'first(.tasks[] | select(.status != "done") | .id) // empty' "$D/manifest.json")
+[ -z "$NEXT" ] || { bash ../../scripts/run-record.sh run_close "$RUN" >/dev/null &&
+  printf 'BATCH_DONE %s\nNEXT_STEP: /stenswf:ship %s --batch %s\n' "$NEXT" "$ARGUMENTS" "$BATCH"; }
+```
+
+While tasks remain it prints the batch's
+[final lines](../../references/coordination.md#next_step): end the turn with
+them. The post-task steps ([post-dispatch.md](post-dispatch.md)), the
+delivery checkpoint and the PR step belong to the last batch. When it prints
+nothing, every task is done: this is the last batch, so go on to the
+cross-task seam reflection.
+
 ## 1b. Verify the subagent report
 
 - [ ] First line is one of `TASK_REPORT T<id> DONE <sha>`,

@@ -224,6 +224,21 @@ assert_file "the driver's decision record exists" "$DADR"
 has "driver decision record" "$(read_file "$DADR")" "## Decision" "derived" "NEXT_STEP" "workflow engine" \
   "## Owner answers" "slice-e2e" "## Rejected alternatives"
 
+# --- ship's batches (#111): the envelope, ship's wiring, ship-light unchanged ---
+has "NEXT_STEP section" "$(between '^## NEXT_STEP' "$COORD" '^## ')" \
+  "(\`PR_OPENED\`, \`CI_BLOCKER\`, \`BATCH_DONE\`, …)" "\`BATCH_DONE <next-task-id>\`, then \`NEXT_STEP: /stenswf:ship <N> --batch <n>\`" \
+  "(../skills/ship/dispatch.md#batches)"
+has "ship intake" "$(intake ship)" "(dispatch.md#batches)"
+has "ship resume detection" "$(read_file "$SK/ship/SKILL.md")" "A later [batch](dispatch.md#batches) starts there."
+has "ship post-dispatch" "$(between '^# ship' "$SK/ship/post-dispatch.md" '^## Phase 2')" "the last [batch](dispatch.md#batches)"
+has "ship batches" "$(between '^## Batches' "$SK/ship/dispatch.md" '^## ')" "(../../references/coordination.md#next_step)" \
+  "(post-dispatch.md)" "delivery checkpoint" "PR step"
+for t in --batch BATCH_DONE; do
+  assert_nomatch "ship-light is unchanged: no $t" "$(read_file "$SK/ship-light/SKILL.md")" "$t"
+done
+has "coordinate driver: batches" "$DRIVER" "WAIT shipper <N>"
+in_file "$ROUTE" "BATCH_DONE <next-task-id>" "WAIT shipper <N>"
+
 # --- live-run findings older than PR #85 -------------------------------------
 # The placeholder check: usage text in code is literal, template text is not.
 has "plan-light no-placeholder check" "$(between '^- [[] []] [*][*]No placeholders' "$SK/plan-light/SKILL.md" '^- [[] []] [*][*]Task count')" \

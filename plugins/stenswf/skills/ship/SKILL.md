@@ -39,6 +39,7 @@ Easy decisions are made in-line.
 **Coordinated:** follow [coordination](../../references/coordination.md). Work every task inline per [Inline execution](dispatch.md#inline-execution),
 with no per-task worker, so the run keeps one git writer; only read-only passes go via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
 Heartbeat as `shipper` (waits: a task subagent, the suite, `gh pr checks --watch`).
+Work the tasks in [batches](dispatch.md#batches).
 A run that opens or pushes a PR and does not wait for merge runs
 `run_close "$RUN"` and ends `PR_OPENED <pr-url>`, then `NEXT_STEP: /stenswf:review-loop <pr-url>`, per the
 [envelope](../../references/pr-ci-merge.md#envelope-when-dispatched-as-a-subagent).
@@ -46,6 +47,15 @@ A run that opens or pushes a PR and does not wait for merge runs
 ---
 
 ## Prerequisites
+
+- [ ] **Arguments.** `$ARGUMENTS` is the issue number. A coordinated run may
+  add `--batch <n>` ([batches](dispatch.md#batches)). Split it off first;
+  everywhere below, `$ARGUMENTS` is the issue number alone:
+
+  ```bash
+  BATCH=$(sed -n 's/.*--batch \([0-9][0-9]*\).*/\1/p' <<<"$ARGUMENTS"); BATCH=${BATCH:-10}
+  ARGUMENTS=${ARGUMENTS%% *}
+  ```
 
 - [ ] Capture feedback-session baseline per
   [../../references/feedback-session.md](../../references/feedback-session.md).
@@ -125,6 +135,7 @@ A run that opens or pushes a PR and does not wait for merge runs
 
 - [ ] **Resume detection** — find first `manifest.tasks[].status != "done"`.
   All done → go straight to [post-dispatch.md](post-dispatch.md).
+  A later [batch](dispatch.md#batches) starts there.
 
 ---
 
@@ -174,7 +185,8 @@ sets for it.
 Full dispatch loop, subagent prompt, verify steps, manifest update,
 and Task Blocker template: [dispatch.md](dispatch.md).
 
-Walk pending tasks in order (`T10`, `T20`, …). When all report `done`,
+Walk pending tasks in order (`T10`, `T20`, …); coordinated, only the
+[batch](dispatch.md#batches)'s. When all report `done`,
 proceed to [post-dispatch.md](post-dispatch.md) for Phases 2–5
 (refactor pass, review step, PR + CI + merge, archive).
 

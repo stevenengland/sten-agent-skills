@@ -102,6 +102,22 @@ assert_eq "PR_OPENED, then NEXT_STEP review-loop: the review-loop / apply-loop p
   "$(route_next 108 "$(env_file "PR_OPENED $PR" "NEXT_STEP: /stenswf:review-loop $PR")")" \
   "DISPATCH review-loop+apply-loop $PR"
 
+# --- BATCH_DONE: the next ship batch, once the batch's worker has ended (#111) ---
+BD="$WORK/batch-envelope.txt"; printf 'Batch done.\nBATCH_DONE T30\nNEXT_STEP: /stenswf:ship 108 --batch 2\n' > "$BD"
+RUNB=$(bash "$ROOT/scripts/run-record.sh" run_start ship)
+bash "$ROOT/scripts/heartbeat.sh" 108 shipper "$RUNB" ship phase1
+assert_eq "BATCH_DONE while the batch's worker has not closed its run: wait for it" \
+  "$(route_next 108 "$BD")" "WAIT shipper 108"
+assert_eq "plan's NEXT_STEP to ship is not a batch: dispatched as it is" \
+  "$(route_next 108 "$(env_file "NEXT_STEP: /stenswf:ship 108")")" "DISPATCH ship 108"
+bash "$ROOT/scripts/run-record.sh" run_close "$RUNB" >/dev/null
+assert_eq "BATCH_DONE once the batch's worker has ended: the next ship worker, its batch unchanged" \
+  "$(route_next 108 "$BD")" "DISPATCH ship 108 --batch 2"
+rm -f .stenswf/108/heartbeat/shipper
+assert_eq "BATCH_DONE with no shipper beat: nothing runs, the next ship worker" \
+  "$(route_next 108 "$BD")" "DISPATCH ship 108 --batch 2"
+assert_match "the edge table holds ship's batch edge" "$(route_edges)" "ship ship NEXT_STEP"
+
 # --- the loop pair's outcome, and the checks on the converged head ----------------
 H=5aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 # pr <head> [<name>:<bucket>...]: the PR's head and its checks.

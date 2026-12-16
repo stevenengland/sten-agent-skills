@@ -103,6 +103,8 @@ brief every worker and answer its envelopes as before. What each action means:
      PR; route on `review-loop`'s final output.
    - `WAIT checks <pr-url>` — run `gh pr checks <pr-url> --watch`, then route
      again with the same envelope.
+   - `WAIT shipper <N>` — wait until the ship worker on #N has ended, then
+     route again with the same envelope.
    - `HANDBACK <kind> <url>` — stop routing, run
      `bash ../../scripts/run-record.sh run_close "$RUN"`, and hand back.
 
