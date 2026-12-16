@@ -8,7 +8,8 @@ here and never restate them. Read those only when their case arises:
 [recovery](coordination-recovery.md) (resuming a run),
 [dispatch](coordination-dispatch.md) (a request site),
 [triage](coordination-triage.md) (the triage handoff) and, for the
-coordinator only, [monitor](coordination-monitor.md).
+coordinator only, [monitor](coordination-monitor.md) and
+[route](coordination-route.md) (a driver run).
 
 ## Intake
 
@@ -126,7 +127,11 @@ one, is the line before exactly one final line:
 NEXT_STEP: /stenswf:<skill> <args>
 ```
 
-`ROUTE_HEAVY`, `PARKED` and `BLOCKED: blocked by #<n>` end the turn without one.
+`ROUTE_HEAVY`, `PARKED`, `CI_BLOCKER` and `BLOCKED: <reason>` end the turn without one.
+`ROUTE_HEAVY: <reason>` only ever means "re-plan with the full planner".
+A failing tool or environment ends `BLOCKED: <reason>`, and an unmet blocker
+`BLOCKED: blocked by #<n>`. What a driver does with each line:
+[coordination-route.md](coordination-route.md).
 A shipper (ship, ship-light) that opens or pushes to a PR and does not wait
 for its merge ends `PR_OPENED <pr-url>`, then
 `NEXT_STEP: /stenswf:review-loop <pr-url>`. The PR loops end with the one

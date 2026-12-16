@@ -723,7 +723,7 @@ Do not read further files. End the turn now and wait for the user's
 literal next message.
 
 **[Coordinated](../../references/coordination.md):** skip the prompt, run `run_close "$RUN"` and end with
-`NEXT_STEP: /stenswf:plan-light <SLICE_NUM>` (or `plan`).
+`NEXT_STEP: /stenswf:plan-light <SLICE_NUM>`, or `NEXT_STEP: /stenswf:plan <SLICE_NUM>` when the slice is not lite-eligible.
 
 **On the next user message:**
 

@@ -139,7 +139,7 @@ The PR still targets the default branch, the only one whose closing keywords
 GitHub reads. It refuses another PRD's branch and an eleventh closing
 reference (GitHub links at most ten), several open PRs of the PRD, and a PR
 that also closes another parent's issue (the check `pr_context` shares), each
-with a `ROUTE_HEAVY` message before any checkout or push.
+with a `BLOCKED:` message before any checkout or push.
 
 Establish the branch in place of the caller's slice-scope one. `prd_scope`
 prints the target in PRD scope and nothing otherwise; `prd_checkout`
@@ -200,22 +200,22 @@ set -euo pipefail
 DEFAULT=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)
 BR=$(git branch --show-current)
 [ "$BR" != "$DEFAULT" ] || {
-  echo "ROUTE_HEAVY: refusing to push to default branch ($DEFAULT)"
+  echo "BLOCKED: refusing to push to default branch ($DEFAULT)"
   exit 1
 }
 EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"
 $EFFECT push "$BR" >/dev/null || {
-  echo "ROUTE_HEAVY: git push failed (network or branch protection rejected)"
+  echo "BLOCKED: git push failed (network or branch protection rejected)"
   exit 1
 }
 $EFFECT pr_open "$BR" "$DEFAULT" "$PR_TITLE" "$PR_BODY_FILE" >/dev/null || {
-  echo "ROUTE_HEAVY: gh pr create failed"
+  echo "BLOCKED: gh pr create failed"
   exit 1
 }
 # $PR_URL comes from the host CLI, never from create's output, which a
 # replayed or skipped pr_open does not print.
 PR_URL=$(gh pr view "$BR" --json url -q .url 2>/dev/null) && [ -n "$PR_URL" ] || {
-  echo "ROUTE_HEAVY: no PR resolves for $BR"
+  echo "BLOCKED: no PR resolves for $BR"
   exit 1
 }
 ```
@@ -318,11 +318,14 @@ before exit.
 
 ## Merge wait (`WAIT_FOR_MERGE=yes` only)
 
-In [PRD scope](#prd-scope), only the slice whose PR closes the PRD or now
+A [coordinated](coordination.md) run never waits, in either PR scope: the
+coordinator owns the hand-back, so the run returns `PR_OPENED`. In
+[PRD scope](#prd-scope), only the slice whose PR closes the PRD or now
 closes ten issues waits; any other slice returns `PR_OPENED` and leaves its
 plan tree to the [archive sweep](#archive). Re-run the `T=` line first, then:
 
 ```bash
+[ -z "${RUN:-}" ] || WAIT_FOR_MERGE=no
 [ -z "${T:-}" ] || prd_waits "$T" || WAIT_FOR_MERGE=no
 ```
 
@@ -387,10 +390,12 @@ MERGED <pr-url>          # the merge wait ran (ship, apply PRD-mode)
 PR_OPENED <pr-url>       # no merge wait (ship-light; ship in PRD scope when it did not wait)
 CI_BLOCKER <pr-url>
 ROUTE_HEAVY: <one-sentence reason>
+BLOCKED: <one-sentence reason>
 ```
 
-**[Coordinated](coordination.md):** after `PR_OPENED` or `CI_BLOCKER`, `ship` and
-`ship-light` run `run_close "$RUN"` and end with `NEXT_STEP: /stenswf:review-loop <pr-url>`.
+**[Coordinated](coordination.md):** after `PR_OPENED`, `ship` and `ship-light`
+run `run_close "$RUN"` and end with `NEXT_STEP: /stenswf:review-loop <pr-url>`;
+after `CI_BLOCKER`, run `run_close "$RUN"` and end with it: the CI budget is spent.
 
 `<pr-url>` MUST be the `$PR_URL` validated above via `gh pr view`
 round-trip. Do not emit an envelope if `$PR_URL` is unset.

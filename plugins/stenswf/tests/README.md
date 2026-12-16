@@ -37,10 +37,12 @@ Dev-only. Not packaged for end users.
 - [`delivery.test.sh`](delivery.test.sh) — shipping scripts: the branch slug, the archive sweep, and the clean-tree gate (`scripts/clean-tree-gate.sh`: a dirty start refused, and the run's changes saved as binary patches that re-apply, restored and named, created files moved and named — `git mv`, an index-only change, a staged new file, a binary rewrite, a deletion, a created directory, a path with a space, a concurrent edit, a file the run untracked and replaced, a directory where a tracked file was and a file where a tracked directory was, each recoverable from the save folder; ignored content in a tracked path's place, a held index lock and a moved `HEAD` fail), plus wiring: the checkpoint commits before the gate, checks run read-only first, and earlier steps, older Phase 3 checklists included, run only the affected tests.
 - [`log-issue.test.sh`](log-issue.test.sh) — the feedback boundary ping counts only its own session's entries.
 - [`skill-arguments.test.sh`](skill-arguments.test.sh) — no SKILL.md in the repo holds `$<digit>` or `${<digit>`, which the skill loader replaces with arguments (#30).
-- [`coordination.test.sh`](coordination.test.sh) — structural guards for coordinated runs, and the
+- [`coordination.test.sh`](coordination.test.sh) — structural guards for coordinated runs; that
+  `scripts/route.sh`'s edge table agrees with every `NEXT_STEP` line in the skills; and the
   plan review: gated on the driver's `Plan review: required` brief line, run
   before each planner's handoff, a failure ending `BLOCKED: plan review
   failed`, owner questions before any edit, and a changed slice set re-quizzed.
+- [`route.test.sh`](route.test.sh) — the driver's routing (`scripts/route.sh`) on real git with a fake `gh`, plus replays of real worker output to the hand-back.
 - Read-only skills under a coordinator — checked by [`scenarios/coordinated-runs.md`](scenarios/coordinated-runs.md), not a shell test.
 - Full PRD dry runs through every workflow skill, attended and coordinated (#86) — recorded in [`scenarios/full-prd-runs.md`](scenarios/full-prd-runs.md), with the evidence in [`scenarios/full-prd-runs/`](scenarios/full-prd-runs/).
 - [`deliberation.test.sh`](deliberation.test.sh) — behavior tests for the peer
@@ -216,6 +218,7 @@ bash plugins/stenswf/tests/heartbeat.test.sh
 bash plugins/stenswf/tests/repo-root.test.sh
 bash plugins/stenswf/tests/plan-self-review.test.sh
 bash plugins/stenswf/tests/coordination.test.sh
+bash plugins/stenswf/tests/route.test.sh
 bash plugins/stenswf/tests/skill-arguments.test.sh
 bash plugins/stenswf/tests/show-me.test.sh
 bash plugins/stenswf/tests/visual-pr.test.sh

@@ -31,8 +31,11 @@ READY
 PARKED: <one-sentence decision>
 ROUTE_HEAVY: <one-sentence reason>
 BLOCKED: blocked by #<n> — re-run once it is met
+BLOCKED: <one-sentence reason>
 ABORT_NOT_SLICE: route to prd-to-issues
 ```
+
+A failing tool or environment ends `BLOCKED: <reason>`, never `ROUTE_HEAVY` ([NEXT_STEP](../../references/coordination.md#next_step)).
 
 **Coordinated:** follow [coordination](../../references/coordination.md). [Read-only](../../references/coordination.md#single-git-writer); reads code at the [base ref](../../references/coordination.md#base-ref) (also uncoordinated, when one is set).
 Explore via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
@@ -77,7 +80,7 @@ parse_type   # normalises $TYPE, exports MODE + SLICE_TYPE
 # Classify the HITL blocker once: not-hitl | open | cleared. Hard-errors on
 # contradictory front-matter or a malformed attestation, having logged it.
 HITL_STATE=$(hitl_status /tmp/slice-$ARGUMENTS.md) || {
-  echo "ROUTE_HEAVY: invalid HITL front-matter — see log"; exit 1; }
+  echo "BLOCKED: invalid HITL front-matter — see log"; exit 1; }
 ```
 
 Extract envelope-check inputs (body sections):
@@ -220,7 +223,7 @@ the whole issue body file `/tmp/slice-$ARGUMENTS.md` (not the
 extracted `-acs.md` section; the function finds the heading itself)
 to get `AC<n>\t<tag>\t<text>` records (IDs are positional). The extractor itself hard-errors and logs
 `contract_violation` on any untagged AC — abort with
-`ROUTE_HEAVY: untagged AC — re-run prd-to-issues / triage-issue`.
+`BLOCKED: untagged AC — re-run prd-to-issues / triage-issue`.
 Re-evaluate each parsed tag against the classifier in
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md#heuristic-ladder);
 disagreement with the issue body → re-tag silently for the
@@ -362,7 +365,7 @@ done
 
 - All three present and non-empty → continue to the checks below.
 - Still missing after the loop (3rd pass) → do NOT print `READY`. Print
-  `ROUTE_HEAVY: plan-light artifact write failed — <which files>` as the
+  `BLOCKED: plan-light artifact write failed — <which files>` as the
   FINAL line and log `tool_failure` via `bash ../../scripts/log-issue.sh`.
 
 The loop body is an instruction to *you*: on each iteration where a file is
@@ -431,7 +434,7 @@ Then tell the user:
 **[Coordinated](../../references/coordination.md):** run `run_close "$RUN"`, then end with `NEXT_STEP: /stenswf:ship-light $ARGUMENTS` in place of `READY`.
 
 Print exactly one final line: `READY` (or `PARKED: <decision>` /
-`ROUTE_HEAVY: <reason>`).
+`ROUTE_HEAVY: <reason>` / `BLOCKED: <reason>`).
 
 ---
 

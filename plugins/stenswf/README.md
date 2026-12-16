@@ -61,6 +61,7 @@ Contains three coordinated workflows plus always-on craft skills.
 | Slice corrective loop | `/stenswf:review N` | — | `/stenswf:apply N` | per-slice suggestions on staged diff |
 | PRD capstone | `/stenswf:review P` (PRD) | — | `/stenswf:apply P` (PRD) | post-delivery cleanup PR |
 | Coordinated run | `/stenswf:coordinate` | another session dispatches the skills above by SKILL.md path | — | a coordinator drives the workers |
+| Driven slice | `/stenswf:coordinate N` | `plan-light`, routed | `ship-light`, then the review loops | one fresh lite slice, attended |
 
 ---
 
@@ -483,12 +484,14 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   ├── inherit-decisions.sh
 │       │   ├── extractors.sh
 │       │   ├── pr-threads.sh
+│       │   ├── route.sh
 │       │   ├── deliberation.sh
 │       │   ├── ensure-stenswf-dir.sh
 │       │   ├── open-html.sh
 │       │   └── wayfinder.sh
 │       ├── tests/                       ← Behavior suites + fixtures
 │       │   ├── pr-threads.test.sh
+│       │   ├── route.test.sh
 │       │   ├── deliberation.test.sh
 │       │   ├── wayfinder.test.sh
 │       │   ├── show-me.test.sh
@@ -734,6 +737,15 @@ dispatch, triage-handoff and coordinator-only monitoring files read on
 demand; tiers:
 [decision-escalation](references/decision-escalation.md#checkpoint-tiers-coordinated-runs);
 rationale: [decision record](../../docs/stenswf/decisions/2026-12-13-coordinated-runs.md).
+
+With an issue argument, `/stenswf:coordinate N` drives one fresh lite slice,
+attended: no plan and no PR yet, the owner at hand for human-tier questions.
+It dispatches each step [scripts/route.sh](scripts/route.sh) names, answers
+the workers, waits for the checks on the converged head and hands back a PR
+ready to merge. It never merges. Any other start, such as an issue with an
+open PR, stops with a reason. Rules:
+[references/coordination-route.md](references/coordination-route.md);
+rationale: [decision record](../../docs/stenswf/decisions/2026-12-16-coordinate-driver.md).
 
 ## Policy configuration
 

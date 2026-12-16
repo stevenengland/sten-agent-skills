@@ -27,7 +27,7 @@ in_file "$COORD" "DECISION_NEEDED <run>/C<n>" "Kind: decision | confirm | approv
   "NEXT_STEP: /stenswf:<skill> <args>" ".stenswf/_runs/<run>/state.md" \
   "stenswf_config publishIssueComment" "stenswf_config baseRef" "Human (via coordinator):" "## Decided by coordinator" "run_effect <run> <type> <key> <arg>..." \
   'REF=$(prd_read_ref <N>) && READ_SHA=$(base_ref "$RUN" "$REF")' "read the PR head they fetch, not \`base_ref\`" \
-  "is the line before exactly one final line" "\`ROUTE_HEAVY\`, \`PARKED\` and \`BLOCKED: blocked by #<n>\` end the turn without one"
+  "is the line before exactly one final line" "\`ROUTE_HEAVY\`, \`PARKED\`, \`CI_BLOCKER\` and \`BLOCKED: <reason>\` end the turn without one"
 assert_eq "only coordination.md defines the envelope tokens" "$(grep -rlE --include='*.md' "$ROOT" \
   -e 'decision \| confirm \| approval|coordinator \| human|NEXT_STEP: /stenswf:<skill>|read_only: true \| false' \
   -e 'DECISION_NEEDED <run>/C<n>|^(SUBAGENT_REQUEST$|Kind: |Tier: +(coordinator|human))' | grep -vxF "$COORD")" ""
@@ -122,7 +122,7 @@ ROLES
 # --- the core and its on-demand files: each on-demand file links back to the
 # core and defines no envelope (checked above); only the coordinator is sent
 # to the monitor file.
-for f in recovery dispatch triage monitor; do
+for f in recovery dispatch triage monitor route; do
   in_file "$ROOT/references/coordination-$f.md" "(coordination.md"
   in_file "$COORD" "(coordination-$f.md)"
 done
@@ -185,6 +185,60 @@ in_file "$SK/review-loop/SKILL.md" 'review_base "$PR" "$BASE_REF" "$HEAD_SHA"'
 has "review PR scope" "$(between '^## PR scope [(]review-loop[)]$' "$SK/review/prd.md" '^## Step 0')" \
   "never \`prd_base_sha..HEAD\`" '"not in this PR"' ".parent as \$p | .in_scope | index(\$p)" 'select(.status == "not-in-pr")'
 in_file "$ROOT/references/pr-ci-merge.md" 'stenswf_config prScope'
+
+# --- the driver (#107) ----------------------------------------------------------
+# Every NEXT_STEP edge a skill names is an edge of route.sh's table; a seeded
+# contradiction proves the check fails.
+. "$ROOT/scripts/route.sh"
+# skill_edges <skills-dir>: "<from> <to>" for each `NEXT_STEP: /stenswf:<to>`
+# in the files of skill <from>.
+skill_edges() { grep -rHoE --include='*.md' 'NEXT_STEP: /stenswf:[a-z-]+' "$1" \
+  | sed -E "s#^$1/([^/]+)/[^:]*:NEXT_STEP: /stenswf:#\\1 #" | sort -u; }
+edge_contradictions() { comm -23 <(skill_edges "$1") <(route_edges | sort -u); }
+assert_match "the skills' NEXT_STEP edges are read" "$(skill_edges "$SK")" "plan-light ship-light"
+assert_eq "route.sh's edge table agrees with every NEXT_STEP line in the skills" "$(edge_contradictions "$SK")" ""
+assert_eq "every NEXT_STEP edge of route.sh's table is named by its skill" \
+  "$(comm -13 <(skill_edges "$SK") <(route_edges | sort -u))" ""
+SEED=$(mktemp -d); mkdir -p "$SEED/skills/plan-light"
+echo 'End with `NEXT_STEP: /stenswf:ship $ARGUMENTS`.' > "$SEED/skills/plan-light/SKILL.md"
+assert_eq "a seeded contradiction fails the check" "$(edge_contradictions "$SEED/skills")" "plan-light ship"
+rm -rf "$SEED"
+
+CO="$SK/coordinate/SKILL.md"; ROUTE="$ROOT/references/coordination-route.md"
+DRIVER=$(between '^## Driver' "$CO" '^## [^D]')
+assert_file "the route reference exists" "$ROUTE"
+has "coordinate driver" "$DRIVER" "(../../references/coordination-route.md)" "With an issue argument" \
+  "Without one" "source ../../scripts/route.sh" "route_next" "DISPATCH <skill> <args>" "WAIT checks <pr-url>" \
+  "HANDBACK <kind> <url>" "HANDBACK <merge|parked|blocked|capped|stopped> <issue-or-pr-url>" \
+  "run_close" "PR and head" "loop outcome" "CI" "parked" "Decided by coordinator"
+# The driver's planner briefs carry the plan-review line, by link to the Brief
+# paragraph that defines it (#109), never by restating its rule.
+has "coordinate Brief defines the plan-review line" "$(between '^## Brief' "$CO" '^## ')" \
+  "\`Plan review: required\` is optional too. Only the driver" "\`plan\`, \`plan-light\` and \`prd-to-issues\` brief"
+has "the driver's DISPATCH step carries the plan-review line" "$(between '^   - `DISPATCH <skill> <args>`' "$CO" '^   - `DISPATCH review-loop')" \
+  "for \`plan\`, \`plan-light\` and \`prd-to-issues\` with [\`Plan review: required\`](#brief)"
+# A coordinated ship never waits for the merge: the coordinator owns the
+# hand-back. The rule lives in pr-ci-merge.md; ship and post-dispatch link it.
+in_file "$ROOT/references/pr-ci-merge.md" "A [coordinated](coordination.md) run never waits, in either PR scope"
+in_file "$SK/ship/post-dispatch.md" "(no wait in a [coordinated](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only) run)"
+has "ship's coordinated line" "$(awk '/^[*][*]Coordinated:[*][*]/ { on = 1 } on && /^$/ { exit } on' "$SK/ship/SKILL.md")" \
+  "never waits for the merge" "[merge wait](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only)"
+assert_eq "the driver path holds no merge command" "$(grep -nE 'gh pr merge|git merge|merge[.]sh' "$CO" "$ROUTE" "$ROOT/scripts/route.sh")" ""
+# Without an argument the brief-and-answer role is as before.
+has "coordinate brief" "$(between '^## Brief' "$CO" '^## ')" "You are running coordinated per <PLUGIN>/references/coordination.md." \
+  "READ AND FOLLOW: <PLUGIN>/skills/<skill>/SKILL.md with \$ARGUMENTS=<args>"
+has "coordinate envelopes" "$(between '^## Envelopes' "$CO" '^## ')" "**\`DECISION_NEEDED\`**" \
+  "**\`SUBAGENT_REQUEST\`**" "**\`NEXT_STEP\`** — dispatch that skill next, or stop." "**Dead worker**"
+in_file "$ROUTE" "(coordination.md" "route_next <issue> [<envelope-file>]" "DISPATCH review-loop+apply-loop <pr-url>" \
+  "WAIT checks <pr-url>" "ci_snapshot" "Kind: confirm" "Tier: coordinator"
+assert_nomatch "the hand-back line is defined once, in coordinate" "$(read_file "$ROUTE")" "<merge|parked|blocked|capped|stopped>"
+has "NEXT_STEP section" "$(between '^## NEXT_STEP' "$COORD" '^## ')" \
+  "\`ROUTE_HEAVY: <reason>\` only ever means \"re-plan with the full planner\"" \
+  "A failing tool or environment ends \`BLOCKED: <reason>\`" "(coordination-route.md)"
+DADR="$REPO/docs/stenswf/decisions/2026-12-16-coordinate-driver.md"
+assert_file "the driver's decision record exists" "$DADR"
+has "driver decision record" "$(read_file "$DADR")" "## Decision" "derived" "NEXT_STEP" "workflow engine" \
+  "## Owner answers" "slice-e2e" "## Rejected alternatives"
 
 # --- live-run findings older than PR #85 -------------------------------------
 # The placeholder check: usage text in code is literal, template text is not.
@@ -263,7 +317,7 @@ while IFS= read -r f; do
     p=${link%%#*}; a=${link#"$p"}; a=${a#\#}; t=$(dirname "$f")/$p; [ -n "$p" ] || t=$f
     [ -e "$t" ] && { [ -z "$a" ] || [ -d "$t" ] || anchors "$t" | grep -qxF -- "$a"; } || bad="$bad ${f#"$REPO"/}:$link"
   done < <(grep -oE '\]\([^) :{}]*[.#][^) :{}]*\)' "$f" | sed 's/^](//; s/)$//' | sort -u)
-done < <(find "$ROOT" -name '*.md'; echo "$ADR")
+done < <(find "$ROOT" -name '*.md'; echo "$ADR"; echo "$REPO/docs/stenswf/decisions/2026-12-16-coordinate-driver.md")
 assert_eq "every relative link and anchor resolves" "$bad" ""
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"

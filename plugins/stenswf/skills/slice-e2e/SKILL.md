@@ -46,7 +46,8 @@ Pipeline for slice issue $ARGUMENTS:
    [../../references/hitl-escape-hatch.md](../../references/hitl-escape-hatch.md))
    — then re-running `slice-e2e`. `slice-e2e` itself stays unattended and
    never runs the hatch.
-4. On `BLOCKED: blocked by #<n>` from either phase: print it and exit.
+4. On `BLOCKED: <reason>` from either phase (`blocked by #<n>` included):
+   print it and exit.
 5. On `PARKED` from either phase: surface the parked decision and where the
    tension lives (PR body, or an issue comment if no PR exists, plus a pending
    `parked` anchor in `decisions.md`), tell the user to resume when available,
@@ -119,6 +120,7 @@ Your FINAL line of output must be exactly one of:
   PARKED: <one-sentence decision>
   ROUTE_HEAVY: <one-sentence reason>
   BLOCKED: blocked by #<n> — re-run once it is met
+  BLOCKED: <one-sentence reason>
   ABORT_NOT_SLICE: route to prd-to-issues
 
 Do not ask the user anything. On a heavy decision, PARK: write the tension to an
@@ -156,6 +158,7 @@ Branch on the envelope:
   >     /stenswf:ship $ARGUMENTS
 
   Exit. Do not post anything on the issue.
+- **`BLOCKED: <reason>`** → print it and exit.
 - **`PARKED: <decision>`** → print to the user:
 
   > `plan-light` parked a heavy decision: <decision>
@@ -239,6 +242,7 @@ Your FINAL line of output must be exactly one of:
   PARKED: <one-sentence decision>
   ROUTE_HEAVY: <one-sentence reason>
   BLOCKED: blocked by #<n> — re-run once it is met
+  BLOCKED: <one-sentence reason>
 
 Do not ask the user anything. On a heavy decision, PARK: write the tension to
 the PR body (or an issue comment if none exists) plus a pending `parked` anchor
@@ -287,6 +291,7 @@ Branch:
   >     /stenswf:ship $ARGUMENTS
 
   Exit.
+- **`BLOCKED: <reason>`** → print it and exit.
 - **`PARKED: <decision>`** → print:
 
   > `ship-light` parked a heavy decision: <decision>
