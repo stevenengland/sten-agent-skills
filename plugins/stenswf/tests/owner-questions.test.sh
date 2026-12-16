@@ -25,6 +25,11 @@ assert_file "the owner-questions guide exists" "$GUIDE"
 for h in "The four-part rule" "Dialogs, parked decisions and relays"; do
   assert_match "the guide has the section: $h" "$GT" $'\n'"## $h"$'\n'
 done
+RULE=$(between '^## The four-part rule' "$GUIDE" '^## ')
+assert_eq "the four-part rule has four numbered parts" "$(grep -cE '^[1-4]\. ' <<<"$RULE")" "4"
+assert_match "the guide has the short form" "$GT" $'\n'"## Short form"$'\n'
+assert_match "the example has a bad question" "$GT" $'\n'"Bad:"$'\n'
+assert_match "the example has a good question" "$GT" $'\n'"Good:"$'\n'
 assert_match "the guide links the ASK contract" "$GT" "(decision-escalation.md#the-ask-contract)"
 assert_match "the guide links PARK step 1" "$GT" \
   "(decision-escalation.md#park--heavy-decision-no-answer-obtainable)"

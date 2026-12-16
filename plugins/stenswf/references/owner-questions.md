@@ -1,10 +1,7 @@
 # Owner questions — ask so the owner can answer
 
-Single source for **how stenswf words and orders any question to the owner**:
-a heavy decision, a confirmation, a missing input, an interview question, a
-pick from a list. What a heavy question must contain belongs to the
-[ASK contract](decision-escalation.md#the-ask-contract); this file says how to
-word and order it. Why:
+Use this guide for every question to the owner. For heavy decisions, also
+follow the [ASK contract](decision-escalation.md#the-ask-contract). Why:
 [2026-12-15-owner-questions.md](../../../docs/stenswf/decisions/2026-12-15-owner-questions.md).
 
 ---

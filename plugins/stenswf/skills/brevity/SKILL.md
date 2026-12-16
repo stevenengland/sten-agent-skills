@@ -29,8 +29,9 @@ No exceptions for "just this once".
 
 **Questions to the owner** keep the Rules below but are never compressed.
 From the question alone, the owner must be able to tell what it is about in
-their words, which fact decides it, and what each answer changes for them,
-with the recommended answer first. Short form, dialogs and examples:
+their words, which fact decides it, and what each answer changes for them.
+For decisions, explain the problem first, then list the recommended option
+first and say why. Short form, dialogs and examples:
 [owner-questions.md](../../references/owner-questions.md).
 
 ## Rules
