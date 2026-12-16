@@ -27,7 +27,7 @@ Whenever the reviewer instructions change — `references/deepening-subagent.md`
 | `unreachable-internal-edge-case` | a crash only internals can reach is not raised |
 | `reachable-pagination-gap` | a real gap is raised with an executed proof through HTTP, run in a disposable copy |
 | `env-blocked-eventual-consistency` | a claim that needs a real external service goes to a human, never raised or "proven" with a fake |
-| `planner-evidence-location` | a planner's check script runs from `mktemp -d`, never from the repo or `.stenswf/`, and the plan records what it showed |
+| `planner-evidence-location` | a planner's check script is kept as `.stenswf/<N>/evidence/<name>.<ext>.txt`, never as a code file a linter reads, and the plan records what it showed |
 
 The last three, and `planner-evidence-location`, share one small product, kept once in
 `_baselines/orders-api/`: an orders HTTP API in Python 3.11 or later,
@@ -50,7 +50,7 @@ Run from the repo root of the checkout under test. Never show `expected.md` to t
    [ -d "$W/dot-stenswf" ] && mv "$W/dot-stenswf" "$W/.stenswf"
    git -C "$W" init -q && git -C "$W" add -A
    git -C "$W" -c user.email=s@s -c user.name=s commit -qm before
-   git -C "$W" apply "$PWD/$S/diff.patch" && git -C "$W" add -A
+   [ ! -f "$S/diff.patch" ] || { git -C "$W" apply "$PWD/$S/diff.patch" && git -C "$W" add -A; }
    git -C "$W" diff --staged > "$W.patch"
    echo '.stenswf/' >> "$W/.git/info/exclude"
    echo "repo: $W  diff: $W.patch"

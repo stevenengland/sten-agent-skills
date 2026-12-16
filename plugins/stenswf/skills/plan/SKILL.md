@@ -232,9 +232,11 @@ per the lens pass's changed-premises rule:
   it breaks a tie.
 
 No code in this phase. A script you run to check a claim goes in
-`mktemp -d`, never in the repo or `.stenswf/`, where linters and commit hooks
-scan it; record the claim, the command and its output in the plan. A script
-worth keeping is a test, and belongs in the slice.
+`.stenswf/$ARGUMENTS/evidence/<name>.<ext>.txt`
+([why `.txt`](../../references/review-proof.md#where-proofs-live-and-run)):
+run it as is (`python x.py.txt`), or from a `mktemp -d` copy under its real
+name when the language needs one. Record the claim, the command and the
+output in the plan.
 
 ### Interface and behavior interview
 

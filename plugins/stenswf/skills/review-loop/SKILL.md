@@ -22,7 +22,7 @@ Read it before proceeding.
 
 ## Constraint — read-only against git, PR-writer only
 
-`review` runs **plan-only** (only [its listed writes](../review/SKILL.md)).
+`review` runs **plan-only** (no writes outside `.stenswf/<issue>/review/`).
 This skill **overrules that contract in exactly one direction**: it MAY
 post PR review threads, re-raise a left-open one, and submit a PR approval.
 It gains **no** other write power — it MUST NOT edit source/test files,
@@ -34,8 +34,9 @@ the **sole git writer** (D4). Restate before loading the engine sub-file:
 [../../scripts/pr-threads.sh](../../scripts/pr-threads.sh), B's moves in a
 deliberation `apply-loop` opened, the disposable
 `.stenswf/<issue>/pr-<pr>/loop-state.reviewer.json` cache, the pass's
-findings queue `.stenswf/<issue>/pr-<pr>/findings.jsonl`, and one temporary
-detached worktree per pass in which the proofs are written and run.**
+findings queue `.stenswf/<issue>/pr-<pr>/findings.jsonl`, the proof files
+under `.stenswf/<issue>/pr-<pr>/proofs/`, and one temporary detached
+worktree per pass in which the proofs run.**
 
 **No proof, no finding.** Every finding the engine raises follows
 [../../references/review-proof.md](../../references/review-proof.md).
@@ -108,9 +109,9 @@ Then review only `<last-reviewed-sha>..$HEAD_SHA` (delta scope; the first
 pass starts at the merge-base, so changes merged into the base stay out:
 `pr_merge_base "$(jq -r .base <<<"$CTX")" "$HEAD_SHA"`). Reading fetched objects
 needs no checkout, so this stays read-only against the working tree.
-Write and run the pass's proofs in one temporary detached worktree at the
-reviewed head, never in the checkout `apply-loop` writes in, and only the
-targeted proof, never the full suite:
+Run the pass's proofs in one temporary detached worktree at the reviewed
+head, never in the checkout `apply-loop` writes in, and only the targeted
+proof, never the full suite:
 
 ```bash
 T=$(mktemp -d) && git worktree add --quiet --detach "$T" "$HEAD_SHA"
@@ -145,7 +146,8 @@ For each finding it produces:
    `clear_unverified "$PR" "$fp" || <stop: report the failed read, no terminal line>`:
    it clears a claim an earlier pass posted the thread for but failed to clear,
    and does nothing otherwise.
-3. Otherwise queue it with its class and proof. The thread carries only a
+3. Otherwise queue it with its class and proof. An executed proof stays in
+   `.stenswf/$ISSUE/pr-$PR/proofs/$fp.<ext>.txt`; the thread carries only a
    short reproduction, never the file:
 
    ```bash

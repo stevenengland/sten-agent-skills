@@ -66,11 +66,8 @@ Dev-only. Not packaged for end users.
   to run a reviewer's proof, and `review-loop` converging through
   `converge_or_hold` with clearable unverified claims. The slice and PRD
   schema checks, one non-blank proof per finding included, are extracted and
-  executed on sample artifacts. A guard (#96) fails when a skill or reference sends a
-  proof or check script under `.stenswf/` (a `proofs/` or `evidence/`
-  directory, or "proofs included"), and checks that proofs are written in
-  the disposable copy, `plan`'s check scripts in `mktemp -d`, and
-  `wayfinder`'s code stubs in a `.md` asset.
+  executed on sample artifacts. A guard (#96) fails when a skill or reference names a
+  code file under `.stenswf/` that does not end in `.txt`.
 
   **Not covered — by design:** whether a reviewer's proof is sound or its
   entry point really user-reachable. That is judgment, checked by the

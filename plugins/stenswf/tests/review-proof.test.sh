@@ -5,10 +5,8 @@
 # finding, raises only Critical, High and Medium (Low for docs only), routes a
 # proof the environment blocks to a human, and review-loop withholds approval
 # while such a claim stands. The implementer never runs a reviewer's proof.
-# Proofs and check scripts are written in a disposable copy or mktemp -d,
-# never in the checkout or under .stenswf/, where repo-wide linters and
-# commit hooks scan them (#96). This suite fails when any of those rules
-# disappears.
+# Code under .stenswf/ ends in .txt, so repo-wide linters skip it (#96).
+# This suite fails when any of those rules disappears.
 #
 # The schema checks are extracted from the review sub-files and executed on
 # sample artifacts, so a weakened check fails here. The convergence decision
@@ -58,11 +56,11 @@ done
 for f in review/slice.md review/prd.md; do
   assert_nomatch "$f: an uncovered AC is not its own proof" "$(flat "$(read_file "$SK/$f")")" "is its own proof"
 done
-has "slice" "$SK/review/slice.md" "**Class:**" "**Proof:** \`bash S1.sh\` → \`<observed output>\`" \
-  "<the proof's source, as run in the disposable copy>" "## Unverified (environment, not counted)"
+has "slice" "$SK/review/slice.md" "**Class:**" "**Proof:**" \
+  ".stenswf/\$ARGUMENTS/review/proofs/S<n>.<ext>.txt" "## Unverified (environment, not counted)"
 assert_nomatch "slice: no plain nit severity" "$(read_file "$SK/review/slice.md")" "**Low** — nit, style."
-has "prd" "$SK/review/prd.md" "<proof>bash F1.sh → observed output" "class=\"behaviour\"" \
-  "<![CDATA[" "<unverified needs="
+has "prd" "$SK/review/prd.md" "<proof>" "class=\"behaviour\"" \
+  ".stenswf/\$ARGUMENTS/review/proofs/F<n>.<ext>.txt" "<unverified needs="
 
 # --- 3. The schema checks are executed, not restated -------------------------
 schema() { awk '/^### Schema validation/ { s = 1; next } s && /^```bash$/ { on = 1; next } on && /^```$/ { exit } on' "$1"; }
@@ -79,10 +77,7 @@ slice_art() { # <class-of-S2> <priority-of-S2> <proof-of-S2>
 1. **What:** reject a negative page size
    **Why:** GET /orders?limit=-1 returns 500
    **Class:** behaviour
-   **Proof:** \`bash S1.sh\` → \`HTTP 500\`
-   \`\`\`sh
-   curl -s -o /dev/null -w '%{http_code}' 'localhost:8080/orders?limit=-1'
-   \`\`\`
+   **Proof:** \`.stenswf/9/review/proofs/S1.sh.txt\` — \`bash S1.sh\` → \`HTTP 500\`
    **Priority:** high
 2. **What:** fix the README's port
    **Why:** it says 8000; the server binds 8080
@@ -178,7 +173,8 @@ assert_eq "no implementer-side file tells you to run the reviewer's proof" "$bad
 RL="$SK/review-loop/SKILL.md"
 has "review-loop" "$RL" "Proof: <actor> → <entry point>" \
   'note_unverified "$PR" "$fp"' 'clear_unverified "$PR" "$fp"' \
-  'OUT=$(converge_or_hold "$PR" "$HEAD_SHA"); RC=$?' 'needs_a_human "$PR"'
+  'OUT=$(converge_or_hold "$PR" "$HEAD_SHA"); RC=$?' 'needs_a_human "$PR"' \
+  ".stenswf/<issue>/pr-<pr>/proofs/"
 assert_nomatch "review-loop: no claims read piped into a write" "$(read_file "$RL")" 'list_unverified "$PR" |'
 has "loop contract" "$LOOPREF" "### Needs a human" "signal_convergence --no-approve" \
   "<!-- stenswf-unverified: <fp> -->" "<!-- stenswf-unverified-cleared: <fp> -->"
@@ -191,26 +187,20 @@ for fn in note_unverified clear_unverified list_unverified needs_a_human converg
 done
 assert_eq "pr-threads.sh no longer defines proof_details" "$(type -t proof_details)" ""
 
-# --- 7. No code is written where linters look (#96) ---------------------------
+# --- 7. Code under .stenswf/ ends in .txt (#96) --------------------------------
 # .stenswf/ is git-excluded but sits in the work tree, so repo-wide linters
-# and commit hooks scan it. Proofs are written in the disposable copy; a
-# planner's check script in mktemp -d; a wayfinder code stub in a .md asset.
-# Targets the old destinations: a proofs/ or evidence/ directory under .stenswf/,
-# however it ends, the "(proofs included)" boundary, and the step that
-# copied proof files into the copy from elsewhere.
-OLD='\.stenswf/[^[:space:]]*(proofs|evidence)/|proofs included|copy each proof file'
-hits=$(grep -rnE "$OLD" "$ROOT/skills" "$ROOT/references" "$ROOT/README.md" | sed "s|$ROOT/||")
-assert_eq "no skill or reference sends a proof or script to .stenswf/" "$hits" ""
-catches() { [ "$(printf '%s\n' "$1" | grep -cE "$OLD")" = "$2" ] && ok "guard: $1" || fail "guard: $1"; }
+# and commit hooks scan it. They pick files by extension, and none reads .txt.
+# Fails on any path under .stenswf/ with a code extension not followed by .txt.
+CODE='\.stenswf/[^[:space:]`"]*\.(sh|bash|py|js|mjs|cjs|jsx|ts|tsx|rb|go|rs|java|kt|php|pl|lua|swift|cs|c|cpp|<ext>)([^.[:alnum:]_]|$)'
+hits=$(grep -rnE "$CODE" "$ROOT/skills" "$ROOT/references" "$ROOT/README.md" | sed "s|$ROOT/||")
+assert_eq "no skill or reference names a code file under .stenswf/ without .txt" "$hits" ""
+catches() { [ "$(printf '%s\n' "$1" | grep -cE "$CODE")" = "$2" ] && ok "guard ($2): $1" || fail "guard ($2): $1"; }
 catches 'write it to `.stenswf/7/proofs/S1.<ext>`' 1
-catches 'Permitted writes: `.stenswf/<issue>/review/` (proofs included)' 1
 catches 'save it as `.stenswf/7/evidence/check.py`' 1
-catches 'evidence sections go to `.stenswf/7/pr-evidence.md`' 0
-catches 'the review tree under `.stenswf/<issue>/review/`, the disposable proof copy' 0
-has "proofs are written in the disposable copy" "$REF" "Write each proof inside the disposable copy" \
-  "write each proof inside \"\$P\""
-has "a planner's check script goes in mktemp -d" "$SK/plan/SKILL.md" "\`mktemp -d\`, never in the repo or \`.stenswf/\`"
-has "a wayfinder code stub goes in a .md asset" "$SK/wayfinder/SKILL.md" "a code stub goes in a \`.md\` asset"
+catches '<proof>.stenswf/7/review/proofs/F1.sh — bash F1.sh</proof>' 1
+catches '`.stenswf/7/review/proofs/S1.py.txt`' 0
+catches '`.stenswf/$ARGUMENTS/evidence/<name>.<ext>.txt`' 0
+catches '`.stenswf/7/review/slice.md`, `.stenswf/7/manifest.json`, `.stenswf/7/pr-evidence.md`' 0
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -14,8 +14,8 @@ to write a test follows from the AC tag, not from this skill. See
 Review staged changes against issue number $ARGUMENTS.
 
 **Hard constraint — plan-only.** Read-only against the codebase and
-plan artifacts. Permitted writes are limited to `.stenswf/$ARGUMENTS/review/`,
-the disposable proof copy (proofs are written there),
+plan artifacts. Permitted writes are limited to `.stenswf/$ARGUMENTS/review/`
+(proof files under `review/proofs/` included), the disposable proof copy,
 `/tmp/`, the `.stenswf/_feedback/` log, and the drift-continue append
 to `.stenswf/$ARGUMENTS/decisions.md` documented in the parent
 [SKILL.md](SKILL.md). No `git add`, no `git commit`, no
@@ -212,10 +212,8 @@ If `DEEPEN_HIT` is empty: one line — `Deepening: skipped (no production code i
 Before a candidate from any perspective or subagent enters `## Suggestions`,
 give it a class and the proof
 [../../references/review-proof.md](../../references/review-proof.md) asks for.
-A claim about runtime needs an executed proof even when it quotes an AC,
-written and run in the disposable copy
-([where proofs live](../../references/review-proof.md#where-proofs-live-and-run)).
-A `not covered` row of
+A claim about runtime needs an executed proof even when it quotes an AC; write
+it to `.stenswf/$ARGUMENTS/review/proofs/S<n>.<ext>.txt`. A `not covered` row of
 the matrix needs the paths you searched and the command you ran. No proof, or
 a proof that runs without showing the gap → drop the candidate. Still blocked
 by the environment after the
@@ -268,10 +266,7 @@ Write to `.stenswf/$ARGUMENTS/review/slice.md`:
 1. **What:** …
    **Why:** …
    **Class:** behaviour
-   **Proof:** `bash S1.sh` → `<observed output>`
-   ```sh
-   <the proof's source, as run in the disposable copy>
-   ```
+   **Proof:** `.stenswf/<N>/review/proofs/S1.sh.txt` — `bash S1.sh` → `<observed output>`
    **Priority:** high
 
 Summary: N high | M medium | K low

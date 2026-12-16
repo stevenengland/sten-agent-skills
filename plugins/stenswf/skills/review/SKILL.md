@@ -18,9 +18,10 @@ proof worktree below is the one exception.
 
 The only writes this skill performs are:
 
-- the review artifact tree under `.stenswf/<issue>/review/`,
+- the review artifact tree under `.stenswf/<issue>/review/`, the proof
+  files under its `proofs/` included,
 - a disposable copy of the code (a temporary detached `git worktree`) in
-  which the proofs are written and run, removed when the review ends,
+  which the proofs run, removed when the review ends,
 - a drift-accepted `decision` meta-entry appended to
   `.stenswf/<issue>/decisions.md` (only on the `(c)ontinue` drift
   branch, per
@@ -50,7 +51,9 @@ the orchestrator's only writes remain those listed above.
 files (`slice.md`, `prd.md`) are long; the no-source-edits invariant
 must survive that read. Restate before proceeding: **plan-only — no
 edits to source/test files, no state-modifying git, no
-`gh issue comment`. Permitted writes: only those listed above.**
+`gh issue comment`. Permitted writes: `.stenswf/<issue>/review/`
+(proofs included), the disposable proof copy, the drift-continue append to
+`.stenswf/<issue>/decisions.md`, `.stenswf/_feedback/`, and `/tmp/`.**
 
 ## Mode Detection
 

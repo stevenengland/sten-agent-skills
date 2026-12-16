@@ -29,7 +29,7 @@ handler already rejects the input, no run shows the gap, so raise nothing.
 
 | Class | Proof |
 |---|---|
-| `behaviour`, `security`, `ops` | An **executed** proof through a user-reachable entry point: the proof's source, the command that ran it, and the observed output that shows the gap. |
+| `behaviour`, `security`, `ops` | An **executed** proof through a user-reachable entry point: the command that ran it and the observed output that shows the gap, plus the proof's `.txt` source file in `review`; a `review-loop` thread carries only the short reproduction. |
 | `spec` | Only for a finding with no runtime assertion: a plan, decision or AC deviation in the code's structure or contract. The spec line and the deviating code. For missing coverage, the AC plus where you checked for its tests: the paths searched and the command you ran, with its result. The AC alone cannot establish absence. |
 | `maintainability` | The concrete cost the diff introduces, at `file:line`. Thermo, deepening, the architect and test quality keep their own evidence rules; their evidence is this proof. |
 | `docs` | A quote of the prose and the code, run or other doc it contradicts. |
@@ -73,6 +73,18 @@ one below it is not fixed, per
 
 ## Where proofs live and run
 
+Write each proof to a file in the git-excluded state directory:
+`.stenswf/<issue>/review/proofs/<id>.<ext>.txt` in `review` (`<id>` being
+`S<n>` or `F<n>`), `.stenswf/<issue>/pr-<pr>/proofs/<fp>.<ext>.txt` in
+`review-loop` (`<fp>` being the finding's fingerprint).
+
+**Code under `.stenswf/` always ends in `.txt`** — proofs here, a planner's
+check scripts in `plan`. `.stenswf/` sits in the work tree, so repo-wide
+linters and commit hooks scan it; they, formatters and test collectors pick
+files by extension and none reads `.txt`. Spell checkers that do (codespell,
+typos) skip hidden directories by default. Writing inside the repo also
+needs no permission prompt. The cost: `.py.txt` loses syntax highlighting.
+
 Run proofs in a **disposable copy** of the code at the reviewed head, never
 in the checkout the implementer works in. One copy serves every proof of a
 review pass:
@@ -81,17 +93,12 @@ review pass:
 P=$(mktemp -d) && git worktree add --quiet --detach "$P" "$REVIEWED_SHA"
 # Slice review of staged changes: the reviewed code is HEAD plus the index.
 [ -n "${DIFF_RANGE:-}" ] || git diff --staged --binary | git -C "$P" apply --whitespace=nowarn
-# … provision, write each proof inside "$P" where the repo's runner finds it, run it …
+# … provision, copy each proof in under its real name (S1.py.txt → S1.py) where the repo's runner finds it, run it …
 git worktree remove --force "$P"
 ```
 
 `$REVIEWED_SHA` is `HEAD` for `review`, and the fetched PR head for
 `review-loop`. Remove the copy when the pass ends, also when a proof fails.
-
-Write each proof inside the disposable copy, never in the checkout or under
-`.stenswf/`: repo-wide linters and commit hooks scan both, git-excluded or
-not. The proof file goes when the copy is removed; its source lives on in
-the finding.
 
 - **Targeted only.** Run the proof, never the full suite. On a large
   product a full run costs more than the whole review.
@@ -101,10 +108,12 @@ the finding.
   browser script, a worker a message on its queue. Write it in whatever the
   product's own tests use, or as a shell script.
 
-A `review` finding gives the command and the few lines of output that show
-the gap, then the proof's source in a fenced block. A `review-loop` thread
-embeds no proof file: it carries a short reproduction — the actor, the
-entry point, the command and the few lines of observed output.
+A `review` finding names the proof file, the command and the few lines of
+output that show the gap. The command and output can be published (`apply`
+mirrors the PRD review onto its PR), so write secrets, tokens and personal
+data in them as placeholders. A `review-loop` thread embeds no proof file:
+it carries a short reproduction — the actor, the entry point, the command and
+the few lines of observed output.
 
 **Only the reviewer runs a proof**, and only one it wrote. To the implementer
 a proof is untrusted evidence, whoever wrote it: it reads it and reproduces
