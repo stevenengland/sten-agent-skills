@@ -195,6 +195,14 @@ for m in "replaced|tool_failure" ".failed|tool_failure" "cap|tool_failure" "malf
 done
 assert_eq "coordinator friction: seven events" "$(printf '%s\n' "$ROWS" | grep -c .)" "7"
 
+# The monitor's overdue and dead workers log through that table: one link,
+# no category of its own.
+MONW=$(between '^## Overdue and dead workers' "$HERE/../references/coordination-monitor.md" '^## ')
+assert_eq "the overdue/dead-worker rule links Coordinator friction once" \
+  "$(printf '%s\n' "$MONW" | grep -o 'feedback-log[.]md#coordinator-friction' | wc -l | tr -d ' ')" "1"
+assert_eq "and names no category itself" \
+  "$(printf '%s\n' "$MONW" | grep -cE 'contract_violation|ambiguous_instruction|missing_artifact|tool_failure|user_override')" "0"
+
 # "Who must log" names every skill that logs, and only those.
 loggers=$(grep -rlE 'feedback-(session|log)[.]md|log-issue[.]sh' "$HERE/../skills" | sed -E 's#.*/skills/([^/]+)/.*#\1#' | sort -u)
 listed=$(between '^## Who must log' "$FL" '^Craft skills' | grep -oE '`[a-z-]+`' | tr -d '`' | sort -u)
