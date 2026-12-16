@@ -9,6 +9,10 @@
 #    slices no run archived anything (#86 K3).
 # 3. A replay of K3 against the final code: the plan trees stay live after
 #    the PRD's final merge until another shipper starts and sweeps.
+# 4. scripts/clean-tree-gate.sh, the delivery checkpoint's final gate. The
+#    full suite ran on the staged candidate before the commit, with nothing
+#    requiring a clean tree, and a test that rewrote a tracked file went
+#    unseen into the next commit (#104).
 #
 # Run: bash plugins/stenswf/tests/delivery.test.sh
 set -uo pipefail
@@ -129,6 +133,86 @@ done
 LAST=$(between '^## Last slice of a PRD' "$HERE/../references/pr-ci-merge.md" '^## ')
 assert_match "the last-slice check runs last_slice_hint" "$LAST" 'last_slice_hint "$PARENT" "$ARGUMENTS"'
 assert_nomatch "and no inline issue search" "$LAST" "gh issue list"
+
+# --- 4. clean-tree-gate.sh ------------------------------------------------------
+GATE="$HERE/../scripts/clean-tree-gate.sh"
+R="$WORK/gate"; git init -q "$R"; mkdir -p "$R/sub"
+git -C "$R" config user.email t@example.com; git -C "$R" config user.name t
+printf 'a\n' > "$R/a.txt"; printf 'b\n' > "$R/b.txt"; printf 'c\n' > "$R/c d.txt"; printf 's\n' > "$R/sub/s.txt"
+git -C "$R" add -A; git -C "$R" commit -qm init
+gate() { OUT=$(cd "$R/sub" && bash "$GATE" "$@" 2>&1); RC=$?; }
+
+gate sh -c 'echo suite ran in "$PWD"'
+assert_eq "a clean tree and a passing run pass the gate" "$RC" "0"
+assert_match "the run's output passes through" "$OUT" "suite ran in $R"
+assert_eq "the gate's last line says pass" "$(tail -1 <<<"$OUT")" "gate: pass"
+
+gate sh -c 'exit 3'
+assert_eq "a failing run fails the gate with its exit code" "$RC:$(tail -1 <<<"$OUT")" "3:gate: fail 3"
+
+printf 'x\n' > "$R/scratch.log"; printf 'edit\n' >> "$R/a.txt"
+gate sh -c 'touch ran'
+assert_eq "a dirty tree is refused" "$RC:$(tail -1 <<<"$OUT")" "1:gate: refused dirty tree"
+assert_match "naming each entry" "$OUT" "gate: dirty ?? scratch.log"
+assert_match "tracked edits included" "$OUT" "gate: dirty  M a.txt"
+[ ! -e "$R/sub/ran" ] && [ ! -e "$R/ran" ] && ok "and nothing runs" || fail "and nothing runs"
+assert_eq "the refusal changes nothing" "$(cat "$R/scratch.log"; tail -1 "$R/a.txt")" "$(printf 'x\nedit')"
+rm "$R/scratch.log"; git -C "$R" checkout -q -- a.txt
+
+gate sh -c 'printf "new\n" > a.txt; rm b.txt; printf "z\n" > "c d.txt"; git add "c d.txt"; printf "o\n" > out.json; mkdir -p gen; printf "g\n" > gen/g.txt; printf "n\n" > staged.txt; git add staged.txt'
+assert_eq "rewrites alone do not fail a passing run" "$RC:$(tail -1 <<<"$OUT")" "0:gate: pass"
+for f in a.txt b.txt "c d.txt"; do
+  assert_match "a tracked file the run rewrote is named: $f" "$OUT" "gate: restored $f"
+done
+assert_eq "and restored to the commit, index included" "$(git -C "$R" status --porcelain --untracked-files=no)" ""
+assert_eq "restored contents match the commit" "$(cat "$R/a.txt" "$R/b.txt" "$R/c d.txt")" "$(printf 'a\nb\nc')"
+for f in out.json gen/g.txt staged.txt; do
+  assert_match "an untracked file the run created is named: $f" "$OUT" "gate: created $f"
+done
+assert_eq "and left in place, never deleted" "$(cat "$R/out.json" "$R/gen/g.txt" "$R/staged.txt")" "$(printf 'o\ng\nn')"
+assert_nomatch "a file the run staged but the commit lacks is not restored away" "$OUT" "gate: restored staged.txt"
+
+gate sh -c 'true'
+assert_eq "files left by an earlier run block the next gate" "$RC:$(tail -1 <<<"$OUT")" "1:gate: refused dirty tree"
+rm -rf "$R/out.json" "$R/gen" "$R/staged.txt"
+
+gate sh -c 'printf "m\n" > a.txt; git -c user.email=t@example.com -c user.name=t commit -qam moved'
+assert_eq "a run that moves HEAD fails and restores nothing" "$RC:$(tail -1 <<<"$OUT")" "1:gate: fail head moved"
+assert_eq "the moved commit is left for the caller" "$(git -C "$R" log -1 --format=%s)" "moved"
+git -C "$R" reset -q --hard HEAD~1
+
+gate
+assert_eq "no command is refused" "$RC:$(tail -1 <<<"$OUT")" "1:gate: refused no command"
+OUT=$(cd "$WORK" && mkdir -p nogit && cd nogit && GIT_CEILING_DIRECTORIES="$WORK" bash "$GATE" true 2>&1); RC=$?
+assert_eq "outside a git repository the gate fails" "$RC" "1"
+assert_match "and says why" "$OUT" "not inside a git repository"
+
+# The gate's rule lives once, in the delivery checkpoint; every shipper and the
+# commit and completion rules link it, and task work runs targeted tests only.
+PCM="$HERE/../references/pr-ci-merge.md"
+CHK=$(between '^## Delivery checkpoint' "$PCM" '^## PRD scope')
+GATE_DOC=$(between '^### Clean-tree gate' "$PCM" '^## ')
+assert_match "the delivery checkpoint has a clean-tree gate" "$CHK" "### Clean-tree gate"
+assert_match "the gate runs the script" "$GATE_DOC" "bash ../../scripts/clean-tree-gate.sh"
+assert_match "the gate requires a clean tree" "$GATE_DOC" 'git status --porcelain'
+assert_match "the gate never deletes a created file" "$GATE_DOC" "never deletes"
+STEPS=$(between '^1[.] Establish the base' "$PCM" '^### Clean-tree gate')
+commit_at=$(grep -n -m1 '^[0-9][.] Commit' <<<"$STEPS" | cut -d: -f1)
+gate_at=$(grep -n -m1 '^[0-9][.] Pass the \[clean-tree gate\]' <<<"$STEPS" | cut -d: -f1)
+[ -n "$commit_at" ] && [ -n "$gate_at" ] && [ "$commit_at" -lt "$gate_at" ] \
+  && ok "the checkpoint commits before the gate runs the suite" \
+  || fail "the checkpoint commits before the gate runs the suite (commit=$commit_at gate=$gate_at)"
+assert_nomatch "no step runs the full suite on the staged candidate" "$STEPS" "Run the full suite"
+for f in skills/ship/post-dispatch.md skills/ship-light/SKILL.md references/behavior-change-signal.md \
+         references/plan-task-template.md skills/ship/dispatch.md; do
+  assert_match "$f links the clean-tree gate" "$(cat "$HERE/../$f")" "pr-ci-merge.md#clean-tree-gate"
+done
+SC=$(between '^## Structural completion' "$HERE/../references/behavior-change-signal.md" '^## Coverage')
+assert_match "structural completion, pasted to task workers, defers the full suite to the gate" "$SC" "#clean-tree-gate"
+assert_nomatch "no plan task verifies with the full suite" \
+  "$(cat "$HERE/../references/plan-task-template.md")" '`<suite command>`'
+TAIL=$(between '^## 1a[.]' "$HERE/../skills/ship/dispatch.md" '^## Inline execution')
+assert_match "the dispatch tail tells task workers to run targeted tests only" "$TAIL" "TEST SCOPE:"
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
