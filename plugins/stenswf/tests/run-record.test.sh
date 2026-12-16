@@ -486,6 +486,8 @@ assert_eq "an issue the route recorded finds the run" "$(fr run_find coordinate 
 assert_eq "an issue number is matched whole, not as a prefix" "$(fr run_find coordinate 1)" ""
 mkrun coordinate-20261205T100000Z intake 13
 assert_eq "of two open runs naming the issue, the newer" "$(fr run_find coordinate 13)" "coordinate-20261205T100000Z"
+assert_eq "several issues: the newest open run naming any of them" "$(fr run_find coordinate 8 13)" "coordinate-20261205T100000Z"
+assert_eq "several issues, one named by an older run only: that run" "$(fr run_find coordinate 99 8)" "coordinate-20261202T100000Z"
 assert_eq "run_issues on an unknown run fails" "$(fr run_issues nope 1 2>/dev/null; echo $?)" "1"
 
 # A checkout path with a space still finds its run.

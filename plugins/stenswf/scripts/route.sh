@@ -52,11 +52,9 @@ route_issues() {
 # PRD" and "no open run" are confirmed answers: an issue that cannot be read
 # fails, so no second run starts.
 route_run() {
-  local n=${1:?usage: route_run <issue>} r p
-  r=$(bash "$ROUTE_HOME/run-record.sh" run_find coordinate "$n") || return 1
+  local n=${1:?usage: route_run <issue>} p
   p=$(_route_parent "$n" 2>/dev/null) || { echo "route: cannot read issue #$n to find its PRD" >&2; return 1; }
-  if [ -z "$r" ] && [ -n "$p" ]; then r=$(bash "$ROUTE_HOME/run-record.sh" run_find coordinate "$p") || return 1; fi
-  [ -z "$r" ] || printf '%s\n' "$r"
+  bash "$ROUTE_HOME/run-record.sh" run_find coordinate "$n" $p
 }
 
 route_edges() { awk 'NF { print $1, $2 }' <<<"$ROUTE_EDGES"; }
@@ -149,6 +147,7 @@ _route_slice() {
   elif [ -n "$(_route_parks "$n" $prd)" ]; then
     _route_park_stop "$n" "$n" $prd; return 0
   fi
+  [ -z "$prd" ] || ! _route_slicing "$prd" || return 0
   _route_own_pr "$n" "$plans" || return 0
   unmet=$(_route_unmet "$n" "$n" $(get_fm blocked_by "$f")) \
     || { _route_handback blocked "$n" "cannot tell whether #$n or its blockers have pushed"; return 0; }
@@ -187,11 +186,7 @@ _route_prd() {
     else printf 'DISPATCH prd-to-issues %s\n' "$p"; fi
     return 0
   fi
-  if [ -z "$url" ]; then
-    b=$(bash "$ROUTE_HOME/run-record.sh" run_find prd-to-issues "$p") \
-      || { _route_handback blocked "$p" "cannot read the slicing runs of #$p"; return 0; }
-    [ -z "$b" ] || { printf 'DISPATCH prd-to-issues %s\n' "$p"; return 0; }
-  fi
+  [ -n "$url" ] || ! _route_slicing "$p" || return 0
   if [ "$(_route_scope)" != prd ] && [ "$(wc -l <<<"$slices")" -gt 1 ]; then
     _route_handback stopped "$p" "#$p has several slices and STENSWF_PR_SCOPE is $(_route_scope); the driver ships a PRD in one PR"
     return 0
@@ -304,6 +299,17 @@ _route_parked() {
     for c in $(_route_parks "$i"); do list="${list:+$list; }$c posted on $(_route_url "$i")"; done
   done
   _route_handback parked "$n" "waiting on the owner: $list"
+}
+
+# Slicing <prd> left unfinished (its run is open): resume it, or block when
+# its runs cannot be read. Prints that action and succeeds; fails, printing
+# nothing, when slicing is done.
+_route_slicing() {
+  local r
+  r=$(bash "$ROUTE_HOME/run-record.sh" run_find prd-to-issues "$1") \
+    || { _route_handback blocked "$1" "cannot read the slicing runs of #$1"; return 0; }
+  [ -n "$r" ] || return 1
+  printf 'DISPATCH prd-to-issues %s\n' "$1"
 }
 
 # Every slice has pushed: the loop pair on the PRD's PR, or, once it has
