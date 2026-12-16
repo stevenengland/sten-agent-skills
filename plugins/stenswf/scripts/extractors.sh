@@ -161,9 +161,10 @@ hitl_status() {
   [ "$open_n" -eq 0 ] || {
     _hitl_bad "both open and resolved judgment calls present"; return 1; }
 
-  # Only the hatch writes this field, so the form is strict.
+  # Only the hatch writes this field, so the form is strict. The noun may be
+  # `call`, `calls` or the literal `call(s)` the references prescribe.
   printf '%s' "$att" | grep -Eq \
-    '^[0-9]{4}-[0-9]{2}-[0-9]{2} — [0-9]+ judgment calls? resolved via hitl-escape-hatch$' || {
+    '^[0-9]{4}-[0-9]{2}-[0-9]{2} — [0-9]+ judgment call(s|\(s\))? resolved via hitl-escape-hatch$' || {
     _hitl_bad "hitl_resolved not in canonical form: $att"; return 1; }
 
   claimed=$(printf '%s' "$att" | sed -E 's/^[0-9-]+ — ([0-9]+) .*/\1/')

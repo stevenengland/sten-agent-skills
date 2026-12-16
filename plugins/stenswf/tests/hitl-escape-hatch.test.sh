@@ -69,6 +69,9 @@ an en-dash HITL slice still reads open|slice – HITL|||open
 a double-hyphen HITL slice still reads open|slice -- HITL|||open
 hitl-cat3 on a HITL slice is legitimate|slice — HITL|disqualifier: hitl-cat3\n||open
 a full valid attestation clears|slice — HITL|${ATT}|${RES}|cleared
+the plural noun clears|slice — HITL|hitl_resolved: 2026-08-15 — 1 judgment calls resolved via hitl-escape-hatch\n|${RES}|cleared
+the documented call(s) spelling clears|slice — HITL|hitl_resolved: 2026-08-15 — 1 judgment call(s) resolved via hitl-escape-hatch\n|${RES}|cleared
+a half-parenthesised noun is rejected|slice — HITL|hitl_resolved: 2026-08-15 — 1 judgment call(s resolved via hitl-escape-hatch\n|${RES}|INVALID
 an attestation with no decisions is rejected|slice — HITL|${ATT}||INVALID
 decisions with no attestation are rejected|slice — HITL||${RES}|INVALID
 a boilerplate-only resolved section is rejected|slice — HITL|${ATT}|\n## Resolved judgment calls\n\n<!-- comment -->\n|INVALID
@@ -79,6 +82,18 @@ wrong wording with a matching count is rejected|slice — HITL|hitl_resolved: 20
 a wrong-format date is rejected|slice — HITL|hitl_resolved: 15-08-2026 — 1 judgment call resolved via hitl-escape-hatch\n|${RES}|INVALID
 open and resolved together are rejected|slice — HITL|${ATT}|${RES}${OPEN}|INVALID
 TABLE
+
+# The references prescribe the attestation the hatch writes; hitl_status must
+# accept it verbatim. Fill each reference's template and run it through the
+# gate, so an edit to either side fails here.
+for doc in references/hitl-escape-hatch.md references/extractors.md \
+           references/front-matter-schema.md; do
+  tpl=$(grep -o '<YYYY-MM-DD> — <n> judgment [^`|]*hitl-escape-hatch' "$ROOT/$doc" | head -n 1)
+  [ -n "$tpl" ] || { fail "$doc states the attestation template"; continue; }
+  att=$(printf '%s' "$tpl" | sed 's/<YYYY-MM-DD>/2026-08-15/; s/<n>/1/')
+  assert_eq "the attestation template in $doc clears hitl_status" \
+    "$(status "$(body 'slice — HITL' "hitl_resolved: $att\n" "$RES")")" "cleared"
+done
 
 # The real fixtures must agree with the table.
 assert_eq "the resolved fixture reads cleared" \
