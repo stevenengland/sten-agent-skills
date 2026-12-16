@@ -1,6 +1,6 @@
 ---
 name: coordinate
-description: Teach a coordinator session how to brief stenswf workers by SKILL.md path and answer their coordinated envelopes.
+description: Teach a coordinator session how to brief stenswf workers by SKILL.md path and answer their coordinated envelopes, or drive one issue to a PR ready to merge.
 ---
 
 You coordinate stenswf workers: you dispatch each skill as a subagent and
@@ -8,8 +8,9 @@ answer what it returns. The contract — envelopes, heartbeats, requests,
 failure markers, run record — is
 [references/coordination.md](../../references/coordination.md); which skill
 to run is the
-[README routing table](../../README.md#four-tracks-at-a-glance). This skill
-does not drive the pipeline (#50).
+[README routing table](../../README.md#four-tracks-at-a-glance). Without an
+argument this skill does not drive the pipeline (#50); with an issue argument
+it drives that issue ([Driver](#driver)).
 
 ## Live copy
 
@@ -73,3 +74,49 @@ worker's brief adds `Run ID: <run>`.
 A run has exactly one git writer: one worker at a time branches, commits or
 pushes. Read-only workers run in parallel; you write no git state while a
 writer runs.
+
+## Driver
+
+With an issue argument, `$ARGUMENTS` names the issue you drive to a PR ready
+to merge. Without one, skip this section. You stay the coordinator above: you
+brief every worker and answer its envelopes as before. What each action means:
+[coordination-route.md](../../references/coordination-route.md).
+
+1. Start your run and route the issue:
+
+   ```bash
+   RUN=$(bash ../../scripts/run-record.sh run_start coordinate)
+   source ../../scripts/route.sh
+   route_next <issue>
+   ```
+
+2. Act on the one line it prints, then route again:
+   - `DISPATCH <skill> <args>` — dispatch a worker for it per [Brief](#brief)
+     and answer its envelopes per [Envelopes](#envelopes): human-tier
+     checkpoints go to the owner in chat, and you wait. When it ends on a
+     terminal line, write its final output to
+     `.stenswf/_runs/$RUN/envelope.txt` and run
+     `route_next <its issue> .stenswf/_runs/$RUN/envelope.txt`. A `DISPATCH
+     plan` after `ROUTE_HEAVY` is recorded first
+     ([re-route](../../references/coordination-route.md#re-route)).
+   - `DISPATCH review-loop+apply-loop <pr-url>` — dispatch both loops on that
+     PR; route on `review-loop`'s final output.
+   - `WAIT checks <pr-url>` — run `gh pr checks <pr-url> --watch`, then route
+     again with the same envelope.
+   - `HANDBACK <kind> <url>` — stop routing, run
+     `bash ../../scripts/run-record.sh run_close "$RUN"`, and hand back.
+
+3. Hand back. The first line is the `HANDBACK <kind> <url>` line without its
+   reason ([hand-back line](../../references/coordination-route.md#hand-back-line)).
+   For `merge`, the summary gives:
+   - the PR and head: its URL and the converged SHA;
+   - the loop outcome: approved or converged, with each `Needs a human` claim
+     and each thread left open, from `review-loop`'s final output;
+   - CI at that head;
+   - parked items: each pending `parked` anchor in the routed issues'
+     `decisions.md`, or none;
+   - the `Decided by coordinator` digest: the lines of that section in each
+     routed issue's `decisions.md`.
+
+   For any other kind, the summary gives the reason and what waits, and where.
+   You never merge: the merge is the owner's.

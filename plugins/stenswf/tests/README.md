@@ -37,7 +37,12 @@ Dev-only. Not packaged for end users.
 - [`delivery.test.sh`](delivery.test.sh) — shipping scripts: the branch slug, the archive sweep, and the clean-tree gate (`scripts/clean-tree-gate.sh`: a dirty start refused, and the run's changes saved as binary patches that re-apply, restored and named, created files moved and named — `git mv`, an index-only change, a staged new file, a binary rewrite, a deletion, a created directory, a path with a space, a concurrent edit, a file the run untracked and replaced, a directory where a tracked file was and a file where a tracked directory was, each recoverable from the save folder; ignored content in a tracked path's place, a held index lock and a moved `HEAD` fail), plus wiring: the checkpoint commits before the gate, checks run read-only first, and earlier steps, older Phase 3 checklists included, run only the affected tests.
 - [`log-issue.test.sh`](log-issue.test.sh) — the feedback boundary ping counts only its own session's entries.
 - [`skill-arguments.test.sh`](skill-arguments.test.sh) — no SKILL.md in the repo holds `$<digit>` or `${<digit>`, which the skill loader replaces with arguments (#30).
-- [`coordination.test.sh`](coordination.test.sh) — structural guards for coordinated runs.
+- [`coordination.test.sh`](coordination.test.sh) — structural guards for coordinated runs, and that
+  `scripts/route.sh`'s edge table agrees with every `NEXT_STEP` line in the skills.
+- [`route.test.sh`](route.test.sh) — the driver's routing module (`scripts/route.sh`) on real git
+  with a fake `gh`: where an issue enters, `NEXT_STEP` dispatched as it is, the loop pair, the
+  checks on the converged head, and every terminal line's action. Also runs `plan-light`'s and
+  `ship-light`'s blocks: a tool or environment failure ends `BLOCKED`, never `ROUTE_HEAVY`.
 - Read-only skills under a coordinator — checked by [`scenarios/coordinated-runs.md`](scenarios/coordinated-runs.md), not a shell test.
 - Full PRD dry runs through every workflow skill, attended and coordinated (#86) — recorded in [`scenarios/full-prd-runs.md`](scenarios/full-prd-runs.md), with the evidence in [`scenarios/full-prd-runs/`](scenarios/full-prd-runs/).
 - [`deliberation.test.sh`](deliberation.test.sh) — behavior tests for the peer
@@ -208,6 +213,7 @@ bash plugins/stenswf/tests/heartbeat.test.sh
 bash plugins/stenswf/tests/repo-root.test.sh
 bash plugins/stenswf/tests/plan-self-review.test.sh
 bash plugins/stenswf/tests/coordination.test.sh
+bash plugins/stenswf/tests/route.test.sh
 bash plugins/stenswf/tests/skill-arguments.test.sh
 bash plugins/stenswf/tests/show-me.test.sh
 bash plugins/stenswf/tests/visual-pr.test.sh

@@ -210,12 +210,12 @@ fires `behavior_change_override`.
   set -euo pipefail
   ORIG_HEAD=$(git rev-parse HEAD)              # pre-checkout HEAD (informational)
   DEFAULT=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)
-  [ -n "$DEFAULT" ] || { echo "ROUTE_HEAVY: could not resolve default branch"; exit 1; }
+  [ -n "$DEFAULT" ] || { echo "BLOCKED: could not resolve default branch"; exit 1; }
   git fetch origin "$DEFAULT"
   SLUG=$(gh issue view $ARGUMENTS --json title -q .title | bash ../../scripts/branch-slug.sh)
   BR="impl/$ARGUMENTS-$SLUG"
   git checkout -b "$BR" "origin/$DEFAULT" || {
-    echo "ROUTE_HEAVY: branch creation failed (likely stale $BR from prior run; delete it or check it out manually, then re-run)"
+    echo "BLOCKED: branch creation failed (likely stale $BR from prior run; delete it or check it out manually, then re-run)"
     exit 1
   }
   BASE_SHA=$(git rev-parse HEAD)               # branch base — used for scope-drift diff in Phase 3
@@ -236,14 +236,14 @@ UP="origin/$DEFAULT"   # PRD scope: earlier slices already on origin/$BR are not
 [ -z "${T:-}" ] || ! git rev-parse -q --verify "origin/$BR" >/dev/null || UP="origin/$BR"
 AHEAD=$(git rev-list HEAD ^"$UP" --count)
 [ "$CUR" = "$BR" ] && [ "$AHEAD" = "0" ] || {
-  echo "ROUTE_HEAVY: phase 1 gate failed (on=$CUR, ahead=$AHEAD); recover manually if commits are local-only:"
+  echo "BLOCKED: phase 1 gate failed (on=$CUR, ahead=$AHEAD); recover manually if commits are local-only:"
   echo "  git branch $BR && git reset --hard $UP && git checkout $BR"
   exit 1
 }
 ```
 
 Do NOT "fix" a violation by retroactively branching off a dirty HEAD.
-Abort and route heavy.
+Abort.
 
 ## Phase 2 — TDD per acceptance criterion
 
@@ -537,7 +537,10 @@ CI_BLOCKER <pr-url>
 PARKED: <one-sentence decision>
 ROUTE_HEAVY: <one-sentence reason>
 BLOCKED: blocked by #<n> — re-run once it is met
+BLOCKED: <one-sentence reason>
 ```
+
+A failing tool or environment ends `BLOCKED: <reason>`, never `ROUTE_HEAVY` ([NEXT_STEP](../../references/coordination.md#next_step)).
 
 **[Coordinated](../../references/coordination.md):** after `PR_OPENED` or
 `CI_BLOCKER`, run `run_close "$RUN"` and end with `NEXT_STEP: /stenswf:review-loop <pr-url>`.

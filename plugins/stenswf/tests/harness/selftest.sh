@@ -414,6 +414,25 @@ url=$(gh pr comment $PR --body "plain comment"); has "pr comment url" "$url" "/p
 rc 0 "pr edit --body-file" gh pr edit $PR --body-file "$T/body.md"
 eq "pr edit applied" "$(gh pr view $PR --json body -q .body)" "$(printf 'Selftest PR.\n\nCloses #2')"
 
+echo "== route.sh (the driver's routing)"
+. $P/route.sh
+eq "route_next: an unplanned lite slice enters at plan-light" "$(route_next 2)" "DISPATCH plan-light 2"
+printf 'BLOCKED: blocked by #2 — re-run /stenswf:plan-light 3 once it is met\n' > "$T/envelope.txt"
+eq "route_next: a blocker of the same PRD is routed first" "$(route_next 3 "$T/envelope.txt")" "DISPATCH plan-light 2"
+printf 'PR_OPENED %s\nNEXT_STEP: /stenswf:review-loop %s\n' "$PR_URL" "$PR_URL" > "$T/envelope.txt"
+eq "route_next: NEXT_STEP review-loop dispatches the loop pair" "$(route_next 2 "$T/envelope.txt")" "DISPATCH review-loop+apply-loop $PR_URL"
+printf 'LOOP_CONVERGED %s %s\n' "$PR_URL" "$H" > "$T/envelope.txt"
+CK=$(jq -c --arg h "$H" '.checks_by_sha[$h]' "$S")
+setst --arg h "$H" '.checks_by_sha[$h] = [{name: "test", required: true, state: "IN_PROGRESS"}]'
+eq "route_next: a running check at the converged head waits" "$(route_next 2 "$T/envelope.txt")" "WAIT checks $PR_URL"
+setst --arg h "$H" '.checks_by_sha[$h] = [{name: "test", required: true, state: "SUCCESS"}, {name: "docs", state: "SKIPPED"}]'
+eq "route_next: green checks at the converged head hand back for merge" "$(route_next 2 "$T/envelope.txt")" "HANDBACK merge $PR_URL"
+setst --arg h "$H" '.checks_by_sha[$h] = [{name: "test", required: true, state: "FAILURE"}]'
+eq "route_next: a red check hands back blocked" "$(route_next 2 "$T/envelope.txt")" "HANDBACK blocked $PR_URL — CI red at $H: test"
+setst --arg h "$H" --argjson c "$CK" 'if $c == null then del(.checks_by_sha[$h]) else .checks_by_sha[$h] = $c end'
+eq "route_next: the issue URL in a hand-back" "$(printf 'BLOCKED: could not resolve default branch\n' > "$T/envelope.txt"; route_next 2 "$T/envelope.txt")" \
+  "HANDBACK blocked https://github.com/test-owner/stenswf-it/issues/2 — could not resolve default branch"
+
 echo "== push moves the head"
 echo "# two" >> plugins/stenswf/scripts/config.sh; git commit -qam "fix: second"; git push -q origin HEAD 2>/dev/null
 H2=$(git rev-parse HEAD)

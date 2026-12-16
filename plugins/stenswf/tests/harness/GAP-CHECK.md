@@ -12,6 +12,13 @@ the sections named in the table).
 `coordinate` and `grill-me` call no `gh` themselves. Paths are relative to
 `plugins/stenswf/`.
 
+Added since: the driver (#107). `scripts/route.sh` reads an issue with
+`gh api repos/{owner}/{repo}/issues/<n> -q .body` and `-q .html_url`, a PR with
+`gh pr view <url> --json headRefOid -q .headRefOid` and
+`gh pr checks <url> --json name,bucket`; `coordinate` waits with
+`gh pr checks <url> --watch`. The fake served each as it was; `selftest.sh`
+runs them (section "route.sh").
+
 ## Gaps found and fixed
 
 | Call site | Form | Before | After |
