@@ -180,7 +180,7 @@ assert_nomatch "coordinate is model-invocable" "$(sed -n '2,/^---$/p' "$SK/coord
 for loop in review-loop apply-loop; do
   in_file "$SK/$loop/SKILL.md" 'STATE=".stenswf/$ISSUE/pr-$PR/loop-state.'
 done
-in_file "$SK/review-loop/SKILL.md" 'pr_merge_base "$(jq -r .base <<<"$CTX")" "$HEAD_SHA"'
+in_file "$SK/review-loop/SKILL.md" 'review_base "$PR" "$(jq -r .base <<<"$CTX")" "$HEAD_SHA"'
 has "review PR scope" "$(between '^## PR scope [(]review-loop[)]$' "$SK/review/prd.md" '^## Step 0')" \
   "never \`prd_base_sha..HEAD\`" '"not in this PR"' ".parent as \$p | .in_scope | index(\$p)" 'select(.status == "not-in-pr")'
 in_file "$ROOT/references/pr-ci-merge.md" 'stenswf_config prScope'

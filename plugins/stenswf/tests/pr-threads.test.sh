@@ -1211,6 +1211,52 @@ assert_match "its fingerprint survives in the dedup set" "$(list_fingerprints 77
 ) > "$WORK/mb.out" 2>&1
 assert_eq "the first-pass range holds the PR's commits, not D and E merged since" "$(cat "$WORK/mb.out")" "G F "
 
+# --- review_base: where each pass starts (#103) ----------------------------
+# Real git for the ancestry, the fake gh for the PR's comments. The PR
+# branched at B; G was reviewed and converged on, then H and I landed. X is a
+# head that a force-push rewrote away: on the remote, never an ancestor.
+mkdir -p "$WORK/ghonly" && ln -sf "$WORK/gh" "$WORK/ghonly/gh"
+(
+  PATH="$WORK/ghonly:${PATH#"$WORK:"}"; G="$WORK/rb"; mkdir -p "$G"; cd "$G" || exit 1
+  c() { git commit -q --allow-empty -m "$1"; git rev-parse HEAD; }
+  git init -q dev && cd dev
+  c A >/dev/null; B=$(c B); git branch -q main
+  git checkout -q -b gone; X=$(c X); git checkout -q main
+  git checkout -q -b feat; F=$(c F); Gs=$(c G); H=$(c H); I=$(c I)
+  mark() { : > "$PRCOMMENTS"; for s in "$@"; do
+    printf 'reviewer loop: nothing more to say\n\n<!-- stenswf-converged: %s -->\n\n' "$s" >> "$PRCOMMENTS"; done; }
+  name() { sed "s/$B/B/; s/$F/F/; s/$Gs/G/; s/$H/H/; s/$I/I/; s/$X/X/"; }
+  rb() { review_base 77 main "$I" "$@" | name; }
+  mark;              echo "none: $(rb)"
+  mark "$Gs";        echo "marker: $(rb)"
+                     echo "marker, empty cache: $(rb "")"
+  mark "$Gs";        echo "cache later: $(rb "$H")"
+  mark "$H";         echo "marker later: $(rb "$F")"
+  mark "$Gs" "$H";   echo "several: $(rb)"
+  mark "$H" "$Gs";   echo "several, older last: $(rb)"
+  mark "$Gs" "$X";   echo "newest rewritten: $(rb)"
+  mark "$X";         echo "rewritten: $(rb)"
+  mark;              echo "cache rewritten: $(rb "$X")"
+  mark "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"; echo "unknown sha: $(rb)"
+  mark "$Gs"; touch "$WORK/comments-fail"; echo "unreadable: $(rb "$F" 2>/dev/null)"
+  rm -f "$WORK/comments-fail"
+) > "$WORK/rb.out" 2>&1
+: > "$PRCOMMENTS"
+rbl() { grep "^$1: " "$WORK/rb.out" | sed "s/^$1: //"; }
+assert_eq "no marker, no cache: the first pass starts at the merge-base" "$(rbl none)" "merge-base B"
+assert_eq "a converged ancestor makes an addendum pass" "$(rbl marker)" "converged G"
+assert_eq "an empty cached SHA counts as no cache" "$(rbl 'marker, empty cache')" "converged G"
+assert_eq "a cache later than the marker wins" "$(rbl 'cache later')" "cache H"
+assert_eq "a marker later than the cache wins" "$(rbl 'marker later')" "converged H"
+assert_eq "of several markers, the newest ancestor wins" "$(rbl several)" "converged H"
+assert_eq "comment order does not decide which marker is newest" "$(rbl 'several, older last')" "converged H"
+assert_eq "a newer marker for a rewritten head is skipped" "$(rbl 'newest rewritten')" "converged G"
+assert_eq "rewritten history falls back to the merge-base" "$(rbl rewritten)" "merge-base B"
+assert_eq "a rewritten cache falls back to the merge-base" "$(rbl 'cache rewritten')" "merge-base B"
+assert_eq "a marker for a commit this clone lacks is skipped" "$(rbl 'unknown sha')" "merge-base B"
+assert_eq "unreadable comments fall back to the cache" "$(rbl unreadable)" "cache F"
+assert_match "review-loop takes its base from review_base" "$RL" 'review_base "$PR"'
+
 # --- summary ---------------------------------------------------------------
 # macOS ships bash 3.2: no associative arrays in the scripts.
 assert_eq "no script needs bash 4 associative arrays" \

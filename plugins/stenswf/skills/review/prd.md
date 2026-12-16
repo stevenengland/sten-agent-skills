@@ -21,8 +21,7 @@ In `review-loop`, PRD mode reviews one PR, read from its
 These rules replace Steps 0–3 and Axis 1's anchor loop; Axes 1–5 and the
 findings otherwise run as written.
 
-- **Diff.** The loop's delta from the merge-base to the PR head,
-  never `prd_base_sha..HEAD`. No open-slice gate. Write it to a path no
+- **Diff.** The loop's delta, `$DIFF_RANGE`, never `prd_base_sha..HEAD`. No open-slice gate. Write it to a path no
   other run shares, which the thermo and deepening passes then read:
 
   ```bash

@@ -1091,6 +1091,38 @@ pr_merge_base() {
   git merge-base "$1" "$2"
 }
 
+# Where the next review pass starts. Prints `<from> <sha>`:
+#
+#   converged <sha>  — the newest convergence marker on the PR whose SHA is an
+#                      ancestor of the head: an addendum pass over the commits
+#                      that landed after convergence
+#   cache <sha>      — the cached `last_reviewed_sha`, when it is later still
+#   merge-base <sha> — neither is an ancestor of the head (none yet, or history
+#                      was rewritten): the first pass, over the whole PR
+#
+# The PR is the record, so a fresh clone with no cache still starts where the
+# last convergence left off. A SHA counts only while it is an ancestor of the
+# head; of two, the later one wins. Unreadable comments only widen the pass.
+#   review_base <pr> <base-sha> <head-sha> [cached-sha]
+review_base() {
+  local pr="$1" head="$3" bodies from="" best="" sha
+  bodies=$(_read_or_fail gh pr view "$pr" --json comments -q '.comments[].body') \
+    || echo "review_base: could not read the comments of PR $pr; ignoring its convergence markers" >&2
+  while read -r sha; do
+    [ -n "$sha" ] && git merge-base --is-ancestor "$sha" "$head" 2>/dev/null || continue
+    if [ -z "$best" ] || git merge-base --is-ancestor "$best" "$sha" 2>/dev/null; then
+      best=$sha; from=converged
+    fi
+  done <<EOF
+$(printf '%s\n' "$bodies" | sed -n 's/.*<!-- stenswf-converged: \([0-9a-f]*\) -->.*/\1/p')
+${4:-}
+EOF
+  # The cache came last; it wins only where it moved `best`.
+  [ -n "$best" ] && [ "$best" = "${4:-}" ] && from=cache
+  if [ -z "$best" ]; then best=$(pr_merge_base "$2" "$head") || return 1; from=merge-base; fi
+  printf '%s %s\n' "$from" "$best"
+}
+
 # Increment the loop's cycle counter and enforce the cap. Prints the new
 # cycle number; returns non-zero once it exceeds `LOOP_MAX_CYCLES`
 # (default 5), so the bound is an exit status the caller must handle
