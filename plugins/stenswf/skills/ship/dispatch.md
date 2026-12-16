@@ -218,7 +218,9 @@ jq -r --argjson n "$BATCH" '[.tasks[] | select(.status != "done") | .id][:$n][]'
 ```
 
 Work only those, each per [Inline execution](#inline-execution). After the
-last one's [manifest update](#1c-update-manifest), end the batch:
+last one's [manifest update](#1c-update-manifest), end the batch
+(`$ARGUMENTS` is the issue number alone, per
+[Arguments](SKILL.md#prerequisites)):
 
 ```bash
 NEXT=$(jq -r 'first(.tasks[] | select(.status != "done") | .id) // empty' "$D/manifest.json")

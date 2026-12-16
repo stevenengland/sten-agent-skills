@@ -10,8 +10,8 @@ Subagents do NOT load `brevity`. A terse-reasoning rule is inlined in
 
 ---
 
-Implement issue number $ARGUMENTS by dispatching subagents against the
-local plan tree at `.stenswf/$ARGUMENTS/`. The local plan is the
+Implement the issue `$ARGUMENTS` names, `<N>`, by dispatching subagents
+against the local plan tree at `.stenswf/<N>/`. The local plan is the
 **definitive specification**; issue body states the goal. On conflict,
 local plan wins unless the issue body has drifted (see drift check).
 
@@ -26,8 +26,8 @@ of behavior change is the gate; loading `tdd` is the lens; whether
 to write a test follows from the AC tag, not from this skill. See
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md).
 
-If `.stenswf/$ARGUMENTS/` missing, stop and ask the user to run
-`/stenswf:plan $ARGUMENTS` first. Log `missing_artifact`.
+If `.stenswf/<N>/` missing, stop and ask the user to run
+`/stenswf:plan <N>` first. Log `missing_artifact`.
 
 **Decisions.** On a **heavy** decision (per
 [../../references/decision-escalation.md](../../references/decision-escalation.md))
@@ -48,13 +48,15 @@ A run that opens or pushes a PR and does not wait for merge runs
 
 ## Prerequisites
 
-- [ ] **Arguments.** `$ARGUMENTS` is the issue number. A coordinated run may
-  add `--batch <n>` ([batches](dispatch.md#batches)). Split it off first;
-  everywhere below, `$ARGUMENTS` is the issue number alone:
+- [ ] **Arguments.** The arguments are the issue number `<N>`, then, in a
+  coordinated run, perhaps `--batch <n>` ([batches](dispatch.md#batches)).
+  Each block below reads `N` from them itself. In
+  [dispatch.md](dispatch.md) and [post-dispatch.md](post-dispatch.md),
+  `$ARGUMENTS` is `<N>` alone and `$BATCH` is the batch size:
 
   ```bash
+  read -r N _ <<<"$ARGUMENTS"
   BATCH=$(sed -n 's/.*--batch \([0-9][0-9]*\).*/\1/p' <<<"$ARGUMENTS"); BATCH=${BATCH:-10}
-  ARGUMENTS=${ARGUMENTS%% *}
   ```
 
 - [ ] Capture feedback-session baseline per
@@ -75,8 +77,9 @@ A run that opens or pushes a PR and does not wait for merge runs
 - [ ] Confirm the local plan tree exists:
 
   ```bash
-  D=.stenswf/$ARGUMENTS
-  [ -s "$D/manifest.json" ]     || { echo "run /stenswf:plan $ARGUMENTS first"; exit 1; }
+  read -r N _ <<<"$ARGUMENTS"
+  D=.stenswf/$N
+  [ -s "$D/manifest.json" ]     || { echo "run /stenswf:plan $N first"; exit 1; }
   [ -s "$D/stable-prefix.md" ]  || { echo "stable-prefix missing; re-run /stenswf:plan"; exit 1; }
   ```
 
@@ -87,7 +90,7 @@ A run that opens or pushes a PR and does not wait for merge runs
 
 - [ ] **Establish the feature branch** (adopt-or-create, resume-safe). On a
   non-default branch, adopt it; on the default branch, create
-  `impl/$ARGUMENTS-$SLUG` off `origin/$DEFAULT`. With `prScope=prd`, a first
+  `impl/<N>-$SLUG` off `origin/$DEFAULT`. With `prScope=prd`, a first
   run establishes the branch per
   [PRD scope](../../references/pr-ci-merge.md#prd-scope) in place of
   adopt-or-create, then records it below. Never dispatch tasks onto
@@ -95,7 +98,8 @@ A run that opens or pushes a PR and does not wait for merge runs
 
   ```bash
   set -euo pipefail
-  D=.stenswf/$ARGUMENTS
+  read -r N _ <<<"$ARGUMENTS"
+  D=.stenswf/$N
   DEFAULT=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)
   [ -n "$DEFAULT" ] || { echo "ERROR: could not resolve default branch"; exit 1; }
 
@@ -114,14 +118,14 @@ A run that opens or pushes a PR and does not wait for merge runs
       # Adopt the current branch — but refuse a stale branch from another
       # issue (e.g. left on impl/42-* after shipping #42, now shipping #43).
       case "$CUR" in
-        "impl/$ARGUMENTS"|"impl/$ARGUMENTS-"*) BR="$CUR" ;;  # our own — adopt
+        "impl/$N"|"impl/$N-"*) BR="$CUR" ;;  # our own — adopt
         impl/*) echo "ERROR: on $CUR — looks like another issue's branch; switch to $DEFAULT and re-run"; exit 1 ;;
         *) BR="$CUR" ;;                                      # user's own named branch — adopt
       esac
     else
       git fetch origin "$DEFAULT"
-      SLUG=$(gh issue view $ARGUMENTS --json title -q .title | bash ../../scripts/branch-slug.sh)
-      BR="impl/$ARGUMENTS-$SLUG"
+      SLUG=$(gh issue view "$N" --json title -q .title | bash ../../scripts/branch-slug.sh)
+      BR="impl/$N-$SLUG"
       git checkout -b "$BR" "origin/$DEFAULT" || {
         echo "ERROR: branch creation failed (stale $BR from a prior run? delete or check it out, then re-run)"
         exit 1; }
@@ -147,7 +151,8 @@ dispatched while HEAD is on the default branch:
 ```bash
 CUR=$(git branch --show-current)
 DEFAULT=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)
-BR=$(jq -r '.branch // ""' .stenswf/$ARGUMENTS/manifest.json)
+read -r N _ <<<"$ARGUMENTS"
+BR=$(jq -r '.branch // ""' ".stenswf/$N/manifest.json")
 [ -n "$BR" ] && [ "$CUR" = "$BR" ] && [ "$CUR" != "$DEFAULT" ] || {
   echo "ERROR: branch gate failed (on=$CUR expected=$BR default=$DEFAULT) — refusing to dispatch onto the default branch"
   exit 1; }
@@ -204,4 +209,4 @@ instead of advancing.
 
 Log friction throughout per
 [../../references/feedback-session.md](../../references/feedback-session.md)
-with `STENSWF_SKILL=ship` and `STENSWF_ISSUE=$ARGUMENTS`.
+with `STENSWF_SKILL=ship` and `STENSWF_ISSUE=<N>`.
