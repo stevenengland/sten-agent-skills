@@ -177,11 +177,64 @@ fetched object against `headRefOid`, and prints that SHA. The reviewer
 diffs against it without checking anything out.
 
 The implementer, which does write, calls **`sync_to_pr_head <pr>` at the
-start of every pass**: it fast-forwards onto the PR head, and refuses
-(rather than rebasing) when the branch has diverged. Once at startup is
+start of every pass**: it fast-forwards onto the PR head, keeps local
+commits that sit on top of it (see [Resuming an interrupted
+applier](#resuming-an-interrupted-applier)), and refuses (rather than
+rebasing) when the branch has diverged. Once at startup is
 not enough — the loop's whole purpose is to wait, and `head-advanced` is
 one of the things it waits for. Being the sole *agent* writer never meant
 being the only writer.
+
+## Resuming an interrupted applier
+
+A usage limit, a crash or a failed push can stop `apply-loop` mid-pass.
+Its next run picks up from git and the PR, never from memory.
+
+**Unpushed commits.** `sync_to_pr_head` keeps them and prints
+`ahead of PR head …`; the pass's end-of-pass push carries them. The
+`<node-id> <sha>` notes for the end-of-pass replies are lost, but those
+threads are still open with disposition `none`, so the pass re-verifies
+them. When the finding is already fixed at HEAD, do not fix it again:
+find the commit that fixed it and note that SHA. Each fix commit carries
+a `Stenswf-Thread: <node-id>` trailer, so
+
+```bash
+git log -1 --format=%h --grep="^Stenswf-Thread: <node-id>\$" HEAD
+```
+
+names it, pushed or not. Nothing else ties a commit to a thread: the
+subject is free text, the decision trailers name decisions, and the
+implementer cache may not have been written before the stop.
+
+**Leftover changes in the work tree.** Phase 0 runs `leftover_changes`,
+which lists staged, modified and untracked files (the git-excluded
+`.stenswf/` never shows). When it lists anything:
+
+1. Tie the changes to the open thread they belong to, and re-verify that
+   finding per [review-finding-validation.md](review-finding-validation.md).
+2. Check they are a correct fix, test-first per
+   [tdd](../skills/tdd/SKILL.md): the test fails without the fix, for the
+   reason the finding names, passes with it, and the suite passes. Finish
+   the fix if it is incomplete.
+3. Commit only the files of that fix, by path
+   (`git add -- <files>` then `git commit … -- <files>`), as any fix.
+   Leave every other change as it is, uncommitted: it may be
+   a human's own edit. List it in the end-of-session summary. If such a
+   change sits in a file the fix must change, stop and name the files
+   rather than guess.
+4. If the changes do not hold up — no open thread they belong to, or not
+   a correct fix — do not commit them. Set them aside and redo the fix
+   from the thread:
+
+   ```bash
+   git stash push --include-untracked \
+     -m "stenswf apply-loop PR <pr>: leftover from an interrupted pass" -- <files>
+   ```
+
+   Report the stash. Never discard anything.
+
+A [coordinated](coordination.md) run never prompts: the stash, the
+unrelated changes and any stop go in its final report.
 
 ## When a thread cannot be settled — deliberation
 
@@ -425,6 +478,11 @@ mode on each child the PR closes, `slice` runs slice mode.
 `git rev-parse --abbrev-ref HEAD` against the PR's `headRefName` and
 fails when they differ. The implementer calls it before any write, so a
 mis-targeted session stops there instead of committing to another branch.
+
+**List leftover changes** — `leftover_changes` prints one
+`<kind>\t<path>` line per staged, modified or untracked file, nothing on a
+clean tree. The implementer runs it at Phase 0; see [Resuming an
+interrupted applier](#resuming-an-interrupted-applier).
 
 **Add a fingerprinted thread** — `add_thread <pr> <path> <line> <fp> <body>`:
 

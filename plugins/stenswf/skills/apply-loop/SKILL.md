@@ -80,7 +80,14 @@ STATE=".stenswf/$ISSUE/pr-$PR/loop-state.implementer.json"   # per PR and role: 
 gh issue view "$ISSUE" --json body -q .body > /tmp/al-$ISSUE.md
 [ "$MODE" != prd ] || gh issue view "$(jq -r .parent <<<"$CTX")" --json body -q .body > /tmp/al-prd-$PR.md
 get_comments "$ISSUE"
+leftover_changes                       # an interrupted pass's work; empty when clean
 ```
+
+If `leftover_changes` lists anything, an earlier run stopped mid-fix.
+Resume it as
+[Resuming an interrupted applier](../../references/pr-conversation-loop.md#resuming-an-interrupted-applier)
+says: check it, commit only the fix's own files, and stash what does not
+hold up. Do this in the first pass, before any other fix.
 
 Load the matching engine sub-file for fix logic — but drive it from PR
 threads, not a local artifact:
@@ -109,12 +116,14 @@ verifying and committing on top of what that push replaced is how a fix
 silently reverts a human's:
 
 ```bash
-sync_to_pr_head "$PR" || exit 1   # fast-forwards, or stops before any edit
+sync_to_pr_head "$PR" || exit 1   # fast-forwards, keeps unpushed commits, or stops before any edit
 ```
 
 It refuses rather than rebases when the branch has diverged — that is a
 merge decision, and it belongs to the user, not to a sync step on its way
-into an edit.
+into an edit. Unpushed commits from an interrupted pass stay; a thread
+they already fixed gets that commit's SHA in its reply
+([resuming](../../references/pr-conversation-loop.md#resuming-an-interrupted-applier)).
 
 `list_open_threads $PR` yields every open thread as
 `<node-id>\t<isResolved>\t<author>\t<disposition>\t<fingerprint>\t<body>`.
@@ -140,12 +149,13 @@ For each remaining thread — **regardless of author** (the paired reviewer
    Do not push, reply or resolve yet.
 
    Commit with the decision trailers, so a decision reached mid-loop lands
-   in the repo and not only on the PR:
+   in the repo and not only on the PR, and one `Stenswf-Thread` trailer per
+   thread the commit fixes, so a resumed run can find it:
 
    ```bash
    DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ISSUE")
    git commit -m "<type>(<scope>): <imperative summary>" \
-              -m "$(printf 'Refs: #%s\n%s' "$ISSUE" "$DEC")"
+              -m "$(printf 'Refs: #%s\nStenswf-Thread: %s\n%s' "$ISSUE" "<node-id>" "$DEC")"
    ```
 
    Emits nothing once every entry is recorded, so calling it on each of a
@@ -320,7 +330,8 @@ Then, whether the loop converged or hit the cap, print every thread
 `<!-- stenswf-left-open: <reason> -->` reason, and every thread still
 **disputed**, with its deliberation's outcome, so the user can adjudicate
 the disputes. A converged run with nothing left open says so
-explicitly.
+explicitly. List any leftover change it did not commit, and any stash it
+made ([resuming](../../references/pr-conversation-loop.md#resuming-an-interrupted-applier)).
 
 State **how** it converged. `converged` means the reviewer posted only
 the marker — it shared the PR author's identity, or it withheld approval
