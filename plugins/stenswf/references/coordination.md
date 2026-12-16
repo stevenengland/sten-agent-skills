@@ -127,7 +127,7 @@ one, is the line before exactly one final line:
 NEXT_STEP: /stenswf:<skill> <args>
 ```
 
-`ROUTE_HEAVY`, `PARKED` and `BLOCKED: <reason>` end the turn without one.
+`ROUTE_HEAVY`, `PARKED`, `CI_BLOCKER` and `BLOCKED: <reason>` end the turn without one.
 `ROUTE_HEAVY: <reason>` only ever means "re-plan with the full planner".
 A failing tool or environment ends `BLOCKED: <reason>`, and an unmet blocker
 `BLOCKED: blocked by #<n>`. What a driver does with each line:

@@ -311,7 +311,7 @@ eq "closing refs after prd_pr_close" "$(gh pr view $PR --json closingIssuesRefer
 rc 0 "prd_pr_close idempotent" prd_pr_close $PR 3 "$T/ev.md" 3 1
 eq "evidence block once" "$(gh pr view $PR --json body -q .body | grep -c 'Evidence — #3')" 1
 out=$(resolve_issue $PR 2>&1); r=$?
-eq "resolve_issue refuses several" "$r" 1; has "ROUTE_HEAVY several" "$out" "closes several issues"
+eq "resolve_issue refuses several" "$r" 1; has "BLOCKED several" "$out" "closes several issues"
 eq "pr_context with several -> PRD mode" "$(pr_context $PR | jq -c '[.target,.mode]')" '[1,"prd"]'
 eq "prd_waits (PR closes the PRD)" "$(prd_waits '{"prd":1}' && echo yes)" yes
 eq "assert_pr_branch" "$(assert_pr_branch $PR && echo yes)" yes

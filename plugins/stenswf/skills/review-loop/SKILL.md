@@ -48,7 +48,7 @@ source ../../scripts/extractors.sh
 source ../../scripts/pr-threads.sh
 
 PR=$(resolve_pr "$ARGUMENTS")          # arg (number/URL) or current branch's PR
-[ -n "$PR" ] || { echo "ROUTE_HEAVY: no PR for arg/current branch"; exit 1; }
+[ -n "$PR" ] || { echo "BLOCKED: no PR for arg/current branch"; exit 1; }
 
 CTX=$(pr_context "$PR") || exit 1      # target, mode, parent, scope, slices
 ISSUE=$(jq -r .target <<<"$CTX")

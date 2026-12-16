@@ -40,9 +40,12 @@ Dev-only. Not packaged for end users.
 - [`coordination.test.sh`](coordination.test.sh) — structural guards for coordinated runs, and that
   `scripts/route.sh`'s edge table agrees with every `NEXT_STEP` line in the skills.
 - [`route.test.sh`](route.test.sh) — the driver's routing module (`scripts/route.sh`) on real git
-  with a fake `gh`: where an issue enters, `NEXT_STEP` dispatched as it is, the loop pair, the
-  checks on the converged head, and every terminal line's action. Also runs `plan-light`'s and
-  `ship-light`'s blocks: a tool or environment failure ends `BLOCKED`, never `ROUTE_HEAVY`.
+  with a fake `gh`: where an issue enters, `NEXT_STEP` dispatched as it is, the loop pair, review
+  held until the driven slice has pushed, the checks on the converged head in each CI mode (a
+  head that moves mid-read, malformed output, the writer's deferred checks), and every terminal
+  line's action. Also replays real worker output (the shared push block, the loops without a PR,
+  ship-light's phase-1 gate) to the hand-back: a tool or environment failure ends `BLOCKED`,
+  never `ROUTE_HEAVY`.
 - Read-only skills under a coordinator — checked by [`scenarios/coordinated-runs.md`](scenarios/coordinated-runs.md), not a shell test.
 - Full PRD dry runs through every workflow skill, attended and coordinated (#86) — recorded in [`scenarios/full-prd-runs.md`](scenarios/full-prd-runs.md), with the evidence in [`scenarios/full-prd-runs/`](scenarios/full-prd-runs/).
 - [`deliberation.test.sh`](deliberation.test.sh) — behavior tests for the peer

@@ -236,8 +236,9 @@ UP="origin/$DEFAULT"   # PRD scope: earlier slices already on origin/$BR are not
 [ -z "${T:-}" ] || ! git rev-parse -q --verify "origin/$BR" >/dev/null || UP="origin/$BR"
 AHEAD=$(git rev-list HEAD ^"$UP" --count)
 [ "$CUR" = "$BR" ] && [ "$AHEAD" = "0" ] || {
-  echo "BLOCKED: phase 1 gate failed (on=$CUR, ahead=$AHEAD); recover manually if commits are local-only:"
+  echo "If commits are local-only, recover with:"
   echo "  git branch $BR && git reset --hard $UP && git checkout $BR"
+  echo "BLOCKED: phase 1 gate failed (on=$CUR, ahead=$AHEAD) — recover with the command above"
   exit 1
 }
 ```
@@ -542,8 +543,9 @@ BLOCKED: <one-sentence reason>
 
 A failing tool or environment ends `BLOCKED: <reason>`, never `ROUTE_HEAVY` ([NEXT_STEP](../../references/coordination.md#next_step)).
 
-**[Coordinated](../../references/coordination.md):** after `PR_OPENED` or
-`CI_BLOCKER`, run `run_close "$RUN"` and end with `NEXT_STEP: /stenswf:review-loop <pr-url>`.
+**[Coordinated](../../references/coordination.md):** after `PR_OPENED`, run
+`run_close "$RUN"` and end with `NEXT_STEP: /stenswf:review-loop <pr-url>`;
+after `CI_BLOCKER`, run `run_close "$RUN"` and end with it.
 
 `PARKED` — a heavy decision was hit while unattended; the tension is in
 the PR body (or an issue comment if no PR exists) and a pending `parked` anchor

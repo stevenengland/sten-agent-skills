@@ -27,7 +27,7 @@ in_file "$COORD" "DECISION_NEEDED <run>/C<n>" "Kind: decision | confirm | approv
   "NEXT_STEP: /stenswf:<skill> <args>" ".stenswf/_runs/<run>/state.md" \
   "stenswf_config publishIssueComment" "stenswf_config baseRef" "Human (via coordinator):" "## Decided by coordinator" "run_effect <run> <type> <key> <arg>..." \
   'REF=$(prd_read_ref <N>) && READ_SHA=$(base_ref "$RUN" "$REF")' "read the PR head they fetch, not \`base_ref\`" \
-  "is the line before exactly one final line" "\`ROUTE_HEAVY\`, \`PARKED\` and \`BLOCKED: <reason>\` end the turn without one"
+  "is the line before exactly one final line" "\`ROUTE_HEAVY\`, \`PARKED\`, \`CI_BLOCKER\` and \`BLOCKED: <reason>\` end the turn without one"
 assert_eq "only coordination.md defines the envelope tokens" "$(grep -rlE --include='*.md' "$ROOT" \
   -e 'decision \| confirm \| approval|coordinator \| human|NEXT_STEP: /stenswf:<skill>|read_only: true \| false' \
   -e 'DECISION_NEEDED <run>/C<n>|^(SUBAGENT_REQUEST$|Kind: |Tier: +(coordinator|human))' | grep -vxF "$COORD")" ""
@@ -197,8 +197,10 @@ skill_edges() { grep -rHoE --include='*.md' 'NEXT_STEP: /stenswf:[a-z-]+' "$1" \
 edge_contradictions() { comm -23 <(skill_edges "$1") <(route_edges | awk '$3 == "NEXT_STEP" { print $1, $2 }' | sort -u); }
 assert_match "the skills' NEXT_STEP edges are read" "$(skill_edges "$SK")" "plan-light ship-light"
 assert_eq "route.sh's edge table agrees with every NEXT_STEP line in the skills" "$(edge_contradictions "$SK")" ""
-SEED=$(mktemp -d); cp -R "$SK" "$SEED/skills"
-sed -i 's#NEXT_STEP: /stenswf:ship-light#NEXT_STEP: /stenswf:ship#' "$SEED/skills/plan-light/SKILL.md"
+assert_eq "every NEXT_STEP edge of route.sh's table is named by its skill" \
+  "$(comm -13 <(skill_edges "$SK") <(route_edges | awk '$3 == "NEXT_STEP" { print $1, $2 }' | sort -u))" ""
+SEED=$(mktemp -d); mkdir -p "$SEED/skills/plan-light"
+echo 'End with `NEXT_STEP: /stenswf:ship $ARGUMENTS`.' > "$SEED/skills/plan-light/SKILL.md"
 assert_eq "a seeded contradiction fails the check" "$(edge_contradictions "$SEED/skills")" "plan-light ship"
 rm -rf "$SEED"
 
@@ -207,7 +209,8 @@ DRIVER=$(between '^## Driver' "$CO" '^## [^D]')
 assert_file "the route reference exists" "$ROUTE"
 has "coordinate driver" "$DRIVER" "(../../references/coordination-route.md)" "With an issue argument" \
   "Without one" "source ../../scripts/route.sh" "route_next" "DISPATCH <skill> <args>" "WAIT checks <pr-url>" \
-  "HANDBACK <kind> <url>" "run_close" "PR and head" "loop outcome" "CI" "parked" "Decided by coordinator"
+  "HANDBACK <kind> <url>" "HANDBACK <merge|parked|blocked|capped|stopped> <issue-or-pr-url>" "STENSWF_ROUTE_GOAL" \
+  "run_close" "PR and head" "loop outcome" "CI" "parked" "Decided by coordinator"
 assert_eq "the driver path holds no merge command" "$(grep -nE 'gh pr merge|git merge|merge[.]sh' "$CO" "$ROUTE")" ""
 # Without an argument the brief-and-answer role is as before.
 has "coordinate brief" "$(between '^## Brief' "$CO" '^## ')" "You are running coordinated per <PLUGIN>/references/coordination.md." \
@@ -215,7 +218,8 @@ has "coordinate brief" "$(between '^## Brief' "$CO" '^## ')" "You are running co
 has "coordinate envelopes" "$(between '^## Envelopes' "$CO" '^## ')" "**\`DECISION_NEEDED\`**" \
   "**\`SUBAGENT_REQUEST\`**" "**\`NEXT_STEP\`** — dispatch that skill next, or stop." "**Dead worker**"
 in_file "$ROUTE" "(coordination.md" "route_next <issue> [<envelope-file>]" "DISPATCH review-loop+apply-loop <pr-url>" \
-  "WAIT checks <pr-url>" "HANDBACK <merge|parked|blocked|capped|stopped> <issue-or-pr-url>" "Kind: confirm" "Tier: coordinator"
+  "WAIT checks <pr-url>" "STENSWF_ROUTE_GOAL" "ci_snapshot" "Kind: confirm" "Tier: coordinator"
+assert_nomatch "the hand-back line is defined once, in coordinate" "$(read_file "$ROUTE")" "<merge|parked|blocked|capped|stopped>"
 has "NEXT_STEP section" "$(between '^## NEXT_STEP' "$COORD" '^## ')" \
   "\`ROUTE_HEAVY: <reason>\` only ever means \"re-plan with the full planner\"" \
   "A failing tool or environment ends \`BLOCKED: <reason>\`" "(coordination-route.md)"
