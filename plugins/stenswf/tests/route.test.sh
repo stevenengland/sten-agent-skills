@@ -108,8 +108,8 @@ assert_eq "PR_OPENED, then NEXT_STEP review-loop: the review-loop / apply-loop p
   "DISPATCH review-loop+apply-loop $PR"
 
 # --- BATCH_DONE: ship's own NEXT_STEP, dispatched as it is (#111) ---------------
-BD="$WORK/batch-envelope.txt"; printf 'BATCH_DONE T30\nNEXT_STEP: /stenswf:ship 108 --batch 2\n' > "$BD"
-assert_eq "BATCH_DONE: the next ship worker, its batch size unchanged" "$(route_next 108 "$BD")" "DISPATCH ship 108 --batch 2"
+BD="$WORK/batch-envelope.txt"; printf 'BATCH_DONE T30\nNEXT_STEP: /stenswf:ship 108\n' > "$BD"
+assert_eq "BATCH_DONE: the next ship worker" "$(route_next 108 "$BD")" "DISPATCH ship 108"
 # Under `bash -e`, as a driver may run it, route_next still prints its one line.
 under_e() { bash -ec 'source "$1/scripts/route.sh"; route_next "$2" "$3"' _ "$ROOT" "$@" 2>/dev/null; }
 assert_eq "under bash -e, a missing envelope still stops with the reason" "$(under_e 108 "$WORK/nope.txt")" \

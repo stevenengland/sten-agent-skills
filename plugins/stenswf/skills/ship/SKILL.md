@@ -50,14 +50,13 @@ Once it opens or pushes a PR it runs
 
 ## Prerequisites
 
-- [ ] **Batch size** ([coordinated](../../references/coordination.md) only).
-  `BATCH` is the brief's [`Batch:`](../coordinate/SKILL.md#brief) value,
-  unset when the brief has none. Check it before any work; it prints the
-  size this worker uses, or `BLOCKED: <reason>` to end the turn with:
+- [ ] **Batch size** ([coordinated](../../references/coordination.md) only;
+  an attended run ignores it). Read the setting `batchSize` before any work,
+  and again in a replacement worker; it prints the size this worker uses, or
+  `BLOCKED: <reason>` to end the turn with:
 
   ```bash
-  BATCH=${BATCH-10}
-  case $BATCH in ''|0*|*[!0-9]*) echo "BLOCKED: invalid batch size '$BATCH': want a positive whole number"; exit 1 ;; esac
+  BATCH=$(bash ../../scripts/config.sh batchSize 2>&1) || { echo "BLOCKED: $BATCH"; exit 1; }
   echo "batch size $BATCH"
   ```
 

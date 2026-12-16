@@ -90,8 +90,8 @@ OUT=$(output); rc=$?
 assert_eq "a failure marker wins over an output" "$OUT/$rc" "/1"
 
 # --- ship's batches (coordinated, #111) ---------------------------------------
-# A coordinated worker reads ship by path, and its brief gives the issue alone
-# as `$ARGUMENTS` and the batch size as `Batch:` (coordinate's Brief). Each
+# A coordinated worker reads ship by path with the issue as `$ARGUMENTS`; the
+# batch size is the setting `batchSize` (scripts/config.sh). Each
 # block runs in a fresh shell with `$ARGUMENTS` filled in and only the values
 # the worker carries between blocks (BATCH, RUN, WORKED, D, HEAD_SHA) set.
 SHIPDIR=$(CDPATH= cd -- "$HERE/../skills/ship" && pwd)
@@ -122,16 +122,15 @@ manifest() { git -C "$R" checkout -q master; git -C "$R" branch -qf impl/111-bat
 # blk <block> [VAR=value...]: one block in a fresh shell, as the worker runs it, issue #111.
 blk() { local b=${1//\$ARGUMENTS/111}; shift
   b=${b//..\/..\/scripts\//$SCRIPTS/}
-  (cd "$R" && env -i PATH="$WORK/bin:$PATH" HOME="$HOME" "$@" bash -c "$b" 2>&1) | grep -v '^Switched to branch'; }
+  (cd "$R" && env -i PATH="$WORK/bin:$PATH" HOME="$WORK" GIT_CONFIG_NOSYSTEM=1 "$@" bash -c "$b" 2>&1) \
+    | grep -v '^Switched to branch'; }
 # commit_task <id>: the task's commit, with its Refs trailer as ship's dispatch tail writes it.
 commit_task() { git -C "$R" commit -q --allow-empty -m "task $1" -m "Refs: #111 $1"; }
-# worker <ship arguments>: one coordinated ship worker. The brief carries the
-# issue alone and `Batch:` when the command has --batch. Prints each task it
-# works, `tail` when it goes on to the post-task steps, or its final lines.
-worker() { local args=$1 rest size=() out B WORKED=0 RUN id
-  rest=${args#"${args%% *}"}
-  case $rest in " --batch "*) size=("BATCH=${rest# --batch }") ;; " --batch") size=(BATCH=) ;; esac
-  out=$(blk "$SIZE" "${size[@]}")
+# worker [VAR=value...]: one coordinated ship worker on #111, its session's
+# environment given (STENSWF_BATCH_SIZE). Prints each task it works, `tail`
+# when it goes on to the post-task steps, or its final lines.
+worker() { local out B WORKED=0 RUN id
+  out=$(blk "$SIZE" "$@")
   [[ $out == "batch size "* ]] || { echo "$out"; return; }; B=${out#batch size }
   out=$(blk "$BRANCH"); [ -z "$out" ] || { echo "$out"; return; }
   RUN=$(cd "$R" && bash "$SCRIPTS/run-record.sh" run_start ship)
@@ -144,28 +143,28 @@ worker() { local args=$1 rest size=() out B WORKED=0 RUN id
       *) echo "$out"; return ;;
     esac
   done; echo "the batch step failed: $out"; }
-# drive <ship arguments>: worker, router, worker, ... as the driver runs them.
-drive() { local args=$1 out act
+# drive: worker, router, worker, ... as the driver runs them.
+drive() { local out act
   while :; do
-    out=$(worker "$args"); echo "$out"
+    out=$(worker "$@"); echo "$out"
     printf '%s\n' "$out" > "$WORK/envelope.txt"
     [[ $out == *"NEXT_STEP: "* ]] || return
     act=$(cd "$R" && route_next 111 "$WORK/envelope.txt"); echo "route: $act"
-    [[ $act == "DISPATCH ship "* ]] || return; args=${act#DISPATCH ship }
+    [ "$act" = "DISPATCH ship 111" ] || return
   done; }
 
-manifest 5
-OUT=$(drive "111 --batch 2")
+manifest 5; git -C "$R" config stenswf.batchSize 2
+OUT=$(drive)
 assert_eq "worker, router, worker: batches of two, then the post-task steps" "$OUT" "worked T10
 worked T20
 BATCH_DONE T30
-NEXT_STEP: /stenswf:ship 111 --batch 2
-route: DISPATCH ship 111 --batch 2
+NEXT_STEP: /stenswf:ship 111
+route: DISPATCH ship 111
 worked T30
 worked T40
 BATCH_DONE T50
-NEXT_STEP: /stenswf:ship 111 --batch 2
-route: DISPATCH ship 111 --batch 2
+NEXT_STEP: /stenswf:ship 111
+route: DISPATCH ship 111
 worked T50
 tail"
 assert_eq "the post-task steps run once" "$(grep -c '^tail$' <<<"$OUT")" "1"
@@ -180,18 +179,25 @@ assert_eq "the manifest marks every task done" "$(jq -r '[.tasks[] | select(.sta
 LAST_RUN=$(ls -t "$R/.stenswf/_runs" | sed -n 2p)
 assert_match "a worker that hands off closed its run" "$(read_file "$R/.stenswf/_runs/$LAST_RUN/state.md")" "phase: done"
 
+git -C "$R" config --unset stenswf.batchSize
 manifest 12
-OUT=$(worker "111")
-assert_eq "without --batch a worker works ten tasks" "$(grep -c '^worked ' <<<"$OUT")" "10"
-assert_eq "without --batch the hand-off names the default size" "$(tail -2 <<<"$OUT")" "BATCH_DONE T110
-NEXT_STEP: /stenswf:ship 111 --batch 10"
+OUT=$(worker)
+assert_eq "with no batchSize set a worker works ten tasks" "$(grep -c '^worked ' <<<"$OUT")" "10"
+assert_eq "the hand-off is a plain ship command" "$(tail -2 <<<"$OUT")" "BATCH_DONE T110
+NEXT_STEP: /stenswf:ship 111"
+manifest 3
+assert_eq "the session override beats the repository setting" \
+  "$(git -C "$R" config stenswf.batchSize 2; worker STENSWF_BATCH_SIZE=1)" "worked T10
+BATCH_DONE T20
+NEXT_STEP: /stenswf:ship 111"
+git -C "$R" config --unset stenswf.batchSize
 
 # Invalid sizes end BLOCKED before any work.
-for b in 0 -1 abc 2x 010 ""; do
+for b in 0 -1 abc 2x 010; do
   manifest 3
-  OUT=$(worker "111 --batch $b")
-  assert_match "--batch '$b' ends BLOCKED" "$OUT" "BLOCKED: invalid batch size '$b'"
-  assert_eq "--batch '$b' does no work" "$(git -C "$R" log --oneline master..impl/111-batches)" ""
+  OUT=$(worker STENSWF_BATCH_SIZE="$b")
+  assert_match "batchSize '$b' ends BLOCKED" "$OUT" "BLOCKED: stenswf_config: invalid batchSize '$b'"
+  assert_eq "batchSize '$b' does no work" "$(git -C "$R" log --oneline master..impl/111-batches)" ""
 done
 
 # The batch step never takes a failed read or close for the end of the work.
@@ -212,14 +218,14 @@ assert_eq "all tasks done: the post-task steps" "$(blk "$STEP" BATCH=2 RUN="$RUN
 jq '.tasks += [{id: "T25", status: "pending"}]' "$M" > "$M.t" && mv "$M.t" "$M"
 assert_eq "a task the seam reflection adds, at n: handed off" "$(blk "$STEP" BATCH=2 RUN="$RUN" WORKED=2)" \
   "BATCH_DONE T25
-NEXT_STEP: /stenswf:ship 111 --batch 2"
+NEXT_STEP: /stenswf:ship 111"
 
 # A replacement after a crash between a task's commit and its manifest update.
 manifest 4
 git -C "$R" checkout -q impl/111-batches; commit_task T10
 jq --arg s "$(git -C "$R" rev-parse HEAD)" '.tasks[0] |= (.status = "done" | .sha = $s)' "$M" > "$M.t" && mv "$M.t" "$M"
 commit_task T20; T20=$(git -C "$R" rev-parse HEAD)
-OUT=$(worker "111 --batch 2")
+OUT=$(worker STENSWF_BATCH_SIZE=2)
 assert_eq "the replacement takes the committed task as done, then works its own batch" "$OUT" "worked T30
 worked T40
 tail"
@@ -227,7 +233,7 @@ assert_eq "the committed task is not repeated" "$(git -C "$R" log --format=%s ma
 assert_eq "the manifest records the committed task's sha" "$(jq -r '.tasks[1] | "\(.status) \(.sha)"' "$M")" "done $T20"
 manifest 2
 git -C "$R" checkout -q impl/111-batches; commit_task T10; commit_task T10
-assert_match "two commits for one pending task: ambiguous, BLOCKED" "$(worker "111 --batch 2")" "BLOCKED: "
+assert_match "two commits for one pending task: ambiguous, BLOCKED" "$(worker STENSWF_BATCH_SIZE=2)" "BLOCKED: "
 assert_eq "the ambiguous task is not repeated" "$(git -C "$R" log --format=%s master..impl/111-batches | grep -c 'task T10')" "2"
 # A blocked task with a commit (TASK_BLOCKER "Committed: YES") is worked again, never taken as done.
 manifest 2; RUN=$(cd "$R" && bash "$SCRIPTS/run-record.sh" run_start ship)

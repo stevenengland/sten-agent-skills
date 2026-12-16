@@ -27,7 +27,6 @@ Scripts: <PLUGIN>/scripts
 READ AND FOLLOW: <PLUGIN>/skills/<skill>/SKILL.md with $ARGUMENTS=<args>
 SKILLS TO LOAD: <PLUGIN>/skills/tdd/SKILL.md, <PLUGIN>/skills/brevity/SKILL.md
 Model policy: <owner entries>
-Batch: <n>
 ```
 
 `Model policy:` is optional: the owner's tier choices, resolved into entries
@@ -37,10 +36,6 @@ your own. Dispatch each worker at its role's resolved tier and announce it.
 `Plan review: required` is optional too. Only the driver (`coordinate
 <issue>`) adds it, to every `plan`, `plan-light` and `prd-to-issues` brief;
 the planner then requests a [plan review](../../references/plan-review.md).
-
-`Batch:` is for `ship` only. For `ship <N> --batch <n>` the brief gives
-`$ARGUMENTS=<N>` and `Batch: <n>`, so the skill and every file it reads get
-the issue alone; for `ship <N>` it has no `Batch:` line.
 
 `SKILLS TO LOAD` adds to the skills the workflow SKILL.md tells the worker to
 load (ship-light's `clean-code` and `lint-escape`), never replaces them: list

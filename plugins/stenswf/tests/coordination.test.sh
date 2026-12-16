@@ -242,9 +242,10 @@ has "driver decision record" "$(read_file "$DADR")" "## Decision" "derived" "NEX
 
 # --- ship's batches (#111): the envelope, and ship-light unchanged (AC5) ------
 has "NEXT_STEP section" "$(between '^## NEXT_STEP' "$COORD" '^## ')" "\`BATCH_DONE\`"
-for t in --batch BATCH_DONE; do
-  assert_nomatch "ship-light is unchanged: no $t" "$(read_file "$SK/ship-light/SKILL.md")" "$t"
-done
+assert_nomatch "ship-light is unchanged: no BATCH_DONE" "$(read_file "$SK/ship-light/SKILL.md")" "BATCH_DONE"
+# The size is the batchSize setting; no --batch flag (owner decision on #117).
+assert_eq "no file under plugins/stenswf names a --batch flag" \
+  "$(grep -rlF -e '--batch' "$ROOT" | grep -vxF "$HERE/coordination.test.sh")" ""
 
 # --- live-run findings older than PR #85 -------------------------------------
 # The placeholder check: usage text in code is literal, template text is not.

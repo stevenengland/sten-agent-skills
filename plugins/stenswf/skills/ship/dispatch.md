@@ -223,7 +223,7 @@ while :; do
   if [ "$WORKED" -ge "$BATCH" ]; then
     bash ../../scripts/run-record.sh run_close "$RUN" >/dev/null \
       || { echo "BLOCKED: run_close refused run $RUN"; exit 1; }
-    printf 'BATCH_DONE %s\nNEXT_STEP: /stenswf:ship %s --batch %s\n' "$NEXT" "$ARGUMENTS" "$BATCH"; exit 0
+    printf 'BATCH_DONE %s\nNEXT_STEP: /stenswf:ship %s\n' "$NEXT" "$ARGUMENTS"; exit 0
   fi
   # A worker that died between a task's commit and its manifest update left
   # a pending task with a commit: take it as done rather than repeat it. A

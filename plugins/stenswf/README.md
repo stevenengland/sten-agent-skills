@@ -765,6 +765,7 @@ Read them with `stenswf_config <key>` from [scripts/config.sh](scripts/config.sh
 | `baseRef` | any ref ([Base ref](references/coordination.md#base-ref)) | unset (read the working tree) | `STENSWF_BASE_REF` |
 | `prScope` | `slice`, `prd` | `slice` | `STENSWF_PR_SCOPE` |
 | `tiers` | `role=class/effort` entries ([Overrides](references/subagent-tiers.md#overrides)) | unset (starting points) | `STENSWF_TIERS` |
+| `batchSize` | a positive whole number: the most tasks one coordinated `ship` worker works ([batches](skills/ship/dispatch.md#batches)) | `10` | `STENSWF_BATCH_SIZE` |
 
 The publishing and `idLabels` keys apply in
 [scripts/publish-decisions.sh](scripts/publish-decisions.sh).
