@@ -217,10 +217,12 @@ has "coordinate Brief defines the plan-review line" "$(between '^## Brief' "$CO"
   "\`Plan review: required\` is optional too. Only the driver" "\`plan\`, \`plan-light\` and \`prd-to-issues\` brief"
 has "the driver's DISPATCH step carries the plan-review line" "$(between '^   - `DISPATCH <skill> <args>`' "$CO" '^   - `DISPATCH review-loop')" \
   "for \`plan\`, \`plan-light\` and \`prd-to-issues\` with [\`Plan review: required\`](#brief)"
-# A coordinated ship never waits for the merge: the coordinator owns the hand-back.
+# A coordinated ship never waits for the merge: the coordinator owns the
+# hand-back. The rule lives in pr-ci-merge.md; ship and post-dispatch link it.
+in_file "$ROOT/references/pr-ci-merge.md" "A [coordinated](coordination.md) run never waits, in either PR scope"
+in_file "$SK/ship/post-dispatch.md" "(no wait in a [coordinated](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only) run)"
 has "ship's coordinated line" "$(awk '/^[*][*]Coordinated:[*][*]/ { on = 1 } on && /^$/ { exit } on' "$SK/ship/SKILL.md")" \
-  "never waits for the merge" "[merge wait](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only)" "\`prd_waits\`" \
-  "ends \`PR_OPENED <pr-url>\`, then \`NEXT_STEP: /stenswf:review-loop <pr-url>\`"
+  "never waits for the merge" "[merge wait](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only)"
 assert_eq "the driver path holds no merge command" "$(grep -nE 'gh pr merge|git merge|merge[.]sh' "$CO" "$ROUTE" "$ROOT/scripts/route.sh")" ""
 # Without an argument the brief-and-answer role is as before.
 has "coordinate brief" "$(between '^## Brief' "$CO" '^## ')" "You are running coordinated per <PLUGIN>/references/coordination.md." \

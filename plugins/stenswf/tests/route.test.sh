@@ -244,20 +244,20 @@ assert_eq "ROUTE_HEAVY on an unresolved HITL slice: blocked, for the owner" \
   "$(route_next 121 "$(env_file "ROUTE_HEAVY: HITL slice unresolved and run is unattended — re-run /stenswf:plan-light attended to resolve, or route heavy")")" \
   "HANDBACK blocked $U/121 — HITL slice #121 unresolved: resolve its judgment calls with /stenswf:plan-light 121"
 issue 110 "slice — AFK" true 107
-assert_eq "BLOCKED by a slice on this run's route: that slice's next step" \
+WHY="retry /stenswf:coordinate 108 once #110 is closed as completed (or, with prScope=prd, closed by the PRD's open PR)"
+assert_eq "PRD scope, BLOCKED by a slice of the same PRD: that slice's next step" \
   "$(route_next 108 "$(env_file "BLOCKED: blocked by #110 — re-run /stenswf:plan-light 108 once it is met")")" \
   "DISPATCH plan-light 110"
 # In slice scope a blocker is met only once closed as completed (its own PR
 # merged), which no step of the run can do: hand back at once, naming it,
 # so no blocker PR is opened and left unreviewed.
-B110="blocked by #110 — re-run /stenswf:plan-light 108 once it is met"
 assert_eq "slice scope, BLOCKED by a slice on the route: blocked, naming what must happen first" \
-  "$(STENSWF_PR_SCOPE=slice route_next 108 "$(env_file "BLOCKED: $B110")")" \
-  "HANDBACK blocked $U/108 — $B110; with STENSWF_PR_SCOPE=slice, #110 is met only once it is closed as completed (its PR merged)"
+  "$(STENSWF_PR_SCOPE=slice route_next 108 "$(env_file "BLOCKED: blocked by #110 — re-run /stenswf:plan-light 108 once it is met")")" \
+  "HANDBACK blocked $U/108 — blocked by #110: $WHY"
 issue 108 "slice — AFK" true 107 "blocked_by: 110"
 assert_eq "slice scope, entry on a slice whose blocker is open: blocked the same way, nothing dispatched" \
   "$(STENSWF_PR_SCOPE=slice route_next 108)" \
-  "HANDBACK blocked $U/108 — blocked by #110; with STENSWF_PR_SCOPE=slice, #110 is met only once it is closed as completed (its PR merged)"
+  "HANDBACK blocked $U/108 — blocked by #110: $WHY"
 issue 108 "slice — AFK" true 107
 # The driven slice stays the goal across its blocker, with no state of its
 # own: its PRD's route (in PRD scope) retries it once the blocker has pushed,
@@ -287,10 +287,10 @@ rm -rf .stenswf/110 .stenswf/108; issue 108 "slice — AFK" true 107; set_issue 
 issue 210 "slice — AFK" true 200
 assert_eq "BLOCKED by an issue off the route: blocked, with the reason" \
   "$(route_next 108 "$(env_file "BLOCKED: blocked by #210 — re-run /stenswf:plan-light 108 once it is met")")" \
-  "HANDBACK blocked $U/108 — blocked by #210 — re-run /stenswf:plan-light 108 once it is met"
-assert_eq "BLOCKED by an issue gh cannot read: blocked, with the reason" \
+  "HANDBACK blocked $U/108 — blocked by #210: retry /stenswf:coordinate 108 once #210 is closed as completed (or, with prScope=prd, closed by the PRD's open PR)"
+assert_eq "BLOCKED by an issue gh cannot read: the same hand-back" \
   "$(route_next 108 "$(env_file "BLOCKED: blocked by #998 — re-run once it is met")" 2>/dev/null)" \
-  "HANDBACK blocked $U/108 — blocked by #998 — re-run once it is met"
+  "HANDBACK blocked $U/108 — blocked by #998: retry /stenswf:coordinate 108 once #998 is closed as completed (or, with prScope=prd, closed by the PRD's open PR)"
 assert_eq "any other BLOCKED: blocked, with its reason" \
   "$(route_next 108 "$(env_file "BLOCKED: could not resolve default branch")")" \
   "HANDBACK blocked $U/108 — could not resolve default branch"
@@ -485,6 +485,24 @@ assert_eq "plan-light: invalid HITL front-matter ends BLOCKED" \
 assert_match "plan-light: a failed artifact write ends BLOCKED" \
   "$(tr -s '[:space:]' ' ' < "$PL")" \
   'Print `BLOCKED: plan-light artifact write failed — <which files>`'
+
+# --- a heavy re-route reaches review without a merge wait ---------------------------
+# ROUTE_HEAVY → plan → ship, each step's documented coordinated end replayed;
+# ship's merge-wait block runs coordinated (a run ID set) and standalone.
+WAIT_BLOCK=$(fenced_bash '## Merge wait (`WAIT_FOR_MERGE=yes` only)' "$ROOT/references/pr-ci-merge.md")
+assert_match "the merge-wait block is found" "$WAIT_BLOCK" "WAIT_FOR_MERGE=no"
+mw() { (prd_waits() { return 0; }; WAIT_FOR_MERGE=yes T='{"prd":107}' RUN=$1; eval "$WAIT_BLOCK"; echo "$WAIT_FOR_MERGE"); }
+assert_eq "coordinated ship skips the merge wait, also for the slice that closes the PRD" "$(mw ship-20261216T000000Z)" no
+assert_eq "standalone ship still waits for the slice that closes the PRD" "$(mw "")" yes
+step=$(route_next 108 "$(env_file "ROUTE_HEAVY: scope >6 tasks — needs heavy plan")")
+assert_eq "re-route step 1: ROUTE_HEAVY dispatches plan" "$step" "DISPATCH plan 108"
+END=$(tr -s '[:space:]' ' ' < "$ROOT/skills/plan/SKILL.md" | grep -oE '`NEXT_STEP: /stenswf:ship [$]ARGUMENTS`' | tr -d '`')
+step=$(replay 108 "${END//\$ARGUMENTS/108}")
+assert_eq "re-route step 2: plan's coordinated end dispatches ship" "$step" "DISPATCH ship 108"
+SHIPEND=$(awk '/^[*][*]Coordinated:[*][*]/ { on = 1 } on && /^$/ { exit } on' "$ROOT/skills/ship/SKILL.md" | tr -s '[:space:]' ' ')
+assert_match "ship's coordinated end is PR_OPENED, then review" "$SHIPEND" 'ends `PR_OPENED <pr-url>`, then `NEXT_STEP: /stenswf:review-loop <pr-url>`'
+step=$(replay 108 "$(printf 'PR_OPENED %s\nNEXT_STEP: /stenswf:review-loop %s' "$PR" "$PR")")
+assert_eq "re-route step 3: ship's end reaches the review pair, no MERGED" "$step" "DISPATCH review-loop+apply-loop $PR"
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

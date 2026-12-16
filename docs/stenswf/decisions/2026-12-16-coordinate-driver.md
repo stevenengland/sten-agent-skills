@@ -21,10 +21,7 @@ and deriving makes entry, resume and the owner's manual edits one case, not
 three. The run record holds only what cannot be derived.
 
 **Why `NEXT_STEP` stays authoritative.** Each skill knows its successor and
-says so in `NEXT_STEP`; the driver dispatches it as it is. The one hold is
-review: a blocker routed first names `review-loop` when it pushes, and the
-driver retries the slice it drives before any review, as the coordinator
-already held the loops until the last slice had pushed. The module knows only what no single skill can see: the
+says so in `NEXT_STEP`; the driver dispatches it as it is. The module knows only what no single skill can see: the
 `review-loop` / `apply-loop` pair, what each terminal line means, and where
 an issue enters. Its edge table is checked against every `NEXT_STEP` line in
 the skills, so an edge cannot drift silently. This follows #50's "following
@@ -61,9 +58,13 @@ shipper names a successor only after `PR_OPENED`.
   plan and slicing before shipping.
 - **Review rubric.** Every code review asks whether the solution is sound and
   strategic, and whether each ADR is worth having.
-- **First scope (PR #116 review).** The first driver runs one fresh lite
-  slice, attended. In `final-only` the writer's own check outcome must be
-  green too; `skip` hands back saying CI was not checked.
+- **First scope (PR #116 reviews).** The first driver runs one fresh lite
+  slice, attended. A slice blocked by another hands back; routing the
+  blocker first moves to #110, with PRD scope and planning order, because in
+  slice scope a pushed blocker is not met until it merges. A coordinated
+  `ship` never waits for the merge, so a re-route still reaches review. In
+  `final-only` the writer's own check outcome must be green too; `skip`
+  hands back saying CI was not checked.
 - **`slice-e2e` is removed**, with no alias, in a later slice (#114). The driver started unattended on
   a slice replaces it, and also runs the review loops.
 

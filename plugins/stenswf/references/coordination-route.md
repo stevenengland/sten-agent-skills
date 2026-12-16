@@ -88,7 +88,7 @@ edge table; a test fails when it contradicts a skill's `NEXT_STEP` line.
 | `LOOP_CAPPED <pr-url> <sha>` | `HANDBACK capped <pr-url>` |
 | `CI_BLOCKER <pr-url>` | `HANDBACK blocked <pr-url>` |
 | `ROUTE_HEAVY: <reason>` | `DISPATCH plan <N>` after the [re-route](#re-route) confirmation; an unresolved HITL slice, or a HITL status that cannot be read or validated, gives `HANDBACK blocked` |
-| `BLOCKED: blocked by #<n>` | #n's entry action when #n is a slice of the same PRD and can start, else `HANDBACK blocked`. Once #n has pushed, its shipper's review is held and the blocked slice retried ([A PRD's slices](#a-prds-slices)). In slice scope #n is met only once closed as completed, so `HANDBACK blocked` at once, naming that |
+| `BLOCKED: blocked by #<n>` | In PRD scope, #n's entry action when #n is a slice of the same PRD and can start; once #n has pushed, its shipper's review is held and the blocked slice retried ([A PRD's slices](#a-prds-slices)). Otherwise, and always in slice scope (#n is met only once closed as completed), `HANDBACK blocked`, naming #n and what must happen before the slice is retried |
 | `BLOCKED: <reason>` | `HANDBACK blocked`, with the reason |
 | `PARKED: <decision>` | `HANDBACK parked`, with the decision |
 | Anything else (`ABORT_NOT_SLICE`, a bare `READY`, no line) | `HANDBACK stopped`, quoting it |

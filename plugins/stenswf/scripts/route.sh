@@ -121,7 +121,7 @@ _route_slice() {
   b=$(grep -vxF -- "$n" <<<"$unmet" | head -1)
   if [ -n "$b" ]; then
     if [ -n "$prd" ] && [ "$(_route_scope)" = prd ]; then _route_prd "$prd"
-    else _route_blocker "$n" "blocked by #$b"; fi
+    else _route_blocker "$n" "$b"; fi
   elif [ "$hitl" = open ] && [ "$plans" = none ]; then
     _route_hitl_open "$n"
   else
@@ -272,7 +272,7 @@ _route_terminal() {
     "LOOP_CAPPED "*) read -r _ url _ <<<"$last"; printf 'HANDBACK capped %s\n' "$url" ;;
     "CI_BLOCKER "*)  read -r _ url _ <<<"$last"; printf 'HANDBACK blocked %s\n' "$url" ;;
     "ROUTE_HEAVY:"*) _route_heavy "$n" ;;
-    "BLOCKED: blocked by #"*) _route_blocker "$n" "${last#BLOCKED: }" ;;
+    "BLOCKED: blocked by #"*) _route_blocker "$n" "${last#BLOCKED: blocked by #}" ;;
     "BLOCKED: "*)    _route_handback blocked "$n" "${last#BLOCKED: }" ;;
     "PARKED: "*)     _route_handback parked "$n" "${last#PARKED: }" ;;
     "ABORT_NOT_SLICE: "*) _route_handback stopped "$n" "$last" ;;
@@ -310,19 +310,16 @@ _route_hitl_open() {
 # BLOCKED: blocked by #<b>. In PRD scope, the blocker's entry action when it
 # is on this run's route and can start: once it has pushed, its shipper's
 # held review routes the PRD again, so the blocked slice is retried before
-# any review. In slice scope the blocker is met only once closed as completed,
-# which no step of the run can do: back to the owner, naming it.
+# any review. Otherwise, and always in slice scope, where the blocker is met
+# only once closed as completed, which no step of the run can do: back to
+# the owner, naming the blocker and what must happen first (blockers_unmet).
+#   _route_blocker <issue> <blocker>[<rest of the reason>]
 _route_blocker() {
-  local n=$1 reason=$2 b action=""
-  b=${reason#blocked by #}; b=${b%%[!0-9]*}
-  if [ "$(_route_scope)" != prd ]; then
-    _route_handback blocked "$n" "$reason${b:+; with STENSWF_PR_SCOPE=$(_route_scope), #$b is met only once it is closed as completed (its PR merged)}"
-    return 0
-  fi
-  [ -n "$b" ] && _route_on_route "$n" "$b" && action=$(_route_entry "$b")
+  local n=$1 b=${2%%[!0-9]*} action=""
+  [ "$(_route_scope)" = prd ] && [ -n "$b" ] && _route_on_route "$n" "$b" && action=$(_route_entry "$b")
   case $action in
     "DISPATCH "*) printf '%s\n' "$action" ;;
-    *) _route_handback blocked "$n" "$reason" ;;
+    *) _route_handback blocked "$n" "blocked by #$b: retry /stenswf:coordinate $n once #$b is closed as completed (or, with prScope=prd, closed by the PRD's open PR)" ;;
   esac
 }
 
