@@ -7,7 +7,10 @@
 #                          print the one action that comes next for <issue>:
 #                          DISPATCH <skill> <args>[ & <skill> <args>]...,
 #                          WAIT <what> or HANDBACK <kind> <url> [— <reason>]
-#   route_prd <issue>      print the PRD a slice belongs to, or nothing
+#   route_issues <issue>   print the issues a driver run on <issue> records: the
+#                          issue, its PRD and the PRD's slices, as far as read
+#   route_run <issue>      print the open driver run that names <issue> or its
+#                          PRD, or nothing; exit 1 when a run cannot be read
 #   route_edges            print the edge table, one `<from> <to>` per line
 #
 # Route state is derived, never stored: every call reads GitHub (through `gh`)
@@ -35,9 +38,22 @@ ship               review-loop
 ship               ship
 '
 
-# The PRD (or bug brief) a slice belongs to, its prd_ref; nothing for any
-# other issue. The driver records it with the slice.
-route_prd() { _route_parent "${1:?usage: route_prd <issue>}" 2>/dev/null || true; }
+# The driver records these issues, so a restart on any of them finds its run.
+route_issues() {
+  local n=${1:?usage: route_issues <issue>} p
+  p=$(_route_parent "$n" 2>/dev/null) || p=""
+  { printf '%s\n' "$n" $p; _route_slices "${p:-$n}" 2>/dev/null; } | awk '!seen[$0]++'
+}
+
+# A slice created after the run's last record is found through its PRD. An
+# issue that cannot be read has no PRD here: its route stops on it.
+route_run() {
+  local n=${1:?usage: route_run <issue>} r p
+  r=$(bash "$ROUTE_HOME/run-record.sh" run_find coordinate "$n") || return 1
+  p=$(_route_parent "$n" 2>/dev/null) || p=""
+  if [ -z "$r" ] && [ -n "$p" ]; then r=$(bash "$ROUTE_HOME/run-record.sh" run_find coordinate "$p") || return 1; fi
+  [ -z "$r" ] || printf '%s\n' "$r"
+}
 
 route_edges() { awk 'NF { print $1, $2 }' <<<"$ROUTE_EDGES"; }
 
@@ -153,8 +169,10 @@ _route_prd() {
     else printf 'DISPATCH prd-to-issues %s\n' "$p"; fi
     return 0
   fi
-  if [ -z "$url" ] && [ -n "$(bash "$ROUTE_HOME/run-record.sh" run_find prd-to-issues "$p")" ]; then
-    printf 'DISPATCH prd-to-issues %s\n' "$p"; return 0
+  if [ -z "$url" ]; then
+    b=$(bash "$ROUTE_HOME/run-record.sh" run_find prd-to-issues "$p") \
+      || { _route_handback blocked "$p" "cannot read the slicing runs of #$p"; return 0; }
+    [ -z "$b" ] || { printf 'DISPATCH prd-to-issues %s\n' "$p"; return 0; }
   fi
   if [ "$(_route_scope)" != prd ] && [ "$(wc -l <<<"$slices")" -gt 1 ]; then
     _route_handback stopped "$p" "#$p has several slices and STENSWF_PR_SCOPE is $(_route_scope); the driver ships a PRD in one PR"
@@ -307,7 +325,8 @@ _route_terminal() {
   case $last in
     "NEXT_STEP: /stenswf:"*)
       read -r skill args <<<"${last#NEXT_STEP: /stenswf:}"
-      if [ "$skill" != review-loop ]; then _route_dispatch "$skill" "$args"
+      if [ "$skill" = plan ] || [ "$skill" = plan-light ]; then _route_planner "$skill" "$args"
+      elif [ "$skill" != review-loop ]; then _route_dispatch "$skill" "$args"
       elif prd=$(_route_held "$n"); then _route_prd "$prd" "$args"
       elif [ $? -eq 2 ]; then _route_handback blocked "$n" "cannot read #$n to tell whether its PRD has slices left before review"
       else _route_dispatch "$skill" "$args"; fi ;;
@@ -323,6 +342,15 @@ _route_terminal() {
     "ABORT_NOT_SLICE: "*) _route_handback stopped "$n" "$last" ;;
     *)               _route_handback stopped "$n" "no route for the terminal line: ${last:-(none)}" ;;
   esac
+}
+
+# A planner named at the end of slicing or triage: the slice's PRD's route,
+# as fresh entry gives it, so slices with no blocker plan together. A slice
+# with no PRD: the planner as named.
+_route_planner() {
+  local s=${2%% *} prd
+  prd=$(_route_parent "$s") || { _route_handback blocked "$s" "cannot read #$s to find its PRD"; return 0; }
+  if [ -n "$prd" ]; then _route_prd "$prd"; else _route_dispatch "$1" "$2"; fi
 }
 
 # In PRD scope a slice's shipper names the loop pair on the PRD's PR; the

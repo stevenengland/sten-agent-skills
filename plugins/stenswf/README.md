@@ -738,15 +738,10 @@ demand; tiers:
 [decision-escalation](references/decision-escalation.md#checkpoint-tiers-coordinated-runs);
 rationale: [decision record](../../docs/stenswf/decisions/2026-12-13-coordinated-runs.md).
 
-With an issue argument, `/stenswf:coordinate N` drives the issue, attended:
-the owner is at hand for human-tier questions. N may be a raw request, a
-PRD, a bug brief, a slice at any step, or an issue whose PRD's PR is open;
-the same command after an interruption resumes the run. It dispatches each
-step [scripts/route.sh](scripts/route.sh) names, ships a PRD's slices into
-one PR, answers the workers, waits for the checks on the converged head and
-hands back a PR ready to merge. It never merges. A wayfinder issue, a slice
-with both a lite and a heavy plan, or any other unknown shape stops with a
-reason. Rules:
+With an issue argument, `/stenswf:coordinate N` drives N, attended, to a PR
+ready to merge; it never merges. N may be a raw request, a PRD, a bug brief
+or a slice at any step: a PRD's slices ship into one PR. After an
+interruption, the same command on any issue of the run resumes it. Rules:
 [references/coordination-route.md](references/coordination-route.md);
 rationale: [decision record](../../docs/stenswf/decisions/2026-12-16-coordinate-driver.md).
 
