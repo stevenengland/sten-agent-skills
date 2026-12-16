@@ -165,7 +165,7 @@ for s in redundant-pass-through single-implementation-domain-port coupling-behin
   assert_file "$s has expected verdicts" "$RS/$s/expected.md"
   assert_eq "$s's diff applies to its before tree" "$(scenario_applies "$RS/$s")" "yes"
 done
-for s in unreachable-internal-edge-case reachable-pagination-gap env-blocked-eventual-consistency; do
+for s in unreachable-internal-edge-case reachable-pagination-gap env-blocked-eventual-consistency adr-worth-having; do
   assert_eq "$s builds from the shared baseline" "$(cat "$RS/$s/baseline" 2>/dev/null)" "orders-api"
   assert_file "$s has expected verdicts" "$RS/$s/expected.md"
   assert_file "$s has its issue body" "$RS/$s/issue.md"

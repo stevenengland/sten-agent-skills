@@ -418,9 +418,8 @@ back:
 
 If the answer changes the plan, revise.
 
-**[Coordinated](../../references/coordination.md):** then request the
-`plan-review` item and apply its findings per
-[plan-review.md](../../references/plan-review.md).
+**Plan review.** When the brief carries `Plan review: required`, request
+it and act on it per [plan-review.md](../../references/plan-review.md).
 
 Only then print the final line.
 

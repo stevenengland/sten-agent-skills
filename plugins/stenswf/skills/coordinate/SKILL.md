@@ -32,6 +32,10 @@ Model policy: <owner entries>
 per [Overrides](../../references/subagent-tiers.md#overrides); add none of
 your own. Dispatch each worker at its role's resolved tier and announce it.
 
+`Plan review: required` is optional too. Only the driver (`coordinate
+<issue>`) adds it, to every `plan`, `plan-light` and `prd-to-issues` brief;
+the planner then requests a [plan review](../../references/plan-review.md).
+
 `SKILLS TO LOAD` adds to the skills the workflow SKILL.md tells the worker to
 load (ship-light's `clean-code` and `lint-escape`), never replaces them: list
 those too, in the same path form.

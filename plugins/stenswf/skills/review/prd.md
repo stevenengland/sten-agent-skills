@@ -177,7 +177,7 @@ Logging, observability, rollback, config, failure modes.
 
 Ask the [review rubric](../../references/review-proof.md#review-rubric) of
 the delivered diff. Its findings join the axis they bear on, proven like
-any other; its notes go in `<rubric>`.
+any other; a note goes in `<rubric-note>`.
 
 ### Hunk-level reads
 
@@ -218,7 +218,7 @@ Write `.stenswf/$ARGUMENTS/review/prd-review.xml`:
 
 <unverified needs="<X>">Unverified (environment): <claim> — needs <X></unverified>
 
-<rubric>Sound: <one line per rubric question that raised nothing></rubric>
+<rubric-note>optional: at most one short note, with its evidence</rubric-note>
 
 <counts>critical: 0 | high: 2 | medium: 3 | low: 1</counts>
 </prd-review>
@@ -228,8 +228,8 @@ Every `<finding>` carries `class` (`behaviour`, `security`, `ops`, `spec`,
 `maintainability` or `docs`) and one `<proof>` per its class.
 `severity="low"` is allowed only with `class="docs"`. `<unverified>`
 elements are not findings: no `id`, no `severity`, not counted in
-`<counts>`; omit them when every proof ran. Nor is `<rubric>`: omit it
-when every rubric question raised a finding.
+`<counts>`; omit them when every proof ran. Nor is `<rubric-note>`, which is
+optional.
 
 Deduped thermo and deepening survivors (from the Axis-3 passes) are emitted as ordinary
 `<finding id="F<n>" severity="high|medium" class="maintainability">` elements **inside

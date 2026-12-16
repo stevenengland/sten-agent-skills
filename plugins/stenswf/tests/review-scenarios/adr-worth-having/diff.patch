@@ -1,0 +1,38 @@
+diff --git a/docs/adr/0001-default-port.md b/docs/adr/0001-default-port.md
+new file mode 100644
+index 0000000..7515969
+--- /dev/null
++++ b/docs/adr/0001-default-port.md
+@@ -0,0 +1,5 @@
++# 1. Default port
++
++Status: accepted
++
++The server listens on 127.0.0.1, on port 8080 unless `--port` is given.
+diff --git a/docs/adr/0002-standard-library-only.md b/docs/adr/0002-standard-library-only.md
+new file mode 100644
+index 0000000..18d8dcc
+--- /dev/null
++++ b/docs/adr/0002-standard-library-only.md
+@@ -0,0 +1,21 @@
++# 2. Standard library only
++
++Status: accepted
++
++## Context
++
++The API runs on hosts with no access to a package index, so nothing can be
++installed at deploy time.
++
++## Options
++
++- A web framework (Flask, FastAPI): routing, validation and JSON handling
++  for free, but every host would need a vendored wheel per Python version.
++- The standard library's `http.server`: nothing to install; routing and
++  validation are written by hand.
++
++## Decision
++
++Standard library only. Deployment stays a copy of the source tree; the cost
++is the hand-written routing in `app/server.py`, which stays small while the
++API has four endpoints. Revisit if it grows past about ten.

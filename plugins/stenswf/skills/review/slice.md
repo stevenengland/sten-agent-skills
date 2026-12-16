@@ -182,8 +182,8 @@ Severity: implementation-coupled tests → **Medium** by default,
 ### Review rubric
 
 Ask the [review rubric](../../references/review-proof.md#review-rubric) of
-the diff. Its findings are proven below like any other; its notes go under
-`## Rubric notes (not counted)`.
+the diff. Its findings are proven below like any other; a note goes under
+`## Rubric note (not counted)`.
 
 ### Thermo subagent pass (aggressive maintainability)
 
@@ -231,8 +231,7 @@ by the environment after the
 - **Critical** — data loss, security breach, or crash on happy path.
 - **High** — incorrect behavior, runtime bug, or plan deviation.
 - **Medium** — maintainability, clarity, coverage gap with real cost.
-- **Low** — `docs` class only: an inaccuracy in prose (docs, READMEs, code
-  comments, help text, agent instructions). Any other Low is dropped.
+- **Low** — `docs` class only, proven per [its row](../../references/review-proof.md#what-the-proof-holds). Any other Low is dropped.
 
 Critical enters as `high`. Thermo and deepening findings are maintainability
 only (no Critical, no Low); they enter as ordinary suggestions at their mapped
@@ -285,9 +284,8 @@ Summary: N high | M medium | K low
 <!-- omit when every proof ran -->
 - Unverified (environment): <claim> — needs <X>
 
-## Rubric notes (not counted)
-<!-- omit when every rubric question raised a finding -->
-- Sound: <one line>
+## Rubric note (not counted)
+<!-- optional: at most one short note, with its evidence -->
 
 <!-- reviewed-at: <HEAD-SHA> diff-sha256: <staged-diff-sha256> -->
 ```

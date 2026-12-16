@@ -192,32 +192,53 @@ has "plan-light no-placeholder check" "$(between '^- [[] []] [*][*]No placeholde
   "usage argument inside a code span or fence is literal" "\`stenswf_config <key>\`" \
   "every \`<...>\` from the [artifacts.md](artifacts.md) template stays a placeholder" "\`<type>(<scope>)\`"
 
-# --- plan review: one request item in each planner's self-review, coordinated
-# runs only (#109). Attended and unattended runs emit none: the site is the
-# coordinated line, and plan-review.md is linked nowhere else in the planner.
+# --- plan review (#109): driver runs only, gated on the brief line the driver
+# adds; a failed review blocks the handoff; owner questions come before any
+# edit; a reviewer-changed slice set goes back for approval.
 PR_REF="$ROOT/references/plan-review.md"
 assert_file "the plan-review prompt exists" "$PR_REF"
-in_file "$PR_REF" "(coordination.md#subagent_request)" "(coordination-dispatch.md)" \
-  "\`name: plan-review\`" "\`read_only: true\`" "\`role: plan-review\`" "\`tier: strong/medium\`" \
-  "(review-proof.md#review-rubric)" "(decision-escalation.md#checkpoint-tiers-coordinated-runs)" \
-  "\`Kind: decision\`, \`Tier: human\`" "<dir>/plan-review.prompt.md" "<dir>/plan-review.out.md" \
-  "PLAN_REVIEW: <n> findings" "Plan review: failed"
-has "plan-review: never edits, runs no tests" "$(between '^```$' "$PR_REF" '^```$')" \
-  "You MUST NOT edit any file" "Do not run tests"
+in_file "$PR_REF" "\`name: plan-review\`" "\`read_only: true\`" "\`role: plan-review\`" "\`tier: strong/medium\`" \
+  "(coordination-dispatch.md)" "(../skills/coordinate/SKILL.md#brief)" "\`Plan review: required\`"
+has "only the driver's brief carries the gate line" "$(between '^## Brief' "$SK/coordinate/SKILL.md" '^## ')" \
+  "\`Plan review: required\`" "(../../references/plan-review.md)"
+assert_eq "no other skill adds the gate line to a brief" \
+  "$(grep -rlF 'Plan review: required' "$SK" | grep -vE '/(coordinate|plan|plan-light|prd-to-issues)/SKILL[.]md$')" ""
+# line <file> <fixed string>: the first line number holding it, else 0.
+line() { local n; n=$(grep -nF -- "$2" "$1" | head -1 | cut -d: -f1); echo "${n:-0}"; }
+before() { [ "$2" -gt 0 ] && [ "$3" -gt 0 ] && [ "$2" -lt "$3" ] && ok "$1" || fail "$1 ($2 < $3)"; }
+while IFS='|' read -r f handoff; do
+  F="$SK/$f/SKILL.md"
+  site=$(awk -v RS= 'index($0, "(../../references/plan-review.md)")' "$F")
+  assert_eq "$f: one plan-review site" "$(grep -cF 'plan-review.md' "$F")" "1"
+  assert_match "$f: the site is gated on the brief line" "$site" "\`Plan review: required\`"
+  assert_nomatch "$f: the site is not gated on the coordinated mode" "$site" "[Coordinated]"
+  before "$f: the review runs before the handoff ($handoff)" "$(line "$F" plan-review.md)" "$(line "$F" "$handoff")"
+done <<'EOF'
+plan|NEXT_STEP: /stenswf:ship $ARGUMENTS
+plan-light|NEXT_STEP: /stenswf:ship-light $ARGUMENTS
+prd-to-issues|### 6. Create the issues
+EOF
+P2I="$SK/prd-to-issues/SKILL.md"
+before "prd-to-issues: a reviewer-changed slice set is re-quizzed" \
+  "$(line "$P2I" plan-review.md)" "$(line "$P2I" "re-quiz the user")"
+# A failed or unusable review ends the turn BLOCKED, with no NEXT_STEP.
+FAIL_STEP=$(awk -v RS= 'index($0, "dispatch_output")' "$PR_REF")
+has "a failed review blocks" "$FAIL_STEP" 'dispatch_output "$DIR" plan-review' "BLOCKED: plan review failed"
+assert_nomatch "a failed review names no next step" "$FAIL_STEP" "NEXT_STEP:"
+assert_nomatch "a failed review is not retried by the planner" "$(flat "$FAIL_STEP")" "retry the"
+# Owner questions are asked before the one revision is applied.
+before "a reversal or fork reaches the owner before any edit" "$(line "$PR_REF" '`Tier: human`')" "$(line "$PR_REF" "one revision round")"
+in_file "$PR_REF" "\`Kind: decision\`, \`Tier: human\`" "(decision-escalation.md#checkpoint-tiers-coordinated-runs)"
+# The prompt allows exactly the output write; nothing consumes a count line.
+PROMPT=$(between '^```$' "$PR_REF" '^```$')
+assert_nomatch "the prompt does not forbid its own output write" "$PROMPT" "MUST NOT edit any file"
+assert_match "the prompt allows the output write" "$PROMPT" "output file"
+# A revised decision is re-published at once, with the effect the planners use (PR #115).
+before "a revised decision is re-published after the revision" "$(line "$PR_REF" "one revision round")" \
+  "$(line "$PR_REF" 'run_effect "${RUN:--}" publish_issue')"
+assert_nomatch "no trailing finding count" "$(read_file "$PR_REF")" "PLAN_REVIEW:"
 assert_match "subagent-tiers has the plan-review row" \
   "$(read_file "$ROOT/references/subagent-tiers.md")" "| \`plan-review\` | Plan reviewer | \`strong/medium\` |"
-while IFS='|' read -r f start stop; do
-  body=$(between "$start" "$SK/$f/SKILL.md" "$stop")
-  site=$(awk -v RS= 'index($0, "(../../references/plan-review.md)")' <<<"$body")   # its paragraph
-  assert_match "$f: the plan-review site is coordinated only" "$site" \
-    "**[Coordinated](../../references/coordination.md):**"
-  assert_eq "$f: one plan-review site, in its self-review phase" \
-    "$(grep -cF 'plan-review.md' "$SK/$f/SKILL.md")/$(grep -cF 'plan-review.md' <<<"$body")" "1/1"
-done <<'EOF'
-plan|^## Self-review|^## Feedback
-plan-light|^[*][*]Pre-finalize reflection|^Then tell the user:
-prd-to-issues|^### 5b[.]|^### 6[.]
-EOF
 
 # --- links --------------------------------------------------------------------
 # A close that follows a comment runs only once the comment is on the issue
