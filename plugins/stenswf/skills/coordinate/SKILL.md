@@ -77,12 +77,8 @@ worker's brief adds `Run ID: <run>`.
   blocked by has pushed to that PR, ship one at a time in blocker order, and
   run one review-loop and apply-loop pair after the last has pushed
   ([just in time](../../references/coordination-route.md#a-prds-slices)).
-- **Dead worker** — read its heartbeat and the harness's agent status before
-  declaring it dead, then dispatch a replacement with the same run ID; caps,
-  replacement and reconciling a parked recovery:
-  [coordination-monitor.md](../../references/coordination-monitor.md). The
-  driver checks each running worker with `heartbeat_overdue` and replaces a
-  dead one once ([overdue and dead workers](../../references/coordination-monitor.md#overdue-and-dead-workers)).
+- **Overdue or dead worker** —
+  [overdue and dead workers](../../references/coordination-monitor.md#overdue-and-dead-workers).
 
 ## Single git writer
 

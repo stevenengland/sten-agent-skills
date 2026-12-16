@@ -34,31 +34,40 @@ Caps are the coordinator's policy. Guidance:
 | `gh pr checks --watch` | CI's usual run time plus 15 min |
 | A loop's wait for the other side's next pass | that loop's cadence plus 15 min |
 
-The driver uses this table. While a worker runs, it checks the worker's
-issue against the cap for what the worker waits on:
-
-```bash
-bash ../../scripts/heartbeat.sh heartbeat_overdue <issue> <cap-min>
-```
-
-It prints `<role> <phase> <age-min>` for each beat older than the cap, and
-nothing otherwise.
-
 ## Overdue and dead workers
 
-- **Alive but over its cap** (the harness's agent status): report it to the
-  owner with its overdue line and log it as `tool_failure`. Never kill it;
-  keep waiting.
-- **Dead:** the driver first records the replacement in its own run with
-  `run_restart "$RUN" <worker-run>`. It allows `RR_RESTARTS` (one)
-  replacement per step. When it refuses, a second death at the same step,
-  hand back `HANDBACK blocked <issue-url>` with the worker's last beat and
-  its last envelope, or none.
+While a worker runs, the driver checks that worker's beat alone: its role
+and its run ID (the brief's `Run ID:`, else `run_find <skill> <issue>` once
+the worker has started). An issue holds other beats, an earlier worker's or
+the driver's own; they never count against this worker. The cap is the
+[Caps](#caps) row for what the worker waits on:
 
-## Replacing a dead worker
+```bash
+bash ../../scripts/heartbeat.sh heartbeat_overdue <issue> <role> <run> <cap-min>
+```
 
-Once the harness shows the worker died, dispatch a replacement with the same
-brief plus `Run ID: <run>`. It recovers per
-[coordination-recovery.md](coordination-recovery.md) and accepts the pending
-answer once. A recovery that parks a checkpoint (`parked:`) comes back to you
-for reconciliation: check the external state by hand, then mark it applied.
+It prints `<phase> <age-min>` when that beat is older than the cap, and
+nothing otherwise. Then the harness's agent status decides:
+
+- **Alive:** when the beat is overdue, report it to the owner with its
+  overdue line and log it as `tool_failure`. Never kill it; keep waiting.
+- **Dead:** the steps below, in order.
+
+First record the replacement in the driver's run. It allows `RR_RESTARTS`
+(one) replacement per worker run:
+
+```bash
+bash ../../scripts/run-record.sh run_restart "$RUN" <run>
+```
+
+Then, by its result:
+
+- **Recorded** (it prints `restart:`): dispatch the replacement, the same
+  brief plus `Run ID: <run>`. It recovers per
+  [coordination-recovery.md](coordination-recovery.md) and accepts the
+  pending answer once. A recovery that parks a checkpoint (`parked:`) comes
+  back to the coordinator for reconciliation: check the external state by
+  hand, then mark it applied.
+- **Refused** (exit 1, a second death of that run): dispatch nothing. Hand
+  back `HANDBACK blocked <issue-url>` with the worker's last beat and its
+  last envelope, or none.

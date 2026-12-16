@@ -126,7 +126,7 @@ for f in recovery dispatch triage monitor route; do
   in_file "$ROOT/references/coordination-$f.md" "(coordination.md"
   in_file "$COORD" "(coordination-$f.md)"
 done
-in_file "$SK/coordinate/SKILL.md" "(../../references/coordination-monitor.md)" "Scripts: <PLUGIN>/scripts" \
+in_file "$SK/coordinate/SKILL.md" "(../../references/coordination-monitor.md#" "Scripts: <PLUGIN>/scripts" \
   "READ AND FOLLOW: <PLUGIN>/skills/<skill>/SKILL.md" "SKILLS TO LOAD: <PLUGIN>/skills/tdd/SKILL.md" "Run ID:" "run_start"
 in_file "$COORD" "\`../../scripts\` is the brief's \`Scripts:\` path"
 in_file "$ROOT/references/coordination-dispatch.md" "absolute SKILL.md path" '${TMPDIR:-/tmp}'
@@ -228,7 +228,7 @@ assert_eq "the driver path holds no merge command" "$(grep -nE 'gh pr merge|git 
 has "coordinate brief" "$(between '^## Brief' "$CO" '^## ')" "You are running coordinated per <PLUGIN>/references/coordination.md." \
   "READ AND FOLLOW: <PLUGIN>/skills/<skill>/SKILL.md with \$ARGUMENTS=<args>"
 has "coordinate envelopes" "$(between '^## Envelopes' "$CO" '^## ')" "**\`DECISION_NEEDED\`**" \
-  "**\`SUBAGENT_REQUEST\`**" "**\`NEXT_STEP\`** — dispatch that skill next, or stop." "**Dead worker**"
+  "**\`SUBAGENT_REQUEST\`**" "**\`NEXT_STEP\`** — dispatch that skill next, or stop." "**Overdue or dead worker**"
 in_file "$ROUTE" "(coordination.md" "route_next <issue> [<envelope-file>]" "DISPATCH review-loop+apply-loop <pr-url>" \
   "WAIT checks <pr-url>" "held in PRD scope while a slice of the PRD has not pushed" "ci_snapshot" "Kind: confirm" "Tier: coordinator"
 assert_eq "one hold rule: no goal variable beside the PRD route" "$(grep -rln 'STENSWF_ROUTE_GOAL' "$ROOT" --exclude=coordination.test.sh)" ""
@@ -269,14 +269,45 @@ has "a briefed worker stays coordinated with STENSWF_UNATTENDED set" "$AVAIL" \
   "its coordinator parks for it"
 has "the driver parks a human-tier checkpoint when unattended" "$DRIVER" \
   "(../../references/coordination-route.md#unattended)" "\`STENSWF_UNATTENDED\`"
-in_file "$ROUTE" "## Unattended" "directly or transitively" "a park on the PRD holds back every slice" "HANDBACK parked"
+in_file "$ROUTE" "## Unattended" "HANDBACK parked"   # behavior: tests/route.test.sh
 has "the driver beats as driver" "$DRIVER" 'heartbeat.sh <issue> driver "$RUN" coordinate'
 has "heartbeat roles" "$(between '^## Heartbeat' "$COORD" '^## ')" "\`driver\` (\`coordinate\`"
 MON="$ROOT/references/coordination-monitor.md"
-in_file "$MON" "heartbeat_overdue <issue> <cap-min>" "The driver uses this table" "\`tool_failure\`" "Never kill it" \
-  "run_restart" "RR_RESTARTS" "HANDBACK blocked" "last beat" "envelope"
-has "the dead-worker bullet sends the driver to the monitor rules" "$(between '^## Envelopes' "$CO" '^## ')" \
-  "heartbeat_overdue" "(../../references/coordination-monitor.md#overdue-and-dead-workers)"
+ENVS=$(between '^## Envelopes' "$CO" '^## ')
+has "the dead-worker bullet links the monitor's one rule" "$ENVS" "(../../references/coordination-monitor.md#overdue-and-dead-workers)"
+for t in heartbeat_overdue RR_RESTARTS; do
+  assert_eq "only the monitor reference tells the coordinator to use $t" \
+    "$(grep -rl --include='*.md' "$t" "$ROOT/skills" "$ROOT/references" | grep -vxF "$MON")" ""
+done
+# A simulated wait, replaying the monitor rule's two blocks in this sandbox
+# repo: an earlier planner's stale beat, a live shipper, then two confirmed
+# deaths of the shipper. step <agent-status> takes the rule's steps in order.
+mon_block() { awk -v n="$1" '/^## Overdue and dead workers/ { s = 1; next } s && /^## / { exit }
+  s && $0 == "```bash" { k++; on = (k == n); next } on && $0 == "```" { on = 0 } on' "$MON"; }
+CHECK=$(mon_block 1); RESTART=$(mon_block 2)
+assert_match "the rule's first block checks the worker's beat" "$CHECK" "heartbeat_overdue"
+assert_match "the rule's second block records the replacement" "$RESTART" "run_restart"
+# play <block> <key>=<value>...: the block, its scripts and placeholders filled in.
+play() { local b=${1//..\/..\/scripts/$ROOT/scripts} kv; shift
+  for kv; do b=${b//<${kv%%=*}>/${kv#*=}}; done; bash -c "$b"; }
+ago() { date -u -d "@$(( $(date -u +%s) - $1 * 60 ))" +%FT%TZ 2>/dev/null || date -u -r "$(( $(date -u +%s) - $1 * 60 ))" +%FT%TZ; }
+RR="$ROOT/scripts/run-record.sh"; DRUN=$(bash "$RR" run_start coordinate); SRUN=$(bash "$RR" run_start ship)
+mkdir -p .stenswf/90/heartbeat
+printf '%s plan-20261201T000000Z plan phase4 -\n' "$(ago 45)" > .stenswf/90/heartbeat/planner
+bash "$ROOT/scripts/heartbeat.sh" 90 shipper "$SRUN" ship step-2
+step() { local over
+  over=$(play "$CHECK" issue=90 role=shipper run="$SRUN" cap-min=30)
+  case $1 in
+    alive) if [ -n "$over" ]; then echo "report $over"; else echo wait; fi ;;
+    dead)  if RUN=$DRUN play "$RESTART" run="$SRUN" >/dev/null 2>&1; then echo "dispatch Run ID: $SRUN"; else echo "HANDBACK blocked"; fi ;;
+  esac; }
+assert_eq "an earlier planner's stale beat does not make the live shipper overdue" "$(step alive)" wait
+printf '%s %s ship step-2 -\n' "$(ago 40)" "$SRUN" > .stenswf/90/heartbeat/shipper
+assert_eq "alive past its cap: reported, never replaced" "$(step alive)" "report step-2 40"
+assert_eq "a first confirmed death: the replacement is recorded, then dispatched with the same run ID" \
+  "$(step dead)" "dispatch Run ID: $SRUN"
+assert_eq "a second confirmed death: refused, handed back, nothing dispatched" "$(step dead)" "HANDBACK blocked"
+assert_eq "one replacement recorded in the driver's run" "$(grep -c "^restart: $SRUN\$" ".stenswf/_runs/$DRUN/state.md")" "1"
 
 DADR="$REPO/docs/stenswf/decisions/2026-12-16-coordinate-driver.md"
 assert_file "the driver's decision record exists" "$DADR"
