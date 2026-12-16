@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Coordinated run record. Source it, or run `run-record.sh <function> <args>`.
 # Contract: plugins/stenswf/references/coordination-recovery.md#run-record.
+# Shared: log-issue.sh sources this file for _rr_locked, the day log's lock;
+# keep _rr_locked's name and contract.
 #
 #   run_start <skill>                    print a new run ID, create its record
 #   run_phase <run> [<phase> [<issue>]]  print the phase, or record it (and the issue)
@@ -96,7 +98,7 @@ _rr_edit() {
   V1=${3//$'\n'/\\n} V2=${4//$'\n'/\\n} awk "$2" "$1" > "$1.tmp" && mv "$1.tmp" "$1"
 }
 
-# Run a command holding the record's lock. mkdir is atomic; as with
+# Run a command holding the lock of file $1. mkdir is atomic; as with
 # wayfinder's map lock, a lock older than its TTL (a minute) is a crashed
 # holder's and is taken over. A lock gone by the time it is checked was
 # released: try again at once; only repeated misses mean it cannot be made.

@@ -95,31 +95,15 @@ TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 mkdir -p "$DIR"
 LOG="$DIR/$DATE_UTC.jsonl"
 
-# Portable JSON field escaper (\ -> \\, " -> \", drop control chars).
-# Multi-line input is joined with a literal \n separator BETWEEN lines
-# (no trailing \n on the last line).
-esc() {
-  printf '%s' "$1" | awk '
-    BEGIN { ORS="" }
-    {
-      s = $0
-      gsub(/\\/, "\\\\", s)
-      gsub(/"/, "\\\"", s)
-      gsub(/\t/, "\\t", s)
-      gsub(/\r/, "", s)
-      if (NR > 1) printf "\\n"
-      print s
-    }
-  '
-}
-
-ISSUE="${STENSWF_ISSUE:-null}"
-TRACE=""
-[ -z "${STENSWF_TRACE:-}" ] || TRACE=",\"trace\":\"$(esc "$STENSWF_TRACE")\""
-
 # The whole record first, then one append under the day log's lock, so
-# parallel workers never split or interleave a line.
-REC="{\"ts\":\"$TS\",\"skill\":\"$(esc "${STENSWF_SKILL:-unknown}")\",\"phase\":\"$(esc "${STENSWF_PHASE:-}")\",\"issue\":$ISSUE,\"category\":\"$CATEGORY\",\"summary\":\"$(esc "$SUMMARY")\",\"evidence\":\"$(esc "$EVIDENCE")\"$TRACE}"
+# parallel workers never split or interleave a line. jq escapes every field.
+REC=$(jq -cn --arg ts "$TS" --arg skill "${STENSWF_SKILL:-unknown}" --arg phase "${STENSWF_PHASE:-}" \
+  --arg issue "${STENSWF_ISSUE:-}" --arg category "$CATEGORY" --arg summary "$SUMMARY" \
+  --arg evidence "$EVIDENCE" --arg trace "${STENSWF_TRACE:-}" '
+  {ts: $ts, skill: $skill, phase: $phase,
+   issue: (if $issue == "" then null else ($issue | tonumber? // $issue) end),
+   category: $category, summary: $summary, evidence: $evidence}
+  + (if $trace == "" then {} else {trace: $trace} end)') || exit 1
 append() { printf '%s\n' "$REC" >> "$LOG"; }
 . "$HOME_DIR/run-record.sh"
 _rr_locked "$LOG" append || { echo "log-issue: cannot append to $LOG" >&2; exit 1; }

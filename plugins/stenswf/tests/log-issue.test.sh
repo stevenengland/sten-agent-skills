@@ -62,6 +62,14 @@ assert_eq "without STENSWF_TRACE the entry has no trace field" "$(last | jq 'has
 STENSWF_TRACE= STENSWF_SKILL=ship STENSWF_ISSUE=5 bash "$LOG" tool_failure "empty trace"
 assert_eq "an empty STENSWF_TRACE counts as unset" "$(last | jq 'has("trace")')" "false"
 
+# Any text comes back intact through --trace: an ANSI colour, other control
+# characters, quotes, backslashes, tabs and newlines.
+WILD=$'\e[31mred\e[0m \x01\x7f "q" \\back\\ \ttab\nline two\r'
+trlog wild "$WILD" 9 tool_failure "$WILD" "$WILD"
+assert_eq "--trace returns the summary, evidence and skill as logged" \
+  "$(bash "$LOG" --trace wild | jq -c '[.summary, .evidence, .skill, .issue]')" \
+  "$(jq -cn --arg w "$WILD" '[$w, $w, $w, 9]')"
+
 # Workers log in parallel: every record lands whole, once, under its trace.
 # Long evidence makes a record that is written in pieces easy to split.
 EV=$(printf 'e%.0s' $(seq 1 3000))
