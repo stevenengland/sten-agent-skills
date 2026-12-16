@@ -253,7 +253,7 @@ Abort.
 parse `/tmp/slice-$ARGUMENTS.md` into `AC<n>\t<tag>\t<text>`
 records. The extractor itself hard-errors and logs
 `contract_violation` on any untagged AC — abort with
-`ROUTE_HEAVY: untagged AC — re-run prd-to-issues / triage-issue`
+`BLOCKED: untagged AC — re-run prd-to-issues / triage-issue`
 in that case. Re-evaluate every parsed tag against the classifier
 in
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md#heuristic-ladder).

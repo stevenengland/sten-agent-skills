@@ -42,15 +42,7 @@ Dev-only. Not packaged for end users.
   plan review: gated on the driver's `Plan review: required` brief line, run
   before each planner's handoff, a failure ending `BLOCKED: plan review
   failed`, owner questions before any edit, and a changed slice set re-quizzed.
-- [`route.test.sh`](route.test.sh) — the driver's routing module (`scripts/route.sh`) on real git
-  with a fake `gh`: where any issue enters (a raw request, a PRD, a bug brief, a slice, an open
-  PR) and re-enters, a PRD's slices planned just in time and shipped one at a time, review held
-  until every slice has pushed, the shapes that stop, `NEXT_STEP` dispatched as it is, the loop
-  pair, the checks on the converged head in each CI mode (a head that moves mid-read, malformed
-  output, the writer's deferred checks), every terminal line's action, and the brief's
-  `STENSWF_PR_SCOPE` line. Also replays real worker output (the shared push block, the loops
-  without a PR, ship-light's phase-1 gate) to the hand-back: a tool or environment failure ends
-  `BLOCKED`, never `ROUTE_HEAVY`.
+- [`route.test.sh`](route.test.sh) — the driver's routing (`scripts/route.sh`) on real git with a fake `gh`, from any entry point and on re-entry, plus replays of real worker output to the hand-back.
 - Read-only skills under a coordinator — checked by [`scenarios/coordinated-runs.md`](scenarios/coordinated-runs.md), not a shell test.
 - Full PRD dry runs through every workflow skill, attended and coordinated (#86) — recorded in [`scenarios/full-prd-runs.md`](scenarios/full-prd-runs.md), with the evidence in [`scenarios/full-prd-runs/`](scenarios/full-prd-runs/).
 - [`deliberation.test.sh`](deliberation.test.sh) — behavior tests for the peer

@@ -416,15 +416,7 @@ eq "pr edit applied" "$(gh pr view $PR --json body -q .body)" "$(printf 'Selftes
 
 echo "== route.sh (the driver's routing)"
 . $P/route.sh
-eq "route_next: a slice on the PRD's PR routes its PRD: the next slice's planner" "$(route_next 2)" "DISPATCH plan-light 3"
-printf 'BLOCKED: blocked by #2 — re-run /stenswf:plan-light 3 once it is met\n' > "$T/envelope.txt"
-eq "route_next: a blocker of the same PRD is routed" "$(route_next 3 "$T/envelope.txt")" "DISPATCH plan-light 3"
-printf 'PR_OPENED %s\nNEXT_STEP: /stenswf:review-loop %s\n' "$PR_URL" "$PR_URL" > "$T/envelope.txt"
-eq "route_next: the loop pair waits while a slice is left" "$(route_next 2 "$T/envelope.txt")" "DISPATCH plan-light 3"
-SUBS=$(jq -c '.issues["1"].sub_issues' "$S")
-setst '.issues["1"].sub_issues = [2]'
-eq "route_next: NEXT_STEP review-loop after the last slice dispatches the loop pair" "$(route_next 2 "$T/envelope.txt")" "DISPATCH review-loop+apply-loop $PR_URL"
-setst --argjson s "$SUBS" '.issues["1"].sub_issues = $s'
+eq "route_next: the issue body (a slice on the PRD's PR routes its PRD's next slice)" "$(route_next 2)" "DISPATCH plan-light 3"
 printf 'LOOP_CONVERGED %s %s\n' "$PR_URL" "$H" > "$T/envelope.txt"
 CK=$(jq -c --arg h "$H" '.checks_by_sha[$h]' "$S")
 setst --arg h "$H" '.checks_by_sha[$h] = [{name: "test", required: true, state: "IN_PROGRESS"}]'
@@ -434,7 +426,7 @@ eq "route_next: green checks at the converged head hand back for merge" "$(route
 setst --arg h "$H" '.checks_by_sha[$h] = [{name: "test", required: true, state: "FAILURE"}]'
 eq "route_next: a red check hands back blocked" "$(route_next 2 "$T/envelope.txt")" "HANDBACK blocked $PR_URL — CI red at $H: test"
 setst --arg h "$H" --argjson c "$CK" 'if $c == null then del(.checks_by_sha[$h]) else .checks_by_sha[$h] = $c end'
-eq "route_next: the issue URL in a hand-back" "$(printf 'BLOCKED: could not resolve default branch\n' > "$T/envelope.txt"; route_next 2 "$T/envelope.txt")" \
+eq "route_next: html_url (the issue URL in a hand-back)" "$(printf 'BLOCKED: could not resolve default branch\n' > "$T/envelope.txt"; route_next 2 "$T/envelope.txt")" \
   "HANDBACK blocked https://github.com/test-owner/stenswf-it/issues/2 — could not resolve default branch"
 
 echo "== push moves the head"

@@ -39,9 +39,8 @@ coordinator-tier confirmation.
 
 **Why the driver never merges.** The merge is the owner's. The driver waits
 for the checks on the converged head and hands back a red PR as blocked, so
-the owner is never told a red PR is ready. The checks are read between two
-reads of the head, as `final_checks` reads them, so a newer head's checks
-never count; anything unreadable blocks.
+the owner is never told a red PR is ready, nor told a PR is ready on checks
+that belong to another head or could not be read.
 
 **Why `CI_BLOCKER` ends a shipper's turn.** It means the CI budget is spent.
 Naming `review-loop` after it would start both loops on a red PR, so the
@@ -65,7 +64,7 @@ shipper names a successor only after `PR_OPENED`.
 - **First scope (PR #116 review).** The first driver runs one fresh lite
   slice, attended. In `final-only` the writer's own check outcome must be
   green too; `skip` hands back saying CI was not checked.
-- **`slice-e2e` is removed**, with no alias. The driver started unattended on
+- **`slice-e2e` is removed**, with no alias, in a later slice (#114). The driver started unattended on
   a slice replaces it, and also runs the review loops.
 
 ## Rejected alternatives
