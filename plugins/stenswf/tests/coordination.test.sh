@@ -192,6 +192,33 @@ has "plan-light no-placeholder check" "$(between '^- [[] []] [*][*]No placeholde
   "usage argument inside a code span or fence is literal" "\`stenswf_config <key>\`" \
   "every \`<...>\` from the [artifacts.md](artifacts.md) template stays a placeholder" "\`<type>(<scope>)\`"
 
+# --- plan review: one request item in each planner's self-review, coordinated
+# runs only (#109). Attended and unattended runs emit none: the site is the
+# coordinated line, and plan-review.md is linked nowhere else in the planner.
+PR_REF="$ROOT/references/plan-review.md"
+assert_file "the plan-review prompt exists" "$PR_REF"
+in_file "$PR_REF" "(coordination.md#subagent_request)" "(coordination-dispatch.md)" \
+  "\`name: plan-review\`" "\`read_only: true\`" "\`role: plan-review\`" "\`tier: strong/medium\`" \
+  "(review-proof.md#review-rubric)" "(decision-escalation.md#checkpoint-tiers-coordinated-runs)" \
+  "\`Kind: decision\`, \`Tier: human\`" "<dir>/plan-review.prompt.md" "<dir>/plan-review.out.md" \
+  "PLAN_REVIEW: <n> findings" "Plan review: failed"
+has "plan-review: never edits, runs no tests" "$(between '^```$' "$PR_REF" '^```$')" \
+  "You MUST NOT edit any file" "Do not run tests"
+assert_match "subagent-tiers has the plan-review row" \
+  "$(read_file "$ROOT/references/subagent-tiers.md")" "| \`plan-review\` | Plan reviewer | \`strong/medium\` |"
+while IFS='|' read -r f start stop; do
+  body=$(between "$start" "$SK/$f/SKILL.md" "$stop")
+  site=$(awk -v RS= 'index($0, "(../../references/plan-review.md)")' <<<"$body")   # its paragraph
+  assert_match "$f: the plan-review site is coordinated only" "$site" \
+    "**[Coordinated](../../references/coordination.md):**"
+  assert_eq "$f: one plan-review site, in its self-review phase" \
+    "$(grep -cF 'plan-review.md' "$SK/$f/SKILL.md")/$(grep -cF 'plan-review.md' <<<"$body")" "1/1"
+done <<'EOF'
+plan|^## Self-review|^## Feedback
+plan-light|^[*][*]Pre-finalize reflection|^Then tell the user:
+prd-to-issues|^### 5b[.]|^### 6[.]
+EOF
+
 # --- links --------------------------------------------------------------------
 # A close that follows a comment runs only once the comment is on the issue
 # (PR #88 review 2): `$EFFECT issue_comment ... \` then `&& $EFFECT issue_close`.

@@ -71,6 +71,31 @@ The floor binds the implementer too: whoever raised a finding, a confirmed
 one below it is not fixed, per
 [review-finding-validation.md](review-finding-validation.md).
 
+## Review rubric
+
+One set of questions for plans and code. `review` asks them in every mode,
+and `review-loop` on a full pass only, like thermo and deepening, so the
+loop converges. The [plan review](plan-review.md) asks the first three of a
+plan.
+
+1. **Analysis.** Are the analysis and root cause right and sufficient?
+2. **Soundness.** Is the solution sound, and the best one for the architecture and the business rules?
+3. **Strategy.** Is it strategic or tactical programming? Judge it by [strategic over tactical](decision-weighting.md#strategic-over-tactical).
+4. **ADRs.** Is each ADR worth having, or better documented elsewhere, or not at all? Ask it of every ADR the change adds or edits.
+
+In a code review the answers land on the [severity floor](#severity-floor),
+each proven like any other finding:
+
+- An ADR not worth having, or in the wrong place, is a **Low** `docs` finding.
+  Its proof quotes the ADR and the place it belongs, or the code or doc that
+  already says it.
+- A tactical shortcut in code is a **Medium** or **High** finding, by its
+  cost. A shortcut the user accepted as a tactical compromise, with its
+  follow-up issue, is not one.
+- "Sound", or any answer that raises nothing, is a note, not a finding: it
+  has no number, severity or proof, and no count. Each mode's output says
+  where notes go.
+
 ## Where proofs live and run
 
 Write each proof to a file in the git-excluded state directory:

@@ -363,6 +363,11 @@ A reviewer asked to find problems finds them whether they exist or not.
 - **Implementer side.** `apply` and `apply-loop` never run a reviewer's
   proof: they reproduce the claim with their own test and reject one that
   only reproduces through internals.
+- **Review rubric.** Every review asks about the analysis, soundness,
+  strategic or tactical programming, and the ADRs; `review-loop` on a full
+  pass only. In a coordinated run, a read-only
+  [plan review](references/plan-review.md) asks the first three of each plan
+  and slicing before shipping.
 
 Contract: [references/review-proof.md](references/review-proof.md).
 

@@ -122,6 +122,7 @@ design-lens=strong/medium
 strategy-lens=strong/medium
 thermo-reviewer=strong/medium
 deepening-reviewer=strong/medium
+plan-review=strong/medium
 design-it-twice=strong/medium
 task-implementer=standard/medium
 slice-e2e-worker=standard/medium

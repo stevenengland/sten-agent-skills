@@ -6,6 +6,7 @@
 # proof the environment blocks to a human, and review-loop withholds approval
 # while such a claim stands. The implementer never runs a reviewer's proof.
 # Stored proof and evidence files under .stenswf/ end in .txt (#96).
+# One review rubric holds the soundness, strategy and ADR questions (#109).
 # This suite fails when any of those rules disappears.
 #
 # The schema checks are extracted from the review sub-files and executed on
@@ -206,6 +207,43 @@ names '<proof>.stenswf/7/review/proofs/F1.sh — bash F1.sh</proof>' 1
 names 'save it as `.stenswf/7/evidence/check.py`' 1
 names 'goes in `.stenswf/$ARGUMENTS/evidence/<name>.<ext>.txt`' 0
 names 'the proof files under `.stenswf/<issue>/pr-<pr>/proofs/`, and one' 0
+
+# --- 8. One review rubric (#109) ---------------------------------------------
+# One section holds the questions; review and review-loop link it and never
+# restate it; the answers land on the severity floor; review-loop asks on a
+# full pass only, like thermo and deepening.
+assert_eq "review-proof.md has one rubric section" "$(grep -c '^## Review rubric$' "$REF")" "1"
+RUB=$(between '^## Review rubric$' "$REF" '^## ')
+has "rubric" <(printf '%s' "$RUB") \
+  "Are the analysis and root cause right and sufficient?" \
+  "Is the solution sound, and the best one for the architecture and the business rules?" \
+  "Is it strategic or tactical programming?" \
+  "Is each ADR worth having, or better documented elsewhere, or not at all?" \
+  "a **Low** \`docs\` finding" "a **Medium** or **High** finding" "a note, not a finding" \
+  "(#severity-floor)" "(plan-review.md)"
+for q in "analysis and root cause right and sufficient" "Is each ADR worth having"; do
+  assert_eq "only review-proof.md asks: $q" "$(grep -rlF "$q" --include='*.md' "$ROOT" | grep -vxF "$REF")" ""
+done
+for f in review/SKILL.md review/slice.md review/prd.md review-loop/SKILL.md; do
+  assert_match "$f links the rubric" "$(read_file "$SK/$f")" "../../references/review-proof.md#review-rubric"
+done
+has "review-loop rubric" "$RL" "\`Review rubric: skipped (run on a full pass only).\`"
+has "slice rubric notes" "$SK/review/slice.md" "## Rubric notes (not counted)"
+has "prd rubric notes" "$SK/review/prd.md" "<rubric>" "</rubric>"
+# The schema checks accept the rubric's shapes: a Low docs finding on an ADR,
+# a Medium tactical shortcut, and "sound" as an uncounted note.
+slice_art docs low "docs/adr/0007-paging.md:1 records the page size, which orders.py:3 already documents"
+cat >> "$SA" <<'EOF'
+
+## Rubric notes (not counted)
+- Sound: the paging fix sits at the one entry point that parses limits.
+EOF
+assert_eq "slice schema: an ADR finding and a sound note pass" "$(run_slice)" "pass"
+slice_art maintainability medium "orders.py:12 special-cases page 1 instead of fixing the offset"
+assert_eq "slice schema: a Medium tactical shortcut passes" "$(run_slice)" "pass"
+prd_art docs low 2
+sed -i.bak 's|<summary>s</summary>|<summary>s</summary>\n<rubric>Sound: one limit parser serves every route.</rubric>|' "$PA"
+assert_eq "PRD schema: a Low docs ADR finding and a <rubric> note pass" "$(run_prd)" "pass"
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

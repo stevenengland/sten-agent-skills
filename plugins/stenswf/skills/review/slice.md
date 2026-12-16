@@ -179,6 +179,12 @@ interface or remove with justification, under the
 Severity: implementation-coupled tests → **Medium** by default,
 **High** when the AC they purportedly cover is `(behavior)`.
 
+### Review rubric
+
+Ask the [review rubric](../../references/review-proof.md#review-rubric) of
+the diff. Its findings are proven below like any other; its notes go under
+`## Rubric notes (not counted)`.
+
 ### Thermo subagent pass (aggressive maintainability)
 
 After the five perspectives, dispatch a **read-only** thermo subagent on the
@@ -278,6 +284,10 @@ Summary: N high | M medium | K low
 ## Unverified (environment, not counted)
 <!-- omit when every proof ran -->
 - Unverified (environment): <claim> — needs <X>
+
+## Rubric notes (not counted)
+<!-- omit when every rubric question raised a finding -->
+- Sound: <one line>
 
 <!-- reviewed-at: <HEAD-SHA> diff-sha256: <staged-diff-sha256> -->
 ```
