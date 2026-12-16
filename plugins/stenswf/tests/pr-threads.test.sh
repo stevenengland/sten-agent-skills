@@ -165,6 +165,7 @@ case "\$1 \$2" in
     if printf '%s' "\$args" | grep -q 'reviewDecision'; then
       cat "\$STATE"
     elif printf '%s' "\$args" | grep -q 'baseRefOid'; then
+      [ -f "\$WORK/head-read-fails" ] && { echo "HTTP 502" >&2; exit 1; }
       printf '5aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa %s\n' "\$(cat "\$HEADOID")"
     elif printf '%s' "\$args" | grep -q 'headRefName,headRefOid\|headRefOid,headRefName'; then
       printf '%s %s\n' "\$(cat "\$HEADREF")" "\$(cat "\$HEADOID")"

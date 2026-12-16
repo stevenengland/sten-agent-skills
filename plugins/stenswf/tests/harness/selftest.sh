@@ -424,6 +424,17 @@ eq "read_convergence pending on new head" "$(read_convergence $PR)" pending
 gh pr comment $PR --body "$(printf 'Example:\n\n<!-- stenswf-converged: %s -->\n\nnot a signal' "$H2")" >/dev/null
 eq "review_base: a marker line not ending its comment does not count" "$(review_base $PR "$(jq -r .base <<<"$CTX")" "$H2")" "delta $H"
 
+echo "== the base advances and is merged in while the loop runs"
+git fetch -q origin master && git checkout -q -b base-moves FETCH_HEAD
+echo up > upstream.txt; git add upstream.txt; git commit -qm "chore: upstream"; git push -q origin HEAD:master 2>/dev/null
+NB=$(git rev-parse HEAD); git checkout -q impl/1-config-inspection
+git merge -q --no-edit base-moves; git push -q origin HEAD 2>/dev/null
+read -r H3 B3 <<<"$(fetch_pr_head $PR --with-base)"
+eq "fetch_pr_head --with-base reads the head and the moved base" "$H3 $B3" "$(git rev-parse HEAD) $NB"
+eq "review_base: a running loop takes a full pass from the fresh base" "$(review_base $PR "$B3" "$H3" "$H2")" "full $NB"
+eq "review_base: a restart picks the same pass" "$(review_base $PR "$(pr_context $PR | jq -r .base)" "$H3" "$H2")" "full $NB"
+H2=$H3
+
 echo "== gap check: the skills' gh forms (see GAP-CHECK.md)"
 rc 0 "triage: issue view --json number,title,body,state,author" gh issue view 1 --json number,title,body,state,author
 eq "prd-from-grill-me: issue view --json title,body,state -q" "$(gh issue view 3 --json title,body,state -q '"# " + .title' )" '# `config.sh --list` output'

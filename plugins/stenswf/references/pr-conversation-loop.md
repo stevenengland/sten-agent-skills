@@ -200,8 +200,8 @@ never counts. Candidates that are not ancestors of the head are dropped, and
   covers the whole PR; the merge-base keeps changes merged into the base out.
 
 Every candidate is a reviewed point, so the pass never skips an unreviewed
-commit; a failed comment read can only make it cover more. A push after
-convergence is reviewed only once someone restarts the loop.
+commit. If comments are unreadable, use the cache and merge-base alone. A push
+after convergence is reviewed only once someone restarts the loop.
 
 **`<pr-head>` is the remote head, fetched.** Both loops wake on the PR's
 remote `headRefOid` moving, so a pass that then reads the local working
@@ -210,7 +210,11 @@ review would be looking at different repositories. `fetch_pr_head <pr>`
 fetches `refs/pull/<n>/head` — the PR itself, so a fork PR works and a
 same-named branch on `origin` cannot impersonate one — verifies the
 fetched object against `headRefOid`, and prints that SHA. The reviewer
-diffs against it without checking anything out.
+diffs against it without checking anything out. With `--with-base` it also
+prints the PR's base from the same query, and the reviewer passes that to
+`review_base`: a base that moved and was merged in while the loop waited
+then gives a full pass, as a restart does, instead of passing the base's
+changes off as the PR's delta.
 
 The implementer, which does write, calls **`sync_to_pr_head <pr>` at the
 start of every pass**: it fast-forwards onto the PR head, keeps local

@@ -908,9 +908,14 @@ read_convergence() {
 # The fetched object is then checked against the PR's own `headRefOid`, so
 # a ref that resolved to something unexpected stops the pass rather than
 # seeding a review of the wrong tree.
+#
+# --with-base prints `<head> <base>`, the base read in the same query, so a
+# pass that runs long after pr_context sees the base as it is now.
+#   fetch_pr_head <pr> [--with-base]
 fetch_pr_head() {
-  local pr="$1" oid got
-  oid=$(gh pr view "$pr" --json headRefOid -q .headRefOid) || return 1
+  local pr="$1" refs base oid got
+  refs=$(gh pr view "$pr" --json baseRefOid,headRefOid -q '.baseRefOid + " " + .headRefOid') || return 1
+  read -r base oid <<<"$refs"
   [ -n "$oid" ] || { printf 'PR_HEAD: PR %s reports no head\n' "$pr" >&2; return 1; }
   git fetch --quiet origin "refs/pull/$pr/head" || return 1
   got=$(git rev-parse FETCH_HEAD 2>/dev/null)
@@ -918,7 +923,7 @@ fetch_pr_head() {
     printf 'PR_HEAD: fetched %s but PR %s reports head %s\n' "$got" "$pr" "$oid" >&2
     return 1
   fi
-  printf '%s\n' "$oid"
+  if [ "${2:-}" = --with-base ]; then printf '%s %s\n' "$oid" "$base"; else printf '%s\n' "$oid"; fi
 }
 
 # Refuse to act when the working tree is behind the PR's head. The
