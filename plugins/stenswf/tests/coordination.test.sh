@@ -239,19 +239,19 @@ has "NEXT_STEP section" "$(between '^## NEXT_STEP' "$COORD" '^## ')" \
 # A whole PRD from any entry point, and re-entry (#110).
 ENVS=$(between '^## Envelopes' "$CO" '^## ')
 assert_nomatch "coordinate no longer runs a PRD's planners all in parallel" "$(flat "$ENVS")" "run their planners in parallel"
-has "coordinate's just-in-time rule" "$ENVS" "plan each just in time, once every slice it is blocked by has pushed" \
+has "coordinate links the scheduling rules, never restates them" "$ENVS" \
   "(../../references/coordination-route.md#a-prds-slices)"
-has "coordinate driver re-entry" "$DRIVER" "run_find coordinate <issue>" "run_issues \"\$RUN\" <issue>" \
-  "(../../references/coordination-recovery.md#re-entry)" "run_find <skill> <issue>" "\`Run ID:\`" \
+assert_nomatch "the scheduling rules live in coordination-route.md alone" "$(flat "$ENVS")" "just in time"
+has "coordinate driver re-entry" "$DRIVER" 'RUN=$(route_run <issue>) || exit 1' 'run_issues "$RUN" $(route_issues <issue>)' \
+  "(../../references/coordination-recovery.md#re-entry)" \
   "DISPATCH <skill> <args> & <skill> <args>" "skip a step whose issue already has a worker running"
+assert_nomatch "the run lookup lives in coordination-recovery.md alone" "$(flat "$DRIVER")" "run_find"
 assert_eq "STENSWF_PR_SCOPE=prd is defined in coordinate's brief alone" \
   "$(grep -c 'STENSWF_PR_SCOPE=prd' "$CO"):$(between '^## Brief' "$CO" '^## ' | grep -c 'STENSWF_PR_SCOPE=prd')" "3:3"
 in_file "$ROUTE" "## A PRD's slices" "just in time" "one at a time" "blocker order" "never routed" \
   "DISPATCH <skill> <args> & <skill> <args>" "STENSWF_PR_SCOPE" "| A wayfinder map or ticket |" "both a lite and a heavy plan"
-in_file "$ROOT/references/coordination-recovery.md" "## Re-entry" "run_find coordinate <issue>" "run_issues"
-has "the driver records a slice's PRD with it" "$DRIVER" 'run_issues "$RUN" <issue> $(route_prd <issue>)'
-has "the driver stops when a run record cannot be read" "$DRIVER" 'run_find coordinate <issue>) || exit 1' \
-  "When \`run_find\` fails, hand back \`blocked\`"
+in_file "$ROOT/references/coordination-recovery.md" "## Re-entry" "route_run <issue>" "route_issues" \
+  "run_find <skill> <issue>" "\`Run ID:\`" "hands back \`blocked\` at a dispatch"
 in_file "$ROUTE" "whose planner's run is still open" "own open PR"
 has "triage's feature exits name the interview" "$(read_file "$SK/triage-issue/SKILL.md")" \
   "If confirmed, exit; coordinated, the exit first writes the [triage handoff]" \

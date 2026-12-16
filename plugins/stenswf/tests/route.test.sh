@@ -346,6 +346,25 @@ at() { local pos=$1 want=$2 n got; shift 2
 at "nothing planned: the independent slices' planners together, by lite_eligible" \
   "DISPATCH plan-light 301 & plan 302" 300 303 304
 at "nothing planned: a ready slice's own planner" "DISPATCH plan-light 301" 301
+# Slicing's coordinated end, replayed: the PRD's route, as fresh entry gives
+# it, so a slice with no blocker never waits for the one the slicer named.
+SLICED=$(tr -s '[:space:]' ' ' < "$ROOT/skills/prd-to-issues/SKILL.md" | grep -oE '`NEXT_STEP: /stenswf:plan(-light)? <N>`' | tr -d '`')
+assert_eq "prd-to-issues ends naming either planner" "$(wc -l <<<"$SLICED")" "2"
+while IFS= read -r l; do n=302; [[ $l != *plan-light* ]] || n=301
+  assert_eq "slicing's end '${l//<N>/$n}', replayed: as fresh entry on the PRD" \
+    "$(route_next 300 "$(env_file "${l//<N>/$n}")")" "DISPATCH plan-light 301 & plan 302"; done <<<"$SLICED"
+# The driver's first step, run as written: it finds its run or starts one and
+# records the route's issues, so a restart on any of them keeps the run.
+driver_entry() { local b
+  b=$(awk '/^## Driver/ { d = 1 } d && $0 == "   ```bash" { on = 1; next } on && $0 == "   ```" { exit } on { print substr($0, 4) }' \
+    "$ROOT/skills/coordinate/SKILL.md")
+  b=${b//<issue>/$1}; b=${b//..\/..\/scripts\//$ROOT/scripts/}
+  bash -c "$b"$'\n''echo "$RUN"' 2>/dev/null | tail -n1; }
+RUN0=$(driver_entry 300)
+assert_match "the driver's entry on the PRD starts a run" "$RUN0" "coordinate-"
+assert_eq "it records the PRD's whole slice set" \
+  "$(bash "$ROOT/scripts/run-record.sh" run_issues "$RUN0" | paste -sd' ' -)" "300 301 302 303 304"
+assert_eq "a restart on 304, before 301 pushes and before 304 is dispatched: the same run" "$(driver_entry 304)" "$RUN0"
 plan_lite 301
 at "301 planned: its shipper, and 302's planner beside it" "DISPATCH ship-light 301 & plan 302" 300 303
 assert_eq "plan-light's NEXT_STEP is dispatched as it is" \
@@ -383,6 +402,11 @@ mkdir -p .stenswf/_runs/prd-to-issues-20261201T000000Z
 printf '# Run x\n\nphase: step-6\nissue: 300\n' > .stenswf/_runs/prd-to-issues-20261201T000000Z/state.md
 assert_eq "slicing left unfinished (its run is open): slice again, to resume it" "$(route_next 300)" "DISPATCH prd-to-issues 300"
 rm -rf .stenswf/_runs/prd-to-issues-20261201T000000Z
+prd 490; issue 491 "slice — AFK" true 490; set_issue 490 '.sub_issues = [491]'
+mkdir -p .stenswf/_runs/prd-to-issues-20261204T000000Z   # a slicing run whose record is gone
+assert_eq "one slice visible, a slicing run that cannot be read: blocked, nothing planned" "$(route_next 490 2>/dev/null)" \
+  "HANDBACK blocked $U/490 — cannot read the slicing runs of #490"
+rmdir .stenswf/_runs/prd-to-issues-20261204T000000Z
 assert_eq "PR scope set to slice by the owner: a PRD with several slices stops" "$(STENSWF_PR_SCOPE=slice route_next 300)" \
   "HANDBACK stopped $U/300 — #300 has several slices and STENSWF_PR_SCOPE is slice; the driver ships a PRD in one PR"
 assert_eq "PR scope slice: the shipper's loop pair is not held" \
@@ -557,9 +581,16 @@ assert_eq "slice scope, a PRD's one slice with its own open PR: the loop pair on
   "$(STENSWF_PR_SCOPE=slice route_next 482)" "DISPATCH review-loop+apply-loop $P164"
 jq 'del(.pulls["165"])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 
-# The driver records a slice's PRD too, so re-entry on the PRD finds the run.
-assert_eq "route_prd: a slice's PRD" "$(route_prd 108)" "107"
-assert_eq "route_prd: a PRD has none" "$(route_prd 107)" ""
+# A restart on a slice created after the run's last record: its PRD names the run.
+prd 500; RUN5=$(driver_entry 500)
+issue 501 "slice — AFK" true 500; issue 502 "slice — AFK" true 500 "blocked_by: 501"; set_issue 500 '.sub_issues = [501, 502]'
+assert_eq "a restart on a slice the run never recorded: its PRD's run" "$(driver_entry 502)" "$RUN5"
+assert_eq "route_issues: a slice, its PRD and the PRD's slices" "$(route_issues 502 | paste -sd' ' -)" "502 500 501"
+assert_eq "route_issues: an issue gh cannot read is still named" "$(route_issues 999 | paste -sd' ' -)" "999"
+mkdir -p .stenswf/_runs/coordinate-20991231T000000Z   # a driver run whose record is gone
+assert_eq "route_run: a driver run that cannot be read fails, never starts a second run" \
+  "$(route_run 502 2>/dev/null; echo "rc=$?")" "rc=1"
+rmdir .stenswf/_runs/coordinate-20991231T000000Z
 
 # --- every brief the driver writes names PRD scope, unless the owner set one -------
 ENV_BLOCK=$(fenced_bash "\`STENSWF_PR_SCOPE\`; this prints the line, or nothing:" "$ROOT/skills/coordinate/SKILL.md")
