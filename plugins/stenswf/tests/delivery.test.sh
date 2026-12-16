@@ -280,6 +280,62 @@ gate_at=$(grep -n -m1 '^[0-9][.] Pass the \[clean-tree gate\]' <<<"$STEPS" | cut
 [ -n "$commit_at" ] && [ -n "$gate_at" ] && [ "$commit_at" -lt "$gate_at" ] \
   && ok "the checkpoint commits before the gate runs the suite" \
   || fail "the checkpoint commits before the gate runs the suite (commit=$commit_at gate=$gate_at)"
+ROWS=$(between '^## Verification checkpoints' "$BCS" '^---')
+assert_match "the checkpoint table says once per candidate" "$ROWS" "once per candidate"
+assert_match "and how to run affected tests without file selection" "$ROWS" "no file selection"
+
+# A trace through each ship path, with a safe ponytail cut and a full-suite
+# command in the plan: every step before delivery runs affected tests, and the
+# documented gate and push guard run the suite once, on a clean HEAD, and never
+# push after a failed gate.
+TPL=$(cat "$HERE/../references/plan-task-template.md")
+assert_nomatch "a plan task never verifies with the full suite" "$TPL" '`<suite command>`'
+TAIL=$(between '^## 1a[.]' "$HERE/../skills/ship/dispatch.md" '^## Inline execution')
+assert_match "the dispatch tail overrides old fragments' full-suite Verify lines" "$TAIL" "TEST SCOPE:"
+PONY=$(between '^## Ordering inside a pass' "$HERE/../references/ponytail-pass.md" '^## ')
+assert_match "a safe cut reruns the affected tests" "$PONY" "affected tests"
+assert_nomatch "not the suite" "$PONY" "Re-run the suite"
+assert_match "and keeps the bad-test audit" "$PONY" "bad-test audit"
+assert_nomatch "the ponytail safe rule waits on no full run" \
+  "$(cat "$HERE/../references/ponytail-pass.md")" "full suite **stays green**"
+CHECKLIST=$(between '^## Self-report Checklist' "$HERE/../references/plan-artifact-schemas.md" '^```')
+assert_nomatch "heavy plan's checklist names no unrestricted test command" "$CHECKLIST" '`<test command>` green'
+P3=$(between '^## Phase 3' "$HERE/../skills/ship/post-dispatch.md" '^## Phase 4')
+assert_match "heavy ship's Phase 3 defers a full-suite item to the gate" "$P3" "clean-tree gate"
+GATE_RUN=$(fenced_bash '### Clean-tree gate' "$PCM")
+GUARD=$(fenced_bash '## Push and open PR' "$PCM")
+assert_match "the push checks the gated SHA" "$GUARD" "gate: pass"
+for path in ship ship-light; do
+  case $path in
+    ship) f="$HERE/../skills/ship/post-dispatch.md" ;;
+    ship-light) f="$HERE/../skills/ship-light/SKILL.md" ;;
+  esac
+  assert_match "$path pushes through the shared checkpoint" "$(cat "$f")" "pr-ci-merge.md"
+  for want in 0 1; do
+    T="$WORK/trace-$path-$want"; git init -q "$T"; git init -q --bare "$T.remote"
+    git -C "$T" config user.email t@example.com; git -C "$T" config user.name t
+    git -C "$T" remote add origin "$T.remote"
+    printf '\211PNG\000old' > "$T/shot.png"
+    printf '#!/bin/sh\necho "$(git rev-parse HEAD) $(git status --porcelain | wc -l | tr -d " ")" >> "%s"\nprintf "rewritten" > shot.png\nexit %s\n' "$T.log" "$want" > "$T/suite"
+    chmod +x "$T/suite"; git -C "$T" add -A; git -C "$T" commit -qm candidate
+    run=${GATE_RUN//..\/..\/scripts\//$HERE/../scripts/}
+    run=${run//\'<lint>\' \'<each validator>\' \'<suite>\'/true ./suite}
+    run=${run//\/tmp\//$WORK/}
+    guard=${GUARD//\/tmp\//$WORK/}
+    (cd "$T" && ARGUMENTS="$path-$want" TMPDIR="$WORK/tmp" eval "$run" >/dev/null 2>&1)
+    (cd "$T" && ARGUMENTS="$path-$want" eval "$guard" >/dev/null 2>&1 && git push -q origin HEAD:refs/heads/impl 2>/dev/null)
+    HEAD_T=$(git -C "$T" rev-parse HEAD)
+    if [ "$want" = 0 ]; then
+      assert_eq "$path trace: exactly one full run, on a clean HEAD" "$(cat "$T.log" 2>/dev/null)" "$HEAD_T 0"
+      assert_eq "$path trace: the gated commit is pushed" "$(git -C "$T.remote" rev-parse impl 2>/dev/null)" "$HEAD_T"
+      assert_eq "$path trace: the user's tree stays clean" "$(git -C "$T" status --porcelain)" ""
+    else
+      assert_eq "$path trace: a failed gate runs the suite once" "$(wc -l < "$T.log" | tr -d ' ')" "1"
+      git -C "$T.remote" rev-parse -q --verify impl >/dev/null \
+        && fail "$path trace: no push after a failed gate" || ok "$path trace: no push after a failed gate"
+    fi
+  done
+done
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -412,11 +412,9 @@ fi
 ## Phase 4 — Push and PR
 
 The shared procedure below passes the delivery checkpoint before it
-pushes. Its
-[clean-tree gate](../../references/pr-ci-merge.md#clean-tree-gate) runs the
-full suite and lint (or `lint-escape`-justified) once, on the committed
-candidate; name each file it restored or found created in the final
-report. Per-AC commits run targeted tests only.
+pushes: full suite and lint (or `lint-escape`-justified). Name each change
+its [clean-tree gate](../../references/pr-ci-merge.md#clean-tree-gate)
+reports, and the kept directory, in the final report.
 
 **Drift anchor for direct path.** When `ship-light` was invoked
 directly (no prior `plan-light` run), seed a minimal anchor so later

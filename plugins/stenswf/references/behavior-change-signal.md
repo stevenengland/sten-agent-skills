@@ -175,11 +175,6 @@ A `(structural)` AC is complete when **the existing suite stays green
 and every applicable validator the repo already runs for the changed
 artifacts passes**. No RED step applies.
 
-Before each commit, run the tests that cover the changed code and the
-validators for the changed artifacts, never the full suite. The full
-suite runs once, at the
-[clean-tree gate](pr-ci-merge.md#clean-tree-gate) before delivery.
-
 Find the applicable checks from the actual change:
 
 - A current plan's named checks (the `Verify:` line of a heavy task,
@@ -257,8 +252,13 @@ checkpoint runs again.
 | Checkpoint | What it requires |
 |---|---|
 | Before implementation | Classify each AC or finding ([classifier](#classifier)), resolve any uncertainty, and write the failing test first for each `(behavior)` one unless an approved verification decision covers it ([Behavioral completion](#behavioral-completion)). |
-| Before each implementation commit | Tests of the affected behavior pass, the relevant existing checks pass ([Structural completion](#structural-completion) for `(structural)` work), and only intended files are staged, by explicit path. Targeted tests only: no full-suite run per task, AC or TDD step. |
-| Before delivery (push, or reporting work complete) | The [delivery checkpoint](pr-ci-merge.md#delivery-checkpoint): the whole candidate against the branch base, coverage, and the full applicable suite once, on the committed candidate in a clean tree ([clean-tree gate](pr-ci-merge.md#clean-tree-gate)). Then each deferred CI job confirmed on the delivered commit, per the [CI loop](pr-ci-merge.md#ci-loop). |
+| Before each implementation commit | Tests of the affected behavior pass, the relevant existing checks pass ([Structural completion](#structural-completion) for `(structural)` work), and only intended files are staged, by explicit path. Affected tests only, never the full suite: not per task, AC, TDD step, refactor or ponytail cut. |
+| Before delivery (push, or reporting work complete) | The [delivery checkpoint](pr-ci-merge.md#delivery-checkpoint): the whole candidate against the branch base, coverage, and the full applicable suite once per candidate, on its commit, at the [clean-tree gate](pr-ci-merge.md#clean-tree-gate). A fix makes a new candidate and a fresh run. Then each deferred CI job confirmed on the delivered commit, per the [CI loop](pr-ci-merge.md#ci-loop). |
+
+Affected tests are the tests that cover the changed code, selected by
+file, name or marker as the plan's `TEST COMMAND` says. A runner with
+no file selection runs the smallest target that covers the change: a
+package, module or tagged group.
 
 ---
 

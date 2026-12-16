@@ -82,8 +82,8 @@ LOCAL-ID RULE: Never write AC<n>/F<n>/D<n> codes into source, comments,
       test names, or the commit subject — they are local-only and
       unresolvable to a later reader. Describe the behavior in plain
       language. Codes are allowed only in commit trailers (Refs:, etc.).
-TEST SCOPE: Run only the tests that cover this task's change and the
-      validators for the files you changed. Never run the full suite,
+TEST SCOPE: Run only the affected tests (those that cover this task's
+      change) and the validators for the files you changed. Never run the full suite,
       even where the fragment's Verify line names it: the orchestrator
       runs it once, at the clean-tree gate before the push.
 --- STRUCTURAL COMPLETION ---
@@ -191,11 +191,6 @@ NOT decide. Stop before committing the affected change and emit:
 DECISION_NEEDED is NOT a failure (unlike BLOCKED) — it is a healthy stop at a
 fork the orchestrator must resolve with the user.
 ```
-
-TEST SCOPE carries the before-commit rule of the
-[verification checkpoints](../../references/behavior-change-signal.md#verification-checkpoints);
-the full suite runs at the
-[clean-tree gate](../../references/pr-ci-merge.md#clean-tree-gate).
 
 Never tell the subagent to "read the plan" in prose. The explicit `cat`
 above is the only way it should touch the plan.
