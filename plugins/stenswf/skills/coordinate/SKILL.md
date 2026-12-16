@@ -106,8 +106,8 @@ above. The actions and what each terminal line routes to:
    ```bash
    RUN=$(bash ../../scripts/run-record.sh run_find coordinate <issue>)
    [ -n "$RUN" ] || RUN=$(bash ../../scripts/run-record.sh run_start coordinate)
-   bash ../../scripts/run-record.sh run_issues "$RUN" <issue>
    source ../../scripts/route.sh
+   bash ../../scripts/run-record.sh run_issues "$RUN" <issue> $(route_prd <issue>)
    route_next <issue>
    ```
 
@@ -117,8 +117,8 @@ above. The actions and what each terminal line routes to:
      its `Environment:` line when one prints, for `plan`, `plan-light` and
      `prd-to-issues` with [`Plan review: required`](#brief), and answer
      its envelopes per [Envelopes](#envelopes); a human-tier checkpoint goes to
-     the owner in chat, and you wait. First record its issue with
-     `run_issues "$RUN" <issue>`, and run `run_find <skill> <issue>`: an open
+     the owner in chat, and you wait. First record its issue and its PRD with
+     `run_issues "$RUN" <issue> $(route_prd <issue>)`, and run `run_find <skill> <issue>`: an open
      run there is resumed, its ID as the brief's `Run ID:`. Write its final
      output to the envelope file. Record a `DISPATCH plan` after
      `ROUTE_HEAVY` first ([re-route](../../references/coordination-route.md#re-route)).
