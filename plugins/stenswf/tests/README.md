@@ -33,7 +33,7 @@ Dev-only. Not packaged for end users.
 - [`heartbeat.test.sh`](heartbeat.test.sh) — the per-role heartbeat line.
 - [`repo-root.test.sh`](repo-root.test.sh) — scripts called from anywhere in the repo, or outside git.
 - [`plan-self-review.test.sh`](plan-self-review.test.sh) — plan's self-review validator: every AC on exactly one task, `Done when: (ACn)` IDs match the manifest, duplicates included, and a final docs task with an unnumbered `Done when`.
-- [`dispatch.test.sh`](dispatch.test.sh) — dispatch directories, the wait-all check, and `dispatch_output`: a failed, timed-out, empty or unpublished item gives no result.
+- [`dispatch.test.sh`](dispatch.test.sh) — dispatch directories, the wait-all check, and `dispatch_output`: a failed, timed-out, empty or unpublished item gives no result; a `No changes.` review is usable.
 - [`delivery.test.sh`](delivery.test.sh) — shipping scripts: the branch slug, the archive sweep, and the clean-tree gate (`scripts/clean-tree-gate.sh`: a dirty start refused, and the run's changes saved as binary patches that re-apply, restored and named, created files moved and named — `git mv`, an index-only change, a staged new file, a binary rewrite, a deletion, a created directory, a path with a space, a concurrent edit, a file the run untracked and replaced, a directory where a tracked file was and a file where a tracked directory was, each recoverable from the save folder; ignored content in a tracked path's place, a held index lock and a moved `HEAD` fail), plus wiring: the checkpoint commits before the gate, checks run read-only first, and earlier steps, older Phase 3 checklists included, run only the affected tests.
 - [`log-issue.test.sh`](log-issue.test.sh) — the feedback boundary ping counts only its own session's entries.
 - [`skill-arguments.test.sh`](skill-arguments.test.sh) — no SKILL.md in the repo holds `$<digit>` or `${<digit>`, which the skill loader replaces with arguments (#30).
@@ -77,9 +77,9 @@ Dev-only. Not packaged for end users.
   executed on sample artifacts. A guard (#96) fails when a skill or reference documents a
   proof or evidence filename under `.stenswf/` that does not end in `.txt`.
   The review rubric (#109): one section, linked from every review mode and
-  asked by `review-loop` on every full pass; a redundant ADR is a provable
-  Low `docs` finding and a note stays uncounted, through the extracted
-  schema checks.
+  asked by `review-loop` on every full pass, restated by no other file; a
+  redundant or misplaced ADR is a provable Low `docs` finding and a note
+  stays uncounted, through the extracted schema checks.
 
   **Not covered — by design:** whether a reviewer's proof is sound or its
   entry point really user-reachable. That is judgment, checked by the

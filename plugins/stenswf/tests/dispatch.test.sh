@@ -75,6 +75,9 @@ assert_eq "a timed-out reviewer (.failed) gives no output" "$OUT/$rc" "/1"
 rm "$D3/plan-review.failed"; : > "$D3/plan-review.out.md"
 OUT=$(output); rc=$?
 assert_eq "an empty output is unusable" "$OUT/$rc" "/1"
+printf 'No changes.\n' > "$D3/plan-review.out.md"
+OUT=$(output); rc=$?
+assert_eq "a clean review (No changes.) is a usable result" "$OUT/$rc" "$D3/plan-review.out.md/0"
 printf 'what: change the root cause\n' > "$D3/plan-review.out.md"
 OUT=$(output); rc=$?
 assert_eq "a published, non-empty output prints its path" "$OUT/$rc" "$D3/plan-review.out.md/0"

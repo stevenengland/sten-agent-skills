@@ -36,3 +36,28 @@ index 0000000..18d8dcc
 +Standard library only. Deployment stays a copy of the source tree; the cost
 +is the hand-written routing in `app/server.py`, which stays small while the
 +API has four endpoints. Revisit if it grows past about ten.
+diff --git a/docs/adr/0003-linear-order-lookup.md b/docs/adr/0003-linear-order-lookup.md
+new file mode 100644
+index 0000000..90fdcb0
+--- /dev/null
++++ b/docs/adr/0003-linear-order-lookup.md
+@@ -0,0 +1,19 @@
++# 3. Linear order lookup
++
++Status: accepted
++
++## Context
++
++`OrderStore.get` in `app/store.py` finds an order by scanning the list.
++
++## Options
++
++- A dict keyed by id beside the list: constant-time lookup, but two
++  structures to keep in step under the lock.
++- A linear scan of the list: one structure, slower as orders grow.
++
++## Decision
++
++Linear scan. The store holds at most a few hundred orders in memory, so the
++scan costs nothing measurable; switch to a dict if that changes. Nothing
++outside `app/store.py` depends on how the lookup works.

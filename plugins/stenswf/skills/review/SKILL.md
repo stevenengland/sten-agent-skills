@@ -46,8 +46,6 @@ the orchestrator's only writes remain those listed above.
 
 **No proof, no finding.** Every finding follows
 [../../references/review-proof.md](../../references/review-proof.md).
-Every review, in every mode, asks its
-[review rubric](../../references/review-proof.md#review-rubric).
 
 **Constraint reminder before loading mode-specific logic.** The mode
 files (`slice.md`, `prd.md`) are long; the no-source-edits invariant

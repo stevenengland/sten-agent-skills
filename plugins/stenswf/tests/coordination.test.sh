@@ -227,8 +227,12 @@ has "a failed review blocks" "$FAIL_STEP" 'dispatch_output "$DIR" plan-review' "
 assert_nomatch "a failed review names no next step" "$FAIL_STEP" "NEXT_STEP:"
 assert_nomatch "a failed review is not retried by the planner" "$(flat "$FAIL_STEP")" "retry the"
 # Owner questions are asked before the one revision is applied.
-before "a reversal or fork reaches the owner before any edit" "$(line "$PR_REF" '`Tier: human`')" "$(line "$PR_REF" "one revision round")"
-in_file "$PR_REF" "\`Kind: decision\`, \`Tier: human\`" "(decision-escalation.md#checkpoint-tiers-coordinated-runs)"
+before "a reversal or fork reaches the owner before any edit" "$(line "$PR_REF" "makes human-tier")" "$(line "$PR_REF" "one revision round")"
+in_file "$PR_REF" "(decision-escalation.md#checkpoint-tiers-coordinated-runs)"
+# A clean plan does not block: the reviewer says so, and only output that is
+# neither findings nor that line fails.
+has "a clean plan has its own answer" "$(between '^```$' "$PR_REF" '^```$')" "write \`No changes.\`"
+has "a clean plan does not block" "$FAIL_STEP" "neither findings nor \`No changes.\`"
 # The prompt allows exactly the output write; nothing consumes a count line.
 PROMPT=$(between '^```$' "$PR_REF" '^```$')
 assert_nomatch "the prompt does not forbid its own output write" "$PROMPT" "MUST NOT edit any file"

@@ -28,7 +28,8 @@ decisions.
 For each change: what, why, the evidence (issue, decision, plan section or
 path:line), the recorded decision it revises (or none), and whether it is a
 fork with no clearly better option. Add at most one short note, with its
-evidence, when useful. Raise nothing you cannot support.
+evidence, when useful. Raise nothing you cannot support. If you would change
+nothing, write `No changes.`
 ```
 
 ## After the review
@@ -38,14 +39,14 @@ source ../../scripts/dispatch.sh
 OUT=$(dispatch_output "$DIR" plan-review) || echo "BLOCKED: plan review failed"
 ```
 
-1. **Failure.** No usable output (the item failed or timed out, or the
-   output is empty or holds no readable findings) is not retried: the
-   planner ends its turn on `BLOCKED: plan review failed`, before shipping
-   or creating issues.
-2. **Owner first.** Before any edit, each finding that revises a recorded
-   decision, and each fork with no sound winner, goes to the owner:
-   `Kind: decision`, `Tier: human`
-   ([tiers](decision-escalation.md#checkpoint-tiers-coordinated-runs)).
+1. **Failure.** When `dispatch_output` fails (the item failed or timed out,
+   or wrote nothing), or the output is neither findings nor `No changes.`,
+   the review is not retried: the planner ends its turn on
+   `BLOCKED: plan review failed`, before shipping or creating issues.
+   `No changes.` skips to the planner's next step.
+2. **Owner first.** Before any edit, open the checkpoints the
+   [tier table](decision-escalation.md#checkpoint-tiers-coordinated-runs)
+   makes human-tier.
 3. **Revise.** With those answers, the planner applies the findings that
    hold in one revision round; no second review follows. Its report lists
    each finding it rejected, with the reason. Its own after-change check
