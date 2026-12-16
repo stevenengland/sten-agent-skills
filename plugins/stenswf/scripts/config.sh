@@ -7,7 +7,7 @@
 # Unknown keys and invalid values exit 1 and name what is allowed. `tiers`
 # resolves per entry, so only `stenswf_config_sources tiers` reads it.
 
-STENSWF_CONFIG_KEYS="publishPrBody publishIssueComment publishTrailers idLabels ciMode baseRef prScope tiers"
+STENSWF_CONFIG_KEYS="publishPrBody publishIssueComment publishTrailers idLabels ciMode baseRef prScope tiers batchSize"
 
 stenswf_config() {
   local key="${1:-}" def allowed env val
@@ -17,6 +17,7 @@ stenswf_config() {
     ciMode)  def=watch; allowed="watch final-only skip" ;;
     prScope) def=slice; allowed="slice prd" ;;
     baseRef) def="";    allowed="" ;;
+    batchSize) def=10;  allowed="" ;;
     tiers)   echo "stenswf_config: read tiers with stenswf_config_sources tiers" >&2; return 1 ;;
     *) echo "stenswf_config: unknown key '$key'; allowed keys: $STENSWF_CONFIG_KEYS" >&2
        return 1 ;;
@@ -28,6 +29,11 @@ stenswf_config() {
   [ -n "$val" ] || val=$(git config --global --get "stenswf.$key" 2>/dev/null) || true
   [ -n "$val" ] || val="$def"
 
+  case "$key:$val" in   # a positive whole number, one spelling: no sign, no leading zero
+    batchSize:0*|batchSize:*[!0-9]*)
+      echo "stenswf_config: invalid batchSize '$val'; allowed values: a positive whole number" >&2
+      return 1 ;;
+  esac
   local a ok=""
   for a in $allowed; do [ "$a" != "$val" ] || ok=1; done   # exact membership
   if [ -n "$allowed" ] && [ -z "$ok" ]; then

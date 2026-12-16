@@ -31,6 +31,7 @@ plan-light         ship-light
 plan               ship
 ship-light         review-loop
 ship               review-loop
+ship               ship
 '
 
 route_edges() { awk 'NF { print $1, $2 }' <<<"$ROUTE_EDGES"; }
@@ -259,7 +260,7 @@ _route_step() {
 # What a worker's terminal line means: the terminal mapping.
 _route_terminal() {
   local n=$1 last skill args url sha prd _
-  last=$(awk 'NF { l = $0 } END { print l }' "$2" 2>/dev/null)
+  last=$(awk 'NF { l = $0 } END { print l }' "$2" 2>/dev/null) || last=""
   last=${last#"${last%%[![:space:]]*}"}
   case $last in
     "NEXT_STEP: /stenswf:"*)

@@ -205,6 +205,55 @@ COMMIT TRAILERS. It writes the same `TASK_REPORT` for itself — including any
 answered, it resumes inline with the chosen alternative; it re-dispatches only
 when an eligible worker now exists.
 
+## Batches
+
+[Coordinated](../../references/coordination.md) only. A worker works at most
+`$BATCH` tasks ([batch size](SKILL.md#prerequisites)), a replacement worker
+included, so none runs out of context on a long plan. The manifest is the
+only record of progress. `WORKED` counts the tasks this worker has committed,
+0 at the start. Run the batch step before each task, and again when the
+cross-task seam reflection adds one:
+
+```bash
+M=.stenswf/$ARGUMENTS/manifest.json
+while :; do
+  NEXT=$(jq -er 'first(.tasks[] | select(.status != "done") | .id) // ""' "$M") \
+    || { echo "BLOCKED: cannot read $M"; exit 1; }
+  [ -n "$NEXT" ] || { echo "all tasks done"; exit 0; }
+  if [ "$WORKED" -ge "$BATCH" ]; then
+    bash ../../scripts/run-record.sh run_close "$RUN" >/dev/null \
+      || { echo "BLOCKED: run_close refused run $RUN"; exit 1; }
+    printf 'BATCH_DONE %s\nNEXT_STEP: /stenswf:ship %s\n' "$NEXT" "$ARGUMENTS"; exit 0
+  fi
+  # A worker that died between a task's commit and its manifest update left
+  # a pending task with a commit: take it as done rather than repeat it. A
+  # blocked task is worked again. With idLabels=false the trailer names no
+  # task, so after such a crash one task may be worked twice; none is lost.
+  [ "$(jq -r --arg id "$NEXT" '.tasks[] | select(.id==$id) | .status' "$M")" = pending ] \
+    || { echo "TASK $NEXT"; exit 0; }
+  SHAS=$(git log --format=%H --grep="^Refs: #$ARGUMENTS $NEXT\$" "$(jq -r .base_sha "$M")..HEAD") \
+    || { echo "BLOCKED: cannot read the commits of #$ARGUMENTS"; exit 1; }
+  case $(grep -c . <<<"$SHAS") in
+    0) echo "TASK $NEXT"; exit 0 ;;
+    1) jq --arg id "$NEXT" --arg sha "$SHAS" '(.tasks[] | select(.id==$id)) |= (.status="done" | .sha=$sha)' \
+         "$M" > "$M.tmp" && mv "$M.tmp" "$M" || { echo "BLOCKED: cannot update $M"; exit 1; } ;;
+    *) echo "BLOCKED: $NEXT has several commits:" $SHAS; exit 1 ;;
+  esac
+done
+```
+
+It prints one of:
+
+- `TASK <id>` — work that task per [Inline execution](#inline-execution),
+  through [1c](#1c-update-manifest); add one to `WORKED`.
+- `all tasks done` — only after a manifest read that shows none pending.
+  This is the last batch: go on to the cross-task seam reflection, then the
+  post-task steps ([post-dispatch.md](post-dispatch.md)) with the delivery
+  checkpoint and the PR step.
+- `BATCH_DONE <next-task-id>` and its `NEXT_STEP` — the worker's
+  [final lines](../../references/coordination.md#next_step): end the turn with them.
+- `BLOCKED: <reason>` — end the turn with it.
+
 ## 1b. Verify the subagent report
 
 - [ ] First line is one of `TASK_REPORT T<id> DONE <sha>`,
