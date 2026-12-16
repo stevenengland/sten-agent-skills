@@ -32,7 +32,7 @@ handler already rejects the input, no run shows the gap, so raise nothing.
 | `behaviour`, `security`, `ops` | An **executed** proof through a user-reachable entry point: the command that ran it and the observed output that shows the gap, plus the proof's `.txt` source file in `review`; a `review-loop` thread carries only the short reproduction. |
 | `spec` | Only for a finding with no runtime assertion: a plan, decision or AC deviation in the code's structure or contract. The spec line and the deviating code. For missing coverage, the AC plus where you checked for its tests: the paths searched and the command you ran, with its result. The AC alone cannot establish absence. |
 | `maintainability` | The concrete cost the diff introduces, at `file:line`. Thermo, deepening, the architect and test quality keep their own evidence rules; their evidence is this proof. |
-| `docs` | A quote of the prose and the code, run or other doc it contradicts. |
+| `docs` | A quote of the prose and the code, run or other doc it contradicts. *Redundant ADR:* a quote of the ADR and of where the same thing already lives, and why the ADR records no decision rationale (no alternative weighed, no reason given); a repeated fact alone does not show that. *Misplaced ADR:* a quote of the ADR, the place it belongs, and why its scope fits there (one module, reversible: a code comment or `decisions.md`). |
 
 `ops` covers failure modes in operation: what breaks first in production,
 config, rollback, logging. A broken code snippet inside a doc is a
@@ -63,13 +63,34 @@ Raise only **Critical**, **High** and **Medium** findings. Nits, style and
 other low findings are dropped, not listed.
 
 The one exception is the `docs` class: prose accuracy in any file — docs,
-READMEs, code comments, help and usage text, agent instruction files. There
-precision is the point, so a `docs` finding may be **Low**. No other class
-may be Low.
+READMEs, code comments, help and usage text, agent instruction files — and a
+redundant or misplaced ADR. There precision is the point, so a `docs`
+finding may be **Low**. No other class may be Low.
 
 The floor binds the implementer too: whoever raised a finding, a confirmed
 one below it is not fixed, per
 [review-finding-validation.md](review-finding-validation.md).
+
+## Review rubric
+
+`review` asks these in every mode, `review-loop` on every full pass, like
+thermo and deepening. The [plan review](plan-review.md) asks the first three.
+
+1. Are the analysis and root cause right and sufficient?
+2. Is the solution sound, and the best one for the architecture and the business rules?
+3. Is it strategic or tactical programming, by [strategic over tactical](decision-weighting.md#strategic-over-tactical)?
+4. Is each ADR the change adds or edits worth having, or better documented elsewhere, or not at all?
+
+Answers land on the [severity floor](#severity-floor), proven per
+[the proof table](#what-the-proof-holds):
+
+- An ADR not worth having, or in the wrong place, is a **Low** `docs`
+  finding. A fix that moves it keeps the decision it records.
+- A tactical shortcut in code is **Medium** or **High**, by its cost; one the
+  user accepted as a tactical compromise is not a finding.
+- Nothing else is a finding. At most one short note, with its evidence, when
+  useful; it is never counted or posted as a thread. An absent ADR or thin
+  evidence is not a sign of soundness.
 
 ## Where proofs live and run
 

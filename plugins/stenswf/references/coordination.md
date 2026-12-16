@@ -120,14 +120,14 @@ issue's decisions.
 ## NEXT_STEP
 
 A coordinated skill never chains into the next skill. When a next skill
-exists, the skill's result envelope (`PR_OPENED`, `CI_BLOCKER`, `BATCH_DONE`, …), if it has
+exists, the skill's result envelope (`PR_OPENED`, `BATCH_DONE`, …), if it has
 one, is the line before exactly one final line:
 
 ```
 NEXT_STEP: /stenswf:<skill> <args>
 ```
 
-`ROUTE_HEAVY`, `PARKED` and `BLOCKED: <reason>` end the turn without one.
+`ROUTE_HEAVY`, `PARKED`, `CI_BLOCKER` and `BLOCKED: <reason>` end the turn without one.
 `ROUTE_HEAVY: <reason>` only ever means "re-plan with the full planner".
 A failing tool or environment ends `BLOCKED: <reason>`, and an unmet blocker
 `BLOCKED: blocked by #<n>`. What a driver does with each line:

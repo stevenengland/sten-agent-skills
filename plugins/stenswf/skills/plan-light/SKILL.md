@@ -419,7 +419,12 @@ back:
   decision — ASK when available, PARK when unattended. The reference
   owns classification and the never-override rule.
 
-If the answer changes the plan, revise. Only then print the final line.
+If the answer changes the plan, revise.
+
+**Plan review.** When the brief carries `Plan review: required`, request
+it and act on it per [plan-review.md](../../references/plan-review.md).
+
+Only then print the final line.
 
 Then tell the user:
 

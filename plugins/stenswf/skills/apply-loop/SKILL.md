@@ -70,7 +70,7 @@ source ../../scripts/extractors.sh
 source ../../scripts/pr-threads.sh
 
 PR=$(resolve_pr "$ARGUMENTS")          # arg (number/URL) or current branch's PR
-[ -n "$PR" ] || { echo "ROUTE_HEAVY: no PR for arg/current branch"; exit 1; }
+[ -n "$PR" ] || { echo "BLOCKED: no PR for arg/current branch"; exit 1; }
 
 assert_pr_branch "$PR" || exit 1        # sole writer: never commit to another branch
 CTX=$(pr_context "$PR") || exit 1      # target, mode, parent, scope, slices
@@ -271,7 +271,7 @@ moved yet.
   so a signal from before your last push does not count. Then print the
   end-of-session summary (below), naming which one you got.
   With `ciMode=final-only` first run `final_checks "$PR" "$(git rev-parse HEAD)"`,
-  adding each deferred CI-only check, and put its outcome in the summary;
+  adding each deferred CI-only check, and put its outcome line, as printed, in the summary;
   `ci-discarded` drops the result and runs another pass. `skip` reports `CI is left to the caller`
   ([CI mode](../../references/pr-ci-merge.md#ci-mode)).
 

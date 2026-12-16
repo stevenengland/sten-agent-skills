@@ -61,7 +61,7 @@ Contains three coordinated workflows plus always-on craft skills.
 | Slice corrective loop | `/stenswf:review N` | — | `/stenswf:apply N` | per-slice suggestions on staged diff |
 | PRD capstone | `/stenswf:review P` (PRD) | — | `/stenswf:apply P` (PRD) | post-delivery cleanup PR |
 | Coordinated run | `/stenswf:coordinate` | another session dispatches the skills above by SKILL.md path | — | a coordinator drives the workers |
-| Driven slice | `/stenswf:coordinate N` | `plan-light`, routed | `ship-light`, then the review loops | lite slice to a PR ready to merge |
+| Driven slice | `/stenswf:coordinate N` | `plan-light`, routed | `ship-light`, then the review loops | one fresh lite slice, attended |
 
 ---
 
@@ -357,13 +357,17 @@ A reviewer asked to find problems finds them whether they exist or not.
   whatever its class. Calling internals with inputs no entry point produces
   proves nothing.
 - **Severity floor.** Only Critical, High and Medium; Low only for prose
-  accuracy in docs, comments, help text and agent instructions.
+  accuracy in docs, comments, help text and agent instructions, and for a
+  redundant or misplaced ADR.
 - **Blocked by the environment.** Still blocked after provisioning and faking
   the external dependency, the claim is not a finding and goes to a human;
   `review-loop` then converges without approving the PR.
 - **Implementer side.** `apply` and `apply-loop` never run a reviewer's
   proof: they reproduce the claim with their own test and reject one that
   only reproduces through internals.
+- **Review rubric.** One set of questions for every review; in driver runs
+  a [plan review](references/plan-review.md) asks the first three of each
+  plan before shipping.
 
 Contract: [references/review-proof.md](references/review-proof.md).
 
@@ -734,10 +738,12 @@ demand; tiers:
 [decision-escalation](references/decision-escalation.md#checkpoint-tiers-coordinated-runs);
 rationale: [decision record](../../docs/stenswf/decisions/2026-12-13-coordinated-runs.md).
 
-With an issue argument, `/stenswf:coordinate N` drives the issue itself: it
-dispatches each step [scripts/route.sh](scripts/route.sh) names, answers the
-workers, waits for the checks on the converged head and hands back a PR
-ready to merge. It never merges. Rules:
+With an issue argument, `/stenswf:coordinate N` drives one fresh lite slice,
+attended: no plan and no PR yet, the owner at hand for human-tier questions.
+It dispatches each step [scripts/route.sh](scripts/route.sh) names, answers
+the workers, waits for the checks on the converged head and hands back a PR
+ready to merge. It never merges. Any other start, such as an issue with an
+open PR, stops with a reason. Rules:
 [references/coordination-route.md](references/coordination-route.md);
 rationale: [decision record](../../docs/stenswf/decisions/2026-12-16-coordinate-driver.md).
 

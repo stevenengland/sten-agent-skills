@@ -34,6 +34,10 @@ Batch: <n>
 per [Overrides](../../references/subagent-tiers.md#overrides); add none of
 your own. Dispatch each worker at its role's resolved tier and announce it.
 
+`Plan review: required` is optional too. Only the driver (`coordinate
+<issue>`) adds it, to every `plan`, `plan-light` and `prd-to-issues` brief;
+the planner then requests a [plan review](../../references/plan-review.md).
+
 `Batch:` is for `ship` only. For `ship <N> --batch <n>` the brief gives
 `$ARGUMENTS=<N>` and `Batch: <n>`, so the skill and every file it reads get
 the issue alone; for `ship <N>` it has no `Batch:` line.
@@ -82,46 +86,47 @@ writer runs.
 
 ## Driver
 
-With an issue argument, `$ARGUMENTS` names the issue you drive to a PR ready
-to merge. Without one, skip this section. You stay the coordinator above: you
-brief every worker and answer its envelopes as before. What each action means:
+With an issue argument, `$ARGUMENTS` names one lite slice you drive to a PR
+ready to merge. Without one, skip this section. You stay the coordinator
+above. The actions and what each terminal line routes to:
 [coordination-route.md](../../references/coordination-route.md).
 
-1. Start your run and route the issue:
+1. Start your run and route the slice:
 
    ```bash
    RUN=$(bash ../../scripts/run-record.sh run_start coordinate)
+   export STENSWF_ROUTE_GOAL=<issue>
    source ../../scripts/route.sh
    route_next <issue>
    ```
 
-2. Act on the one line it prints, then route again:
-   - `DISPATCH <skill> <args>` — dispatch a worker for it per [Brief](#brief)
-     and answer its envelopes per [Envelopes](#envelopes). Before a worker
-     that writes git state, confirm the previous writer has ended, by its
-     agent status ([reading a heartbeat](../../references/coordination-monitor.md#reading-a-heartbeat)):
-     where the harness can deliver a worker's output before it ends, wait
-     on that worker's handle. Human-tier
-     checkpoints go to the owner in chat, and you wait. When it ends on a
-     terminal line, write its final output to
-     `.stenswf/_runs/$RUN/envelope.txt` and run
-     `route_next <its issue> .stenswf/_runs/$RUN/envelope.txt`. A `DISPATCH
-     plan` after `ROUTE_HEAVY` is recorded first
+2. Act on the line it prints, then route again with
+   `route_next <the worker's issue> .stenswf/_runs/$RUN/envelope.txt`:
+   - `DISPATCH <skill> <args>` — brief a worker per [Brief](#brief), for
+     `plan`, `plan-light` and `prd-to-issues` with
+     [`Plan review: required`](#brief), and answer
+     its envelopes per [Envelopes](#envelopes); a human-tier checkpoint goes to
+     the owner in chat, and you wait. Before a worker that writes git state,
+     confirm the previous writer has ended, by its agent status
+     ([reading a heartbeat](../../references/coordination-monitor.md#reading-a-heartbeat)):
+     where the harness can deliver a worker's output before it ends, wait on
+     that worker's handle. Write its final output to the envelope
+     file. Record a `DISPATCH plan` after `ROUTE_HEAVY` first
      ([re-route](../../references/coordination-route.md#re-route)).
-   - `DISPATCH review-loop+apply-loop <pr-url>` — dispatch both loops on that
-     PR; route on `review-loop`'s final output.
+   - `DISPATCH review-loop+apply-loop <pr-url>` — dispatch both loops; write
+     `apply-loop`'s final output, then `review-loop`'s, to the envelope file.
    - `WAIT checks <pr-url>` — run `gh pr checks <pr-url> --watch`, then route
-     again with the same envelope.
-   - `HANDBACK <kind> <url>` — stop routing, run
-     `bash ../../scripts/run-record.sh run_close "$RUN"`, and hand back.
+     the same envelope again.
+   - `HANDBACK <kind> <url>` — run
+     `bash ../../scripts/run-record.sh run_close "$RUN"` and hand back.
 
-3. Hand back. The first line is the `HANDBACK <kind> <url>` line without its
-   reason ([hand-back line](../../references/coordination-route.md#hand-back-line)).
-   For `merge`, the summary gives:
+3. Hand back. The first line is
+   `HANDBACK <merge|parked|blocked|capped|stopped> <issue-or-pr-url>`: the
+   `HANDBACK` line without its reason. For `merge`, the summary gives:
    - the PR and head: its URL and the converged SHA;
    - the loop outcome: approved or converged, with each `Needs a human` claim
      and each thread left open, from `review-loop`'s final output;
-   - CI at that head;
+   - CI at that head, with the reason when it was not checked;
    - parked items: each pending `parked` anchor in the routed issues'
      `decisions.md`, or none;
    - the `Decided by coordinator` digest: the lines of that section in each

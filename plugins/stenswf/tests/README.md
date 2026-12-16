@@ -33,7 +33,7 @@ Dev-only. Not packaged for end users.
 - [`heartbeat.test.sh`](heartbeat.test.sh) — the per-role heartbeat line.
 - [`repo-root.test.sh`](repo-root.test.sh) — scripts called from anywhere in the repo, or outside git.
 - [`plan-self-review.test.sh`](plan-self-review.test.sh) — plan's self-review validator: every AC on exactly one task, `Done when: (ACn)` IDs match the manifest, duplicates included, and a final docs task with an unnumbered `Done when`.
-- [`dispatch.test.sh`](dispatch.test.sh) — dispatch directories and the wait-all check. Also runs
+- [`dispatch.test.sh`](dispatch.test.sh) — dispatch directories, the wait-all check, and `dispatch_output`: a failed, timed-out, empty or unpublished item gives no result; a `No changes.` review is usable. Also runs
   `ship`'s own blocks, each in a fresh shell, as coordinated workers routed by `route_next`: each
   works at most its batch and hands off with `BATCH_DONE`, the post-task steps run once, invalid
   sizes, a failed manifest read or run close end `BLOCKED`, and a replacement takes a committed
@@ -41,12 +41,18 @@ Dev-only. Not packaged for end users.
 - [`delivery.test.sh`](delivery.test.sh) — shipping scripts: the branch slug, the archive sweep, and the clean-tree gate (`scripts/clean-tree-gate.sh`: a dirty start refused, and the run's changes saved as binary patches that re-apply, restored and named, created files moved and named — `git mv`, an index-only change, a staged new file, a binary rewrite, a deletion, a created directory, a path with a space, a concurrent edit, a file the run untracked and replaced, a directory where a tracked file was and a file where a tracked directory was, each recoverable from the save folder; ignored content in a tracked path's place, a held index lock and a moved `HEAD` fail), plus wiring: the checkpoint commits before the gate, checks run read-only first, and earlier steps, older Phase 3 checklists included, run only the affected tests.
 - [`log-issue.test.sh`](log-issue.test.sh) — the feedback boundary ping counts only its own session's entries.
 - [`skill-arguments.test.sh`](skill-arguments.test.sh) — no SKILL.md in the repo holds `$<digit>` or `${<digit>`, which the skill loader replaces with arguments (#30).
-- [`coordination.test.sh`](coordination.test.sh) — structural guards for coordinated runs, and that
-  `scripts/route.sh`'s edge table agrees with every `NEXT_STEP` line in the skills.
+- [`coordination.test.sh`](coordination.test.sh) — structural guards for coordinated runs; that
+  `scripts/route.sh`'s edge table agrees with every `NEXT_STEP` line in the skills; and the
+  plan review: gated on the driver's `Plan review: required` brief line, run
+  before each planner's handoff, a failure ending `BLOCKED: plan review
+  failed`, owner questions before any edit, and a changed slice set re-quizzed.
 - [`route.test.sh`](route.test.sh) — the driver's routing module (`scripts/route.sh`) on real git
-  with a fake `gh`: where an issue enters, `NEXT_STEP` dispatched as it is, the loop pair, the
-  checks on the converged head, every terminal line's action, also under `bash -e`. Also runs `plan-light`'s and
-  `ship-light`'s blocks: a tool or environment failure ends `BLOCKED`, never `ROUTE_HEAVY`.
+  with a fake `gh`: where an issue enters, `NEXT_STEP` dispatched as it is, the loop pair, review
+  held until the driven slice has pushed, the checks on the converged head in each CI mode (a
+  head that moves mid-read, malformed output, the writer's deferred checks), and every terminal
+  line's action, also under `bash -e`. Also replays real worker output (the shared push block, the loops without a PR,
+  ship-light's phase-1 gate) to the hand-back: a tool or environment failure ends `BLOCKED`,
+  never `ROUTE_HEAVY`.
 - Read-only skills under a coordinator — checked by [`scenarios/coordinated-runs.md`](scenarios/coordinated-runs.md), not a shell test.
 - Full PRD dry runs through every workflow skill, attended and coordinated (#86) — recorded in [`scenarios/full-prd-runs.md`](scenarios/full-prd-runs.md), with the evidence in [`scenarios/full-prd-runs/`](scenarios/full-prd-runs/).
 - [`deliberation.test.sh`](deliberation.test.sh) — behavior tests for the peer
@@ -82,6 +88,10 @@ Dev-only. Not packaged for end users.
   schema checks, one non-blank proof per finding included, are extracted and
   executed on sample artifacts. A guard (#96) fails when a skill or reference documents a
   proof or evidence filename under `.stenswf/` that does not end in `.txt`.
+  The review rubric (#109): one section, linked from every review mode and
+  asked by `review-loop` on every full pass, restated by no other file; a
+  redundant or misplaced ADR is a provable Low `docs` finding and a note
+  stays uncounted, through the extracted schema checks.
 
   **Not covered — by design:** whether a reviewer's proof is sound or its
   entry point really user-reachable. That is judgment, checked by the
@@ -114,7 +124,8 @@ Dev-only. Not packaged for end users.
   nine planning skills in order and no execution skill, the rejection phrase,
   the reversibility proviso, the four tactical-exception elements, the
   16-line cap, and the loader list. Plus the shared justification clause in
-  the PRD template, the design-summary schema and the plan-light Context.
+  the PRD template, the design-summary schema and the plan-light Context,
+  and the review rubric linking the rule rather than restating it.
 
   **Not covered — by design:** it guards that the instructions are present,
   not the quality of planning judgment. A green run says the planning skills

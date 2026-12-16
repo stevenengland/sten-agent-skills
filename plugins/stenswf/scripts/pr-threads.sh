@@ -81,7 +81,7 @@ _closing_issues() {
     -q '.closingIssuesReferences[].number') || return 1
   nums=$(grep '^[0-9][0-9]*$' <<<"$nums")
   [ -n "$nums" ] || {
-    printf 'ROUTE_HEAVY: PR #%s closes no issue — add "Closes #<n>" to its body\n' "$pr" >&2
+    printf 'BLOCKED: PR #%s closes no issue — add "Closes #<n>" to its body\n' "$pr" >&2
     return 1
   }
   printf '%s\n' "$nums"
@@ -93,7 +93,7 @@ resolve_issue() {
   local pr="$1" nums
   nums=$(_closing_issues "$pr") || return 1
   if [ "$(grep -c . <<<"$nums")" -gt 1 ]; then
-    printf 'ROUTE_HEAVY: PR #%s closes several issues (%s) — pass the target explicitly\n' \
+    printf 'BLOCKED: PR #%s closes several issues (%s) — pass the target explicitly\n' \
       "$pr" "$(printf '%s' "$nums" | tr '\n' ' ')" >&2
     return 1
   fi
@@ -114,7 +114,7 @@ _issue_mode_parent() {
            sub=$(gh api "repos/{owner}/{repo}/issues/$n" -q '.parent_issue_url // ""') || return 1
            sub=${sub##*/}
            if [ -n "$parent" ] && [ -n "$sub" ] && [ "$sub" != "$parent" ]; then
-             printf 'ROUTE_HEAVY: issue #%s is a sub-issue of #%s, but its prd_ref names #%s\n' \
+             printf 'BLOCKED: issue #%s is a sub-issue of #%s, but its prd_ref names #%s\n' \
                "$n" "$sub" "$parent" >&2
              return 1
            fi ;;
@@ -135,7 +135,7 @@ _shared_parent() {
   done
   parent=$(printf '%s' "$pars" | sort -u)
   if [ $# -gt 1 ] && { [ "$(printf '%s\n' "$parent" | wc -l)" -gt 1 ] || [ "$parent" = "-" ]; }; then
-    printf 'ROUTE_HEAVY: PR #%s closes issues of different parents (issue→parent:%s)\n' \
+    printf 'BLOCKED: PR #%s closes issues of different parents (issue→parent:%s)\n' \
       "$pr" "$pairs" >&2
     return 1
   fi
@@ -193,7 +193,7 @@ prd_target() {
   _issue_mode_parent "$n" >/dev/null || return 1
   cur=$(git branch --show-current)
   if [[ "$cur" =~ ^impl/([0-9]+)- ]] && [ "${BASH_REMATCH[1]}" != "$prd" ]; then
-    printf 'ROUTE_HEAVY: slice #%s belongs to PRD #%s, but %s belongs to PRD #%s\n' \
+    printf 'BLOCKED: slice #%s belongs to PRD #%s, but %s belongs to PRD #%s\n' \
       "$n" "$prd" "$cur" "${BASH_REMATCH[1]}" >&2
     return 1
   fi
@@ -211,7 +211,7 @@ prd_target() {
       and any(.closingIssuesReferences[].number; . as $x | $own | index($x)))
     | "\(.number) \(.headRefName) \([.closingIssuesReferences[].number] | join(","))"' <<<"$prs") || return 1
   if [ "$(grep -c . <<<"$cands")" -gt 1 ]; then
-    printf 'ROUTE_HEAVY: PRD #%s has several open PRs (%s); close all but one\n' \
+    printf 'BLOCKED: PRD #%s has several open PRs (%s); close all but one\n' \
       "$prd" "$(cut -d' ' -f1 <<<"$cands" | sed 's/^/#/' | paste -sd' ' -)" >&2
     return 1
   fi
@@ -223,7 +223,7 @@ prd_target() {
   if [ -n "$pr" ]; then
     br=$head
     if [ "$(printf '%s\n' $have $closes | grep -c .)" -gt 10 ]; then
-      printf 'ROUTE_HEAVY: PR #%s already closes %s issues; GitHub links at most ten — merge it, then the next slice opens the next free %s-<k>\n' \
+      printf 'BLOCKED: PR #%s already closes %s issues; GitHub links at most ten — merge it, then the next slice opens the next free %s-<k>\n' \
         "$pr" "$(printf '%s\n' $have | grep -c .)" "$base" >&2
       return 1
     fi
@@ -300,7 +300,7 @@ prd_pr_close() {
   local pr="$1" slice="$2" ev="$3" f body new n; shift 3
   [ $# -gt 0 ] || [ -s "$ev" ] || return 0
   body=$(gh pr view "$pr" --json body -q .body) || return 1
-  [ -n "$body" ] || { printf 'ROUTE_HEAVY: PR #%s body read empty; not editing it\n' "$pr" >&2; return 1; }
+  [ -n "$body" ] || { printf 'BLOCKED: PR #%s body read empty; not editing it\n' "$pr" >&2; return 1; }
   new=$body
   if [ -s "$ev" ]; then
     new=$(awk -v h="## Evidence — #$slice" -v ev="$ev" \
@@ -310,7 +310,7 @@ prd_pr_close() {
       $0 == s && !done { evidence(); skip = done = 1; next }
       { print }
       END {
-        if (skip) { print "ROUTE_HEAVY: " s " has no end marker; not editing the PR" > "/dev/stderr"; exit 1 }
+        if (skip) { print "BLOCKED: " s " has no end marker; not editing the PR" > "/dev/stderr"; exit 1 }
         if (!done) { print ""; evidence() } }' <<<"$body") || return 1
   fi
   for n in "$@"; do grep -qxF "Closes #$n" <<<"$new" || new="$new"$'\n'"Closes #$n"; done
@@ -396,7 +396,7 @@ assert_pr_branch() {
   if [ -n "$want" ] && [ "$want" = "$have" ]; then
     return 0
   fi
-  printf 'ROUTE_HEAVY: on branch %s but PR #%s targets %s — check out the PR branch first\n' \
+  printf 'BLOCKED: on branch %s but PR #%s targets %s — check out the PR branch first\n' \
     "$have" "$pr" "$want" >&2
   return 1
 }
@@ -935,7 +935,7 @@ assert_pr_synced() {
   remote=$(fetch_pr_head "$pr") || return 1
   local_sha=$(git rev-parse HEAD)
   [ "$remote" = "$local_sha" ] && return 0
-  printf 'ROUTE_HEAVY: local HEAD %s is not the PR head %s — pull before writing\n' \
+  printf 'BLOCKED: local HEAD %s is not the PR head %s — pull before writing\n' \
     "$local_sha" "$remote" >&2
   return 1
 }
@@ -972,7 +972,7 @@ sync_to_pr_head() {
     printf 'synced %s -> %s\n' "$local_sha" "$remote"
     return 0
   fi
-  printf 'ROUTE_HEAVY: local HEAD %s cannot fast-forward to PR head %s — reconcile by hand\n' \
+  printf 'BLOCKED: local HEAD %s cannot fast-forward to PR head %s — reconcile by hand\n' \
     "$local_sha" "$remote" >&2
   return 1
 }
@@ -1051,8 +1051,43 @@ _wait_for_pr() {
   done
 }
 
+# jq definitions every reader of check states shares.
+CI_JQ_DEFS='
+  def uniq: reduce .[] as $x ([]; if index([$x]) then . else . + [$x] end);
+  def failed: .state | IN("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE");
+  def pending: .state | IN("PENDING", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED", "EXPECTED");'
+
+# One read of a PR's checks, made between two reads of its head that must
+# both name <sha>, so checks from a newer head never count for <sha>. Never
+# watches. Prints `{"req": [...], "all": [...]}`, each a list of {name, state}
+# (0), or the outcome line `ci-discarded <sha> head moved to <new>` (2) or
+# `ci-unknown <sha> <reason>` (3): a failed read or a malformed check list.
+#   ci_snapshot <pr> <sha>
+ci_snapshot() {
+  local pr="$1" sha="$2" err cur req="" all="" why=""
+  err=$(mktemp) || { printf 'ci-unknown %s cannot create a temporary file\n' "$sha"; return 3; }
+  cur=$(gh pr view "$pr" --json headRefOid -q .headRefOid 2>"$err") || why=$(head -n1 "$err")
+  if [ -z "$why" ] && [ "$cur" = "$sha" ]; then
+    req=$(gh pr checks "$pr" --required --json name,state 2>"$err") \
+      || { grep -q 'no required checks' "$err" && req="[]"; } || why=$(head -n1 "$err")
+    [ -n "$why" ] || all=$(gh pr checks "$pr" --json name,state 2>"$err") \
+      || { grep -q 'no checks' "$err" && all="[]"; } || why=$(head -n1 "$err")
+    cur=$(gh pr view "$pr" --json headRefOid -q .headRefOid 2>"$err") || why=${why:-$(head -n1 "$err")}
+  fi
+  rm -f "$err"
+  if [ -n "$cur" ] && [ "$cur" != "$sha" ]; then
+    printf 'ci-discarded %s head moved to %s\n' "$sha" "$cur"; return 2
+  fi
+  [ -z "$why" ] || { printf 'ci-unknown %s %s\n' "$sha" "$why"; return 3; }
+  jq -nce --argjson req "$req" --argjson all "$all" '
+    def checks: type == "array" and all(.[]; type == "object" and (.name | type) == "string" and (.state | type) == "string");
+    if ($req | checks) and ($all | checks) then {req: $req, all: $all} else null end' 2>/dev/null \
+    || { printf 'ci-unknown %s malformed check list\n' "$sha"; return 3; }
+}
+
 # Watch the converged head's required checks plus each deferred CI-only check
-# named (`ciMode=final-only`). Prints one line and returns its status:
+# named (`ciMode=final-only`), then read them once with ci_snapshot. Prints one
+# line and returns its status:
 # `ci-green <sha>` (0) only when every one of them concluded SUCCESS,
 # `ci-failed <sha> <check>[, <check>...]` (1),
 # `ci-discarded <sha> head moved to <new>` (2) when a push replaced the head
@@ -1062,24 +1097,13 @@ _wait_for_pr() {
 # no required and no deferred check: nothing confirmed. Never cancels a run.
 #   final_checks <pr> <sha> [<deferred-check>...]
 final_checks() {
-  local pr="$1" sha="$2" req all="[]" head unknown="" out; shift 2
+  local pr="$1" sha="$2" snap rc out; shift 2
   gh pr checks "$pr" --required --watch >/dev/null 2>&1
   [ $# -eq 0 ] || gh pr checks "$pr" --watch >/dev/null 2>&1
-  req=$(gh pr checks "$pr" --required --json name,state 2>&1) \
-    || case $req in *"no required checks"*) req="[]" ;; *) unknown=${req%%$'\n'*} ;; esac
-  if [ $# -gt 0 ] && [ -z "$unknown" ]; then
-    all=$(gh pr checks "$pr" --json name,state 2>&1) \
-      || case $all in *"no checks"*) all="[]" ;; *) unknown=${all%%$'\n'*} ;; esac
-  fi
-  head=$(gh pr view "$pr" --json headRefOid -q .headRefOid)
-  if [ "$head" != "$sha" ]; then
-    printf 'ci-discarded %s head moved to %s\n' "$sha" "$head"; return 2
-  fi
-  [ -z "$unknown" ] || { printf 'ci-unknown %s %s\n' "$sha" "$unknown"; return 3; }
-  out=$(jq -rn --argjson req "$req" --argjson all "$all" '
-    def uniq: reduce .[] as $x ([]; if index([$x]) then . else . + [$x] end);
-    def failed: .state | IN("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE");
-    ($req + [$ARGS.positional[] as $n | [$all[] | select(.name == $n)]
+  snap=$(ci_snapshot "$pr" "$sha"); rc=$?
+  [ "$rc" -eq 0 ] || { printf '%s\n' "$snap"; return "$rc"; }
+  out=$(jq -rn --argjson s "$snap" "$CI_JQ_DEFS"'
+    ($s.req + [$ARGS.positional[] as $n | [$s.all[] | select(.name == $n)]
       | if . == [] then {name: $n, state: "MISSING"} else .[] end]) as $c
     | if $c == [] then "5"
       elif any($c[]; failed) then "1 " + ([$c[] | select(failed) | .name] | uniq | join(", "))

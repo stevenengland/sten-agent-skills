@@ -14,6 +14,7 @@
 
 . "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" || return 1
 . "$(dirname -- "${BASH_SOURCE[0]}")/extractors.sh" || return 1
+. "$(dirname -- "${BASH_SOURCE[0]}")/pr-threads.sh" || return 1   # ci_snapshot, stenswf_config
 
 # The route's edges. `via` says which line takes the edge:
 #   NEXT_STEP    the skill names it; route_next dispatches it as it is
@@ -86,10 +87,11 @@ _route_terminal() {
   case $last in
     "NEXT_STEP: /stenswf:"*)
       read -r skill args <<<"${last#NEXT_STEP: /stenswf:}"
-      _route_dispatch "$skill" "$args" ;;
+      if _route_hold "$n" "$skill"; then _route_entry "$STENSWF_ROUTE_GOAL"
+      else _route_dispatch "$skill" "$args"; fi ;;
     "LOOP_CONVERGED "*)
       read -r _ url sha _ <<<"$last"
-      _route_checks "$url" "$sha" ;;
+      _route_checks "$url" "$sha" "$2" ;;
     "LOOP_CAPPED "*) read -r _ url _ <<<"$last"; printf 'HANDBACK capped %s\n' "$url" ;;
     "CI_BLOCKER "*)  read -r _ url _ <<<"$last"; printf 'HANDBACK blocked %s\n' "$url" ;;
     "ROUTE_HEAVY:"*) _route_heavy "$n" ;;
@@ -101,27 +103,41 @@ _route_terminal() {
   esac
 }
 
-# ROUTE_HEAVY: re-plan with the full planner, unless the slice is an
-# unresolved HITL one, which only the owner can clear.
+# ROUTE_HEAVY: re-plan with the full planner. An unresolved HITL slice only
+# the owner can clear, and a HITL status that cannot be read or validated
+# blocks: the planner is never sent blind.
 _route_heavy() {
-  local n=$1 f hitl
-  f=$(_route_body "$n") && hitl=$(hitl_status "$f" 2>/dev/null) && [ "$hitl" = open ] \
-    && { rm -f "$f"; _route_hitl_open "$n"; return 0; }
-  rm -f "$f"
-  printf 'DISPATCH %s %s\n' "$(route_edges | awk '$3 == "ROUTE_HEAVY" { print $2; exit }')" "$n"
+  local n=$1 f hitl=""
+  f=$(_route_body "$n") && hitl=$(hitl_status "$f" 2>/dev/null)
+  rm -f "${f:-}"
+  case $hitl in
+    open) _route_hitl_open "$n" ;;
+    not-hitl|cleared) printf 'DISPATCH %s %s\n' "$(route_edges | awk '$3 == "ROUTE_HEAVY" { print $2; exit }')" "$n" ;;
+    *) _route_handback blocked "$n" "cannot read or validate the HITL status of #$n" ;;
+  esac
 }
 
 _route_hitl_open() {
   _route_handback blocked "$1" "HITL slice #$1 unresolved: resolve its judgment calls with /stenswf:plan-light $1"
 }
 
-# BLOCKED: blocked by #<b>: the blocker's own next step when it is on this
-# run's route, else back to the owner.
+# BLOCKED: blocked by #<b>: the blocker's entry action when it is on this
+# run's route and can start, else back to the owner.
 _route_blocker() {
-  local n=$1 reason=$2 b
+  local n=$1 reason=$2 b action=""
   b=${reason#blocked by #}; b=${b%%[!0-9]*}
-  if [ -n "$b" ] && _route_on_route "$n" "$b"; then _route_entry "$b"
-  else _route_handback blocked "$n" "$reason"; fi
+  [ -n "$b" ] && _route_on_route "$n" "$b" && action=$(_route_entry "$b")
+  case $action in
+    "DISPATCH "*) printf '%s\n' "$action" ;;
+    *) _route_handback blocked "$n" "$reason" ;;
+  esac
+}
+
+# Hold review while the driven slice has not pushed: a review-loop named by a
+# worker on another issue (a blocker the driver routed first) returns to the
+# goal, STENSWF_ROUTE_GOAL, which the driver sets to the issue it drives.
+_route_hold() {
+  [ "$2" = review-loop ] && [ -n "${STENSWF_ROUTE_GOAL:-}" ] && [ "$1" != "$STENSWF_ROUTE_GOAL" ]
 }
 
 # Whether <other> is on the route of <issue>: both are slices of one PRD.
@@ -145,25 +161,48 @@ _route_body() {
   printf '%s\n' "$f"
 }
 
-# After convergence: wait for the checks at the converged head, then hand back.
-# A head that moved past it was never reviewed, so the pair runs again.
+# After convergence: the checks at the converged head decide, read once by
+# ci_snapshot (pr-threads.sh) so a newer head's checks never count. A head
+# that moved past it was never reviewed, so the pair runs again. In
+# final-only, the writer's own outcome line in the envelope must be green too.
 _route_checks() {
-  local url=$1 sha=$2 head checks red
-  head=$(gh pr view "$url" --json headRefOid -q .headRefOid) \
-    || { printf "HANDBACK blocked %s — cannot read the PR's head\n" "$url"; return 0; }
-  [ "$head" = "$sha" ] || { _route_dispatch review-loop "$url"; return 0; }
-  checks=$(gh pr checks "$url" --json name,bucket 2>&1) || case $checks in
-    *"no checks reported"*) checks="[]" ;;
-    *) printf 'HANDBACK blocked %s — cannot read the checks: %s\n' "$url" "${checks%%$'\n'*}"; return 0 ;;
-  esac
-  red=$(jq -r '[.[] | select(.bucket == "fail" or .bucket == "cancel") | .name] | join(", ")' <<<"$checks")
-  if [ -n "$red" ]; then
-    printf 'HANDBACK blocked %s — CI red at %s: %s\n' "$url" "$sha" "$red"
-  elif jq -e 'any(.[]; .bucket == "pending")' <<<"$checks" >/dev/null; then
-    printf 'WAIT checks %s\n' "$url"
-  else
-    printf 'HANDBACK merge %s\n' "$url"
+  local url=$1 sha=$2 env=$3 mode snap verdict writer
+  mode=$(stenswf_config ciMode) || { printf 'HANDBACK blocked %s — cannot read ciMode\n' "$url"; return 0; }
+  if [ "$mode" = skip ]; then
+    snap=$(gh pr view "$url" --json headRefOid -q .headRefOid 2>/dev/null) \
+      || { printf "HANDBACK blocked %s — cannot read the PR's head\n" "$url"; return 0; }
+    [ "$snap" = "$sha" ] || { _route_dispatch review-loop "$url"; return 0; }
+    printf 'HANDBACK merge %s — CI not checked: ciMode=skip leaves it to the caller\n' "$url"; return 0
   fi
+  snap=$(ci_snapshot "$url" "$sha")
+  case $? in
+    0) ;;
+    2) _route_dispatch review-loop "$url"; return 0 ;;
+    *) printf 'HANDBACK blocked %s — CI unknown at %s: %s\n' "$url" "$sha" "${snap#ci-unknown "$sha" }"; return 0 ;;
+  esac
+  verdict=$(jq -rn --argjson s "$snap" "$CI_JQ_DEFS"'
+    ([$s.all[] | select(failed) | .name] | uniq) as $red
+    | if $red != [] then "red " + ($red | join(", "))
+      elif any(($s.all + $s.req)[]; pending) then "pending"
+      elif any($s.req[]; .state != "SUCCESS") then
+        "unconfirmed " + ([$s.req[] | select(.state != "SUCCESS") | "\(.name): \(.state | ascii_downcase)"] | uniq | join(", "))
+      else "green" end') || verdict="unknown"
+  case $verdict in
+    "red "*)         printf 'HANDBACK blocked %s — CI red at %s: %s\n' "$url" "$sha" "${verdict#red }"; return 0 ;;
+    pending)         printf 'WAIT checks %s\n' "$url"; return 0 ;;
+    "unconfirmed "*) printf 'HANDBACK blocked %s — CI unconfirmed at %s: %s\n' "$url" "$sha" "${verdict#unconfirmed }"; return 0 ;;
+    green) ;;
+    *)               printf 'HANDBACK blocked %s — CI unknown at %s: malformed check list\n' "$url" "$sha"; return 0 ;;
+  esac
+  if [ "$mode" = final-only ]; then
+    writer=$(grep -oE 'ci-(green|failed|unconfirmed|no-checks|discarded|unknown) [0-9a-f]{7,}[^`]*' "$env" 2>/dev/null | tail -n1)
+    writer=${writer%"${writer##*[![:space:]]}"}
+    case $writer in
+      "ci-green $sha"|"ci-no-checks $sha") ;;
+      *) printf "HANDBACK blocked %s — the writer's final checks: %s\n" "$url" "${writer:-none reported}"; return 0 ;;
+    esac
+  fi
+  printf 'HANDBACK merge %s\n' "$url"
 }
 
 # DISPATCH <skill> <args>, or both skills of a pair as <skill>+<partner>.

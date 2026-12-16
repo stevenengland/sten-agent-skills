@@ -21,8 +21,10 @@ and deriving makes entry, resume and the owner's manual edits one case, not
 three. The run record holds only what cannot be derived.
 
 **Why `NEXT_STEP` stays authoritative.** Each skill knows its successor and
-says so in `NEXT_STEP`; the driver dispatches it as it is and the module
-never overrides it. The module knows only what no single skill can see: the
+says so in `NEXT_STEP`; the driver dispatches it as it is. The one hold is
+review: a blocker routed first names `review-loop` when it pushes, and the
+driver retries the slice it drives before any review, as the coordinator
+already held the loops until the last slice had pushed. The module knows only what no single skill can see: the
 `review-loop` / `apply-loop` pair, what each terminal line means, and where
 an issue enters. Its edge table is checked against every `NEXT_STEP` line in
 the skills, so an edge cannot drift silently. This follows #50's "following
@@ -37,7 +39,13 @@ coordinator-tier confirmation.
 
 **Why the driver never merges.** The merge is the owner's. The driver waits
 for the checks on the converged head and hands back a red PR as blocked, so
-the owner is never told a red PR is ready.
+the owner is never told a red PR is ready. The checks are read between two
+reads of the head, as `final_checks` reads them, so a newer head's checks
+never count; anything unreadable blocks.
+
+**Why `CI_BLOCKER` ends a shipper's turn.** It means the CI budget is spent.
+Naming `review-loop` after it would start both loops on a red PR, so the
+shipper names a successor only after `PR_OPENED`.
 
 ## Owner answers
 
@@ -54,6 +62,9 @@ the owner is never told a red PR is ready.
   plan and slicing before shipping.
 - **Review rubric.** Every code review asks whether the solution is sound and
   strategic, and whether each ADR is worth having.
+- **First scope (PR #116 review).** The first driver runs one fresh lite
+  slice, attended. In `final-only` the writer's own check outcome must be
+  green too; `skip` hands back saying CI was not checked.
 - **`slice-e2e` is removed**, with no alias. The driver started unattended on
   a slice replaces it, and also runs the review loops.
 
@@ -63,8 +74,7 @@ the owner is never told a red PR is ready.
   table (the Step Functions or Temporal shape). It would make the driver's
   state explicit and replayable, but it duplicates every skill's successor
   knowledge, adds a persisted shape that drifts from GitHub whenever the owner
-  acts by hand, and contradicts #50. Re-derivation gives the same replay, as a
-  Kubernetes controller reconciles from observed state.
+  acts by hand, and contradicts #50.
 - **A prose route table in the skill.** It cannot be tested, and entry at any
   point needs a derivation, not a lookup.
 - **`NEXT_STEP` as advisory.** The module would override skills that know

@@ -6,6 +6,7 @@
 # proof the environment blocks to a human, and review-loop withholds approval
 # while such a claim stands. The implementer never runs a reviewer's proof.
 # Stored proof and evidence files under .stenswf/ end in .txt (#96).
+# One review rubric holds the soundness, strategy and ADR questions (#109).
 # This suite fails when any of those rules disappears.
 #
 # The schema checks are extracted from the review sub-files and executed on
@@ -206,6 +207,57 @@ names '<proof>.stenswf/7/review/proofs/F1.sh — bash F1.sh</proof>' 1
 names 'save it as `.stenswf/7/evidence/check.py`' 1
 names 'goes in `.stenswf/$ARGUMENTS/evidence/<name>.<ext>.txt`' 0
 names 'the proof files under `.stenswf/<issue>/pr-<pr>/proofs/`, and one' 0
+
+# --- 8. One review rubric (#109) ---------------------------------------------
+# One section holds the questions; every review mode links it; review-loop asks
+# it on every full pass; a redundant ADR is a provable Low docs finding; notes
+# are optional and never counted.
+assert_eq "review-proof.md has one rubric section" "$(grep -c '^## Review rubric$' "$REF")" "1"
+RUB=$(between '^## Review rubric$' "$REF" '^## ')
+assert_eq "the rubric asks four questions" "$(grep -cE '^[0-9]+[.] ' <<<"$RUB")" "4"
+has "rubric" <(printf '%s' "$RUB") "(#severity-floor)" "(#what-the-proof-holds)"
+for f in review/slice.md review/prd.md review-loop/SKILL.md; do
+  assert_match "$f links the rubric" "$(read_file "$SK/$f")" "../../references/review-proof.md#review-rubric"
+done
+assert_match "the rubric's timing is every full pass" "$(flat "$RUB")" "every full pass"
+has "review-loop folds the rubric into the full-pass rule" "$RL" \
+  "**Thermo, deepening and the review rubric run on a full pass only.**" \
+  "\`Thermo, deepening and the review rubric: skipped (run on a full pass only).\`"
+# Only review-proof.md asks the rubric questions; everyone else links them.
+assert_eq "no file but review-proof.md restates the rubric" "$(grep -rlE --include='*.md' \
+  'root cause right and sufficient|documented elsewhere, or not at all' "$ROOT" | grep -vxF "$REF")" ""
+# A redundant ADR is provable as Low docs: the docs proof and the floor accept
+# duplication or misplacement, and slice's Low rule defers to the shared row.
+DOCS_ROW=$(grep -F '| `docs` |' "$REF")
+has "docs proof" <(printf '%s' "$DOCS_ROW") "*Redundant ADR:*" "no decision rationale" \
+  "*Misplaced ADR:*" "the place it belongs" "one module" "reversible"
+has "floor" <(printf '%s' "$(between '^## Severity floor' "$REF" '^## ')") "redundant or misplaced ADR"
+LOWRULE=$(grep -F -- '- **Low**' "$SK/review/slice.md")
+assert_match "slice's Low rule defers to the shared docs proof" "$LOWRULE" "(../../references/review-proof.md#what-the-proof-holds)"
+assert_nomatch "slice's Low rule does not require an inaccuracy" "$LOWRULE" "inaccuracy"
+# Notes: at most one, optional; no mandatory "Sound" lines anywhere.
+for f in "$SK/review/slice.md" "$SK/review/prd.md" "$ROOT/references/plan-review.md" "$REF"; do
+  assert_nomatch "${f#"$ROOT/"}: no mandatory Sound line" "$(read_file "$f")" "Sound:"
+done
+has "slice note" "$SK/review/slice.md" "## Rubric note (not counted)"
+has "prd note" "$SK/review/prd.md" "<rubric-note>"
+# The schema checks accept a redundant ADR as Low docs and leave a note uncounted.
+ADR_PROOF='docs/adr/0001-port.md:3 "We listen on 8080." repeats README.md:9 and server.py:12; it names no alternative or reason, so it records no decision rationale'
+slice_art docs low "$ADR_PROOF"
+printf '\n## Rubric note (not counted)\n- The new handler reuses the one limit parser (server.py:40).\n' >> "$SA"
+assert_eq "slice schema: a redundant-ADR Low docs finding and a note pass" "$(run_slice)" "pass"
+slice_art maintainability medium "orders.py:12 special-cases page 1 instead of fixing the offset"
+assert_eq "slice schema: a Medium tactical shortcut passes" "$(run_slice)" "pass"
+prd_art docs low 2
+sed -i.bak 's|<summary>s</summary>|<summary>s</summary>\n<rubric-note>One limit parser serves every route (server.py:40).</rubric-note>|' "$PA"
+assert_eq "PRD schema: a Low docs ADR finding and a <rubric-note> pass" "$(run_prd)" "pass"
+# Judging which ADR is worth having is a review scenario: a redundant ADR is
+# raised, one that records a real trade-off is not.
+ADS="$HERE/review-scenarios/adr-worth-having"
+assert_file "the ADR scenario exists" "$ADS/expected.md"
+assert_eq "the ADR scenario adds a redundant, a trade-off and a misplaced ADR" \
+  "$(grep -c '^+++ b/docs/adr/' "$ADS/diff.patch" 2>/dev/null)" "3"
+has "the ADR scenario expects the misplaced ADR as Low docs" "$ADS/expected.md" "0003" "misplaced"
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
