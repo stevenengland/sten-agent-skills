@@ -142,6 +142,7 @@ case "\$1 \$2" in
   "repo view")
     case "\$args" in *defaultBranchRef*) echo main ;; *) echo "octo-org octo-repo" ;; esac ;;
   "api user")
+    [ -f "\$WORK/user-fails" ] && { echo "HTTP 502" >&2; exit 1; }
     cat "\$ME" ;;
   "api repos/"*)                         # one issue's body, title or sub-issue parent
     n=\${2##*/}; f=body; case "\$args" in *.title*) f=title ;; esac
@@ -180,6 +181,9 @@ case "\$1 \$2" in
       echo "https://github.com/o/r/pull/\$3"
     elif printf '%s' "\$args" | grep -q -- '--json body'; then
       [ -f "\$WORK/body-read-fails" ] && exit 1; cat "\$WORK/pr-body"
+    elif printf '%s' "\$args" | grep -q 'comments.*author\.login'; then   # comments with authors, as TSV
+      [ -f "\$WORK/comments-fail" ] && { echo "HTTP 502" >&2; exit 1; }
+      cat "\$WORK/pr-comments.tsv" 2>/dev/null
     elif printf '%s' "\$args" | grep -q 'author'; then
       cat "\$AUTHOR"
     elif printf '%s' "\$args" | grep -q 'comments'; then
@@ -1223,8 +1227,11 @@ mkdir -p "$WORK/ghonly" && ln -sf "$WORK/gh" "$WORK/ghonly/gh"
   c A >/dev/null; B=$(c B); git branch -q main
   git checkout -q -b gone; X=$(c X); git checkout -q main
   git checkout -q -b feat; F=$(c F); Gs=$(c G); H=$(c H); I=$(c I)
-  mark() { : > "$PRCOMMENTS"; for s in "$@"; do
-    printf 'reviewer loop: nothing more to say\n\n<!-- stenswf-converged: %s -->\n\n' "$s" >> "$PRCOMMENTS"; done; }
+  # Each marker as `<author>\t<body>`, as `@tsv` escapes it. The loop runs
+  # as reviewer-bot; `by <login>` posts the following markers as someone else.
+  mark() { local who=reviewer-bot; : > "$WORK/pr-comments.tsv"; for s in "$@"; do
+    case $s in by:*) who=${s#by:}; continue ;; esac
+    printf '%s\treviewer loop: nothing more to say\\n\\n<!-- stenswf-converged: %s -->\n' "$who" "$s" >> "$WORK/pr-comments.tsv"; done; }
   name() { sed "s/$B/B/; s/$F/F/; s/$Gs/G/; s/$H/H/; s/$I/I/; s/$X/X/"; }
   rb() { review_base 77 main "$I" "$@" | name; }
   mark;              echo "none: $(rb)"
@@ -1240,6 +1247,12 @@ mkdir -p "$WORK/ghonly" && ln -sf "$WORK/gh" "$WORK/ghonly/gh"
   mark "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"; echo "unknown sha: $(rb)"
   mark "$Gs"; touch "$WORK/comments-fail"; echo "unreadable: $(rb "$F" 2>/dev/null)"
   rm -f "$WORK/comments-fail"
+  mark "$Gs";        echo "cache equals marker: $(rb "$Gs")"
+  mark by:mallory "$H"; echo "other author: $(rb)"
+                     echo "other author, cache: $(rb "$F")"
+  mark "$Gs" by:mallory "$H"; echo "other author newer: $(rb)"
+  mark "$Gs"; touch "$WORK/user-fails"; echo "no identity: $(rb "$F" 2>/dev/null)"
+  rm -f "$WORK/user-fails"
 ) > "$WORK/rb.out" 2>&1
 : > "$PRCOMMENTS"
 rbl() { grep "^$1: " "$WORK/rb.out" | sed "s/^$1: //"; }
@@ -1255,6 +1268,11 @@ assert_eq "rewritten history falls back to the merge-base" "$(rbl rewritten)" "m
 assert_eq "a rewritten cache falls back to the merge-base" "$(rbl 'cache rewritten')" "merge-base B"
 assert_eq "a marker for a commit this clone lacks is skipped" "$(rbl 'unknown sha')" "merge-base B"
 assert_eq "unreadable comments fall back to the cache" "$(rbl unreadable)" "cache F"
+assert_eq "a cache equal to the marker reads as converged" "$(rbl 'cache equals marker')" "converged G"
+assert_eq "a marker from another author is ignored" "$(rbl 'other author')" "merge-base B"
+assert_eq "a marker from another author does not beat the cache" "$(rbl 'other author, cache')" "cache F"
+assert_eq "only this identity's markers count" "$(rbl 'other author newer')" "converged G"
+assert_eq "an unreadable identity ignores every marker" "$(rbl 'no identity')" "cache F"
 assert_match "review-loop takes its base from review_base" "$RL" 'review_base "$PR"'
 
 # --- summary ---------------------------------------------------------------

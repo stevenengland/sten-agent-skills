@@ -1101,24 +1101,32 @@ pr_merge_base() {
 #                      was rewritten): the first pass, over the whole PR
 #
 # The PR is the record, so a fresh clone with no cache still starts where the
-# last convergence left off. A SHA counts only while it is an ancestor of the
-# head; of two, the later one wins. Unreadable comments only widen the pass.
+# last convergence left off. Only markers this identity posted count: anyone
+# can write the marker, and a marker narrows the pass. A SHA counts only while
+# it is an ancestor of the head; of two, the later one wins. An unreadable
+# identity or comment list only widens the pass.
 #   review_base <pr> <base-sha> <head-sha> [cached-sha]
 review_base() {
-  local pr="$1" head="$3" bodies from="" best="" sha
-  bodies=$(_read_or_fail gh pr view "$pr" --json comments -q '.comments[].body') \
-    || echo "review_base: could not read the comments of PR $pr; ignoring its convergence markers" >&2
+  local pr="$1" head="$3" cache="${4:-}" me rows="" best="" sha from=converged
+  if me=$(gh api user -q .login 2>/dev/null) && [ -n "$me" ]; then
+    rows=$(_read_or_fail gh pr view "$pr" --json comments -q '.comments[] | [.author.login, .body] | @tsv') \
+      || echo "review_base: could not read the comments of PR $pr; ignoring its convergence markers" >&2
+  else
+    echo "review_base: could not read this identity; ignoring the convergence markers of PR $pr" >&2
+  fi
   while read -r sha; do
     [ -n "$sha" ] && git merge-base --is-ancestor "$sha" "$head" 2>/dev/null || continue
-    if [ -z "$best" ] || git merge-base --is-ancestor "$best" "$sha" 2>/dev/null; then
-      best=$sha; from=converged
-    fi
+    [ -z "$best" ] || git merge-base --is-ancestor "$best" "$sha" 2>/dev/null && best=$sha
   done <<EOF
-$(printf '%s\n' "$bodies" | sed -n 's/.*<!-- stenswf-converged: \([0-9a-f]*\) -->.*/\1/p')
-${4:-}
+$(printf '%s\n' "$rows" | awk -F'\t' -v me="$me" '$1 == me { print $2 }' \
+    | sed -n 's/.*<!-- stenswf-converged: \([0-9a-f]*\) -->.*/\1/p')
 EOF
-  # The cache came last; it wins only where it moved `best`.
-  [ -n "$best" ] && [ "$best" = "${4:-}" ] && from=cache
+  # The cache wins only when it is strictly later than every counted marker.
+  if [ -n "$cache" ] && [ "$cache" != "$best" ] \
+     && git merge-base --is-ancestor "$cache" "$head" 2>/dev/null \
+     && { [ -z "$best" ] || git merge-base --is-ancestor "$best" "$cache" 2>/dev/null; }; then
+    best=$cache; from=cache
+  fi
   if [ -z "$best" ]; then best=$(pr_merge_base "$2" "$head") || return 1; from=merge-base; fi
   printf '%s %s\n' "$from" "$best"
 }
