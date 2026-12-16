@@ -10,7 +10,8 @@
 #   route_issues <issue>   print the issues a driver run on <issue> records: the
 #                          issue, its PRD and the PRD's slices, as far as read
 #   route_run <issue>      print the open driver run that names <issue> or its
-#                          PRD, or nothing; exit 1 when a run cannot be read
+#                          PRD, or nothing; exit 1 when the issue or a run
+#                          cannot be read
 #   route_edges            print the edge table, one `<from> <to>` per line
 #
 # Route state is derived, never stored: every call reads GitHub (through `gh`)
@@ -47,12 +48,13 @@ route_issues() {
   { printf '%s\n' "$n" $p; _route_slices "${p:-$n}" 2>/dev/null; } | awk '!seen[$0]++'
 }
 
-# A slice created after the run's last record is found through its PRD. An
-# issue that cannot be read has no PRD here: its route stops on it.
+# A slice created after the run's last record is found through its PRD. "No
+# PRD" and "no open run" are confirmed answers: an issue that cannot be read
+# fails, so no second run starts.
 route_run() {
   local n=${1:?usage: route_run <issue>} r p
   r=$(bash "$ROUTE_HOME/run-record.sh" run_find coordinate "$n") || return 1
-  p=$(_route_parent "$n" 2>/dev/null) || p=""
+  p=$(_route_parent "$n" 2>/dev/null) || { echo "route: cannot read issue #$n to find its PRD" >&2; return 1; }
   if [ -z "$r" ] && [ -n "$p" ]; then r=$(bash "$ROUTE_HOME/run-record.sh" run_find coordinate "$p") || return 1; fi
   [ -z "$r" ] || printf '%s\n' "$r"
 }

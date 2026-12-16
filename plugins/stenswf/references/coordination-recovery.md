@@ -34,8 +34,8 @@ restart on any of them, or on a slice created since, finds the run.
 
 Before each dispatch, `run_find <skill> <issue>` finds the worker's open run,
 and the driver resumes it as above, its ID as the brief's `Run ID:`. A run
-record that cannot be read is never taken for no run: the lookup fails, and
-the driver stops at entry or hands back `blocked` at a dispatch. Where the
+record or an issue that cannot be read is never taken for no run: the lookup
+fails, and the driver stops at entry or hands back `blocked` at a dispatch. Where the
 route stands is worked out again
 ([coordination-route.md](coordination-route.md)), never read from the run.
 
