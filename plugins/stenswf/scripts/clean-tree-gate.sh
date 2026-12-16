@@ -17,17 +17,28 @@ LEFT=$(git status --porcelain --no-renames) || fail
 if [ -n "$LEFT" ]; then
   ROOT=$(cd "$(git rev-parse --git-common-dir)" && pwd)/stenswf-gate || fail
   mkdir -p "$ROOT" && SAVE=$(mktemp -d "$ROOT/$HEAD-$(date +%s)-XXXX") || fail
-  git diff --binary --cached HEAD >"$SAVE/staged.patch" &&
-    git diff --binary >"$SAVE/unstaged.patch" || fail
+  fail() { echo "gate: saved $SAVE"; echo "gate: fail restore"; exit 1; }
+  # Save before anything is overwritten: the index, then (with the index
+  # reset to the commit) the worktree, then every untracked file, moved out.
   CHANGED=$(git status --porcelain --no-renames --untracked-files=no) || fail
-  git reset -q && git checkout -q HEAD -- :/ || fail
-  [ -z "$CHANGED" ] || sed 's/^/gate: restored /' <<<"$CHANGED"
-  git ls-files --others --exclude-standard -z >"$SAVE/created.list" || fail
+  git diff --binary --cached HEAD >"$SAVE/staged.patch" && git reset -q &&
+    git diff --binary >"$SAVE/worktree.patch" &&
+    git ls-files --others --exclude-standard -z >"$SAVE/created.list" || fail
   while IFS= read -r -d '' p; do
     mkdir -p "$SAVE/created/$(dirname -- "$p")" && mv -- "$p" "$SAVE/created/$p" || fail
     echo "gate: moved $p"
   done <"$SAVE/created.list"
   rm -f "$SAVE/created.list"
+  # Anything still at or over a path the checkout writes (ignored files) is
+  # unsaved: stop before overwriting it. Empty directories are fine.
+  git diff --name-only --no-renames --diff-filter=D -z >"$SAVE/deleted.list" || fail
+  while IFS= read -r -d '' p; do
+    [ -L "$p" ] || [ ! -e "$p" ] || { [ -d "$p" ] && [ -z "$(ls -A -- "$p")" ]; } || fail
+    while [ "$p" != "${p%/*}" ]; do p=${p%/*}; [ -L "$p" ] || [ ! -e "$p" ] || [ -d "$p" ] || fail; done
+  done <"$SAVE/deleted.list"
+  rm -f "$SAVE/deleted.list"
+  git checkout -q HEAD -- :/ || fail
+  [ -z "$CHANGED" ] || sed 's/^/gate: restored /' <<<"$CHANGED"
   LEFT=$(git status --porcelain) && [ -z "$LEFT" ] || fail
   echo "gate: saved $SAVE"
 fi

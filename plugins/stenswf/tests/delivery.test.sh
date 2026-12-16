@@ -12,8 +12,8 @@
 # 4. scripts/clean-tree-gate.sh, the delivery checkpoint's final gate (#104).
 #    In #46 item 8 a provenance e2e failed because the build stamped a dirty
 #    checkout: the suite must start clean, on the committed candidate. What
-#    the run writes is saved, restored and named, so nothing is lost and the
-#    next run starts clean too.
+#    the run writes is saved before anything is overwritten, then restored
+#    and named, so nothing is lost and the next run starts clean too.
 #
 # Run: bash plugins/stenswf/tests/delivery.test.sh
 set -uo pipefail
@@ -141,6 +141,7 @@ R="$WORK/gate"; git init -q "$R"; mkdir -p "$R/sub"
 git -C "$R" config user.email t@example.com; git -C "$R" config user.name t
 printf 'a\n' > "$R/a.txt"; printf 'b\n' > "$R/b.txt"; printf 'c\n' > "$R/c d.txt"; printf 's\n' > "$R/sub/s.txt"
 printf '\211PNG\000old\377' > "$R/shot.png"
+mkdir -p "$R/dir"; printf 'f\n' > "$R/dir/f.txt"; printf 't\n' > "$R/t"; printf '*.ign\n' > "$R/.gitignore"
 git -C "$R" add -A; git -C "$R" commit -qm init
 SHA=$(git -C "$R" rev-parse HEAD)
 gate() { OUT=$(cd "$R/sub" && bash "$GATE" "$@" 2>&1); RC=$?; }
@@ -178,7 +179,7 @@ S=$(saved)
 case $S in "$R/.git/stenswf-gate/$SHA-"*) ok "the save folder is under the git dir, named for the commit" ;;
   *) fail "the save folder is under the git dir, named for the commit ($S)" ;; esac
 assert_eq "moved files keep their content" "$(cat "$S/created/gen/deep/g.txt" "$S/created/staged.txt")" "$(printf 'g\nn')"
-(cd "$R" && git apply --binary --index "$S/staged.patch" && git apply --binary "$S/unstaged.patch") \
+(cd "$R" && git apply --binary --cached "$S/staged.patch" && git apply --binary "$S/worktree.patch") \
   && ok "the saved patches re-apply" || fail "the saved patches re-apply"
 cmp -s "$R/shot.png" "$WORK/new.png" && ok "a binary rewrite comes back byte for byte" || fail "a binary rewrite comes back byte for byte"
 assert_eq "and the text edits too" "$(cat "$R/a.txt" "$R/c d.txt"; [ -e "$R/b.txt" ] || echo gone)" "$(printf 'new\nz\ngone')"
@@ -194,9 +195,32 @@ assert_match "an index-only change is restored and named" "$OUT" "gate: restored
 clean && ok "and the index is clean" || fail "and the index is clean"
 assert_match "its staged content is saved" "$(cat "$(saved)/staged.patch")" "+changed"
 
+# Untracked bytes at or under a tracked path: saved before the checkout
+# writes the commit's file there, never overwritten (PR #106 follow-up).
+gate sh -c 'git rm -q --cached a.txt && echo valuable > a.txt'
+assert_eq "a file the run untracked passes" "$RC:$(last)" "0:gate: pass"
+assert_eq "the commit's file is back" "$(cat "$R/a.txt")" "a"
+assert_match "and the replacement is recoverable from the save folder" "$(cat "$(saved)/worktree.patch")" "+valuable"
+(cd "$R" && git apply --binary "$(saved)/worktree.patch") && assert_eq "by re-applying the saved patch" "$(cat "$R/a.txt")" "valuable" \
+  || fail "by re-applying the saved patch"
+git -C "$R" reset -q --hard
+gate sh -c 'rm a.txt && mkdir a.txt && echo valuable > a.txt/x'
+assert_eq "a directory where a tracked file was passes" "$RC:$(last)" "0:gate: pass"
+assert_eq "the commit's file is back" "$(cat "$R/a.txt")" "a"
+assert_eq "and the directory's content is kept" "$(cat "$(saved)/created/a.txt/x" 2>/dev/null)" "valuable"
+gate sh -c 'rm -r dir && echo valuable > dir'
+assert_eq "a file where a tracked directory was passes" "$RC:$(last)" "0:gate: pass"
+assert_eq "the commit's directory is back" "$(cat "$R/dir/f.txt")" "f"
+assert_eq "and the file is kept" "$(cat "$(saved)/created/dir" 2>/dev/null)" "valuable"
+gate sh -c 'rm t && mkdir t && echo valuable > t/x.ign'
+assert_eq "ignored content where a tracked file was stops the restore" "$RC:$(last)" "1:gate: fail restore"
+assert_eq "before anything overwrites it" "$(cat "$R/t/x.ign" 2>/dev/null)" "valuable"
+assert_match "naming the save folder" "$OUT" "gate: saved"
+rm -rf "$R/t"; git -C "$R" reset -q --hard
+
 gate sh -c "printf 'theirs\n' >> '$R/a.txt'"
 assert_match "a concurrent edit during the run is restored" "$OUT" "gate: restored  M a.txt"
-assert_match "but saved, not lost" "$(cat "$(saved)/unstaged.patch")" "+theirs"
+assert_match "but saved, not lost" "$(cat "$(saved)/worktree.patch")" "+theirs"
 
 gate sh -c 'printf "x\n" > a.txt; touch "$(git rev-parse --git-dir)/index.lock"'
 assert_eq "a held index lock fails the restore" "$RC:$(last)" "1:gate: fail restore"
@@ -239,6 +263,11 @@ assert_match "the dispatch tail tells task workers to run targeted tests only" "
 PONY=$(between '^## Ordering inside a pass' "$HERE/../references/ponytail-pass.md" '^## ')
 assert_match "a safe cut reruns the affected tests, not the suite" "$PONY" "Re-run the affected tests"
 assert_match "and still feeds the bad-test audit" "$PONY" "bad-test audit"
+assert_match "heavy ship's Phase 3 runs affected tests, even for an older checklist" \
+  "$(between '^## Phase 3' "$HERE/../skills/ship/post-dispatch.md" '^## Phase 4')" \
+  "even when an older checklist names the full suite"
+assert_match "the gate says the documented order is the only guard" "$GATE_DOC" "this order is the only guard"
+assert_match "and that save folders stay until removed by hand" "$GATE_DOC" "removes them by hand"
 assert_match "heavy ship's Phase 3 checklist runs the affected tests" \
   "$(between '^## Self-report Checklist' "$HERE/../references/plan-artifact-schemas.md" '^```')" "the affected tests"
 

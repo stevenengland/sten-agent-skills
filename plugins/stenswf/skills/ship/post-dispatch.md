@@ -131,7 +131,8 @@ Then work through `$RS`:
 - **Architectural Invariants:** run the invariant test file. All pass.
 - **Recommended Regression Tests:** confirm each exists, or note
   justified absence in PR body.
-- **Self-report Checklist:** execute each item.
+- **Self-report Checklist:** execute each item. Run affected tests only,
+  even when an older checklist names the full suite.
 
 Mark the manifest only once the pass ran; `sha` is the HEAD it reviewed and
 `REPORT` names any justified absence:

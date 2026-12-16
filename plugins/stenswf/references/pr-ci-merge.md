@@ -96,21 +96,29 @@ bash ../../scripts/clean-tree-gate.sh sh -c '<lint> && <each applicable check> &
 ```
 
 Read-only checks come first and the suite, which may write, last, so
-every check sees the committed bytes. `scripts/clean-tree-gate.sh`:
+every check sees the committed bytes. The script runs whatever command
+it is given; this order is the only guard, so keep it.
+`scripts/clean-tree-gate.sh`:
 
 - refuses, and runs nothing, unless `git status --porcelain` is empty
   (`gate: refused dirty tree`, each entry named as `gate: dirty <entry>`);
 - runs the command at the repo's top level;
-- saves what the run changed as `staged.patch` and `unstaged.patch`
-  (`git diff --binary`) in a new folder under
-  `$(git rev-parse --git-common-dir)/stenswf-gate/` (`gate: saved <dir>`);
-- restores every tracked file the run changed to the commit, index
-  included, each named as `gate: restored <status> <path>`;
-- moves every untracked file the run created into that folder's
-  `created/`, each named as `gate: moved <path>`;
+- saves what the run changed, before it overwrites anything, in a new
+  folder under `$(git rev-parse --git-common-dir)/stenswf-gate/`
+  (`gate: saved <dir>`): the index as `staged.patch` and the worktree
+  against the commit as `worktree.patch` (`git diff --binary`);
+- moves every untracked file into that folder's `created/`, each named
+  as `gate: moved <path>`, including one that took a tracked path's place;
+- restores every tracked file to the commit, index included, each named
+  as `gate: restored <status> <path>`;
 - ends `gate: pass`, `gate: fail <rc>`, `gate: fail head moved` when
   the run moved `HEAD` (then it restores nothing), or
-  `gate: fail restore` when the tree is not clean afterwards.
+  `gate: fail restore` when it could not save or restore everything.
+  It stops before overwriting what it could not save, such as an
+  ignored file where a tracked file was.
+
+The save folders stay until someone removes them by hand. Empty
+directories the run left are left alone.
 
 Only `gate: pass` passes. Name each restored and moved file and the
 saved folder in the run's report: a test that writes into the tree is a
