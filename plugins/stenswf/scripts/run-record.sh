@@ -6,8 +6,8 @@
 #   run_phase <run> [<phase> [<issue>]]  print the phase, or record it (and the issue)
 #   run_issues <run> [<issue>...]        print the issues the run names, one per line,
 #                                        or record each issue its route names, once
-#   run_find <skill> <issue>             print the newest open run of <skill> that
-#                                        names <issue>, or nothing; exit 1 when
+#   run_find <skill> <issue>...          print the newest open run of <skill> that
+#                                        names any <issue>, or nothing; exit 1 when
 #                                        the runs or a run's record cannot be read
 #   run_close <run>                      record phase `done`; exit 1, naming each
 #                                        checkpoint not applied (`open:`) or applied
@@ -155,7 +155,9 @@ _rr_issues() {
 
 # Run IDs sort by their start time, so the newest is the last name.
 run_find() {
-  local skill=${1:?usage: run_find <skill> <issue>} n=${2:?usage: run_find <skill> <issue>} root d rec list
+  local skill=${1:?usage: run_find <skill> <issue>...} root d rec list pat=() n
+  : "${2:?usage: run_find <skill> <issue>...}"
+  for n in "${@:2}"; do pat+=(-e "$n"); done
   root=$(_rr_root) || return 1
   [ -e "$root/.stenswf/_runs" ] || return 0   # no runs yet
   { [ -d "$root/.stenswf/_runs" ] \
@@ -167,7 +169,7 @@ run_find() {
     { [ -r "$d/state.md" ] && rec=$(cat "$d/state.md"); } \
       || { echo "run-record: cannot read the record of run ${d##*/}" >&2; return 1; }
     [ "$(sed -n 's/^phase: //p' <<<"$rec")" != done ] || continue
-    _rr_issues /dev/stdin <<<"$rec" | grep -qxF -- "$n" && { printf '%s\n' "${d##*/}"; return 0; }
+    _rr_issues /dev/stdin <<<"$rec" | grep -qxF "${pat[@]}" && { printf '%s\n' "${d##*/}"; return 0; }
   done < <(sort -r <<<"$list")
   return 0
 }
