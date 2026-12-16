@@ -65,8 +65,9 @@ For each numbered suggestion:
 
 1. Validate independently per
    [../../references/review-finding-validation.md](../../references/review-finding-validation.md).
-2. For a confirmed diagnosis with a safe remedy, show the evidence and ask:
-   _"Suggestion #N: implement the proposed remedy?"_ — YOLO self-approves
+2. For a confirmed diagnosis with a safe remedy, show the evidence and ask
+   whether to apply the fix, naming the fix in the question itself:
+   _"Suggestion #N: <the fix, in plain words>. Apply it?"_ — YOLO self-approves
    unless it is classified `Rollback: yes`, which always goes through the
    shared approval gate.
    **[Coordinated](../../references/coordination.md):** `Kind: approval`, `Tier: coordinator`; a rollback is `Tier: human`.

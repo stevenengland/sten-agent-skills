@@ -230,13 +230,15 @@ heavy decision depends on *what it was dispatched to run*:
 
 Every ASK — without exception — presents:
 
-1. **The decision** in one sentence.
+1. **The decision**: its one-sentence name (the record title and the
+   `PARKED:` line), then what the owner needs to choose, worded per
+   [owner-questions.md](owner-questions.md#the-four-part-rule).
 2. **2–3 researched alternatives.** Research is proportional to severity:
    always check conventions + the codebase; reach for winning practices from
    well-known companies whenever one informs the options — not only when it
    breaks a tie. Each alternative carries a one-line
    trade-off.
-3. **A recommendation** — lead with it, with its rationale.
+3. **A recommendation**, with its rationale.
 4. **The rejected-alternative rationale** when the answer is taken.
 
 Use the harness question facility (e.g. `AskUserQuestion`) where available.
@@ -275,9 +277,22 @@ PARK halts the slice cleanly without guessing. It writes the tension where a
 human will see it and leaves a resumable marker; it creates **no new artifact
 file**.
 
-1. **Tension → the tracker.** Write the full `DECISION_NEEDED` block
-   (decision, alternatives, recommendation) to the **PR body** if a PR exists,
-   else as an **issue comment**.
+1. **Tension → the tracker.** Write to the **PR body** if a PR exists, else
+   as an **issue comment**: first a plain write-up of the question for a cold
+   reader, per [owner-questions.md](owner-questions.md#dialogs-parked-decisions-and-relays); then the
+   full `DECISION_NEEDED` block, folded so the write-up leads. Leave a blank
+   line after `</summary>` so the block renders:
+
+   ````markdown
+   <details><summary>Record for the resumed run</summary>
+
+   ```
+   DECISION_NEEDED
+   …
+   ```
+   </details>
+   ````
+
 2. **Pending note → `decisions.md`.** Append a pending `decision` anchor
    (status `parked`) naming the decision and pointing at the tracker location,
    per [decision-anchor-link.md](decision-anchor-link.md).
@@ -285,7 +300,8 @@ file**.
    envelope line. Do not apply anything that depended on the parked decision.
 
 **Resume.** Re-invoking the skill (available) detects the pending `parked`
-anchor, ASKs (alternatives + recommendation are already recorded), records the
+anchor, ASKs from what the tracker recorded (the write-up, alternatives and
+recommendation), records the
 answer as a resolved `decision`, clears the `parked` status, and continues.
 
 **Review.** `review` treats an unresolved `parked` anchor as **High /
@@ -303,6 +319,7 @@ wraps around it when a subagent emits it:
 DECISION_NEEDED
 ─────────────────────────────────────────────
 Decision:       <one sentence>
+Context:        <the fact that decides, in plain words>   (see below)
 Reversible:     yes | no
 Alternatives:
   A) <option> — <one-line trade-off>
@@ -310,6 +327,12 @@ Alternatives:
 Recommendation: <A|B> — <one-line rationale>
 ─────────────────────────────────────────────
 ```
+
+`Context:` holds, in plain words, what the decision is about and the fact that
+decides it ([owner-questions.md](owner-questions.md#the-four-part-rule)). A
+worker that hands off a decision writes it; a checkpoint whose recorded context
+already carries the fact may leave it out. Whoever relays the envelope never
+invents a fact: a missing one comes from the worker before asking or parking.
 
 A coordinated run adds lines and a checkpoint ID to this envelope, per
 [coordination.md](coordination.md#decision_needed-in-a-coordinated-run).

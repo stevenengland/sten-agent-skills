@@ -175,6 +175,8 @@ NOT decide. Stop before committing the affected change and emit:
   TASK_REPORT T<id> DECISION_NEEDED
   ─────────────────────────────────────────────
   Decision:       <one sentence>
+  Context:        <in plain words, for someone who hasn't seen the code: what
+                  this is about and the fact that decides it>
   Reversible:     yes | no
   Alternatives:
     A) <option> — <one-line trade-off>
@@ -216,12 +218,17 @@ when an eligible worker now exists.
   expected). Route per
   [../../references/decision-escalation.md](../../references/decision-escalation.md):
   **available** → ASK the user with the reported alternatives + recommendation,
-  then re-dispatch the task with the chosen alternative appended to the tail
+  worded from `Context:` per
+  [../../references/owner-questions.md](../../references/owner-questions.md).
+  A missing deciding fact comes from the worker first: resume it if the
+  harness allows, else re-dispatch the task asking only for that fact. Then
+  re-dispatch the task with the chosen alternative appended to the tail
   (or resume inline when no worker is eligible, per
   [Inline execution](#inline-execution)),
   and record the choice as a `decision` anchor (source `ship`). **unattended**
-  → PARK: write the `DECISION_NEEDED` block to the PR body (or an issue comment
-  if no PR exists yet) + a pending
+  → PARK per
+  [PARK step 1](../../references/decision-escalation.md#park--heavy-decision-no-answer-obtainable)
+  (the PR body, or an issue comment if no PR exists yet) + a pending
   `parked` anchor in `decisions.md`, and stop with `PARKED: <decision>`.
   A Decision that is a `BEHAVIOR_CHANGE_OVERRIDE` downgrade is a tag
   question, not a user question: the orchestrator settles it with the

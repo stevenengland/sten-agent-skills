@@ -253,6 +253,8 @@ it; attended, start the session at it.
 
 Subagents a skill dispatches pick their own model class and effort per
 [references/subagent-tiers.md](references/subagent-tiers.md).
+Every question a skill asks the owner is worded per
+[references/owner-questions.md](references/owner-questions.md).
 
 Craft skills (`tdd`, `clean-code`, `lint-escape`, etc.) run in whatever
 parent session invokes them — no separate routing.
@@ -441,6 +443,7 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   ├── mode-detection.md
 │       │   ├── drift-check.md
 │       │   ├── brevity-load.md
+│       │   ├── owner-questions.md       ← How every question to the owner is worded
 │       │   ├── context-hygiene.md
 │       │   ├── decision-anchor-link.md
 │       │   ├── coordination.md          ← Core contract; on demand:

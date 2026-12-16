@@ -61,11 +61,12 @@ Missing or empty on a HITL slice → the producer broke its contract. Log
 
 ## Resolve
 
-Per entry, apply the ASK contract: the decision in one sentence, 2–3 researched
-alternatives with trade-offs, industry-leader precedent named as company +
-specific practice where one genuinely informs the fork, and a recommendation
-led with. Weigh per [decision-weighting.md](decision-weighting.md) — build
-effort is not a factor. Ask via `AskUserQuestion`, one call per question.
+Per entry, apply the
+[ASK contract](decision-escalation.md#the-ask-contract); where industry-leader precedent
+genuinely informs the fork, name it as company + specific practice. Weigh per
+[decision-weighting.md](decision-weighting.md) — build effort is not a factor.
+Ask with the harness question facility (e.g. `AskUserQuestion`), one call per
+question.
 **[Coordinated](coordination.md):** each call is `Kind: decision`, `Tier: human`, in place of `AskUserQuestion`.
 
 Write no code here; planning is the caller's job once the hatch returns.

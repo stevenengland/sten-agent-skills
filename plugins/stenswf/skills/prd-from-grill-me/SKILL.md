@@ -177,8 +177,7 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
      `fast/medium` (`fast/low` for a single lookup) per
      [subagent-tiers.md](../../references/subagent-tiers.md).
    - When a question is structural (flow, layout, ownership, interface), Load `show-me` and present the options as views next to your recommendation.
-   - Propose 2–3 approaches with trade-offs. Lead with recommendation.
-     Weigh them per
+   - Propose 2–3 approaches with trade-offs. Weigh them per
      [../../references/decision-weighting.md](../../references/decision-weighting.md)
      — quality, simplicity, robustness, scalability, and maintainability over
      build cost.

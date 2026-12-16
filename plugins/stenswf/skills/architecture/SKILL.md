@@ -29,7 +29,7 @@ A senior architect's job is not to find the one correct pattern — it is to mak
 
 ## Step 1: Establish Quality Attributes
 
-Before choosing any pattern, identify what the system must achieve *beyond* its functional requirements. Ask the user (or infer from context):
+Before choosing any pattern, identify what the system must achieve *beyond* its functional requirements. Ask the user (or infer from context), worded per [owner-questions.md](../../references/owner-questions.md):
 
 | Attribute | Question to ask |
 |---|---|

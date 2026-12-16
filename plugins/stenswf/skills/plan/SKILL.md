@@ -223,8 +223,7 @@ per the lens pass's changed-premises rule:
 - Recommended answer + reasoning per question.
 - Codebase questions → targeted Explore subagents, starting at `fast/medium`
   (`fast/low` for a single lookup) per [subagent-tiers.md](../../references/subagent-tiers.md).
-- Propose 2–3 approaches with trade-offs. Lead with recommendation. Weigh
-  them per [../../references/decision-weighting.md](../../references/decision-weighting.md)
+- Propose 2–3 approaches with trade-offs. Weigh them per [../../references/decision-weighting.md](../../references/decision-weighting.md)
   — quality, simplicity, robustness, scalability, and maintainability over
   build cost.
 - Clarify when something doesn't make sense.
@@ -238,7 +237,7 @@ No code in this phase.
 
 Before recording Design Decisions, settle the following. Each open item is a
 question in the lens pass; ask the user only what the classifier leaves
-heavy, leading with your recommendation.
+heavy.
 
 - [ ] Decide what interface changes are needed.
 - [ ] Decide which behaviors to test, and their priority.
