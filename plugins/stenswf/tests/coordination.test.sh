@@ -248,6 +248,10 @@ assert_eq "STENSWF_PR_SCOPE=prd is defined in coordinate's brief alone" \
 in_file "$ROUTE" "## A PRD's slices" "just in time" "one at a time" "blocker order" "never routed" \
   "DISPATCH <skill> <args> & <skill> <args>" "STENSWF_PR_SCOPE" "| A wayfinder map or ticket |" "both a lite and a heavy plan"
 in_file "$ROOT/references/coordination-recovery.md" "## Re-entry" "run_find coordinate <issue>" "run_issues"
+has "the driver records a slice's PRD with it" "$DRIVER" 'run_issues "$RUN" <issue> $(route_prd <issue>)'
+has "the driver stops when a run record cannot be read" "$DRIVER" 'run_find coordinate <issue>) || exit 1' \
+  "When \`run_find\` fails, hand back \`blocked\`"
+in_file "$ROUTE" "whose planner's run is still open" "own open PR"
 has "triage's feature exits name the interview" "$(read_file "$SK/triage-issue/SKILL.md")" \
   "If confirmed, exit; coordinated, the exit first writes the [triage handoff]" \
   "NEXT_STEP: /stenswf:prd-from-grill-me \$ARGUMENTS"

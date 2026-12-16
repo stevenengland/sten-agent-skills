@@ -7,7 +7,8 @@
 #   run_issues <run> [<issue>...]        print the issues the run names, one per line,
 #                                        or record each issue its route names, once
 #   run_find <skill> <issue>             print the newest open run of <skill> that
-#                                        names <issue>, or nothing
+#                                        names <issue>, or nothing; exit 1 when
+#                                        a run's record cannot be read
 #   run_restart <run> <step>             record a replacement of the dead worker of
 #                                        <step> (its run ID); exit 1, recording
 #                                        nothing, once RR_RESTARTS are used
@@ -155,13 +156,16 @@ _rr_issues() {
 
 # Run IDs sort by their start time, so the newest is the last name.
 run_find() {
-  local skill=${1:?usage: run_find <skill> <issue>} n=${2:?usage: run_find <skill> <issue>} root d
+  local skill=${1:?usage: run_find <skill> <issue>} n=${2:?usage: run_find <skill> <issue>} root d rec
   root=$(_rr_root) || return 1
-  for d in $(find "$root/.stenswf/_runs" -mindepth 1 -maxdepth 1 -type d -name "$skill-*" 2>/dev/null | sort -r); do
+  while IFS= read -r d; do
     [[ ${d##*/} =~ ^$skill-[0-9]{8}T[0-9]{6}Z$ ]] || continue
-    [ "$(sed -n 's/^phase: //p' "$d/state.md")" != done ] || continue
-    _rr_issues "$d/state.md" | grep -qxF -- "$n" && { printf '%s\n' "${d##*/}"; return 0; }
-  done
+    # An unreadable record is no answer: "no open run" must be confirmed.
+    { [ -r "$d/state.md" ] && rec=$(cat "$d/state.md"); } \
+      || { echo "run-record: cannot read the record of run ${d##*/}" >&2; return 1; }
+    [ "$(sed -n 's/^phase: //p' <<<"$rec")" != done ] || continue
+    _rr_issues /dev/stdin <<<"$rec" | grep -qxF -- "$n" && { printf '%s\n' "${d##*/}"; return 0; }
+  done < <(find "$root/.stenswf/_runs" -mindepth 1 -maxdepth 1 -type d -name "$skill-*" 2>/dev/null | sort -r)
   return 0
 }
 

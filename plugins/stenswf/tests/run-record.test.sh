@@ -488,6 +488,20 @@ mkrun coordinate-20261205T100000Z intake 13
 assert_eq "of two open runs naming the issue, the newer" "$(fr run_find coordinate 13)" "coordinate-20261205T100000Z"
 assert_eq "run_issues on an unknown run fails" "$(fr run_issues nope 1 2>/dev/null; echo $?)" "1"
 
+# A checkout path with a space still finds its run.
+SP="$WORK/with space"; mkdir -p "$SP"; git init -q "$SP/repo"
+mkdir -p "$SP/repo/.stenswf/_runs/coordinate-20261201T100000Z"
+printf '# Run x\n\nphase: intake\nissue: 7\n' > "$SP/repo/.stenswf/_runs/coordinate-20261201T100000Z/state.md"
+assert_eq "run_find in a checkout whose path has a space" \
+  "$( cd "$SP/repo" && bash "$SCRIPT" run_find coordinate 7 )" "coordinate-20261201T100000Z"
+
+# "No open run" must be a confirmed answer: a run directory whose record
+# cannot be read fails run_find, naming it, rather than being skipped.
+mkdir -p "$F/.stenswf/_runs/coordinate-20261206T100000Z"
+ERR=$(fr run_find coordinate 99 2>&1 >/dev/null); RC=$?
+assert_eq "a run whose record cannot be read: run_find fails" "$RC" "1"
+assert_match "and names it" "$ERR" "coordinate-20261206T100000Z"
+rmdir "$F/.stenswf/_runs/coordinate-20261206T100000Z"
 # --- run_restart: one replacement per dead worker's step ------------------------
 # The driver records each replacement in its own run; the budget is the named
 # constant RR_RESTARTS, read from the script.

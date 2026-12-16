@@ -106,10 +106,10 @@ above. The actions and what each terminal line routes to:
    ([re-entry](../../references/coordination-recovery.md#re-entry)):
 
    ```bash
-   RUN=$(bash ../../scripts/run-record.sh run_find coordinate <issue>)
+   RUN=$(bash ../../scripts/run-record.sh run_find coordinate <issue>) || exit 1
    [ -n "$RUN" ] || RUN=$(bash ../../scripts/run-record.sh run_start coordinate)
-   bash ../../scripts/run-record.sh run_issues "$RUN" <issue>
    source ../../scripts/route.sh
+   bash ../../scripts/run-record.sh run_issues "$RUN" <issue> $(route_prd <issue>)
    route_next <issue>
    ```
 
@@ -122,10 +122,12 @@ above. The actions and what each terminal line routes to:
      the owner in chat, and you wait. With `STENSWF_UNATTENDED` set when the
      owner started you, park it instead and route on
      ([unattended](../../references/coordination-route.md#unattended)).
-     First record its issue with
-     `run_issues "$RUN" <issue>`, and run `run_find <skill> <issue>`: an open
-     run there is resumed, its ID as the brief's `Run ID:`. Write its final
-     output to the envelope file. Record a `DISPATCH plan` after
+     First record its issue and its PRD
+     with `run_issues "$RUN" <issue> $(route_prd <issue>)`, and run
+     `run_find <skill> <issue>`: an open run there is resumed, its ID as the
+     brief's `Run ID:`. When `run_find` fails, hand back `blocked`: a run
+     record it cannot read is never taken for no run. Write its final output
+     to the envelope file. Record a `DISPATCH plan` after
      `ROUTE_HEAVY` first ([re-route](../../references/coordination-route.md#re-route)).
    - `DISPATCH <skill> <args> & <skill> <args>` — steps that can start
      together: dispatch each, and route each envelope as it comes back.
