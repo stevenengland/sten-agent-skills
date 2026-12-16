@@ -10,6 +10,7 @@
 #   2. Stopped with a staged failing test beside a human's staged edit: the
 #      resumed fix, a later fix and a decision commit all leave the human's
 #      edit staged and out of every commit.
+#   3. A fix that renames a file commits the deletion with the addition.
 #
 # Run:  bash plugins/stenswf/tests/apply-loop-restart.test.sh
 set -uo pipefail
@@ -46,8 +47,9 @@ LOOKUP=$(block '^\*\*Commits from the stopped run' "$LOOP" | sed 's#<node-id>#$N
   || fail "the fix commit, end-of-pass and lookup blocks are found"
 assert_nomatch "End of pass never skips the push" "$END" "skip"
 
-# run <script> [VAR=value ...] — one step, in the clone, as its own shell.
-run() { local s="$1"; shift; (cd "$WORK/me" && env ISSUE=7 "$@" bash -c "$s"); }
+# run <script> [VAR=value ...] — one step, in the clone, as its own shell,
+# stopping at the first failing command as an agent would.
+run() { local s="$1"; shift; (cd "$WORK/me" && env ISSUE=7 "$@" bash -ec "$s"); }
 remote_head() { git -C "$WORK/origin.git" rev-parse pr; }
 
 setup() {
@@ -92,6 +94,17 @@ assert_eq "the human's edit is in no commit" \
 assert_eq "and is still staged, unchanged" \
   "$(git -C "$WORK/me" diff --cached --name-only)/$(git -C "$WORK/me" show :human.txt | tail -1)" "human.txt/human edit"
 assert_eq "all three commits are on the remote" "$(remote_head)" "$(git -C "$WORK/me" rev-parse HEAD)"
+
+# --- 3. A fix that renames a file -----------------------------------------
+# Its source and destination are both fix paths. The commit must carry the
+# deletion with the addition, or the deletion stays staged and the PR ends
+# up holding both files.
+setup
+(cd "$WORK/me" && git mv src.sh lib.sh && printf 'human edit\n' >> human.txt && git add human.txt)
+run "$FIX" FIX_PATHS="src.sh lib.sh" NODE=PRRT_3 >/dev/null 2>&1
+assert_eq "a renamed file is committed whole" \
+  "$(git -C "$WORK/me" show --name-status --format= HEAD | tr '\t\n' '  ')" "R100 src.sh lib.sh "
+assert_eq "and only the human's edit is left staged" "$(git -C "$WORK/me" diff --cached --name-only)" "human.txt"
 
 printf '\n1..%d\n# pass %d fail %d\n' $((PASS + FAIL)) "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

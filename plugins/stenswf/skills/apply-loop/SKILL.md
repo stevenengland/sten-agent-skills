@@ -147,10 +147,12 @@ For each remaining thread — **regardless of author** (the paired reviewer
    Commit with the decision trailers, so a decision reached mid-loop lands
    in the repo and not only on the PR, and one `Stenswf-Thread` trailer per
    thread the commit fixes, so a resumed run can find it. Commit by path,
-   so a change someone else staged never rides along:
+   so a change someone else staged never rides along. A renamed file adds
+   both its old and its new path to `<fix paths>`:
 
    ```bash
    DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ISSUE")
+   git reset -q -- <fix paths>    # splits a staged rename, so add sees both paths
    git add -- <fix paths>
    git commit -m "<type>(<scope>): <imperative summary>" \
               -m "$(printf 'Refs: #%s\nStenswf-Thread: %s\n%s' "$ISSUE" "<node-id>" "$DEC")" \
