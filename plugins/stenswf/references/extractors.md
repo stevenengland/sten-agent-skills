@@ -125,6 +125,7 @@ they already completed. Rejected:
 - An attestation not in canonical form. Only the hatch writes this field, so
   the form is strict:
   `<YYYY-MM-DD> — <n> judgment call(s) resolved via hitl-escape-hatch`
+  (`call(s)` is literal; `call` and `calls` are accepted too)
 - A stated count that disagrees with the number of decisions recorded.
 
 A "decision" is a bullet whose text is bolded (`- **…**`), matching the shape
