@@ -240,6 +240,13 @@ assert_file "the driver's decision record exists" "$DADR"
 has "driver decision record" "$(read_file "$DADR")" "## Decision" "derived" "NEXT_STEP" "workflow engine" \
   "## Owner answers" "slice-e2e" "## Rejected alternatives"
 
+# --- ship's batches (#111): the envelope, and ship-light unchanged (AC5) ------
+has "NEXT_STEP section" "$(between '^## NEXT_STEP' "$COORD" '^## ')" "\`BATCH_DONE\`"
+assert_nomatch "ship-light is unchanged: no BATCH_DONE" "$(read_file "$SK/ship-light/SKILL.md")" "BATCH_DONE"
+# The size is the batchSize setting; no --batch flag (owner decision on #117).
+assert_eq "no file under plugins/stenswf names a --batch flag" \
+  "$(grep -rlF -e '--batch' "$ROOT" | grep -vxF "$HERE/coordination.test.sh")" ""
+
 # --- live-run findings older than PR #85 -------------------------------------
 # The placeholder check: usage text in code is literal, template text is not.
 has "plan-light no-placeholder check" "$(between '^- [[] []] [*][*]No placeholders' "$SK/plan-light/SKILL.md" '^- [[] []] [*][*]Task count')" \

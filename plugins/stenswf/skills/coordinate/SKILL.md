@@ -77,7 +77,10 @@ worker's brief adds `Run ID: <run>`.
 
 A run has exactly one git writer: one worker at a time branches, commits or
 pushes. Read-only workers run in parallel; you write no git state while a
-writer runs.
+writer runs. Before you start a writer, confirm the previous one has ended, by
+its agent status ([reading a heartbeat](../../references/coordination-monitor.md#reading-a-heartbeat)):
+where the harness can deliver a worker's output before it ends, wait on that
+worker's handle.
 
 ## Driver
 
