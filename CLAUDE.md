@@ -12,3 +12,6 @@
 - When the user asks for a simulated, dry or full run of a feature through the stenswf workflow, follow `plugins/stenswf/tests/harness/MANUAL.md`.
 - Complete its intake checklist first: ask for every missing input in one message, each with your default, before building the harness.
 - Never invent the owner's business answers, and never read the owner-intent sheet; copy it unread to the simulated owner.
+
+## Pull requests
+- After opening a PR, comment `@coderabbitai full review` on it: CodeRabbit does not review this repo automatically (fewer than 10 stars).
