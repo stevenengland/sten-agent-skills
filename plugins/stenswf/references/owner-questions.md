@@ -19,7 +19,8 @@ tell:
 3. **What each answer changes for them**: each option as "you would …", with
    one concrete example. The recommended option comes first, marked
    "(Recommended)".
-4. **Why you recommend it.**
+4. **Why you recommend it.** When citing a precedent, name who uses it, what
+   they do in plain words, and why it fits this decision.
 
 Then ask the question itself. The problem comes before the options. Merge
 parts when one sentence carries both; never drop a part's content. A

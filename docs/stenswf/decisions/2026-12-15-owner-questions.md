@@ -14,7 +14,7 @@ pick the facts that carry it.
 
 **Why the problem comes first.** The owner cannot weigh options before
 knowing what is wrong. The recommended option still leads the options,
-marked, so the ASK contract, `grill-me` and question dialogs agree.
+marked, so every site that links the guide agrees.
 
 **Why a `Context:` line in `DECISION_NEEDED`.** A title and trade-offs can
 leave out the fact that decides, and the worker that knows the code is the
