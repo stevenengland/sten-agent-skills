@@ -16,9 +16,12 @@ pick the facts that carry it.
 knowing what is wrong. The recommended option still leads the options,
 marked, so the ASK contract, `grill-me` and question dialogs agree.
 
-**Why a `Context:` line in `DECISION_NEEDED`.** The worker that knows the code
-is the only one that can say what the decision is about. The relayer words
-the question from it and asks the worker when it is too thin.
+**Why a `Context:` line in `DECISION_NEEDED`.** A title and trade-offs can
+leave out the fact that decides, and the worker that knows the code is the
+only one that can supply it. The fact travels once: where the checkpoint's
+recorded context already carries it, the line is left out. The relayer words
+the question from it and gets a missing fact from the worker, resuming or
+re-dispatching one that has exited.
 
 **Why a plain write-up on parked decisions.** The owner reads a parked
 decision cold, later. The raw envelope stays folded below it for the resumed
@@ -31,5 +34,6 @@ run.
 - **The worker writes the whole owner question** — duplicates the fields; the relay rewords anyway.
 - **Bottom line up front** — the answer before the problem is the cryptic one-liner again.
 - **Neutral options, recommendation last** — contradicts the ASK contract, `grill-me` and the dialog convention.
+- **`Context:` on every envelope** — duplicates the checkpoint's recorded context for simple coordinated confirmations.
 - **A length cap** — brings back compression.
 - **A direct link at every question site** — ten copies that drift; `brevity` reaches them all, and a test pins that.

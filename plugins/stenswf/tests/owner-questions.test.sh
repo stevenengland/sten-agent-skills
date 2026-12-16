@@ -10,7 +10,6 @@ set -uo pipefail
 HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 . "$HERE/lib/sandbox.sh"
 ROOT=$(CDPATH= cd -- "$HERE/.." && pwd)
-REPO=$(CDPATH= cd -- "$ROOT/../.." && pwd)
 REFS="$ROOT/references"
 SK="$ROOT/skills"
 
@@ -23,10 +22,8 @@ GT=$(read_file "$GUIDE")
 
 # --- 1. The guide and the headings other files anchor to ---------------------
 assert_file "the owner-questions guide exists" "$GUIDE"
-assert_file "the design record exists" "$REPO/docs/stenswf/decisions/2026-12-15-owner-questions.md"
-for h in "The standalone rule" "What the owner needs to choose" "Default shape" "Short form" \
-         "No unexplained internal names" "Brevity inside a question" "Question dialogs" \
-         "Cold reads" "Cold-read check" "Example"; do
+for h in "The four-part rule" "Short form" "Dialogs, parked decisions and relays" \
+         "Before you send" "Example"; do
   assert_match "the guide has the section: $h" "$GT" $'\n'"## $h"$'\n'
 done
 assert_match "the guide links the ASK contract" "$GT" "(decision-escalation.md#the-ask-contract)"
@@ -76,10 +73,10 @@ for s in plan prd-from-grill-me triage-issue prd-to-issues wayfinder improve-cod
 done
 
 # --- 7. A file that names the question dialog reaches the guide --------------
-# Directly, through the ASK contract (which links it), or through brevity.
+# By a real link to the guide or to the ASK contract (which links it), or by
+# loading brevity; naming the contract without a link does not count.
 while IFS= read -r f; do
-  body=$(read_file "$f" | tr -s '[:space:]' ' ')
-  if [[ "$body" == *"$LINK"* || "$body" == *"ASK contract"* || "$body" == *"Load and apply \`brevity\`"* ]]; then
+  if grep -qE '\]\([^) ]*owner-questions\.md|\]\([^) ]*decision-escalation\.md#the-ask-contract\)|Load and apply `brevity`' "$f"; then
     ok "${f#"$ROOT"/} reaches the guide"
   else
     fail "${f#"$ROOT"/} reaches the guide"

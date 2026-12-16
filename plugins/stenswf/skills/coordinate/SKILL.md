@@ -49,7 +49,7 @@ worker's brief adds `Run ID: <run>`.
   checkpoint ID, and record it per
   [Decided by coordinator](../../references/coordination.md#decided-by-coordinator).
   Take `Tier: human` to the human, reworded for a cold reader per
-  [owner-questions.md](../../references/owner-questions.md#cold-reads), from
+  [owner-questions.md](../../references/owner-questions.md#dialogs-parked-decisions-and-relays), from
   the envelope's `Context:` and the checkpoint's recorded context. Never
   forward the wire format and never invent a fact; when the context is too
   thin to word the question, ask the worker for more. Keep the checkpoint ID

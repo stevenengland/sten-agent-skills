@@ -175,7 +175,7 @@ NOT decide. Stop before committing the affected change and emit:
   TASK_REPORT T<id> DECISION_NEEDED
   ─────────────────────────────────────────────
   Decision:       <one sentence>
-  Context:        <what the owner needs to choose>
+  Context:        <the fact that decides, in plain words>
   Reversible:     yes | no
   Alternatives:
     A) <option> — <one-line trade-off>
@@ -223,8 +223,9 @@ when an eligible worker now exists.
   **available** → ASK the user with the reported alternatives + recommendation,
   the question worded from `Context:` per
   [../../references/owner-questions.md](../../references/owner-questions.md);
-  when `Context:` is too thin to word it, ask the worker for more instead of
-  guessing. Then re-dispatch the task with the chosen alternative appended to the tail
+  when `Context:` is missing the deciding fact, get it before asking or
+  parking: resume the worker if the harness allows, else re-dispatch the task
+  asking only for that fact; never guess it. Then re-dispatch the task with the chosen alternative appended to the tail
   (or resume inline when no worker is eligible, per
   [Inline execution](#inline-execution)),
   and record the choice as a `decision` anchor (source `ship`). **unattended**

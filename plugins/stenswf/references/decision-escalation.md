@@ -232,7 +232,7 @@ Every ASK — without exception — presents:
 
 1. **The decision**: its one-sentence name (the record title and the
    `PARKED:` line), then what the owner needs to choose, worded per
-   [owner-questions.md](owner-questions.md#what-the-owner-needs-to-choose).
+   [owner-questions.md](owner-questions.md#the-four-part-rule).
 2. **2–3 researched alternatives.** Research is proportional to severity:
    always check conventions + the codebase; reach for winning practices from
    well-known companies whenever one informs the options — not only when it
@@ -283,12 +283,12 @@ file**.
 
 1. **Tension → the tracker.** Write to the **PR body** if a PR exists, else
    as an **issue comment**: first a plain write-up of the question for a cold
-   reader, per [owner-questions.md](owner-questions.md#cold-reads); then the
+   reader, per [owner-questions.md](owner-questions.md#dialogs-parked-decisions-and-relays); then the
    full `DECISION_NEEDED` block, folded so the write-up leads. Leave a blank
    line after `</summary>` so the block renders:
 
    ````markdown
-   <details><summary>DECISION_NEEDED block</summary>
+   <details><summary>Record for the resumed run</summary>
 
    ```
    DECISION_NEEDED
@@ -324,7 +324,7 @@ wraps around it when a subagent emits it:
 DECISION_NEEDED
 ─────────────────────────────────────────────
 Decision:       <one sentence>
-Context:        <what the owner needs that the other lines don't carry>
+Context:        <the fact that decides, in plain words>   (see below)
 Reversible:     yes | no
 Alternatives:
   A) <option> — <one-line trade-off>
@@ -333,12 +333,17 @@ Recommendation: <A|B> — <one-line rationale>
 ─────────────────────────────────────────────
 ```
 
-`Context:` is free text in plain words, any length; it is required, though
-one sentence may be enough. The worker that knows the code writes it: what the
-decision is about and the fact that decides it, per
-[owner-questions.md](owner-questions.md#what-the-owner-needs-to-choose).
-Whoever relays the envelope to the owner words the question from it, never
-invents a fact, and asks the worker for more when it is too thin.
+`Context:` is free text in plain words: what the decision is about and the
+fact that decides it, per
+[owner-questions.md](owner-questions.md#the-four-part-rule). A title and
+trade-offs can leave that fact out, so a worker that hands a decision to
+someone else to word for the owner writes it. The fact travels once: when the
+checkpoint's recorded context ([coordination.md](coordination.md#decision_needed-in-a-coordinated-run))
+already carries it, as for a simple coordinated confirmation, leave
+`Context:` out. Whoever relays the envelope words the question from it and
+never invents a fact; when the fact is missing, they get it from the worker
+first, resuming or re-dispatching one that has exited, before asking or
+parking.
 
 A coordinated run adds lines and a checkpoint ID to this envelope, per
 [coordination.md](coordination.md#decision_needed-in-a-coordinated-run).

@@ -296,8 +296,8 @@ one model family, so their agreement is weak evidence.
 
 - **Easy** → decide it, log it with its source lens as provenance, and list it
   in the digest (§5).
-- **Heavy** → ask it with `AskUserQuestion`, per decision-escalation's ASK
-  contract. Put the recommended option first, labelled `(Recommended)`; each
+- **Heavy** → ask it with `AskUserQuestion`, per decision-escalation's
+  [ASK contract](decision-escalation.md#the-ask-contract). Put the recommended option first, labelled `(Recommended)`; each
   option's description carries that option's own evidence and downsides; name
   the heavy trigger the classifier found.
   **[Coordinated](coordination.md):** `Kind: decision`, the tier table's

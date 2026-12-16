@@ -2,100 +2,73 @@
 
 Single source for **how stenswf words and orders any question to the owner**:
 a heavy decision, a confirmation, a missing input, an interview question, a
-pick from a list. It is a test each question must pass, not a form to fill.
-What a heavy question must contain belongs to the
+pick from a list. What a heavy question must contain belongs to the
 [ASK contract](decision-escalation.md#the-ask-contract); this file says how to
-word and order it.
-
-Reached through `brevity`, whose Scope sends questions to the owner here, so
-every skill that loads `brevity` follows it. Linked directly where a question
-is worded without `brevity` or relayed: decision-escalation's ASK contract and
-PARK, `coordinate`'s relay of a human-tier decision, `ship`'s orchestrator,
-`grill-me`, the [HITL escape hatch](hitl-escape-hatch.md), `architecture` and
-`visual-pr`. Why:
+word and order it. Why:
 [2026-12-15-owner-questions.md](../../../docs/stenswf/decisions/2026-12-15-owner-questions.md).
 
 ---
 
-## The standalone rule
+## The four-part rule
 
-A question makes sense to someone who has seen nothing else in the session.
-It does not lean on terms from earlier turns, other documents or the code.
+From the question alone, the owner can tell:
 
-## What the owner needs to choose
+1. **What this is about**, in their words: something they do or see.
+2. **Why it matters**: the fact that makes one answer better. Often that is
+   what goes wrong if nothing changes, but it may be a deadline, a cost, what
+   cannot be undone, who is affected, or what it blocks. Give the deciding
+   fact; add a second only if it also decides.
+3. **What each answer changes for them**: each option as "you would …", with
+   one concrete example. The recommended option comes first, marked
+   "(Recommended)".
+4. **Why you recommend it.**
 
-The owner must be able to answer three things from the question alone:
-
-1. **What is this about**, in their words, as something they do or see?
-2. **Why does the choice matter?** Name the fact that makes one answer better:
-   often what goes wrong if nothing changes, but it may be a deadline, a cost,
-   what cannot be undone, who is affected, or what it blocks. Give the fact
-   that decides; add a second only if it also decides.
-3. **What would each answer mean for them** ("you would …", with one concrete
-   example), which do you recommend, and why?
-
-You pick which facts carry these. You never leave out one the owner needs.
-
-## Default shape
-
-What this is → why it matters → options, the recommended one first and marked
-"(Recommended)", each as "you would …" → why you recommend it.
-
-The problem always comes before the options. "Lead with the recommendation"
-(the ASK contract, `grill-me`) means first among the options, never before the
-problem. Merge parts when one sentence carries both; reorder when it reads
-better; never drop a part's content.
-
-The one-sentence decision name (a record title, a `PARKED:` line) is the
+Then ask the question itself. The problem comes before the options: "lead
+with the recommendation" means first among the options. Merge parts when one
+sentence carries both; reorder when it reads better; never drop a part's
+content. A one-sentence decision name (a record title, a `PARKED:` line) is a
 headline, never the whole question.
+
+Env vars, function names, file paths, role ids and builder words such as
+"source", "reader" or "persistence" appear only when the same question
+explains them in plain words; otherwise say what the owner does or sees.
+`brevity`'s Rules still apply: no filler, hedges or pleasantries. Fewer words,
+not fewer facts. There is no length cap: ask one decision per question, and
+split rather than squeeze.
 
 ## Short form
 
-The question decides, not the site. Use the short form when the owner
-supplies a fact, approves something shown in full with the question, or picks
-from a list whose items explain themselves. Example: "Which issue number holds
-the PRD?"
+The question decides, not the site. When the owner supplies a fact, approves
+something shown in full with the question, or picks from a list whose items
+explain themselves, one line is enough: "Which issue number holds the PRD?"
 
-A confirmation names what it sets in motion: "Create these 4 issues?" A choice
-between outcomes gets the default shape, including an open row in a table the
-owner is confirming.
+- A confirmation names what it sets in motion: "Create these 4 issues?"
+- Each choice in a list names its item and what it gains the owner, never
+  "these" or "the above".
+- An open row in a table the owner is confirming is a choice between
+  outcomes: it gets the four-part rule.
 
-There is no length cap. Ask one decision per question; split rather than
-squeeze.
+## Dialogs, parked decisions and relays
 
-## No unexplained internal names
+- Some harnesses show a question in a dialog (e.g. `AskUserQuestion`) with
+  few options, a short label each and little of the earlier conversation. Put
+  the context in the question text; keep the labels short.
+- A parked decision is read later, on the issue or PR, with only that page:
+  write it per
+  [PARK step 1](decision-escalation.md#park--heavy-decision-no-answer-obtainable),
+  and say how to answer and what happens once the owner does.
+- A relayed decision is reworded from what the worker sent, never forwarded
+  in its wire format. Never invent a fact: when the deciding fact is missing,
+  get it from the worker.
 
-Env vars, function names, file paths and role ids appear only when the same
-question explains them in plain words, or not at all. The same goes for
-builder words such as "source", "reader" or "persistence": say what the owner
-does or sees instead.
+## Before you send
 
-## Brevity inside a question
-
-`brevity`'s Rules still apply: no filler, hedges or pleasantries, no restating.
-Fewer words, not fewer facts.
-
-## Question dialogs
-
-Some harnesses show a question in a dialog (e.g. `AskUserQuestion`) with few
-options, a short label each and little of the earlier conversation. Put the
-context in the question text and keep the labels short.
-
-## Cold reads
-
-Some questions are read later, without the session: a parked decision on the
-issue or PR, a decision the coordinator relays. Write those for a reader who
-has only the page. A parked decision's write-up goes on the tracker per
-[PARK step 1](decision-escalation.md#park--heavy-decision-no-answer-obtainable).
-
-## Cold-read check
-
-Every question passes this before it is sent. Read it as someone who saw
-nothing else in the session:
+Read the question as someone who saw nothing else: no earlier turns, no
+other documents, no code.
 
 - Could they choose without a follow-up question?
-- Is every name they would not use themselves explained in this question or
-  replaced?
+- Does it end in a question they can answer?
+- Is every name they would not use themselves explained or replaced?
 
 If not, rewrite: fewer words, not fewer facts.
 
@@ -110,20 +83,14 @@ Bad:
 
 Good:
 
-> You can choose which model each helper agent uses in two ways: you type it
-> in chat for this session, or you save it once so every run uses it. Saved
-> settings can live in three places: an environment variable, this repo's git
-> config, or your global git config. If you save settings in more than one
-> place, the usual settings helper reads only one of the three places, so a
-> setting saved in another is silently ignored.
+> You can choose a model for each helper in chat for this run, or save your
+> choices for future runs. If you save a stronger reviewer for this project,
+> should other helpers still use your usual lower-cost model?
 >
-> - **Read all three places, highest first (Recommended).** You would save,
->   say, a cheap default for every agent globally and a stronger reviewer for
->   this repo, and both apply.
-> - **Read one place only.** You would keep all saved settings in one place;
->   anything saved elsewhere does nothing.
->
-> I recommend reading all three: nothing you saved is lost, and a run shows
-> which place each setting came from.
-
-Short form: "Which issue number holds the PRD?"
+> - **Yes, combine saved choices (Recommended).** You keep your usual model
+>   for other helpers without copying it into every project. For each helper,
+>   we use the first match in your environment settings, then this project's
+>   settings, then your personal defaults. Each run shows which setting won.
+> - **No, use only the first place with settings.** You'd need to repeat your
+>   usual model there too, or the other helpers would use the built-in
+>   defaults.

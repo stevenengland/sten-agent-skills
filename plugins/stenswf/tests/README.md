@@ -143,8 +143,9 @@ Dev-only. Not packaged for end users.
 - [`owner-questions.test.sh`](owner-questions.test.sh) — structural smoke
   check for owner questions: the shared guide's sections and links, the link
   to it at each site that words or relays a question, the `Context:` line in
-  `DECISION_NEEDED`, `brevity` no longer compressing questions, and every
-  other question site still loading `brevity`.
+  `DECISION_NEEDED`, `brevity` no longer compressing questions, every
+  other question site still loading `brevity`, and every file that names the
+  question dialog reaching the guide by a real link or by loading `brevity`.
 
   **Not covered — by design:** whether a question is actually clear to the
   owner. That needs a live run.
