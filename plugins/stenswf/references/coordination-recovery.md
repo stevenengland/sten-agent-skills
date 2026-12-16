@@ -28,8 +28,8 @@ directory from `run_dispatch <run>` and the read SHA from the run record.
 A driver run (`/stenswf:coordinate <issue>`) interrupted half-way resumes
 with the same command. `run_find coordinate <issue>` prints the newest open
 `coordinate` run that names the issue, and the driver reuses it. The run names
-each issue the driver dispatched a worker for (`run_issues`), so a re-run on
-any of them finds it. Before each dispatch, `run_find <skill> <issue>` finds a
+each issue the driver dispatched a worker for, with a slice's PRD
+(`run_issues`), so a re-run on any of them finds it. Before each dispatch, `run_find <skill> <issue>` finds a
 worker's open run, and the driver resumes it as above, its ID as the brief's
 `Run ID:`. Where the route stands is worked out again
 ([coordination-route.md](coordination-route.md)), never read from the run.
