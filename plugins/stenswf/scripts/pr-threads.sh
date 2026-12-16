@@ -536,24 +536,30 @@ EOF
   done
 }
 
-# Every review thread — resolved ones included — as TSV:
-#   <node-id>\t<isResolved>\t<author>\t<disposition>\t<fingerprint>\t<first-comment-body>
-list_threads() {
+# The threads that pass the jq condition <cond>, as thread TSV rows.
+# Internal helper.
+#   _thread_rows <pr> <cond>
+_thread_rows() {
   local j; j=$(_threads_json "$1") || return 1
-  printf '%s\n' "$j" | jq -r '[.id, (.resolved | tostring), .author,
+  printf '%s\n' "$j" | jq -r "select($2)"' | [.id, (.resolved | tostring), .author,
                                .disposition, .fp, (.body | gsub("\n"; " "))]
                               | @tsv'
 }
 
-# The same TSV restricted to open (unresolved) threads — the implementer's
-# work list.
-list_open_threads() {
-  local j; j=$(_threads_json "$1") || return 1
-  printf '%s\n' "$j" | jq -r 'select(.resolved == false)
-                              | [.id, (.resolved | tostring), .author,
-                                 .disposition, .fp, (.body | gsub("\n"; " "))]
-                              | @tsv'
-}
+# Every review thread — resolved ones included — as TSV:
+#   <node-id>\t<isResolved>\t<author>\t<disposition>\t<fingerprint>\t<first-comment-body>
+list_threads() { _thread_rows "$1" true; }
+
+# The same TSV restricted to open (unresolved) threads.
+list_open_threads() { _thread_rows "$1" '.resolved == false'; }
+
+# Open threads with no disposition marker (`none`) — the implementer's
+# first-pass work list. Disputed threads are not in it.
+list_unmarked_threads() { _thread_rows "$1" '.disposition == "none"'; }
+
+# Threads the implementer left open (disposition `left-open`) that carry a
+# fingerprint — the ones the reviewer may re-raise.
+list_left_open_threads() { _thread_rows "$1" '.disposition == "left-open" and .fp != ""'; }
 
 # Every fingerprint present on the PR, one per line, **including resolved
 # threads**. This is the reviewer's dedup set: a finding the implementer

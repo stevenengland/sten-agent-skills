@@ -315,6 +315,20 @@ assert_match "list_open_threads returns the thread author"       "$listing" "rev
 assert_match "list_open_threads surfaces the fingerprint body"   "$listing" "stenswf-fp: deadbeef0001"
 assert_nomatch "list_open_threads excludes resolved threads"     "$listing" "RT_done"
 
+# --- named thread filters -------------------------------------------------
+ids_of() { cut -f1 | sort | tr '\n' ' '; }
+assert_eq "list_unmarked_threads lists threads with no disposition" \
+  "$(list_unmarked_threads 77 | ids_of)" "RT_human RT_open RT_quote "
+assert_eq "list_left_open_threads lists left-open threads with a fingerprint" \
+  "$(list_left_open_threads 77 | ids_of)" "RT_deep "
+cp "$THREADS" "$WORK/threads.saved"
+jq '. + [{"id":"RT_nofp","isResolved":false,"author":"human-dev","body":"no marker",
+  "replies":["verified: intended\n\n<!-- stenswf-left-open: intended -->"]}]' \
+  "$WORK/threads.saved" > "$THREADS"
+assert_nomatch "list_left_open_threads skips a thread without a fingerprint" \
+  "$(list_left_open_threads 77)" "RT_nofp"
+cp "$WORK/threads.saved" "$THREADS"
+
 # --- a body with a literal quote does not corrupt the listing (#17) --------
 # `tojson | @tsv` double-escaped a `"` in the body, so a single HTML-quoting
 # thread made every list_* call fail its downstream jq parse. The listing
@@ -352,6 +366,9 @@ assert_eq "a left-open marker behind a full comment page is still seen" "$(disp_
 list_threads 77 >/dev/null 2>&1 \
   && fail "a failed comment query aborts the listing" \
   || ok "a failed comment query aborts the listing"
+for f in list_unmarked_threads list_left_open_threads; do
+  "$f" 77 >/dev/null 2>&1 && fail "$f fails when the read fails" || ok "$f fails when the read fails"
+done
 rm -f "$WORK/deep-fetch-fails"
 
 # --- submit_approval / read_review_decision -------------------------------
@@ -1033,6 +1050,7 @@ reraise_thread RT_human deadbeef0002 "the guard is still missing at src/a.ts:42"
 assert_match "reraise_thread carries the re-raise marker" "$(cat "$REPLIED")" "<!-- stenswf-reraise: deadbeef0002 -->"
 assert_eq "a re-raised thread is disputed, not handled" "$(disp_of RT_human)" "disputed"
 assert_match "list_reraised reports it" "$(list_reraised 77)" "RT_human"
+assert_nomatch "a disputed thread leaves the unmarked work list" "$(list_unmarked_threads 77)" "RT_human"
 
 add_reply RT_human "Opened peer deliberation 7f3a1c.
 

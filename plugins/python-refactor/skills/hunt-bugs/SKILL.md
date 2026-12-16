@@ -19,7 +19,7 @@ On Copilot CLI: Bash -> runCommand, Read -> readFile, Write -> writeFile.
 **Research basis:** Agentic PBT (Maaz et al., NeurIPS 2025, Anthropic + Northeastern).
 An agent crawls code, infers invariants from code and docstrings, writes Hypothesis tests, runs
 them in a self-reflective validation loop. Result: 56% of generated bug reports were valid bugs;
-86% of top-ranked reports confirmed. Bugs found in NumPy, pandas, AWS SDKs at ~$10/valid bug.
+86% of top-ranked reports confirmed. Bugs found in NumPy, pandas, AWS SDKs at about 10 USD per valid bug.
 
 ---
 

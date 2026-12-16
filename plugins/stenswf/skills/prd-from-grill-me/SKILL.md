@@ -285,7 +285,7 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
    N=<issue-number>
    mkdir -p ".stenswf/$N"
    gh issue view "$N" --json body -q .body > ".stenswf/$N/concept.md"
-   CONCEPT_SHA=$(sha256sum ".stenswf/$N/concept.md" | awk '{print $1}')
+   CONCEPT_SHA=$(sha256sum ".stenswf/$N/concept.md" | cut -d' ' -f1)
    CLAUDE_SHA=$(git log -1 --format=%H -- CLAUDE.md AGENTS.md 2>/dev/null | head -1)
    cat > ".stenswf/$N/manifest.json" <<EOF
    {
