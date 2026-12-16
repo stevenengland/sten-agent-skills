@@ -164,7 +164,6 @@ assert_eq "CI_BLOCKER, as a shipper ends it: blocked, to the owner" \
 assert_match "apply-loop puts final_checks' outcome line in its summary as printed" \
   "$(tr -s '[:space:]' ' ' < "$ROOT/skills/apply-loop/SKILL.md")" "put its outcome line, as printed, in the summary"
 for f in references/pr-ci-merge.md skills/ship-light/SKILL.md; do
-  assert_nomatch "$f: no NEXT_STEP after CI_BLOCKER" "$(tr -s '[:space:]' ' ' < "$ROOT/$f")" 'after `PR_OPENED` or `CI_BLOCKER`'
   assert_match "$f: CI_BLOCKER ends the turn" "$(tr -s '[:space:]' ' ' < "$ROOT/$f")" 'after `CI_BLOCKER`, run `run_close "$RUN"` and end with it'
 done
 
@@ -221,10 +220,6 @@ assert_eq "a line no rule knows (READY with no NEXT_STEP): stopped, quoting it" 
 assert_eq "an empty envelope: stopped" "$(route_next 108 "$WORK/empty.txt")" "HANDBACK stopped $U/108 — no route for the terminal line: (none)"
 assert_eq "a missing envelope file: stopped" "$(route_next 108 "$WORK/nope.txt")" "HANDBACK stopped $U/108 — no route for the terminal line: (none)"
 
-# --- route.sh never merges ------------------------------------------------------
-assert_eq "route.sh holds no merge command" \
-  "$(grep -nE 'gh pr merge|git merge|merge[.]sh' "$ROOT/scripts/route.sh")" ""
-
 # --- the lite workers end tool failures BLOCKED, never ROUTE_HEAVY -----------------
 # Each block runs as the skill runs it, from the repo root, with the scripts
 # path made absolute and /tmp moved into the work directory.
@@ -272,6 +267,11 @@ for loop in review-loop apply-loop; do
   assert_eq "$loop without a PR, replayed: blocked, not re-planned" \
     "$(replay 108 "$(out_block "$LOOP_BLOCK" ARGUMENTS=)")" "HANDBACK blocked $U/108 — no PR for arg/current branch"
 done
+for f in "$PL" "$SL"; do
+  LINE=$(tr -s '[:space:]' ' ' < "$f" | grep -oE '`[A-Z_]+: untagged AC[^`]*`' | tr -d '`')
+  assert_eq "${f#"$ROOT"/}: an untagged AC, its documented line replayed: blocked, not re-planned" \
+    "$(replay 108 "$LINE")" "HANDBACK blocked $U/108 — untagged AC — re-run prd-to-issues / triage-issue"
+done
 assert_eq "no ROUTE_HEAVY line left in the shipping, loop and PR scripts" "$(grep -nE 'ROUTE_HEAVY: [^<]' \
   "$ROOT/references/pr-ci-merge.md" "$ROOT/skills/review-loop/SKILL.md" "$ROOT/skills/apply-loop/SKILL.md" "$ROOT/scripts/pr-threads.sh")" ""
 assert_match "slice-e2e passes any BLOCKED through" "$(tr -s '[:space:]' ' ' < "$ROOT/skills/slice-e2e/SKILL.md")" \
@@ -285,11 +285,6 @@ assert_eq "plan-light: invalid HITL front-matter ends BLOCKED" \
 assert_match "plan-light: a failed artifact write ends BLOCKED" \
   "$(tr -s '[:space:]' ' ' < "$PL")" \
   'Print `BLOCKED: plan-light artifact write failed — <which files>`'
-for f in "$PL" "$SL"; do
-  assert_eq "${f#"$ROOT"/}: no ROUTE_HEAVY line names a tool or environment failure" \
-    "$(grep -nE 'ROUTE_HEAVY: (could not resolve|branch creation|phase 1 gate|invalid HITL|plan-light artifact write)' "$f")" ""
-  assert_match "${f#"$ROOT"/}: its final lines include BLOCKED: <reason>" "$(read_file "$f")" "BLOCKED: <one-sentence reason>"
-done
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

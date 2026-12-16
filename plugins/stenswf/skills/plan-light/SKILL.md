@@ -223,7 +223,7 @@ the whole issue body file `/tmp/slice-$ARGUMENTS.md` (not the
 extracted `-acs.md` section; the function finds the heading itself)
 to get `AC<n>\t<tag>\t<text>` records (IDs are positional). The extractor itself hard-errors and logs
 `contract_violation` on any untagged AC — abort with
-`ROUTE_HEAVY: untagged AC — re-run prd-to-issues / triage-issue`.
+`BLOCKED: untagged AC — re-run prd-to-issues / triage-issue`.
 Re-evaluate each parsed tag against the classifier in
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md#heuristic-ladder);
 disagreement with the issue body → re-tag silently for the
