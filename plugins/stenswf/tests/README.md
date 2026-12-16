@@ -27,6 +27,7 @@ Dev-only. Not packaged for end users.
 - [`base-ref.test.sh`](base-ref.test.sh) — pinned reads: read ref, snapshot, integration base.
 - [`heartbeat.test.sh`](heartbeat.test.sh) — the per-role heartbeat line.
 - [`repo-root.test.sh`](repo-root.test.sh) — scripts called from anywhere in the repo, or outside git.
+- [`runnable-files.test.sh`](runnable-files.test.sh) — runnable files stay out of the work tree (#96): `ensure-stenswf-dir.sh --runnable` resolves one directory inside git's own, from a subdirectory and a linked worktree alike; the archive sweep removes a closed issue's runnable files; no skill, reference or README names a code file under `.stenswf/`; every proof site uses the resolver.
 - [`plan-self-review.test.sh`](plan-self-review.test.sh) — plan's self-review validator: every AC on exactly one task, `Done when: (ACn)` IDs match the manifest, duplicates included, and a final docs task with an unnumbered `Done when`.
 - [`dispatch.test.sh`](dispatch.test.sh) — dispatch directories and the wait-all check.
 - [`delivery.test.sh`](delivery.test.sh) — shipping scripts: the branch slug and the archive sweep.
@@ -198,6 +199,7 @@ bash plugins/stenswf/tests/base-ref.test.sh
 bash plugins/stenswf/tests/dispatch.test.sh
 bash plugins/stenswf/tests/heartbeat.test.sh
 bash plugins/stenswf/tests/repo-root.test.sh
+bash plugins/stenswf/tests/runnable-files.test.sh
 bash plugins/stenswf/tests/plan-self-review.test.sh
 bash plugins/stenswf/tests/coordination.test.sh
 bash plugins/stenswf/tests/show-me.test.sh

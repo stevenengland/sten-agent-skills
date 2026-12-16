@@ -231,7 +231,8 @@ per the lens pass's changed-premises rule:
   GitHub, AWS, Shopify) whenever one informs an option in play — not only when
   it breaks a tie.
 
-No code in this phase.
+No code in this phase. A script you write to check a claim is a
+[runnable file](../../README.md#runnable-files): never under `.stenswf/`.
 
 ### Interface and behavior interview
 

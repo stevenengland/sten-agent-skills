@@ -73,10 +73,15 @@ one below it is not fixed, per
 
 ## Where proofs live and run
 
-Write each proof to a file in the git-excluded state directory:
-`.stenswf/<issue>/review/proofs/<id>.<ext>` in `review` (`<id>` being `S<n>`
-or `F<n>`), `.stenswf/<issue>/pr-<pr>/proofs/<fp>.<ext>` in `review-loop`
-(`<fp>` being the finding's fingerprint).
+A proof is a [runnable file](../README.md#runnable-files), so it never goes
+under `.stenswf/`. Write each proof to `$PROOFS/<id>.<ext>` in `review`
+(`<id>` being `S<n>` or `F<n>`) and `$PROOFS/<fp>.<ext>` in `review-loop`
+(`<fp>` being the finding's fingerprint), with `$PROOFS` from the resolver:
+
+```bash
+PROOFS=$(bash ../../scripts/ensure-stenswf-dir.sh --runnable "<issue>/review/proofs")    # review
+PROOFS=$(bash ../../scripts/ensure-stenswf-dir.sh --runnable "<issue>/pr-<pr>/proofs")  # review-loop
+```
 
 Run proofs in a **disposable copy** of the code at the reviewed head, never
 in the checkout the implementer works in. One copy serves every proof of a

@@ -34,7 +34,7 @@ the **sole git writer** (D4). Restate before loading the engine sub-file:
 [../../scripts/pr-threads.sh](../../scripts/pr-threads.sh), B's moves in a
 deliberation `apply-loop` opened, the disposable
 `.stenswf/<issue>/pr-<pr>/loop-state.reviewer.json` cache, the proof files
-under `.stenswf/<issue>/pr-<pr>/proofs/`, and one temporary detached
+in `$PROOFS`, and one temporary detached
 worktree per pass in which the proofs run.**
 
 **No proof, no finding.** Every finding the engine raises follows
@@ -140,7 +140,10 @@ instead of the index. For each finding it produces:
    it clears a claim an earlier pass posted the thread for but failed to clear,
    and does nothing otherwise.
 3. Otherwise post it with its class and proof. An executed proof stays in
-   `.stenswf/$ISSUE/pr-$PR/proofs/$fp.<ext>`; the thread carries only a
+   `$PROOFS/$fp.<ext>`, with
+   `PROOFS=$(bash ../../scripts/ensure-stenswf-dir.sh --runnable "$ISSUE/pr-$PR/proofs")`
+   ([where proofs live](../../references/review-proof.md#where-proofs-live-and-run));
+   the thread carries only a
    short reproduction, never the file:
 
    ```bash

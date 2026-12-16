@@ -56,10 +56,10 @@ for f in review/slice.md review/prd.md; do
   assert_nomatch "$f: an uncovered AC is not its own proof" "$(flat "$(read_file "$SK/$f")")" "is its own proof"
 done
 has "slice" "$SK/review/slice.md" "**Class:**" "**Proof:**" \
-  ".stenswf/\$ARGUMENTS/review/proofs/S<n>.<ext>" "## Unverified (environment, not counted)"
+  "\$PROOFS/S<n>.<ext>" "## Unverified (environment, not counted)"
 assert_nomatch "slice: no plain nit severity" "$(read_file "$SK/review/slice.md")" "**Low** — nit, style."
 has "prd" "$SK/review/prd.md" "<proof>" "class=\"behaviour\"" \
-  ".stenswf/\$ARGUMENTS/review/proofs/F<n>.<ext>" "<unverified needs="
+  "\$PROOFS/F<n>.<ext>" "<unverified needs="
 
 # --- 3. The schema checks are executed, not restated -------------------------
 schema() { awk '/^### Schema validation/ { s = 1; next } s && /^```bash$/ { on = 1; next } on && /^```$/ { exit } on' "$1"; }
@@ -76,7 +76,7 @@ slice_art() { # <class-of-S2> <priority-of-S2> <proof-of-S2>
 1. **What:** reject a negative page size
    **Why:** GET /orders?limit=-1 returns 500
    **Class:** behaviour
-   **Proof:** \`.stenswf/9/review/proofs/S1.sh\` — \`bash S1.sh\` → \`HTTP 500\`
+   **Proof:** \`/repo/.git/stenswf/9/review/proofs/S1.sh\` — \`bash S1.sh\` → \`HTTP 500\`
    **Priority:** high
 2. **What:** fix the README's port
    **Why:** it says 8000; the server binds 8080
@@ -173,7 +173,7 @@ RL="$SK/review-loop/SKILL.md"
 has "review-loop" "$RL" "Proof: <actor> → <entry point>" \
   'note_unverified "$PR" "$fp"' 'clear_unverified "$PR" "$fp"' \
   'OUT=$(converge_or_hold "$PR" "$HEAD_SHA"); RC=$?' 'needs_a_human "$PR"' \
-  ".stenswf/<issue>/pr-<pr>/proofs/"
+  "\$PROOFS/\$fp.<ext>"
 assert_nomatch "review-loop: no claims read piped into a write" "$(read_file "$RL")" 'list_unverified "$PR" |'
 has "loop contract" "$LOOPREF" "### Needs a human" "signal_convergence --no-approve" \
   "<!-- stenswf-unverified: <fp> -->" "<!-- stenswf-unverified-cleared: <fp> -->"

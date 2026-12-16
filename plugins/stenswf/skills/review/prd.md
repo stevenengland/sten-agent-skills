@@ -107,7 +107,10 @@ reviews delivered code against PRD intent.
 [../../references/review-proof.md](../../references/review-proof.md) asks
 for, and only Critical, High and Medium are raised (Low for `docs` only). A
 claim about runtime needs an executed proof even when it quotes an AC; write
-it to `.stenswf/$ARGUMENTS/review/proofs/F<n>.<ext>`. A `not covered` row of
+it to `$PROOFS/F<n>.<ext>`, with
+`PROOFS=$(bash ../../scripts/ensure-stenswf-dir.sh --runnable "$ARGUMENTS/review/proofs")`
+([where proofs live](../../references/review-proof.md#where-proofs-live-and-run)).
+A `not covered` row of
 the matrix needs the paths you searched and the command you ran. A candidate
 without a proof is dropped. Still blocked by the environment after the
 [ladder](../../references/review-proof.md#when-the-environment-blocks-a-proof)
@@ -201,7 +204,7 @@ Write `.stenswf/$ARGUMENTS/review/prd-review.xml`:
 <what>...</what>
 <why>...</why>
 <evidence>file.ts L42–L55; PRD user story #7</evidence>
-<proof>.stenswf/<N>/review/proofs/F1.sh — bash F1.sh → observed output</proof>
+<proof>$PROOFS/F1.sh — bash F1.sh → observed output</proof>
 </finding>
 </axis>
 

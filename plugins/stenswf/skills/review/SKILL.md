@@ -18,8 +18,9 @@ proof worktree below is the one exception.
 
 The only writes this skill performs are:
 
-- the review artifact tree under `.stenswf/<issue>/review/`, the proof
-  files under its `proofs/` included,
+- the review artifact tree under `.stenswf/<issue>/review/`,
+- the proof files in `$PROOFS`, outside the work tree, per
+  [../../references/review-proof.md](../../references/review-proof.md#where-proofs-live-and-run),
 - a disposable copy of the code (a temporary detached `git worktree`) in
   which the proofs run, removed when the review ends,
 - a drift-accepted `decision` meta-entry appended to

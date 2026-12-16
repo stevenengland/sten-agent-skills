@@ -679,7 +679,7 @@ Claude Code discovers and loads it automatically. Reload if already running:
 └── .archive/<issue>-<date>/   (cold storage after merge)
 ```
 
-Outside a stenswf workflow (no `bootstrap`), `scripts/ensure-stenswf-dir.sh` creates these folders and adds `.stenswf/` to the clone's `git rev-parse --git-path info/exclude` before the first write.
+Outside a stenswf workflow (no `bootstrap`), `scripts/ensure-stenswf-dir.sh` creates these folders and adds `.stenswf/` to the clone's `git rev-parse --git-path info/exclude` before the first write. Code never goes here: see [Runnable files](#runnable-files).
 
 Heavy-plan and plan-light artifacts coexist peacefully — neither skill
 touches the other's files. A slice is heavy-planned iff `manifest.json`
@@ -697,6 +697,27 @@ Subagents dispatched by `ship` read `stable-prefix.md` + exactly one
 `tasks/T<id>.md` — no `awk` extraction on the hot path, no plan-comment
 fetches. Prompt caching hits on dispatches 2..N because the prefix is
 byte-identical across dispatches.
+
+### Runnable files
+
+No runnable file is ever written under `.stenswf/`. A runnable file is code in
+any language a repo might lint: a review proof, an evidence script, a
+prototype. `.stenswf/` is git-excluded but sits in the work tree, so repo-wide
+linters and the commit hooks that run them still scan it.
+
+Runnable files go to a per-clone directory inside git's own directory, which
+every linked worktree of the clone shares and linters skip. Get it, created,
+from the one resolver:
+
+```bash
+DIR=$(bash <plugin>/scripts/ensure-stenswf-dir.sh --runnable "<issue>/<sub>")
+```
+
+It prints `<git-common-dir>/stenswf/<issue>/<sub>`, laid out like
+`.stenswf/<issue>/`: `<issue>/review/proofs/` for `review`,
+`<issue>/pr-<pr>/proofs/` for `review-loop`. The
+[archive sweep](references/pr-ci-merge.md#archive) removes a closed issue's
+runnable files.
 
 ### Drift detection
 

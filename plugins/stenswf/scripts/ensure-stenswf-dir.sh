@@ -7,14 +7,37 @@
 # to `git rev-parse --git-path info/exclude`, which also resolves in git
 # worktrees (where `.git` is a file, not a directory).
 #
-# Usage:
-#   ensure-stenswf-dir.sh <sub>    # <sub>: issue number, .show-me, pr-<number>
+# Runnable files (a review proof, an evidence script) never go under
+# `.stenswf/`: it sits in the work tree, where repo-wide linters and commit
+# hooks scan it. `--runnable` resolves their directory instead, under
+# `git rev-parse --git-common-dir`, so every linked worktree of the clone
+# shares it and linters skip it. Rule: ../README.md#runnable-files.
 #
-# Prints the absolute directory path on stdout. Outside git it only creates
-# the directory under the current working directory.
+# Usage:
+#   ensure-stenswf-dir.sh <sub>              # <sub>: issue number, .show-me, pr-<number>
+#   ensure-stenswf-dir.sh --runnable <sub>   # <sub>: <issue>/review/proofs, <issue>/pr-<pr>/proofs, …
+#
+# Prints the absolute directory path on stdout. Outside git the plain form
+# only creates the directory under the current working directory; the
+# runnable form fails, since it has no git directory to use.
 set -eu
 
-[ $# -eq 1 ] && [ -n "$1" ] || { echo "usage: ensure-stenswf-dir.sh <sub>" >&2; exit 2; }
+usage() { echo "usage: ensure-stenswf-dir.sh [--runnable] <sub>" >&2; exit 2; }
+
+if [ "${1:-}" = --runnable ]; then
+  [ $# -eq 2 ] && [ -n "$2" ] || usage
+  case /$2/ in //*|*/../*) usage ;; esac
+  COMMON=$(git rev-parse --git-common-dir 2>/dev/null) || {
+    echo "stenswf: not inside a git repository ($PWD); runnable files live in git's directory" >&2
+    exit 1
+  }
+  COMMON=$(CDPATH= cd -- "$COMMON" && pwd -P)
+  mkdir -p "$COMMON/stenswf/$2"
+  printf '%s\n' "$COMMON/stenswf/$2"
+  exit 0
+fi
+
+[ $# -eq 1 ] && [ -n "$1" ] || usage
 sub=$1
 
 if TOP=$(git rev-parse --show-toplevel 2>/dev/null); then
