@@ -34,9 +34,8 @@ the **sole git writer** (D4). Restate before loading the engine sub-file:
 [../../scripts/pr-threads.sh](../../scripts/pr-threads.sh), B's moves in a
 deliberation `apply-loop` opened, the disposable
 `.stenswf/<issue>/pr-<pr>/loop-state.reviewer.json` cache, the pass's
-findings queue `.stenswf/<issue>/pr-<pr>/findings.jsonl`, the proof files
-in `$PROOFS` (loop mode), and one temporary detached
-worktree per pass in which the proofs run.**
+findings queue `.stenswf/<issue>/pr-<pr>/findings.jsonl`, and one temporary
+detached worktree per pass in which the proofs are written and run.**
 
 **No proof, no finding.** Every finding the engine raises follows
 [../../references/review-proof.md](../../references/review-proof.md).
@@ -66,11 +65,8 @@ gh issue view "$ISSUE" --json body -q .body > /tmp/slice-$ISSUE.md   # the engin
 get_comments "$ISSUE"
 ```
 
-Set `$PROOFS` in the loop mode of
-[where proofs live](../../references/review-proof.md#where-proofs-live-and-run)
-now, in this checkout. Then load the matching engine sub-file and drive its
-critique — but redirect its output from local artifacts to PR threads
-(below); the engine's proofs go to `$PROOFS` too. The engine's
+Load the matching engine sub-file and drive its critique — but redirect
+its output from local artifacts to PR threads (below). The engine's
 `$ARGUMENTS` is the issue under review, never the PR:
 
 - `MODE == prd` → [../review/prd.md](../review/prd.md#pr-scope-review-loop), scoped to this PR.
@@ -112,9 +108,9 @@ Then review only `<last-reviewed-sha>..$HEAD_SHA` (delta scope; the first
 pass starts at the merge-base, so changes merged into the base stay out:
 `pr_merge_base "$(jq -r .base <<<"$CTX")" "$HEAD_SHA"`). Reading fetched objects
 needs no checkout, so this stays read-only against the working tree.
-Run the pass's proofs in one temporary detached worktree at the reviewed
-head, never in the checkout `apply-loop` writes in, and only the targeted
-proof, never the full suite:
+Write and run the pass's proofs in one temporary detached worktree at the
+reviewed head, never in the checkout `apply-loop` writes in, and only the
+targeted proof, never the full suite:
 
 ```bash
 T=$(mktemp -d) && git worktree add --quiet --detach "$T" "$HEAD_SHA"
@@ -149,9 +145,7 @@ For each finding it produces:
    `clear_unverified "$PR" "$fp" || <stop: report the failed read, no terminal line>`:
    it clears a claim an earlier pass posted the thread for but failed to clear,
    and does nothing otherwise.
-3. Otherwise queue it with its class and proof. An executed proof is saved
-   as `<fp>.<ext>` in `$PROOFS`, and its expanded path goes to
-   `queue_finding` as `<proof-file>`; the thread carries only a
+3. Otherwise queue it with its class and proof. The thread carries only a
    short reproduction, never the file:
 
    ```bash
@@ -160,7 +154,7 @@ For each finding it produces:
    Class: <class>
    Proof: <actor> → <entry point>
    $ <command>
-   <the few lines of observed output>" [<proof-file>] \
+   <the few lines of observed output>" \
      || <stop: the finding could not be queued; report it, no terminal line>
    ```
 

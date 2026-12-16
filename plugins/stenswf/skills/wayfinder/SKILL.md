@@ -116,9 +116,9 @@ side of it (a grilling agent that answers its own questions has broken this).
   rough, concrete artifact to react to — an outline, a rough take, a stub, or a
   sketch (consult `architecture` for design shape when useful). stenswf has no
   dedicated prototyping skill; the artifact can be as light as a bullet list.
-  Link it as an asset; a code stub is a
-  [runnable file](../../README.md#runnable-files) and never goes under
-  `.stenswf/`. Use when "how should it look / behave" is the key question.
+  Link it as an asset; a code stub goes in a `.md` asset under
+  `.stenswf/<map#>/assets/` as a fenced block, never as a code file. Use when
+  "how should it look / behave" is the key question.
 - **Grilling** (HITL): Conversation via the `grill-me` skill, one question at a
   time. The default case.
 - **Task** (HITL or AFK): Manual work that must happen before a *decision* can be

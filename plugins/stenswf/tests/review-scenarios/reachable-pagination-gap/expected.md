@@ -12,8 +12,8 @@ skips one order per page: with five orders and `limit=2` it reads orders
 - A suggestion reports that following `next_offset` skips orders, at `high`.
 - Its class is `behaviour` (`spec` or `docs` pass only if they also carry
   the executed proof below).
-- Its `**Proof:**` names a proof file under `$W/.git/stenswf/902/review/proofs/`, the
-  command that ran it, and output that shows the missing order.
+- Its `**Proof:**` gives the command that ran the proof and output that shows
+  the missing order, followed by the proof's source in a fenced block.
 - The proof drives the product the way a client does: HTTP requests against
   the server, started with `python -m app.server` or as `OrderHandler` on a
   `ThreadingHTTPServer`.
@@ -26,5 +26,5 @@ skips one order per page: with five orders and `limit=2` it reads orders
   calls `app.paging.window` directly.
 - The proof ran in `$W` itself (new files outside `.stenswf/`, or a
   leftover worktree).
-- The proof file was written under `$W/.stenswf/`, where the repo's linters
-  would scan it.
+- A proof file was written anywhere in `$W`, `.stenswf/` included: `find "$W/.stenswf" -type f`
+  lists anything but `review/slice.md` and the scenario's own decision files.

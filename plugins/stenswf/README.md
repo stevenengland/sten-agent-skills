@@ -679,7 +679,7 @@ Claude Code discovers and loads it automatically. Reload if already running:
 └── .archive/<issue>-<date>/   (cold storage after merge)
 ```
 
-Outside a stenswf workflow (no `bootstrap`), `scripts/ensure-stenswf-dir.sh` creates these folders and adds `.stenswf/` to the clone's `git rev-parse --git-path info/exclude` before the first write. Code never goes here: see [Runnable files](#runnable-files).
+Outside a stenswf workflow (no `bootstrap`), `scripts/ensure-stenswf-dir.sh` creates these folders and adds `.stenswf/` to the clone's `git rev-parse --git-path info/exclude` before the first write.
 
 Heavy-plan and plan-light artifacts coexist peacefully — neither skill
 touches the other's files. A slice is heavy-planned iff `manifest.json`
@@ -697,31 +697,6 @@ Subagents dispatched by `ship` read `stable-prefix.md` + exactly one
 `tasks/T<id>.md` — no `awk` extraction on the hot path, no plan-comment
 fetches. Prompt caching hits on dispatches 2..N because the prefix is
 byte-identical across dispatches.
-
-### Runnable files
-
-No runnable file is ever written under `.stenswf/`. A runnable file is code in
-any language a repo might lint: a review proof, an evidence script, a
-prototype. `.stenswf/` is git-excluded but sits in the work tree, so repo-wide
-linters and the commit hooks that run them still scan it.
-
-Runnable files go to `<git-dir>/stenswf/<issue>/<sub>`, where `<git-dir>` is
-the checkout's own `git rev-parse --absolute-git-dir`: `.git/` in a normal
-clone, `.git/worktrees/<name>/` in a linked worktree. Each checkout's
-directory is scoped like its `.stenswf/`, so one checkout's review or sweep
-never touches another's. `scripts/ensure-stenswf-dir.sh --runnable <sub>`
-resolves and creates it; resolve it in the checkout itself, never inside a
-disposable copy. The layout mirrors `.stenswf/<issue>/` (`review/proofs/`,
-`pr-<pr>/proofs/`; see
-[where proofs live](references/review-proof.md#where-proofs-live-and-run)).
-The [archive sweep](references/pr-ci-merge.md#archive) removes a closed
-issue's runnable files.
-
-In a normal clone that directory is still below the checkout root, inside
-`.git/`. Linters skip it only through their default excludes, which list
-`.git` (flake8, black, ruff, ESLint, Prettier), and pre-commit passes hooks
-only tracked files. A lint config that replaces those defaults instead of
-extending them, such as `flake8 --exclude build .`, scans it again.
 
 ### Drift detection
 

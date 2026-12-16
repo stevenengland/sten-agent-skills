@@ -27,7 +27,6 @@ Dev-only. Not packaged for end users.
 - [`base-ref.test.sh`](base-ref.test.sh) — pinned reads: read ref, snapshot, integration base.
 - [`heartbeat.test.sh`](heartbeat.test.sh) — the per-role heartbeat line.
 - [`repo-root.test.sh`](repo-root.test.sh) — scripts called from anywhere in the repo, or outside git.
-- [`runnable-files.test.sh`](runnable-files.test.sh) — runnable files stay out of the work tree (#96): `ensure-stenswf-dir.sh --runnable` resolves a directory inside the checkout's own git directory, from a subdirectory and per linked worktree; the archive sweep removes a closed issue's runnable files, and a sweep in one checkout never touches another's; no skill, reference or README sends a proof to `.stenswf/`; a `review-loop` finding keeps its proof path locally. Where a planner's improvised evidence lands is checked by the `planner-evidence-location` review scenario.
 - [`plan-self-review.test.sh`](plan-self-review.test.sh) — plan's self-review validator: every AC on exactly one task, `Done when: (ACn)` IDs match the manifest, duplicates included, and a final docs task with an unnumbered `Done when`.
 - [`dispatch.test.sh`](dispatch.test.sh) — dispatch directories and the wait-all check.
 - [`delivery.test.sh`](delivery.test.sh) — shipping scripts: the branch slug and the archive sweep.
@@ -67,7 +66,11 @@ Dev-only. Not packaged for end users.
   to run a reviewer's proof, and `review-loop` converging through
   `converge_or_hold` with clearable unverified claims. The slice and PRD
   schema checks, one non-blank proof per finding included, are extracted and
-  executed on sample artifacts.
+  executed on sample artifacts. A guard (#96) fails when a skill or reference sends a
+  proof or check script under `.stenswf/` (a `proofs/` or `evidence/`
+  directory, or "proofs included"), and checks that proofs are written in
+  the disposable copy, `plan`'s check scripts in `mktemp -d`, and
+  `wayfinder`'s code stubs in a `.md` asset.
 
   **Not covered — by design:** whether a reviewer's proof is sound or its
   entry point really user-reachable. That is judgment, checked by the
@@ -200,7 +203,6 @@ bash plugins/stenswf/tests/base-ref.test.sh
 bash plugins/stenswf/tests/dispatch.test.sh
 bash plugins/stenswf/tests/heartbeat.test.sh
 bash plugins/stenswf/tests/repo-root.test.sh
-bash plugins/stenswf/tests/runnable-files.test.sh
 bash plugins/stenswf/tests/plan-self-review.test.sh
 bash plugins/stenswf/tests/coordination.test.sh
 bash plugins/stenswf/tests/skill-arguments.test.sh

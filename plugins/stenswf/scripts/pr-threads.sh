@@ -597,16 +597,13 @@ list_reraised() {
 # Queue one finding for the pass's review: append a JSON line to <queue>,
 # with the fingerprint marker appended to the body for later dedup. Posts
 # nothing; `post_findings` sends the whole queue. Non-zero when the append
-# fails, so a caller never loses a finding silently. An executed proof's
-# expanded path is kept as `proof` for a later agent; it is never posted
-# (../references/review-proof.md#where-proofs-live-and-run).
-#   queue_finding <queue> <path> <line> <fingerprint> <body> [<proof-file>]
+# fails, so a caller never loses a finding silently.
+#   queue_finding <queue> <path> <line> <fingerprint> <body>
 queue_finding() {
-  local queue="$1" path="$2" line="$3" fp="$4" body="$5" proof="${6:-}" rec
-  rec=$(jq -nc --arg path "$path" --argjson line "$line" --arg fp "$fp" --arg proof "$proof" --arg body "$body
+  local queue="$1" path="$2" line="$3" fp="$4" body="$5" rec
+  rec=$(jq -nc --arg path "$path" --argjson line "$line" --arg fp "$fp" --arg body "$body
 
-<!-- stenswf-fp: $fp -->" '{path: $path, line: $line, fp: $fp, body: $body}
-      + (if $proof == "" then {} else {proof: $proof} end)') \
+<!-- stenswf-fp: $fp -->" '{path: $path, line: $line, fp: $fp, body: $body}') \
     && printf '%s\n' "$rec" >> "$queue" \
     || { echo "queue_finding: could not queue $fp in $queue" >&2; return 1; }
 }

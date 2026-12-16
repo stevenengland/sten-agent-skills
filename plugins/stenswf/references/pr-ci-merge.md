@@ -303,9 +303,7 @@ merge-wait — user handles merge asynchronously.
 ## Archive
 
 A plan tree is archived once its issue is closed: `.stenswf/<n>/` moves to
-`.stenswf/.archive/<n>-<date>/`, and the issue's
-[runnable files](../README.md#runnable-files) are removed. One sweep does it
-for every closed issue:
+`.stenswf/.archive/<n>-<date>/`. One sweep does it for every closed issue:
 
 ```bash
 bash ../../scripts/archive-closed.sh

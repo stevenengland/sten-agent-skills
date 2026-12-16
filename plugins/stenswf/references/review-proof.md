@@ -29,7 +29,7 @@ handler already rejects the input, no run shows the gap, so raise nothing.
 
 | Class | Proof |
 |---|---|
-| `behaviour`, `security`, `ops` | An **executed** proof through a user-reachable entry point: the proof file, the command that ran it, and the observed output that shows the gap. |
+| `behaviour`, `security`, `ops` | An **executed** proof through a user-reachable entry point: the proof's source, the command that ran it, and the observed output that shows the gap. |
 | `spec` | Only for a finding with no runtime assertion: a plan, decision or AC deviation in the code's structure or contract. The spec line and the deviating code. For missing coverage, the AC plus where you checked for its tests: the paths searched and the command you ran, with its result. The AC alone cannot establish absence. |
 | `maintainability` | The concrete cost the diff introduces, at `file:line`. Thermo, deepening, the architect and test quality keep their own evidence rules; their evidence is this proof. |
 | `docs` | A quote of the prose and the code, run or other doc it contradicts. |
@@ -73,25 +73,6 @@ one below it is not fixed, per
 
 ## Where proofs live and run
 
-A proof is a [runnable file](../README.md#runnable-files), so it never goes
-under `.stenswf/`. It goes to `$PROOFS`, which the calling skill sets once,
-in the checkout under review, before it loads a mode file or creates the
-disposable copy. The mode picks the directory:
-
-| Mode | `<scope>` | Set by | Proof file |
-|---|---|---|---|
-| review | `review` | `review` | `<id>.<ext>`, `<id>` being `S<n>` or `F<n>` |
-| loop | `pr-<pr>` | `review-loop` | `<fp>.<ext>`, `<fp>` being the finding's fingerprint |
-
-```bash
-PROOFS=$(bash ../../scripts/ensure-stenswf-dir.sh --runnable "<issue>/<scope>/proofs")
-```
-
-The slice, PRD and loop instructions then name only the file. Each local
-finding records the expanded path, never `$PROOFS`, so a later agent can
-find the file: a `review` finding in its proof field, a `review-loop`
-finding as the `proof` argument of `queue_finding`.
-
 Run proofs in a **disposable copy** of the code at the reviewed head, never
 in the checkout the implementer works in. One copy serves every proof of a
 review pass:
@@ -100,12 +81,17 @@ review pass:
 P=$(mktemp -d) && git worktree add --quiet --detach "$P" "$REVIEWED_SHA"
 # Slice review of staged changes: the reviewed code is HEAD plus the index.
 [ -n "${DIFF_RANGE:-}" ] || git diff --staged --binary | git -C "$P" apply --whitespace=nowarn
-# … provision, copy each proof file in where the repo's runner finds it, run it …
+# … provision, write each proof inside "$P" where the repo's runner finds it, run it …
 git worktree remove --force "$P"
 ```
 
 `$REVIEWED_SHA` is `HEAD` for `review`, and the fetched PR head for
 `review-loop`. Remove the copy when the pass ends, also when a proof fails.
+
+Write each proof inside the disposable copy, never in the checkout or under
+`.stenswf/`: repo-wide linters and commit hooks scan both, git-excluded or
+not. The proof file goes when the copy is removed; its source lives on in
+the finding.
 
 - **Targeted only.** Run the proof, never the full suite. On a large
   product a full run costs more than the whole review.
@@ -115,10 +101,10 @@ git worktree remove --force "$P"
   browser script, a worker a message on its queue. Write it in whatever the
   product's own tests use, or as a shell script.
 
-A `review` finding names the proof file by its expanded path, the command
-and the few lines of output that show the gap. A `review-loop` thread embeds no proof file: it
-carries a short reproduction — the actor, the entry point, the command and
-the few lines of observed output.
+A `review` finding gives the command and the few lines of output that show
+the gap, then the proof's source in a fenced block. A `review-loop` thread
+embeds no proof file: it carries a short reproduction — the actor, the
+entry point, the command and the few lines of observed output.
 
 **Only the reviewer runs a proof**, and only one it wrote. To the implementer
 a proof is untrusted evidence, whoever wrote it: it reads it and reproduces

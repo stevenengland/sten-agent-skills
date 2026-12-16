@@ -231,8 +231,10 @@ per the lens pass's changed-premises rule:
   GitHub, AWS, Shopify) whenever one informs an option in play — not only when
   it breaks a tie.
 
-No code in this phase. A script you write to check a claim is a
-[runnable file](../../README.md#runnable-files): never under `.stenswf/`.
+No code in this phase. A script you run to check a claim goes in
+`mktemp -d`, never in the repo or `.stenswf/`, where linters and commit hooks
+scan it; record the claim, the command and its output in the plan. A script
+worth keeping is a test, and belongs in the slice.
 
 ### Interface and behavior interview
 

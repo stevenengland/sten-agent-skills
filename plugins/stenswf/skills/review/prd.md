@@ -106,10 +106,10 @@ reviews delivered code against PRD intent.
 **Prove every finding.** Each finding carries a class and the proof
 [../../references/review-proof.md](../../references/review-proof.md) asks
 for, and only Critical, High and Medium are raised (Low for `docs` only). A
-claim about runtime needs an executed proof even when it quotes an AC; write
-it to `F<n>.<ext>` in `$PROOFS`
-([where proofs live](../../references/review-proof.md#where-proofs-live-and-run))
-and name its expanded path in the finding. A `not covered` row of
+claim about runtime needs an executed proof even when it quotes an AC,
+written and run in the disposable copy
+([where proofs live](../../references/review-proof.md#where-proofs-live-and-run)).
+A `not covered` row of
 the matrix needs the paths you searched and the command you ran. A candidate
 without a proof is dropped. Still blocked by the environment after the
 [ladder](../../references/review-proof.md#when-the-environment-blocks-a-proof)
@@ -203,7 +203,12 @@ Write `.stenswf/$ARGUMENTS/review/prd-review.xml`:
 <what>...</what>
 <why>...</why>
 <evidence>file.ts L42–L55; PRD user story #7</evidence>
-<proof><expanded $PROOFS>/F1.sh — bash F1.sh → observed output</proof>
+<proof>bash F1.sh → observed output
+<![CDATA[
+```sh
+the proof's source, as run in the disposable copy
+```
+]]></proof>
 </finding>
 </axis>
 

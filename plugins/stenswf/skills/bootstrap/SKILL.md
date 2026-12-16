@@ -37,9 +37,7 @@ this skill once upfront just avoids a surprised first-run.
    The exclusion rule is written to `.git/info/exclude` (per-clone, not
    tracked), **not** to `.gitignore`. Nothing under `.stenswf/` is ever
    committed. Each developer must run `/stenswf:bootstrap` once after
-   cloning to install the exclusion rule. Runnable files (proofs,
-   evidence scripts) never go here: see
-   [Runnable files](../../README.md#runnable-files).
+   cloning to install the exclusion rule.
 2. **`.stenswf/` directory** with an empty `.archive/` subdir — created
    up front so skills never need to `mkdir -p` at dispatch time.
    Per-issue subtrees (`.stenswf/<issue>/`) are NOT created here — they

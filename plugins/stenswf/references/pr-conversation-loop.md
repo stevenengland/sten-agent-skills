@@ -442,10 +442,9 @@ mode on each child the PR closes, `slice` runs slice mode.
 fails when they differ. The implementer calls it before any write, so a
 mis-targeted session stops there instead of committing to another branch.
 
-**Post a pass's findings** — `queue_finding <queue> <path> <line> <fp> <body> [<proof-file>]`
+**Post a pass's findings** — `queue_finding <queue> <path> <line> <fp> <body>`
 appends one finding to a JSON-lines file, with the
-`<!-- stenswf-fp: <hash> -->` marker appended to `$body` and an executed
-proof's expanded path kept locally as `proof`, never posted.
+`<!-- stenswf-fp: <hash> -->` marker appended to `$body`.
 `post_findings <pr> <queue>` then posts the whole queue, each fingerprint
 once, as one review ([thread schema](#thread-schema)) and prints the posted
 fingerprints. An empty queue posts nothing; a missing one is an error. It
