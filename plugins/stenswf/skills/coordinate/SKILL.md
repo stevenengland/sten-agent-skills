@@ -66,6 +66,9 @@ worker's brief adds `Run ID: <run>`.
   [owner-questions.md](../../references/owner-questions.md#dialogs-parked-decisions-and-relays),
   worded from the envelope's `Context:` and the checkpoint's recorded
   context. Keep the checkpoint ID to record the answer. You may raise a tier, never lower it.
+  With `STENSWF_UNATTENDED` set when the owner started you, PARK it instead
+  ([decision-escalation](../../references/decision-escalation.md#park--heavy-decision-no-answer-obtainable));
+  as the driver, per [unattended](../../references/coordination-route.md#unattended).
   Before you approve an artifact, check the values it lists as interpreting
   the owner's intent: one that settles a human-tier item goes to the human
   first ([human-tier precedence](../../references/decision-escalation.md#checkpoint-tiers-coordinated-runs)).
@@ -111,11 +114,7 @@ above. The actions and what each terminal line routes to:
    - `DISPATCH <skill> <args>` — brief a worker per [Brief](#brief), with
      its `Environment:` line when one prints, for `plan`, `plan-light` and
      `prd-to-issues` with [`Plan review: required`](#brief), and answer
-     its envelopes per [Envelopes](#envelopes); a human-tier checkpoint goes to
-     the owner in chat, and you wait. With `STENSWF_UNATTENDED` set when the
-     owner started you, park it instead and route on
-     ([unattended](../../references/coordination-route.md#unattended)).
-     First record its route's issues with
+     its envelopes per [Envelopes](#envelopes). First record its route's issues with
      `run_issues "$RUN" $(route_issues <issue>)`, and resume its worker's
      open run ([re-entry](../../references/coordination-recovery.md#re-entry)).
      Write its final output to the envelope file. Record a `DISPATCH plan`
@@ -144,7 +143,9 @@ above. The actions and what each terminal line routes to:
 
 3. Hand back. The first line is
    `HANDBACK <merge|parked|blocked|capped|stopped> <issue-or-pr-url>`: the
-   `HANDBACK` line without its reason. For `merge`, the summary gives:
+   `HANDBACK` line without its reason. The routed issues are those
+   `bash ../../scripts/run-record.sh run_issues "$RUN"` prints: each issue the
+   run entered or dispatched, with its PRD. For `merge`, the summary gives:
    - the PR and head: its URL and the converged SHA;
    - the loop outcome: approved or converged, with each `Needs a human` claim
      and each thread left open, from `review-loop`'s final output;

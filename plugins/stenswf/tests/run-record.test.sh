@@ -486,7 +486,39 @@ assert_eq "an issue the route recorded finds the run" "$(fr run_find coordinate 
 assert_eq "an issue number is matched whole, not as a prefix" "$(fr run_find coordinate 1)" ""
 mkrun coordinate-20261205T100000Z intake 13
 assert_eq "of two open runs naming the issue, the newer" "$(fr run_find coordinate 13)" "coordinate-20261205T100000Z"
+assert_eq "several issues: the newest open run naming any of them" "$(fr run_find coordinate 8 13)" "coordinate-20261205T100000Z"
+assert_eq "several issues, one named by an older run only: that run" "$(fr run_find coordinate 99 8)" "coordinate-20261202T100000Z"
 assert_eq "run_issues on an unknown run fails" "$(fr run_issues nope 1 2>/dev/null; echo $?)" "1"
+
+# run_applied: the applied checkpoints of a skill's open runs, with their
+# question's first line and action, so the route never reads the record's files.
+RA=$(fr run_start coordinate)
+C1=$(fr checkpoint_open "$RA" "Re-route #5 to plan and ship
+scope >6 tasks")
+fr checkpoint_answer "$C1" "plan and ship" "a full re-plan fits" >/dev/null
+fr checkpoint_applied "$C1" >/dev/null
+C2=$(fr checkpoint_open "$RA" "effect: issue_comment park-x 5")
+fr checkpoint_answer "$C2" effect "" issue_comment park-x 5 /tmp/park.md >/dev/null
+fr checkpoint_applied "$C2" >/dev/null
+fr checkpoint_open "$RA" "still pending" >/dev/null
+TAB=$'\t'
+assert_eq "run_applied: each applied checkpoint, its question's first line and its action" "$(fr run_applied coordinate)" \
+  "$C1${TAB}Re-route #5 to plan and ship"$'\n'"$C2${TAB}effect: issue_comment park-x 5${TAB}issue_comment${TAB}$RA/park-x${TAB}5${TAB}/tmp/park.md"
+assert_eq "run_applied: another skill's runs have none" "$(fr run_applied plan)" ""
+fr run_phase "$RA" done >/dev/null
+assert_eq "run_applied: a closed run is not read" "$(fr run_applied coordinate)" ""
+mkdir -p "$F/.stenswf/_runs/coordinate-20991231T000000Z"
+assert_eq "run_applied: a record that cannot be read fails" "$(fr run_applied coordinate 2>/dev/null; echo "rc=$?")" "rc=1"
+rmdir "$F/.stenswf/_runs/coordinate-20991231T000000Z"
+
+# checkpoint_status: a checkpoint's state, so the route never reads a record.
+RS=$(fr run_start plan); S1=$(fr checkpoint_open "$RS" "first"); S2=$(fr checkpoint_open "$RS" "second")
+fr checkpoint_answer "$S1" "yes" "because" >/dev/null
+assert_eq "checkpoint_status: a pending checkpoint" "$(fr checkpoint_status "$S2")" "pending"
+assert_eq "checkpoint_status: an answered one" "$(fr checkpoint_status "$S1")" "answered"
+assert_eq "checkpoint_status: an ID the record does not hold prints nothing" "$(fr checkpoint_status "$RS/C9"; echo "rc=$?")" "rc=0"
+assert_eq "checkpoint_status: a run with no record fails" "$(fr checkpoint_status "plan-20990101T000000Z/C1" 2>/dev/null; echo "rc=$?")" "rc=1"
+assert_eq "checkpoint_status needs an ID" "$(fr checkpoint_status 2>/dev/null; echo "rc=$?")" "rc=2"
 
 # A checkout path with a space still finds its run.
 SP="$WORK/with space"; mkdir -p "$SP"; git init -q "$SP/repo"

@@ -42,9 +42,14 @@ case "\$1" in
   api)
     P=\$(path "\$@"); P=\${P#repos/\{owner\}/\{repo\}/issues/}; n=\${P%%/*}
     jq -e --arg n "\$n" '.issues[\$n]' "\$GH" >/dev/null || { echo "HTTP 404: Not Found" >&2; exit 1; }
+    # A state read that fails, on demand: $WORK/fail-state names the issue.
+    [ "\$P" != "\$n" ] || [ "\$(cat "$WORK/fail-state" 2>/dev/null)" != "\$n" ] || case "\$(q "\$@")" in
+      *.state*) echo "HTTP 502: Bad Gateway" >&2; exit 1 ;; esac
     case "\$P" in
       */comments)   jq -r --arg n "\$n" "[.issues[\\\$n].comments // [] | .[]] | \$(q "\$@")" "\$GH" ;;
-      */sub_issues) jq -r --arg n "\$n" ". as \\\$S | [.issues[\\\$n].sub_issues // [] | .[] | tostring | \\\$S.issues[.]] | \$(q "\$@")" "\$GH" ;;
+      */sub_issues) # A transient failure: the next sub-issue lookup fails, once.
+                    [ ! -f "$WORK/sub-issues-fail-once" ] || { rm -f "$WORK/sub-issues-fail-once"; echo "HTTP 502: Bad Gateway" >&2; exit 1; }
+                    jq -r --arg n "\$n" ". as \\\$S | [.issues[\\\$n].sub_issues // [] | .[] | tostring | \\\$S.issues[.]] | \$(q "\$@")" "\$GH" ;;
       *)            jq -r --arg n "\$n" ".issues[\\\$n] | \$(q "\$@")" "\$GH" ;;
     esac ;;
   pr)
@@ -362,8 +367,8 @@ driver_entry() { local b
   bash -c "$b"$'\n''echo "$RUN"' 2>/dev/null | tail -n1; }
 RUN0=$(driver_entry 300)
 assert_match "the driver's entry on the PRD starts a run" "$RUN0" "coordinate-"
-assert_eq "it records the PRD's whole slice set" \
-  "$(bash "$ROOT/scripts/run-record.sh" run_issues "$RUN0" | paste -sd' ' -)" "300 301 302 303 304"
+assert_eq "it records the issue and its PRD, never the slice set" \
+  "$(bash "$ROOT/scripts/run-record.sh" run_issues "$RUN0" | paste -sd' ' -)" "300"
 assert_eq "a restart on 304, before 301 pushes and before 304 is dispatched: the same run" "$(driver_entry 304)" "$RUN0"
 plan_lite 301
 at "301 planned: its shipper, and 302's planner beside it" "DISPATCH ship-light 301 & plan 302" 300 303
@@ -393,6 +398,8 @@ set_issue 300 '.' ; jq --arg m "reviewer loop: nothing more to say
 at "converged on the PR's head, a check running: wait for the checks" "WAIT checks $PR3" 300 302
 jq '.pulls["310"].checks = [{name: "test", state: "SUCCESS", required: true}]' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 at "converged, checks green: the merge hand-back" "HANDBACK merge $PR3" 300
+assert_eq "final-only re-entry has no writer's line: blocked, saying what unblocks it" "$(STENSWF_CI_MODE=final-only route_next 300)" \
+  "HANDBACK blocked $PR3 — the writer's final checks: none on re-entry; a re-run gives this hand-back until a new head lands"
 jq '.pulls["310"].headRefOid = "5ddddddddddddddddddddddddddddddddddddddd"' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 at "the head moved past the convergence: the pair again" "DISPATCH review-loop+apply-loop $PR3" 300
 assert_eq "the capstone review and apply are never dispatched" "$(grep -E '(DISPATCH| &) (review|apply) ' <<<"$SEEN")" ""
@@ -406,6 +413,12 @@ prd 490; issue 491 "slice — AFK" true 490; set_issue 490 '.sub_issues = [491]'
 mkdir -p .stenswf/_runs/prd-to-issues-20261204T000000Z   # a slicing run whose record is gone
 assert_eq "one slice visible, a slicing run that cannot be read: blocked, nothing planned" "$(route_next 490 2>/dev/null)" \
   "HANDBACK blocked $U/490 — cannot read the slicing runs of #490"
+assert_eq "the same on entry through the slice" "$(route_next 491 2>/dev/null)" \
+  "HANDBACK blocked $U/490 — cannot read the slicing runs of #490"
+printf '# Run x\n\nphase: step-6\nissue: 490\n' > .stenswf/_runs/prd-to-issues-20261204T000000Z/state.md
+assert_eq "slicing still open, one slice visible: entry on the PRD resumes slicing" "$(route_next 490)" "DISPATCH prd-to-issues 490"
+assert_eq "entry on the slice resumes slicing too, never plans early" "$(route_next 491)" "DISPATCH prd-to-issues 490"
+rm .stenswf/_runs/prd-to-issues-20261204T000000Z/state.md
 rmdir .stenswf/_runs/prd-to-issues-20261204T000000Z
 assert_eq "PR scope set to slice by the owner: a PRD with several slices stops" "$(STENSWF_PR_SCOPE=slice route_next 300)" \
   "HANDBACK stopped $U/300 — #300 has several slices and STENSWF_PR_SCOPE is slice; the driver ships a PRD in one PR"
@@ -465,6 +478,10 @@ pr530() { jq --arg u "$PR5" --argjson c "$1" '.pulls["530"] = {number: 530, url:
 pr530 '[501, 500]'
 assert_eq "unattended: a parked slice that has pushed still holds back what waits for it" "$(unattended 500)" "DISPATCH plan-light 504"
 assert_eq "unattended: entry on a dependent of a pushed parked slice, the same" "$(unattended 502)" "DISPATCH plan-light 504"
+: > "$WORK/sub-issues-fail-once"
+assert_eq "unattended: a slice lookup that fails once blocks; it is never taken for an unlisted slice" "$(unattended 502)" \
+  "HANDBACK blocked $U/502 — cannot read the slices of #500"
+rm -f "$WORK/sub-issues-fail-once"
 assert_eq "attended: a pushed parked slice's worker resumes before its shipped work is skipped" \
   "$(route_next 500)" "DISPATCH plan-light 501 & plan-light 504"
 assert_eq "attended: the same from the pushed parked slice itself" "$(route_next 501)" "DISPATCH plan-light 501 & plan-light 504"
@@ -507,6 +524,10 @@ assert_eq "unattended: a park on the PRD itself blocks every slice" "$(unattende
   "HANDBACK parked $U/500 — waiting on the owner: $P500 posted on $U/500"
 assert_eq "unattended: a park on the PRD blocks entry on a ready slice too" "$(unattended 504)" \
   "HANDBACK parked $U/500 — waiting on the owner: $P500 posted on $U/500"
+mkdir .stenswf/_runs/coordinate-20991231T000000Z   # a driver run whose record cannot be read
+assert_eq "unattended: parks that cannot be read block" "$(unattended 500)" "HANDBACK blocked $U/500 — cannot read the driver's parks"
+assert_eq "attended: the same" "$(route_next 504)" "HANDBACK blocked $U/504 — cannot read the driver's parks"
+rmdir .stenswf/_runs/coordinate-20991231T000000Z
 raw 510; P510=$(park 510 triage-issue)
 assert_eq "unattended: a park on a raw request hands back" "$(unattended 510)" \
   "HANDBACK parked $U/510 — waiting on the owner: $P510 posted on $U/510"
@@ -524,6 +545,13 @@ assert_eq "a request the interview turned into a PRD: that PRD's route, no secon
 raw 403; prd 410 bug-brief
 mkdir -p .stenswf/410 && echo '{"issue": 410, "kind": "bug-brief", "bug_ref": 403, "slices": []}' > .stenswf/410/manifest.json
 assert_eq "a bug triage fanned out, not yet sliced: slice its bug brief" "$(route_next 403)" "DISPATCH prd-to-issues 410"
+raw 408; echo 408 > "$WORK/fail-state"
+assert_eq "a raw request whose state cannot be read: blocked, never triaged" "$(route_next 408 2>/dev/null)" \
+  "HANDBACK blocked $U/408 — cannot read #408"
+prd 409; echo 409 > "$WORK/fail-state"
+assert_eq "a PRD with no slices whose state cannot be read: blocked, never sliced" "$(route_next 409 2>/dev/null)" \
+  "HANDBACK blocked $U/409 — cannot read #409"
+rm "$WORK/fail-state"
 raw 404; set_issue 404 '.state = "closed"'
 assert_eq "a request closed with no PRD or bug brief (rejected): stopped" "$(route_next 404)" \
   "HANDBACK stopped $U/404 — #404 is closed and names no PRD or bug brief"
@@ -556,8 +584,8 @@ assert_eq "the same in a PRD's route" "$(route_next 480 2>/dev/null)" \
   "HANDBACK blocked $U/481 — cannot read the planner runs of #481"
 rmdir .stenswf/_runs/plan-light-20261203T000000Z
 mv .stenswf/_runs "$WORK/runs.saved" && : > .stenswf/_runs   # a run listing that cannot be read
-assert_eq "planner runs that cannot be listed: blocked, never shipped" "$(route_next 162 2>/dev/null)" \
-  "HANDBACK blocked $U/162 — cannot read the planner runs of #162"
+assert_eq "runs that cannot be listed: blocked at the first run read (the driver's parks), never shipped" "$(route_next 162 2>/dev/null)" \
+  "HANDBACK blocked $U/162 — cannot read the driver's parks"
 rm .stenswf/_runs && mv "$WORK/runs.saved" .stenswf/_runs
 
 # A failed read never lets review start early: the hold cannot be checked.
@@ -587,12 +615,19 @@ jq 'del(.pulls["165"])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 prd 500; RUN5=$(driver_entry 500)
 issue 501 "slice — AFK" true 500; issue 502 "slice — AFK" true 500 "blocked_by: 501"; set_issue 500 '.sub_issues = [501, 502]'
 assert_eq "a restart on a slice the run never recorded: its PRD's run" "$(driver_entry 502)" "$RUN5"
-assert_eq "route_issues: a slice, its PRD and the PRD's slices" "$(route_issues 502 | paste -sd' ' -)" "502 500 501"
+assert_eq "route_issues: a slice and its PRD" "$(route_issues 502 | paste -sd' ' -)" "502 500"
 assert_eq "route_issues: an issue gh cannot read is still named" "$(route_issues 999 | paste -sd' ' -)" "999"
 mkdir -p .stenswf/_runs/coordinate-20991231T000000Z   # a driver run whose record is gone
 assert_eq "route_run: a driver run that cannot be read fails, never starts a second run" \
   "$(route_run 502 2>/dev/null; echo "rc=$?")" "rc=1"
 rmdir .stenswf/_runs/coordinate-20991231T000000Z
+# One newest-first scan for the issue or its PRD: every entry finds the same run.
+mkdir -p .stenswf/_runs/coordinate-20990101T000000Z .stenswf/_runs/coordinate-20990102T000000Z
+printf '# Run x\n\nphase: intake\nissue: 490\nissues: 491\n' > .stenswf/_runs/coordinate-20990101T000000Z/state.md
+printf '# Run x\n\nphase: intake\nissue: 490\n' > .stenswf/_runs/coordinate-20990102T000000Z/state.md
+assert_eq "route_run on the PRD: the newest run naming it" "$(route_run 490)" "coordinate-20990102T000000Z"
+assert_eq "route_run on its slice, named by an older run only: the same newest run" "$(route_run 491)" "coordinate-20990102T000000Z"
+rm -rf .stenswf/_runs/coordinate-2099010[12]T000000Z
 BEFORE=$(ls .stenswf/_runs | grep -c '^coordinate-')
 assert_eq "route_run: an issue gh cannot read fails, naming it" "$(route_run 999 2>&1; echo "rc=$?")" \
   "route: cannot read issue #999 to find its PRD"$'\n'"rc=1"

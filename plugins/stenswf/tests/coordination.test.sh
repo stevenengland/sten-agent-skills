@@ -266,9 +266,15 @@ has "the brief's first line signals a coordinated run" "$(between '^## Brief' "$
 has "a briefed worker stays coordinated with STENSWF_UNATTENDED set" "$AVAIL" \
   "a worker whose dispatch prompt says it is running coordinated stays coordinated, also with \`STENSWF_UNATTENDED\` set" \
   "its coordinator parks for it"
-has "the driver parks a human-tier checkpoint when unattended" "$DRIVER" \
-  "(../../references/coordination-route.md#unattended)" "\`STENSWF_UNATTENDED\`"
-in_file "$ROUTE" "## Unattended" "HANDBACK parked"   # behavior: tests/route.test.sh
+# One sentence parks a human-tier checkpoint under any coordinator, ad hoc or
+# the driver: in the DECISION_NEEDED bullet, not in the Driver section.
+has "any coordinator parks a human-tier checkpoint when unattended" "$(between '^- [*][*]`DECISION_NEEDED`' "$CO" '^- [*][*]`SUBAGENT')" \
+  "(../../references/decision-escalation.md#park--heavy-decision-no-answer-obtainable)" \
+  "(../../references/coordination-route.md#unattended)"
+assert_nomatch "the Driver section does not restate the unattended rule" "$DRIVER" "STENSWF_UNATTENDED"
+UNATT=$(between '^## Unattended' "$ROUTE" '^## ')
+has "the route's unattended section" "$UNATT" "HANDBACK parked"   # behavior: tests/route.test.sh
+has "a parked hand-back is answered by an attended re-run" "$UNATT" "re-running the same command without \`STENSWF_UNATTENDED\`"
 has "the driver beats as driver" "$DRIVER" 'heartbeat.sh <issue> driver "$RUN" coordinate'
 has "heartbeat roles" "$(between '^## Heartbeat' "$COORD" '^## ')" "\`driver\` (\`coordinate\`"
 MON="$ROOT/references/coordination-monitor.md"
@@ -307,6 +313,16 @@ assert_eq "a first confirmed death: the replacement is recorded, then dispatched
   "$(step dead)" "dispatch Run ID: $SRUN"
 assert_eq "a second confirmed death: refused, handed back, nothing dispatched" "$(step dead)" "HANDBACK blocked"
 assert_eq "one replacement recorded in the driver's run" "$(grep -c "^restart: $SRUN\$" ".stenswf/_runs/$DRUN/state.md")" "1"
+in_file "$ROUTE" "a re-run after \`capped\` starts a fresh pair" "until a new head lands"
+has "coordinate defines the routed issues where the summary uses them" "$DRIVER" "The routed issues are those"
+# The route links a request to its PRD or bug brief by the `Triaged →` line
+# the skills print: each template, its variables filled, matches its regex.
+TRX=$(grep -oE "'Triaged → [^']*'" "$ROOT/scripts/route.sh" | head -1 | tr -d "'")
+assert_match "route.sh's Triaged regex is found" "$TRX" "Triaged →"
+for f in prd-from-grill-me prd-to-issues triage-issue; do
+  t=$(grep -m1 -oE '"Triaged → [^"]*' "$SK/$f/SKILL.md" | sed -E 's/^"//; s/\$\{?[A-Za-z_]+\}?/123/g')
+  assert_eq "$f's Triaged line matches the route's regex" "$(grep -cE "$TRX" <<<"${t:-none}")" "1"
+done
 
 DADR="$REPO/docs/stenswf/decisions/2026-12-16-coordinate-driver.md"
 assert_file "the driver's decision record exists" "$DADR"
