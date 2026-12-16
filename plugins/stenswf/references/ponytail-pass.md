@@ -170,8 +170,7 @@ recorded decision.
   (`$BASE_SHA..HEAD`). The orchestrator (a fresh session, not the
   implementer) is the fresh lens. Availability drives ASK/PARK.
 - **`ship-light` Phase-3 rubberduck** — extend the Scope-drift bullet into
-  the full ladder over `$BASE_SHA..HEAD`. Available unless unattended;
-  `slice-e2e` runs it unattended.
+  the full ladder over `$BASE_SHA..HEAD`. Available unless unattended.
 - **`apply`** — anti-balloon guard only. Before applying a suggestion, check
   it does not grow into an unrequested abstraction; prefer the one-line /
   stdlib / native form. Does **not** run the full ladder.

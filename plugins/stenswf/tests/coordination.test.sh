@@ -98,7 +98,7 @@ done
 # link the single-git-writer rule (behavior: scenarios/coordinated-runs.md),
 # requesters the request, writers of a heartbeat name their role.
 intake() { awk '/^[*][*]Coordinated:[*][*]/ { on = 1 } on && /^$/ { exit } on' "$SK/$1/SKILL.md"; }
-for f in apply apply-loop plan plan-light prd-from-grill-me prd-to-issues review review-loop ship ship-light slice-e2e triage-issue; do
+for f in apply apply-loop plan plan-light prd-from-grill-me prd-to-issues review review-loop ship ship-light triage-issue; do
   assert_eq "$f has one coordinated block" "$(grep -c '^[*][*]Coordinated:[*][*]' "$SK/$f/SKILL.md")" "1"
   has "$f intake" "$(intake "$f")" "(../../references/coordination.md"
   assert_nomatch "$f leaves monitoring to the coordinator" "$(read_file "$SK/$f/SKILL.md")" "coordination-monitor.md"
@@ -116,7 +116,6 @@ apply applier
 apply-loop applier
 ship shipper
 ship-light shipper
-slice-e2e driver
 ROLES
 
 # --- the core and its on-demand files: each on-demand file links back to the
@@ -277,7 +276,17 @@ has "the dead-worker bullet sends the driver to the monitor rules" "$(between '^
 DADR="$REPO/docs/stenswf/decisions/2026-12-16-coordinate-driver.md"
 assert_file "the driver's decision record exists" "$DADR"
 has "driver decision record" "$(read_file "$DADR")" "## Decision" "derived" "NEXT_STEP" "workflow engine" \
-  "## Owner answers" "slice-e2e" "## Rejected alternatives"
+  "## Owner answers" "with no alias" "## Rejected alternatives"
+
+# --- the one-shot lite runner is removed (#114, D17). The pattern is written
+# so that this file does not name the skill either.
+assert_eq "no file under plugins/stenswf names the removed runner" \
+  "$(grep -rlE 'slice[-]e2e' "$ROOT"; find "$ROOT" -name '*slice[-]e2e*')" ""
+has "availability names the driver as the unattended entry" \
+  "$(between '^## Availability' "$ROOT/references/decision-escalation.md" '^### ')" \
+  "\`/stenswf:coordinate <slice>\`, started with \`STENSWF_UNATTENDED\`,"
+assert_match "the README's track table has the unattended driver row" \
+  "$(grep -E '^[|].*`/stenswf:coordinate <slice>`.*`STENSWF_UNATTENDED`' "$ROOT/README.md")" "|"
 
 # --- ship's batches (#111): the envelope, and ship-light unchanged (AC5) ------
 has "NEXT_STEP section" "$(between '^## NEXT_STEP' "$COORD" '^## ')" "\`BATCH_DONE\`"

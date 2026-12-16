@@ -68,7 +68,7 @@ ORDER=$(awk -v s="$JOINED" 'BEGIN {
   }
   print "in order" }')
 assert_eq "the nine planning skills appear in Conventions order" "$ORDER" "in order"
-for name in tdd apply clean-code slice-e2e; do
+for name in tdd apply clean-code; do
   assert_nomatch "the subsection does not name \`$name\`" "$SUB" "\`$name\`"
 done
 SPAN=$(printf '%s\n' "$SUB" | awk 'NF { last = NR } END { print last + 0 }')

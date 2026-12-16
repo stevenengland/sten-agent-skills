@@ -536,8 +536,6 @@ for f in "$PL" "$SL"; do
 done
 assert_eq "no ROUTE_HEAVY line left in the shipping, loop and PR scripts" "$(grep -nE 'ROUTE_HEAVY: [^<]' \
   "$ROOT/references/pr-ci-merge.md" "$ROOT/skills/review-loop/SKILL.md" "$ROOT/skills/apply-loop/SKILL.md" "$ROOT/scripts/pr-threads.sh")" ""
-assert_match "slice-e2e passes any BLOCKED through" "$(tr -s '[:space:]' ' ' < "$ROOT/skills/slice-e2e/SKILL.md")" \
-  '**`BLOCKED: <reason>`** → print it and exit'
 HITL_BLOCK=$(fenced_bash "Gate:" "$PL")
 assert_match "plan-light's type block is found" "$HITL_BLOCK" "hitl_status"
 printf '<!-- stenswf:v1\ntype: slice — AFK\ndisqualifier: hitl-cat3\n-->\n' > "$WORK/slice-108.md"

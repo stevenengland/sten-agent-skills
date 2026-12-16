@@ -6,8 +6,8 @@ second question belongs to [decision-escalation.md](decision-escalation.md).
 
 Loaded lazily by `architecture`, `plan`, `plan-light`, `grill-me`,
 `prd-from-grill-me`, `prd-to-issues`, `triage-issue`, `deliberate`,
-`deliberate-peer`, `tdd`, `apply`, `clean-code`, and `slice-e2e` at
-their decision points.
+`deliberate-peer`, `tdd`, `apply`, and `clean-code` at their decision
+points.
 
 ---
 

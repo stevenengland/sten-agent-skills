@@ -16,8 +16,7 @@ re-tag that is a genuine fork, a "two materially different paths" tie are all
 
 Loaded lazily by `plan`, `plan-light`, `ship` (orchestrator + dispatch),
 `ship-light`, and `apply`; referenced by `review` and `tdd` for definitions.
-`slice-e2e` does not run the classifier itself; it sets the run mode (below)
-and relays the `PARKED` envelope. `prd-from-grill-me` reaches this file
+`prd-from-grill-me` reaches this file
 through its lens pass and reads the triggers per `### At PRD stage`.
 
 ---
@@ -165,11 +164,9 @@ environment, not parsed out of the arguments.
 
 - **Direct top-level invocation**, env var unset → available.
 - **`STENSWF_UNATTENDED` set** → unavailable.
-- **`slice-e2e`** runs its dispatched skills unattended (it is the unattended
-  batch entry; otherwise a heavy fork would block the batch). It signals this in
-  the **dispatch prompt** — a `Task`, not an exported env var — so that prose
-  instruction ("you are unattended; you cannot prompt; PARK heavy decisions") is
-  the authoritative signal for the subagent.
+- **`/stenswf:coordinate <slice>`, started with `STENSWF_UNATTENDED`,** is the
+  unattended entry for one slice. Its workers stay coordinated, and the driver
+  parks for them ([unattended](coordination-route.md#unattended)).
 
 The harness cannot detect whether a human walked away from an *available* run; a
 heavy ASK in that case blocks until answered (Ctrl-C to park manually). Setting
@@ -223,11 +220,10 @@ heavy decision depends on *what it was dispatched to run*:
   then ASKs (available) or PARKs (unattended) and re-dispatches with the answer.
   So a worker under an available orchestrator is *reachable*; the worker
   boundary is not an unavailability boundary.
-- **A full skill dispatched in unattended mode** (e.g. `slice-e2e` running
-  `plan-light` / `ship-light`) *is its own unattended orchestrator*: it owns the
-  whole slice, has no available human above it, and therefore **PARKs directly**
-  rather than bubbling `DECISION_NEEDED`. It returns a `PARKED` envelope to its
-  caller, which relays it.
+- **A full skill dispatched in unattended mode** *is its own unattended
+  orchestrator*: it owns the whole slice, has no available human above it, and
+  therefore **PARKs directly** rather than bubbling `DECISION_NEEDED`. It
+  returns a `PARKED` envelope to its caller, which relays it.
 
 ---
 

@@ -125,7 +125,6 @@ deepening-reviewer=strong/medium
 plan-review=strong/medium
 design-it-twice=strong/medium
 task-implementer=standard/medium
-slice-e2e-worker=standard/medium
 ROWS
 assert_eq "role ids are unique" "$(sort <<<"$IDS" | uniq -d)" ""
 assert_eq "role ids are kebab-case" "$(grep -vE '^[a-z][a-z0-9]*(-[a-z0-9]+)*$' <<<"$IDS")" ""
@@ -136,7 +135,7 @@ done
 ROUTING=$(between '^### Recommended tier routing' "$ROOT/README.md" '^### ')
 for sk in $(grep -oE '^[|] `/stenswf:[a-z0-9-]+`' <<<"$ROUTING" | sed 's/^| `\/stenswf://; s/`$//'); do
   rt=$(cell "\`/stenswf:$sk\`" 1 <<<"$ROUTING")
-  [[ "$rt" =~ ^\`(fast|standard|strong)/(low|medium|high)\`$ ]] || [ "$sk" = slice-e2e ] \
+  [[ "$rt" =~ ^\`(fast|standard|strong)/(low|medium|high)\`$ ]] \
     && ok "routing row $sk has a valid tier" || fail "routing row $sk has a valid tier: $rt"
 done
 for sk in review-loop apply-loop; do
@@ -213,8 +212,6 @@ references/thermo-subagent.md|^Each review dispatches it at most once|strong/med
 references/deepening-subagent.md|^Each review dispatches it at most once|strong/medium
 skills/ship/dispatch.md|^Each dispatch pastes .stable-prefix[.]md.|standard/medium
 skills/codebase-design/design-it-twice.md|^Spawn 3[+] sub-agents in parallel|strong/medium
-skills/slice-e2e/SKILL.md|^Dispatch the .plan-light. worker|standard/medium
-skills/slice-e2e/SKILL.md|^Dispatch the .ship-light. worker|standard/medium
 EOF
 )
 while IFS='|' read -r f start tier stop; do
@@ -258,22 +255,6 @@ assert_match "tiers: a negative whose strong check cannot run stays inconclusive
 assert_nomatch "the lens contract no longer pins the caller's model" "$LT" "Do not override the model"
 assert_match "lens consensus is one model family" \
   "$(between '^## 4[.] Classify and ask' "$LENSES" '^## ')" "one model family"
-
-# --- 8. The slice-e2e facade stays at or above its workers (AC2) -------------
-FACADE=$(between '^This skill is a [*][*]facade' "$ROOT/skills/slice-e2e/SKILL.md" '^$')
-assert_match "the facade runs at or above its workers' tier" "$FACADE" \
-  "cheapest model at or above its workers' tier"
-assert_match "the facade stops with the exact BLOCKED line" "$FACADE" \
-  "BLOCKED: tier — <role> needs <class>/<effort>; caller runs <class>/<effort>"
-assert_match "the facade checks class and effort" "$FACADE" "lower tier (class or effort)"
-assert_match "the facade stops at intake, before preflight" "$FACADE" "before Phase 0"
-assert_match "the pipeline lists the tier stop first" \
-  "$(between '^Pipeline for slice issue' "$ROOT/skills/slice-e2e/SKILL.md" '^---')" \
-  "0. Below \`slice-e2e-worker\`'s tier, with no owner choice"
-assert_nomatch "the bare cheapest-model instruction is gone" \
-  "$(read_file "$ROOT/skills/slice-e2e/SKILL.md")" "cheapest available model"
-assert_nomatch "the README no longer routes slice-e2e to any model" \
-  "$(read_file "$ROOT/README.md")" "cheapest orchestrator OK"
 
 # --- 9. Grep pass: candidate dispatch points outside the list (AC3) ---------
 # Prints, for review, lines of the *.md files under $1 that read like a
@@ -349,11 +330,6 @@ assert_eq "no CLI or vendor name in the overrides" "$(grep -ciE "$VENDOR|copilot
 POLICY=$(between '^## Policy configuration' "$ROOT/README.md" '^## ')
 assert_match "README: the tiers key and its env override" "$POLICY" "| \`tiers\` |"
 assert_match "README: STENSWF_TIERS" "$POLICY" "\`STENSWF_TIERS\`"
-# Scenario: the owner's *=fast/low at slice-e2e intake never stops.
-SE2E=$(read_file "$ROOT/skills/slice-e2e/SKILL.md")
-assert_match "scenario wildcard: the README walks it" "$POLICY" "\`*=fast/low\`, slice-e2e"
-assert_match "scenario wildcard: the stop needs no owner choice" "$SE2E" "Unless an owner choice sets it"
-assert_nomatch "scenario wildcard: intake no longer checks a fixed tier" "$SE2E" "0. Below \`standard/medium\`"
 # Scenario: a negative below strong, its recheck pinned lower, is inconclusive.
 TR=$(read_file "$ROOT/skills/triage-issue/SKILL.md")
 assert_match "scenario pinned triage: every Phase 2 attempt is triage-repro" "$TR" "is role \`triage-repro\`"

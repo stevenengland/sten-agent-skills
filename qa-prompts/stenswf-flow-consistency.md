@@ -33,7 +33,7 @@ audit must walk every track end-to-end:
 - **Heavy slice.** `plan` → `ship` → `review` (slice-mode) → `apply`
   (slice-mode).
 - **Lite slice.** `plan-light` → `ship-light` → `review` (slice-mode)
-  → `apply` (slice-mode); or one-shot via `slice-e2e`.
+  → `apply` (slice-mode).
 - **PRD capstone.** `review` (PRD-mode) → `apply` (PRD-mode).
 
 If the actual track shape in the repo differs from the above, treat
@@ -60,7 +60,6 @@ documented in each SKILL.md.
    required as input:
    - `triage-issue`
    - `plan` and `plan-light`
-   - `slice-e2e`
    - `tdd`
    - `review`
    - `ship` and `ship-light`

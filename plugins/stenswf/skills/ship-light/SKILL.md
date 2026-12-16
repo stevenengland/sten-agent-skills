@@ -14,8 +14,7 @@ subagents, no plan comment, no XML extraction. The issue body IS the spec.
 **Decisions.** On a **heavy** decision (per
 [../../references/decision-escalation.md](../../references/decision-escalation.md))
 ASK the user when available, PARK when run unattended
-(`STENSWF_UNATTENDED`); **easy** decisions resolve in-line. `slice-e2e`
-dispatches this skill unattended.
+(`STENSWF_UNATTENDED`); **easy** decisions resolve in-line.
 
 **Coordinated:** follow [coordination](../../references/coordination.md); a heavy decision is a
 `DECISION_NEEDED` with the tier table's tier instead of ASK or PARK. Heartbeat as `shipper` (waits: the suite, `gh pr checks --watch`).
@@ -356,7 +355,7 @@ Same session, no subagent. Orthogonal to `clean-code`:
   Then run the subtractive ladder per
   [../../references/ponytail-pass.md](../../references/ponytail-pass.md).
   A contentious cut is a heavy decision: ASK when available, PARK when
-  unattended (`slice-e2e` runs ship-light unattended) — per
+  unattended — per
   [../../references/decision-escalation.md](../../references/decision-escalation.md).
   Broken tests feed the bad-test audit below. The reference owns the
   safe/contentious test and the never-override rule.
@@ -528,7 +527,7 @@ If the slice grows past the preflight envelope mid-flight: stop, hand
 off to `/stenswf:plan` + `/stenswf:ship`. Do not silently re-plan.
 Log `ambiguous_instruction`.
 
-## Envelope form (when dispatched by `slice-e2e`)
+## Envelope form
 
 Final line must be exactly one of:
 
