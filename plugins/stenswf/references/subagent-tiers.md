@@ -86,7 +86,6 @@ question through the caller or another path that has an eligible pair.
 | `plan-review` | Plan reviewer | `strong/medium` |
 | `design-it-twice` | Design-it-twice sub-agents | `strong/medium` |
 | `task-implementer` | Ship per-task implementers | `standard/medium` |
-| `slice-e2e-worker` | `slice-e2e` workers (`plan-light`, `ship-light`) | `standard/medium` |
 
 Explore that retrieves is `fast`; Explore that diagnoses — unbounded reproduction,
 root cause, friction — is not.
@@ -145,7 +144,7 @@ unless its own tier is known to meet the task minimum; that result counts as
 uncertain: for a lens question,
 [interview-lenses.md](interview-lenses.md) §4 classifies it heavy. A caller
 known at or above the minimum records the result normally. A caller
-with no judgment role, a facade such as `slice-e2e`, stops with:
+with no judgment role stops with:
 
 ```
 BLOCKED: tier — <role> needs <class>/<effort>; caller runs <class>/<effort>

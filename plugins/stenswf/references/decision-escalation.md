@@ -16,8 +16,7 @@ re-tag that is a genuine fork, a "two materially different paths" tie are all
 
 Loaded lazily by `plan`, `plan-light`, `ship` (orchestrator + dispatch),
 `ship-light`, and `apply`; referenced by `review` and `tdd` for definitions.
-`slice-e2e` does not run the classifier itself; it sets the run mode (below)
-and relays the `PARKED` envelope. `prd-from-grill-me` reaches this file
+`prd-from-grill-me` reaches this file
 through its lens pass and reads the triggers per `### At PRD stage`.
 
 ---
@@ -150,13 +149,9 @@ whose dispatch prompt says it is running coordinated stays coordinated, also
 with `STENSWF_UNATTENDED` set, and its coordinator parks for it
 ([Subagents bubble up](#subagents-bubble-up)). The variable may be its
 driver's ([coordinate](../skills/coordinate/SKILL.md#driver)). A run is
-unattended when EITHER:
-
-- the environment variable **`STENSWF_UNATTENDED`** is set and non-empty — a
-  direct run the user launched intending to walk away (check with
-  `[ -n "$STENSWF_UNATTENDED" ]`); or
-- the skill was **dispatched as a subagent** whose prompt says it is unattended
-  (it cannot prompt the user regardless — see below).
+unattended when the environment variable **`STENSWF_UNATTENDED`** is set and
+non-empty — a direct run the user launched intending to walk away (check with
+`[ -n "$STENSWF_UNATTENDED" ]`).
 
 There is no second dial and no slice-TYPE involvement: the slice `type`
 (`HITL` / `AFK` / `spike`) governs plan **interview depth**, not reachability.
@@ -165,11 +160,10 @@ environment, not parsed out of the arguments.
 
 - **Direct top-level invocation**, env var unset → available.
 - **`STENSWF_UNATTENDED` set** → unavailable.
-- **`slice-e2e`** runs its dispatched skills unattended (it is the unattended
-  batch entry; otherwise a heavy fork would block the batch). It signals this in
-  the **dispatch prompt** — a `Task`, not an exported env var — so that prose
-  instruction ("you are unattended; you cannot prompt; PARK heavy decisions") is
-  the authoritative signal for the subagent.
+- **`/stenswf:coordinate <slice>`, started with `STENSWF_UNATTENDED=1` and
+  `STENSWF_PR_SCOPE=slice`,** is the unattended entry starting from a slice
+  ([why](../README.md#coordinated-runs)). Its workers stay coordinated, and
+  the driver parks for them ([unattended](coordination-route.md#unattended)).
 
 The harness cannot detect whether a human walked away from an *available* run; a
 heavy ASK in that case blocks until answered (Ctrl-C to park manually). Setting
@@ -214,8 +208,8 @@ agreement. Contradicting the record still needs a human.
 
 ### Subagents bubble up
 
-A subagent (a dispatched `Task`) can never prompt the user. How it handles a
-heavy decision depends on *what it was dispatched to run*:
+A subagent (a dispatched `Task`) can never prompt the user, so it hands a
+heavy decision up:
 
 - **A task-fragment worker** (e.g. a `ship` per-task subagent) does **not**
   decide and does **not** park on its own — it emits a `DECISION_NEEDED`
@@ -223,11 +217,6 @@ heavy decision depends on *what it was dispatched to run*:
   then ASKs (available) or PARKs (unattended) and re-dispatches with the answer.
   So a worker under an available orchestrator is *reachable*; the worker
   boundary is not an unavailability boundary.
-- **A full skill dispatched in unattended mode** (e.g. `slice-e2e` running
-  `plan-light` / `ship-light`) *is its own unattended orchestrator*: it owns the
-  whole slice, has no available human above it, and therefore **PARKs directly**
-  rather than bubbling `DECISION_NEEDED`. It returns a `PARKED` envelope to its
-  caller, which relays it.
 
 ---
 

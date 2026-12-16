@@ -69,8 +69,9 @@ Gate:
   `ABORT_NOT_SLICE: route to prd-to-issues` as FINAL line, then exit.
   (`ABORT_NOT_SLICE` is intentionally distinct from `ROUTE_HEAVY`
   because the user does NOT need heavy `plan` + `ship` here — they
-  need a different stage entirely. `slice-e2e` recognises this
-  envelope and routes accordingly.)
+  need a different stage entirely. The driver hands it back as
+  stopped, per
+  [terminal lines](../../references/coordination-route.md#terminal-lines).)
 - `TYPE` starts with `slice` → continue. A `HITL` slice is **not**
   rejected here; HITL is evaluated last, after every other envelope
   blocker (see *HITL gate* below).
@@ -429,7 +430,7 @@ Only then print the final line.
 Then tell the user:
 
 > Plan written to `.stenswf/$ARGUMENTS/plan-light.md`. Run
-> `/stenswf:ship-light $ARGUMENTS` or `/stenswf:slice-e2e $ARGUMENTS`.
+> `/stenswf:ship-light $ARGUMENTS`.
 
 **[Coordinated](../../references/coordination.md):** run `run_close "$RUN"`, then end with `NEXT_STEP: /stenswf:ship-light $ARGUMENTS` in place of `READY`.
 

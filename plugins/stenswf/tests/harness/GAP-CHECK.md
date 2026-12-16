@@ -2,8 +2,8 @@
 
 Every `gh` form used at plugin SHA `f5838a2` by the route skills
 (`triage-issue`, `prd-from-grill-me`, `prd-to-issues`, `plan`, `plan-light`,
-`ship`, `ship-light`, `review-loop`, `apply-loop`, `coordinate`, `grill-me`,
-`slice-e2e`: `SKILL.md`, sibling `.md` files, `scripts/`), by
+`ship`, `ship-light`, `review-loop`, `apply-loop`, `coordinate`, `grill-me`:
+`SKILL.md`, sibling `.md` files, `scripts/`), by
 `references/*.md` and by `scripts/*.sh`. Each was run in a representative
 form against the #85 fake ("before") and against this fake ("after"), in
 throwaway copies. `selftest.sh` runs each form again (section "gap check", plus
@@ -11,6 +11,9 @@ the sections named in the table).
 
 `coordinate` and `grill-me` call no `gh` themselves. Paths are relative to
 `plugins/stenswf/`.
+
+Removed since: a removed lite runner (#114) was dropped from the list, so this
+record no longer names every skill that SHA had.
 
 Added since: the driver (#107). `scripts/route.sh` reads an issue with
 `gh api repos/{owner}/{repo}/issues/<n> -q .body` and `-q .html_url`, a PR with
@@ -45,10 +48,10 @@ runs them (section "route.sh").
 | `skills/triage-issue`, `prd-from-grill-me`, `prd-to-issues` | `issue close <n> --reason "not planned"` / `--reason completed`; `issue comment <n> --body ...`; `issue create --title ... --body-file <f>` |
 | `skills/prd-from-grill-me` | `issue view <n> --json title,body,state -q '"# " + .title + ...'` |
 | `skills/prd-to-issues` | `api repos/{owner}/{repo}/issues/<n> --jq .id`; `api --method POST repos/{owner}/{repo}/issues/<prd>/sub_issues -F sub_issue_id=<id>` |
-| `skills/plan`, `plan-light`, `ship`, `ship-light`, `review-loop`, `apply-loop`, `slice-e2e`, `references/drift-check.md`, `extractors.md`, `mode-detection.md` | `issue view <n> --json body -q .body` |
+| `skills/plan`, `plan-light`, `ship`, `ship-light`, `review-loop`, `apply-loop`, `references/drift-check.md`, `extractors.md`, `mode-detection.md` | `issue view <n> --json body -q .body` |
 | `skills/ship`, `ship-light`, `references/pr-ci-merge.md`, `scripts/base-ref.sh`, `pr-threads.sh` | `repo view --json defaultBranchRef -q .defaultBranchRef.name` |
 | `skills/ship/post-dispatch.md`, `scripts/pr-threads.sh` | `pr view [<pr>] --json closingIssuesReferences -q '.closingIssuesReferences[].number'`; `issue list --state open --search 'in:body "Parent PRD" "#<n>"' --json number -q length` |
-| `references/pr-ci-merge.md`, `skills/slice-e2e` | `pr view <branch-or-url> --json url -q .url` |
+| `references/pr-ci-merge.md` | `pr view <branch-or-url> --json url -q .url` |
 | `scripts/run-record.sh` | `pr list --head <b> --state all --json url -q ...`; `issue list --state all --limit 200 --json number,body -q ...`; `pr create --head --base --title --body-file`; `issue create --title --body-file` |
 | `scripts/pr-threads.sh` | `pr view [--json number\|headRefOid\|headRefName\|baseRefOid,headRefOid\|body\|url\|id\|author\|comments\|reviewDecision]`; `pr list --state open --limit 200 --json number,headRefName,baseRefName,closingIssuesReferences`; `pr edit --body-file`; `pr comment --body`; `pr review --approve [--body]`; `pr checks --required --json name,state`; `api user`; `api repos/{owner}/{repo}/issues/<n>` (`.body`, `.title`, `.parent_issue_url`, `.state + ":" + .state_reason`); `api --paginate .../issues/<n>/sub_issues`; `repo view --json owner,name`; the review-thread `api graphql` queries and mutations |
 | `scripts/publish-decisions.sh` | `pr view --json body`; `pr edit --body-file`; `api user --jq .login`; `api .../issues/<n>/comments --paginate`; `issue comment --body-file -`; `api .../issues/comments/<id>` GET and `--method PATCH` |

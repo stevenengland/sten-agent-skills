@@ -39,9 +39,9 @@ Contains three coordinated workflows plus always-on craft skills.
                  │                      │                      │
          ┌───────┴────────┐             │                      │
          │                │             │                      │
-   ship-light       slice-e2e        plan                   review
-   (single-         (plan-light      + ship                 (PRD-mode
-    session)         + ship-light)    (heavy tree)           capstone /
+   ship-light       plan-light       plan                   review
+   (single-         + ship-light     + ship                 (PRD-mode
+    session)                          (heavy tree)           capstone /
                                                               bug-brief
                                                               slice-mode
                                                               on children)
@@ -57,11 +57,11 @@ Contains three coordinated workflows plus always-on craft skills.
 | Fog-wrapped inception | `/stenswf:wayfinder` | `wayfinder` (shared map of tickets) | → `prd-from-grill-me` | idea too big for one grill/PRD session |
 | Heavy slice | `/stenswf:plan N` | `plan` (interview + local tree) | `/stenswf:ship N` | multi-subsystem, HITL, schema migration |
 | Lite slice, plan-ahead | `/stenswf:plan-light N` | `plan-light` (single advisory md) | `/stenswf:ship-light N` | borderline-lite, plan helps |
-| Lite slice, one-shot | `/stenswf:slice-e2e N` | chains both above | — | lite-eligible, walk away |
 | Slice corrective loop | `/stenswf:review N` | — | `/stenswf:apply N` | per-slice suggestions on staged diff |
 | PRD capstone | `/stenswf:review P` (PRD) | — | `/stenswf:apply P` (PRD) | post-delivery cleanup PR |
 | Coordinated run | `/stenswf:coordinate` | another session dispatches the skills above by SKILL.md path | — | a coordinator drives the workers |
 | Driven issue | `/stenswf:coordinate N` | triage, slicing and each slice's planner, routed | each slice's shipper into one PR per PRD, then the review loops | any issue on the route, attended; a re-run resumes |
+| Unattended slice | `/stenswf:coordinate <slice>`, started with `STENSWF_UNATTENDED=1` and `STENSWF_PR_SCOPE=slice` ([why](#coordinated-runs)) | the slice's planner, routed | its shipper, then the review loops | walk away; the owner's questions are parked on the issue |
 
 ---
 
@@ -134,10 +134,6 @@ idea already fits one PRD interview.
                                  auto-consumes `plan-light.md` +
                                  `plan-light.json` if both are present
                                  and the issue body hasn't drifted)
-/stenswf:slice-e2e <issue>     → one-shot lite pipeline: dispatches
-                                 `plan-light` then `ship-light` as
-                                 separate subagent sessions for context
-                                 separation; thin orchestrator
 /stenswf:review <target>       → plan-only review; slice-mode writes
                                  `.stenswf/<issue>/review/slice.md`;
                                  PRD-mode writes `prd-review.xml` (and
@@ -197,19 +193,19 @@ Three ways to take a slice issue from creation to merged PR:
   calls` plus a `hitl_resolved` attestation and continues lite. More
   than 3 calls, or coupled ones, route heavy instead. `type`,
   `lite_eligible`, and `disqualifier` stay as written — the HITL
-  provenance is not erased. Unattended runs (including `slice-e2e`)
-  route heavy. Protocol:
+  provenance is not erased. Unattended runs route heavy, and the driver
+  hands the slice back. Protocol:
   [references/hitl-escape-hatch.md](references/hitl-escape-hatch.md);
   gate states and attestation form:
   [references/extractors.md](references/extractors.md).
 
-- **Lite guided one-shot — `/stenswf:slice-e2e <issue>`.** Dispatches
-  `plan-light` then `ship-light` as separate subagent sessions with
-  context separation. Writes an advisory `plan-light.md` to
+- **Lite guided — `/stenswf:plan-light <issue>`, then
+  `/stenswf:ship-light <issue>`.** Writes an advisory `plan-light.md` to
   `.stenswf/<issue>/`. Use when the issue would qualify for the lite
   shortest path but a written plan will help — e.g. task ordering is
-  non-obvious, you want an assumptions record, or you want to walk
-  away while it runs.
+  non-obvious, or you want an assumptions record. To walk away while it
+  runs, start the driver unattended instead ([Coordinated
+  runs](#coordinated-runs)).
 
 - **Full pipeline — `/stenswf:plan` + `/stenswf:ship`.** Full local
   plan tree with per-task subagent dispatch, prompt caching, drift
@@ -245,7 +241,6 @@ it; attended, start the session at it.
 | `/stenswf:plan-light` | `standard/medium` | Bounded planning, single artifact, no interview |
 | `/stenswf:ship-light` | `standard/medium` | Single-session lite path; preflight-gated |
 | `/stenswf:visual-pr` | `standard/medium` | Standalone PR description; ship, ship-light and apply PRD-mode load it in body-only mode |
-| `/stenswf:slice-e2e` | Cheapest at or above its workers' tier | Thin facade; dispatches subagents; zero judgment calls |
 | `/stenswf:review` | `strong/medium` | Capstone synthesis; 5-axis architectural critique |
 | `/stenswf:review-loop` | `strong/medium` | Runs the review engine's passes on each PR head until it converges |
 | `/stenswf:apply` | `standard/medium` | Execution against a structured findings list |
@@ -502,7 +497,6 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   ├── ship/
 │       │   ├── plan-light/
 │       │   ├── ship-light/
-│       │   ├── slice-e2e/
 │       │   ├── review/
 │       │   ├── apply/
 │       │   ├── deliberate/
@@ -624,15 +618,11 @@ Claude Code discovers and loads it automatically. Reload if already running:
      1. `/stenswf:ship-light <slice-N>` → branch, TDD, PR, CI green in
         one session. No local plan. Auto-consumes `plan-light.md` if
         present (and current).
-   - **Lite guided one-shot** (borderline-lite, plan helps):
-     1. `/stenswf:slice-e2e <slice-N>` → dispatches `plan-light` then
-        `ship-light` as separate subagent sessions. Writes
+   - **Lite guided** (borderline-lite, plan helps):
+     1. `/stenswf:plan-light <slice-N>` → writes
         `.stenswf/<slice-N>/plan-light.md` + `plan-light.json`.
-        `ship-light` consumes the plan automatically.
-     Or split manually: `/stenswf:plan-light <slice-N>` then
-     `/stenswf:ship-light <slice-N>` in the same session.
-     `ship-light` consumes both `plan-light.md` and `plan-light.json`
-     if both are current.
+     2. `/stenswf:ship-light <slice-N>` → consumes both if both are
+        current.
    - **HITL slice** whose only blocker is HITL (`disqualifier:
      hitl-cat3`): run `/stenswf:plan-light <slice-N>` or
      `/stenswf:ship-light <slice-N>` **attended** — see the HITL escape
@@ -741,7 +731,13 @@ rationale: [decision record](../../docs/stenswf/decisions/2026-12-13-coordinated
 With an issue argument, `/stenswf:coordinate N` drives N, attended, to a PR
 ready to merge; it never merges. N may be a raw request, a PRD, a bug brief
 or a slice at any step: a PRD's slices ship into one PR. After an
-interruption, the same command on any issue of the run resumes it. Rules:
+interruption, the same command on any issue of the run resumes it. Started
+with `STENSWF_UNATTENDED`, it parks the owner's questions on their issues
+and goes on ([unattended](references/coordination-route.md#unattended)). For
+one slice, start `/stenswf:coordinate <slice>` with `STENSWF_UNATTENDED=1`
+and `STENSWF_PR_SCOPE=slice`. Otherwise the driver defaults to PRD scope
+([Brief](skills/coordinate/SKILL.md#brief)) and can ship sibling slices
+before review. Rules:
 [references/coordination-route.md](references/coordination-route.md);
 rationale: [decision record](../../docs/stenswf/decisions/2026-12-16-coordinate-driver.md).
 
@@ -765,6 +761,8 @@ Read them with `stenswf_config <key>` from [scripts/config.sh](scripts/config.sh
 | `tiers` | `role=class/effort` entries ([Overrides](references/subagent-tiers.md#overrides)) | unset (starting points) | `STENSWF_TIERS` |
 | `batchSize` | a positive whole number: the most tasks one coordinated `ship` worker works ([batches](skills/ship/dispatch.md#batches)) | `10` | `STENSWF_BATCH_SIZE` |
 
+The table describes the repo settings. The driver sets its own PR scope
+unless `STENSWF_PR_SCOPE` is set ([Brief](skills/coordinate/SKILL.md#brief)).
 The publishing and `idLabels` keys apply in
 [scripts/publish-decisions.sh](scripts/publish-decisions.sh).
 `ciMode=final-only` leaves CI to `apply-loop`'s final watch of the converged
@@ -773,8 +771,8 @@ run, so give the workflow a `concurrency` group with `cancel-in-progress: true`.
 `prScope=prd` ships a PRD's slices on one branch and PR
 ([PRD scope](references/pr-ci-merge.md#prd-scope)).
 `tiers` resolves per entry: read it with `stenswf_config_sources tiers`
-(`stenswf_config tiers` refuses). With the owner's `*=fast/low`, slice-e2e
-intake never stops, and triage's `cannot-locate` turns `inconclusive`: its
+(`stenswf_config tiers` refuses). With the owner's `*=fast/low`, triage's
+`cannot-locate` turns `inconclusive`: its
 `strong` recheck is pinned lower. "thermo-reviewer at strong/high", then
 "everything at fast/low", leaves `thermo-reviewer` at `fast/low`.
 

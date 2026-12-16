@@ -458,9 +458,6 @@ assert_match "pr-body.md keeps Notable assumptions" "$PB" '## Notable assumption
 assert_match "pr-body.md keeps the assumptions-vs-decisions paragraph" "$PB" 'is a transient review surface'
 assert_match "pr-body.md names the evidence file" "$PB" '.stenswf/$ARGUMENTS/pr-evidence.md'
 assert_nomatch "pr-body.md drops the superseded Summary template" "$PB" '## Summary'
-E2E=$(grep -A1 'READ AND FOLLOW: <SKILLS>/ship-light' "$ROOT/skills/slice-e2e/SKILL.md")
-assert_match "slice-e2e loads visual-pr for ship-light" "$E2E" "visual-pr"
-assert_match "slice-e2e keeps tdd for ship-light" "$E2E" "tdd"
 SH=$(cat "$ROOT/skills/ship/post-dispatch.md")
 assert_match "ship's base ref is the PR target, not the manifest checkpoint" "$SH" '- base ref: `origin/$DEFAULT` — the PR'"'"'s target'
 assert_match "ship hands over lint escapes as evidence" "$SH" '## Lint escapes'
