@@ -307,11 +307,18 @@ _route_hitl_open() {
   _route_handback blocked "$1" "HITL slice #$1 unresolved: resolve its judgment calls with /stenswf:plan-light $1"
 }
 
-# BLOCKED: blocked by #<b>: the blocker's entry action when it is on this
-# run's route and can start, else back to the owner.
+# BLOCKED: blocked by #<b>. In PRD scope, the blocker's entry action when it
+# is on this run's route and can start: once it has pushed, its shipper's
+# held review routes the PRD again, so the blocked slice is retried before
+# any review. In slice scope the blocker is met only once closed as completed,
+# which no step of the run can do: back to the owner, naming it.
 _route_blocker() {
   local n=$1 reason=$2 b action=""
   b=${reason#blocked by #}; b=${b%%[!0-9]*}
+  if [ "$(_route_scope)" != prd ]; then
+    _route_handback blocked "$n" "$reason${b:+; with STENSWF_PR_SCOPE=$(_route_scope), #$b is met only once it is closed as completed (its PR merged)}"
+    return 0
+  fi
   [ -n "$b" ] && _route_on_route "$n" "$b" && action=$(_route_entry "$b")
   case $action in
     "DISPATCH "*) printf '%s\n' "$action" ;;

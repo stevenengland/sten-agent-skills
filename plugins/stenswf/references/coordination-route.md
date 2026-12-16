@@ -41,7 +41,7 @@ and so does an issue the route leads back to.
 | A wayfinder map or ticket | `HANDBACK stopped` |
 | A PRD or bug brief | [Its slices](#a-prds-slices) |
 | A slice with both a lite and a heavy plan (`plan-light.md` and `manifest.json`) | `HANDBACK stopped`; after a [re-route](#re-route) applied in a driver run, the heavy plan counts |
-| A slice that has pushed, or whose blocker has not | [Its PRD's slices](#a-prds-slices); with no PRD, or in slice scope, the blocker's entry (`HANDBACK blocked` off the route) |
+| A slice that has pushed, or whose blocker has not | [Its PRD's slices](#a-prds-slices); with no PRD, as `BLOCKED: blocked by #<n>` below |
 | An unresolved HITL slice without a plan | `HANDBACK blocked`: only the owner can resolve it |
 | Any other slice | Its next step: `plan-light` or `plan` by `lite_eligible`, then the shipper its plan names (`ship-light` or `ship`) |
 | Any other type | `HANDBACK stopped`, naming it |
@@ -88,7 +88,7 @@ edge table; a test fails when it contradicts a skill's `NEXT_STEP` line.
 | `LOOP_CAPPED <pr-url> <sha>` | `HANDBACK capped <pr-url>` |
 | `CI_BLOCKER <pr-url>` | `HANDBACK blocked <pr-url>` |
 | `ROUTE_HEAVY: <reason>` | `DISPATCH plan <N>` after the [re-route](#re-route) confirmation; an unresolved HITL slice, or a HITL status that cannot be read or validated, gives `HANDBACK blocked` |
-| `BLOCKED: blocked by #<n>` | #n's entry action when #n is a slice of the same PRD and can start, else `HANDBACK blocked` |
+| `BLOCKED: blocked by #<n>` | #n's entry action when #n is a slice of the same PRD and can start, else `HANDBACK blocked`. Once #n has pushed, its shipper's review is held and the blocked slice retried ([A PRD's slices](#a-prds-slices)). In slice scope #n is met only once closed as completed, so `HANDBACK blocked` at once, naming that |
 | `BLOCKED: <reason>` | `HANDBACK blocked`, with the reason |
 | `PARKED: <decision>` | `HANDBACK parked`, with the decision |
 | Anything else (`ABORT_NOT_SLICE`, a bare `READY`, no line) | `HANDBACK stopped`, quoting it |

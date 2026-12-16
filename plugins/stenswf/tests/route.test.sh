@@ -247,6 +247,18 @@ issue 110 "slice — AFK" true 107
 assert_eq "BLOCKED by a slice on this run's route: that slice's next step" \
   "$(route_next 108 "$(env_file "BLOCKED: blocked by #110 — re-run /stenswf:plan-light 108 once it is met")")" \
   "DISPATCH plan-light 110"
+# In slice scope a blocker is met only once closed as completed (its own PR
+# merged), which no step of the run can do: hand back at once, naming it,
+# so no blocker PR is opened and left unreviewed.
+B110="blocked by #110 — re-run /stenswf:plan-light 108 once it is met"
+assert_eq "slice scope, BLOCKED by a slice on the route: blocked, naming what must happen first" \
+  "$(STENSWF_PR_SCOPE=slice route_next 108 "$(env_file "BLOCKED: $B110")")" \
+  "HANDBACK blocked $U/108 — $B110; with STENSWF_PR_SCOPE=slice, #110 is met only once it is closed as completed (its PR merged)"
+issue 108 "slice — AFK" true 107 "blocked_by: 110"
+assert_eq "slice scope, entry on a slice whose blocker is open: blocked the same way, nothing dispatched" \
+  "$(STENSWF_PR_SCOPE=slice route_next 108)" \
+  "HANDBACK blocked $U/108 — blocked by #110; with STENSWF_PR_SCOPE=slice, #110 is met only once it is closed as completed (its PR merged)"
+issue 108 "slice — AFK" true 107
 # The driven slice stays the goal across its blocker, with no state of its
 # own: its PRD's route (in PRD scope) retries it once the blocker has pushed,
 # and holds review until it has pushed too. PRD 107 lists both slices here.
