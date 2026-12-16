@@ -27,6 +27,10 @@
 #                                        issue, also write its pending anchor there,
 #                                        titled with the question's first line
 #   checkpoint_question <id>             print that question and context
+#   checkpoint_status <id>               print its state (pending, answered,
+#                                        applied, parked), or nothing for an ID
+#                                        the record does not hold; exit 1 when
+#                                        the record cannot be read
 #   checkpoint_answer <id> [<answer> [<rationale> [<type> <key> [<arg>...]]]]
 #                                        mark a pending ID answered (before its
 #                                        effects), with its rationale and its
@@ -216,6 +220,13 @@ run_applied() {
       printf '\n'
     done
   done <<<"$dirs"
+}
+
+checkpoint_status() {
+  local f
+  [ $# -eq 1 ] && [ -n "$1" ] || { echo "usage: checkpoint_status <id>" >&2; return 2; }
+  f=$(_rr_file "${1%/*}") || return 1
+  awk -v id="$1" '$2 == id && $1 ~ /^[a-z]+:$/ { s = substr($1, 1, length($1) - 1) } END { if (s != "") print s }' "$f"
 }
 
 run_close() {
@@ -508,7 +519,7 @@ run_read_sha() { _rr_kv read_sha "${1:?usage: run_read_sha <run> [<sha>]}" "${@:
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    run_start|run_phase|run_issues|run_find|run_applied|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha) "$@" ;;
-    *) echo "usage: run-record.sh run_start|run_phase|run_issues|run_find|run_applied|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha <args>" >&2; exit 2 ;;
+    run_start|run_phase|run_issues|run_find|run_applied|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha) "$@" ;;
+    *) echo "usage: run-record.sh run_start|run_phase|run_issues|run_find|run_applied|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha <args>" >&2; exit 2 ;;
   esac
 fi

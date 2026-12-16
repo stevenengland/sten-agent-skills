@@ -64,7 +64,8 @@ route_edges() { awk 'NF { print $1, $2 }' <<<"$ROUTE_EDGES"; }
 # owner named. The envelope is the worker's final output; its last non-empty
 # line is the terminal line.
 route_next() {
-  local n=${1:?usage: route_next <issue> [<envelope-file>]} env=${2:-}
+  local n=${1:?usage: route_next <issue> [<envelope-file>]} env=${2:-} _ROUTE_OPEN_PARKS
+  _ROUTE_OPEN_PARKS=$(_route_open_parks) || { _route_handback blocked "$n" "cannot read the driver's parks"; return 0; }
   if [ -z "$env" ]; then _route_entry "$n"; else _route_terminal "$n" "$env"; fi
 }
 
@@ -279,20 +280,25 @@ _route_park_stop() {
 }
 
 # The open checkpoints a driver parked on <issue>..., one ID per line
-# (coordination-route.md#unattended). A park is a driver run's posted
-# issue_comment keyed `park-<id>` on the issue; it holds while the worker's
-# checkpoint <id> is pending.
+# (coordination-route.md#unattended), from the parks route_next read once.
 _route_parks() {
-  local a t k i c
-  for a in "$STENSWF_TOP"/.stenswf/_runs/coordinate-*/C*.action; do
-    [ -f "$a" ] || continue
-    { read -r t; read -r k; read -r i; } < "$a"
-    [ "$t" = issue_comment ] && [[ $k == */park-* ]] && grep -qxF -- "$i" <(printf '%s\n' "$@") || continue
-    c=${a##*/}; c=${c%.action}
-    grep -q "^applied: [^ ]*/$c " "${a%/*}/state.md" || continue
+  [ -n "${_ROUTE_OPEN_PARKS+x}" ] || local _ROUTE_OPEN_PARKS=$(_route_open_parks)
+  awk -F '\t' 'NR == FNR { want[$0]; next } ($2 in want) && !seen[$1]++ { print $1 }' \
+    <(printf '%s\n' "$@") <(printf '%s\n' "$_ROUTE_OPEN_PARKS")
+}
+
+# Every open park, as `<checkpoint-id>\t<issue>` lines; fails when the run
+# records cannot be read. A park is a driver run's applied issue_comment
+# effect keyed `park-<id>` on the issue; it holds while the worker's
+# checkpoint <id> is pending.
+_route_open_parks() {
+  local a k i st
+  a=$(bash "$ROUTE_HOME/run-record.sh" run_applied coordinate) || return 1
+  while IFS=$'\t' read -r k i; do
     k=${k#*/park-}
-    grep -qxF "pending: $k" "$STENSWF_TOP/.stenswf/_runs/${k%/C*}/state.md" 2>/dev/null && printf '%s\n' "$k"
-  done | awk '!seen[$0]++'
+    st=$(bash "$ROUTE_HOME/run-record.sh" checkpoint_status "$k") || return 1
+    [ "$st" != pending ] || printf '%s\t%s\n' "$k" "$i"
+  done < <(awk -F '\t' '$3 == "issue_comment" && $4 ~ /\/park-/ { print $4 "\t" $5 }' <<<"$a")
 }
 
 # HANDBACK parked <issue>, listing each park on <issue>... and where it is posted.

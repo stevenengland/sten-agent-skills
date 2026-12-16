@@ -524,6 +524,10 @@ assert_eq "unattended: a park on the PRD itself blocks every slice" "$(unattende
   "HANDBACK parked $U/500 — waiting on the owner: $P500 posted on $U/500"
 assert_eq "unattended: a park on the PRD blocks entry on a ready slice too" "$(unattended 504)" \
   "HANDBACK parked $U/500 — waiting on the owner: $P500 posted on $U/500"
+mkdir .stenswf/_runs/coordinate-20991231T000000Z   # a driver run whose record cannot be read
+assert_eq "unattended: parks that cannot be read block" "$(unattended 500)" "HANDBACK blocked $U/500 — cannot read the driver's parks"
+assert_eq "attended: the same" "$(route_next 504)" "HANDBACK blocked $U/504 — cannot read the driver's parks"
+rmdir .stenswf/_runs/coordinate-20991231T000000Z
 raw 510; P510=$(park 510 triage-issue)
 assert_eq "unattended: a park on a raw request hands back" "$(unattended 510)" \
   "HANDBACK parked $U/510 — waiting on the owner: $P510 posted on $U/510"
@@ -580,8 +584,8 @@ assert_eq "the same in a PRD's route" "$(route_next 480 2>/dev/null)" \
   "HANDBACK blocked $U/481 — cannot read the planner runs of #481"
 rmdir .stenswf/_runs/plan-light-20261203T000000Z
 mv .stenswf/_runs "$WORK/runs.saved" && : > .stenswf/_runs   # a run listing that cannot be read
-assert_eq "runs that cannot be listed: blocked at the first run read (its PRD's slicing), never shipped" "$(route_next 162 2>/dev/null)" \
-  "HANDBACK blocked $U/107 — cannot read the slicing runs of #107"
+assert_eq "runs that cannot be listed: blocked at the first run read (the driver's parks), never shipped" "$(route_next 162 2>/dev/null)" \
+  "HANDBACK blocked $U/162 — cannot read the driver's parks"
 rm .stenswf/_runs && mv "$WORK/runs.saved" .stenswf/_runs
 
 # A failed read never lets review start early: the hold cannot be checked.

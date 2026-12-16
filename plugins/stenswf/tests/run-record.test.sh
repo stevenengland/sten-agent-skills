@@ -511,6 +511,15 @@ mkdir -p "$F/.stenswf/_runs/coordinate-20991231T000000Z"
 assert_eq "run_applied: a record that cannot be read fails" "$(fr run_applied coordinate 2>/dev/null; echo "rc=$?")" "rc=1"
 rmdir "$F/.stenswf/_runs/coordinate-20991231T000000Z"
 
+# checkpoint_status: a checkpoint's state, so the route never reads a record.
+RS=$(fr run_start plan); S1=$(fr checkpoint_open "$RS" "first"); S2=$(fr checkpoint_open "$RS" "second")
+fr checkpoint_answer "$S1" "yes" "because" >/dev/null
+assert_eq "checkpoint_status: a pending checkpoint" "$(fr checkpoint_status "$S2")" "pending"
+assert_eq "checkpoint_status: an answered one" "$(fr checkpoint_status "$S1")" "answered"
+assert_eq "checkpoint_status: an ID the record does not hold prints nothing" "$(fr checkpoint_status "$RS/C9"; echo "rc=$?")" "rc=0"
+assert_eq "checkpoint_status: a run with no record fails" "$(fr checkpoint_status "plan-20990101T000000Z/C1" 2>/dev/null; echo "rc=$?")" "rc=1"
+assert_eq "checkpoint_status needs an ID" "$(fr checkpoint_status 2>/dev/null; echo "rc=$?")" "rc=2"
+
 # A checkout path with a space still finds its run.
 SP="$WORK/with space"; mkdir -p "$SP"; git init -q "$SP/repo"
 mkdir -p "$SP/repo/.stenswf/_runs/coordinate-20261201T100000Z"
