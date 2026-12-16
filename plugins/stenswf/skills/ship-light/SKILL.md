@@ -412,9 +412,9 @@ fi
 ## Phase 4 — Push and PR
 
 The shared procedure below passes the delivery checkpoint before it
-pushes: full suite and lint (or `lint-escape`-justified). Name each change
+pushes: full suite and lint (or `lint-escape`-justified); name the files
 its [clean-tree gate](../../references/pr-ci-merge.md#clean-tree-gate)
-reports, and the kept directory, in the final report.
+restored or moved in the final report.
 
 **Drift anchor for direct path.** When `ship-light` was invoked
 directly (no prior `plan-light` run), seed a minimal anchor so later

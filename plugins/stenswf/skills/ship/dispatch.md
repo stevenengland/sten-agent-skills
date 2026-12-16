@@ -83,8 +83,8 @@ LOCAL-ID RULE: Never write AC<n>/F<n>/D<n> codes into source, comments,
       unresolvable to a later reader. Describe the behavior in plain
       language. Codes are allowed only in commit trailers (Refs:, etc.).
 TEST SCOPE: Run only the affected tests (those that cover this task's
-      change) and the validators for the files you changed. Never run the full suite,
-      even where the fragment's Verify line names it: the orchestrator
+      change) and the validators for the files you changed. Never run
+      the full suite, even where the fragment's Verify line names it: the orchestrator
       runs it once, at the clean-tree gate before the push.
 --- STRUCTURAL COMPLETION ---
 <the $SC block computed above, verbatim; omit this whole section when
