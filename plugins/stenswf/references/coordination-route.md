@@ -129,8 +129,9 @@ bash ../../scripts/run-record.sh checkpoint_applied "$C"
 
 ## Friction report
 
-Only the `HANDBACK merge` summary ends with this report; after any other
-hand-back the entries wait in the log, under the trace.
+Only the `HANDBACK merge` and `HANDBACK capped` summaries end with this
+report; after any other hand-back the entries wait in the log, under the
+trace.
 
 ```bash
 if E=$(bash ../../scripts/log-issue.sh --trace "$RUN"); then OK=true; else OK=false; fi

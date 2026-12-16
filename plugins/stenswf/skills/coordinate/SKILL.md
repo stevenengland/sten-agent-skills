@@ -159,5 +159,6 @@ above. The actions and what each terminal line routes to:
      routed issue's `decisions.md`;
    - the [friction report](../../references/coordination-route.md#friction-report).
 
-   For any other kind, the summary gives the reason and what waits, and where.
+   For any other kind, the summary gives the reason and what waits, and where;
+   for `capped` it also ends with the friction report.
    You never merge: the merge is the owner's.
