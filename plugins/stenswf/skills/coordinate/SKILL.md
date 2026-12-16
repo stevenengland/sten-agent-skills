@@ -136,7 +136,9 @@ above. The actions and what each terminal line routes to:
 
 3. Hand back. The first line is
    `HANDBACK <merge|parked|blocked|capped|stopped> <issue-or-pr-url>`: the
-   `HANDBACK` line without its reason. For `merge`, the summary gives:
+   `HANDBACK` line without its reason. The routed issues are those
+   `bash ../../scripts/run-record.sh run_issues "$RUN"` prints: each issue the
+   run entered or dispatched, with its PRD. For `merge`, the summary gives:
    - the PR and head: its URL and the converged SHA;
    - the loop outcome: approved or converged, with each `Needs a human` claim
      and each thread left open, from `review-loop`'s final output;

@@ -8,7 +8,7 @@
 #                          DISPATCH <skill> <args>[ & <skill> <args>]...,
 #                          WAIT <what> or HANDBACK <kind> <url> [— <reason>]
 #   route_issues <issue>   print the issues a driver run on <issue> records: the
-#                          issue, its PRD and the PRD's slices, as far as read
+#                          issue and its PRD, as far as read
 #   route_run <issue>      print the open driver run that names <issue> or its
 #                          PRD, or nothing; exit 1 when the issue or a run
 #                          cannot be read
@@ -39,11 +39,12 @@ ship               review-loop
 ship               ship
 '
 
-# The driver records these issues, so a restart on any of them finds its run.
+# The driver records these issues; a slice never recorded finds the run
+# through its PRD (route_run).
 route_issues() {
   local n=${1:?usage: route_issues <issue>} p
   p=$(_route_parent "$n" 2>/dev/null) || p=""
-  { printf '%s\n' "$n" $p; _route_slices "${p:-$n}" 2>/dev/null; } | awk '!seen[$0]++'
+  printf '%s\n' "$n" $p
 }
 
 # A slice created after the run's last record is found through its PRD. "No
@@ -97,7 +98,8 @@ _route_raw() {
   local n=$1 p st
   p=$(_route_triaged "$n") || { _route_handback blocked "$n" "cannot read the comments of #$n"; return 0; }
   if [ -n "$p" ]; then _route_entry "$p"; return 0; fi
-  st=$(gh api "repos/{owner}/{repo}/issues/$n" -q '.state // "open"')
+  st=$(gh api "repos/{owner}/{repo}/issues/$n" -q '.state // "open"') \
+    || { _route_handback blocked "$n" "cannot read #$n"; return 0; }
   if [ "$st" = closed ]; then
     _route_handback stopped "$n" "#$n is closed and names no PRD or bug brief"
   elif [ -e "$STENSWF_TOP/.stenswf/$n/triage-handoff.md" ]; then
@@ -165,7 +167,9 @@ _route_prd() {
   slices=$(_route_slices "$p") || { _route_handback blocked "$p" "cannot read the slices of #$p"; return 0; }
   if [ -z "$slices" ]; then
     if [ -n "$url" ]; then _route_dispatch review-loop "$url"
-    elif [ "$(gh api "repos/{owner}/{repo}/issues/$p" -q .state)" = closed ]; then
+    elif ! st=$(gh api "repos/{owner}/{repo}/issues/$p" -q .state); then
+      _route_handback blocked "$p" "cannot read #$p"
+    elif [ "$st" = closed ]; then
       _route_handback stopped "$p" "#$p is closed and has no slices"
     else printf 'DISPATCH prd-to-issues %s\n' "$p"; fi
     return 0
@@ -292,17 +296,14 @@ _route_plans() {
   esac
 }
 
-# Whether a driver run holds an applied re-route of <slice>: a checkpoint
-# whose question starts `Re-route #<slice> to plan and ship`
-# (coordination-route.md#re-route).
+# Whether an open driver run holds an applied re-route of <slice>: a
+# checkpoint whose question starts `Re-route #<slice> to plan and ship`
+# (coordination-route.md#re-route). Runs that cannot be read hold none: the
+# slice then stops with both plans.
 _route_rerouted() {
-  local q c st
-  for q in "$STENSWF_TOP"/.stenswf/_runs/coordinate-*/C*.md; do
-    [ -f "$q" ] && [ "$(head -n1 "$q")" = "Re-route #$1 to plan and ship" ] || continue
-    c=${q##*/}; c=${c%.md}; st="${q%/*}/state.md"
-    awk -v c="$c" '$1 == "applied:" && $2 ~ ("/" c "$") { f = 1 } END { exit !f }' "$st" && return 0
-  done
-  return 1
+  local a
+  a=$(bash "$ROUTE_HOME/run-record.sh" run_applied coordinate 2>/dev/null) || return 1
+  cut -f2 <<<"$a" | grep -qxF "Re-route #$1 to plan and ship"
 }
 
 _route_both() {
@@ -465,7 +466,8 @@ _route_checks() {
     writer=${writer%"${writer##*[![:space:]]}"}
     case $writer in
       "ci-green $sha"|"ci-no-checks $sha") ;;
-      *) printf "HANDBACK blocked %s — the writer's final checks: %s\n" "$url" "${writer:-none reported}"; return 0 ;;
+      *) [ -n "$writer$env" ] || writer="none on re-entry; a re-run gives this hand-back until a new head lands"
+         printf "HANDBACK blocked %s — the writer's final checks: %s\n" "$url" "${writer:-none reported}"; return 0 ;;
     esac
   fi
   printf 'HANDBACK merge %s\n' "$url"

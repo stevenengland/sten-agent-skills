@@ -259,6 +259,17 @@ has "triage's feature exits name the interview" "$(read_file "$SK/triage-issue/S
 assert_eq "both feature exits of triage end with the interview's NEXT_STEP" \
   "$(grep -c 'NEXT_STEP: /stenswf:prd-from-grill-me' "$SK/triage-issue/SKILL.md")" "2"
 
+in_file "$ROUTE" "a re-run after \`capped\` starts a fresh pair" "until a new head lands"
+has "coordinate defines the routed issues where the summary uses them" "$DRIVER" "The routed issues are those"
+# The route links a request to its PRD or bug brief by the `Triaged →` line
+# the skills print: each template, its variables filled, matches its regex.
+TRX=$(grep -oE "'Triaged → [^']*'" "$ROOT/scripts/route.sh" | head -1 | tr -d "'")
+assert_match "route.sh's Triaged regex is found" "$TRX" "Triaged →"
+for f in prd-from-grill-me prd-to-issues triage-issue; do
+  t=$(grep -m1 -oE '"Triaged → [^"]*' "$SK/$f/SKILL.md" | sed -E 's/^"//; s/\$\{?[A-Za-z_]+\}?/123/g')
+  assert_eq "$f's Triaged line matches the route's regex" "$(grep -cE "$TRX" <<<"${t:-none}")" "1"
+done
+
 DADR="$REPO/docs/stenswf/decisions/2026-12-16-coordinate-driver.md"
 assert_file "the driver's decision record exists" "$DADR"
 has "driver decision record" "$(read_file "$DADR")" "## Decision" "derived" "NEXT_STEP" "workflow engine" \
