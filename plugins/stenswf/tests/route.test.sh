@@ -170,7 +170,7 @@ SL="$ROOT/skills/ship-light/SKILL.md"; PL="$ROOT/skills/plan-light/SKILL.md"
 item_bash() { awk -v h="$1" 'index($0, h) == 1 { s = 1; next }
   s && $0 == "  ```bash" { on = 1; next } on && $0 == "  ```" { exit } on { print substr($0, 3) }' "$2"; }
 run_block() { local b=$1; shift
-  b=${b//..\/..\/scripts\//$ROOT/scripts/}; b=${b//\/tmp\//$WORK/}
+  b=${b//\/tmp\//$WORK/}; b=${b//..\/..\/scripts\//$ROOT/scripts/}   # /tmp first: $ROOT may be under /tmp
   (cd "$SHIP" && env "$@" bash -c "$b" 2>&1) | awk 'NF { l = $0 } END { print l }'; }
 SHIP="$WORK/ship"
 git init -q -b master "$SHIP" && git -C "$SHIP" commit -q --allow-empty -m init
