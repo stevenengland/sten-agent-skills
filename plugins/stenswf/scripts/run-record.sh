@@ -12,6 +12,12 @@
 #   run_restart <run> <step>             record a replacement of the dead worker of
 #                                        <step> (its run ID); exit 1, recording
 #                                        nothing, once RR_RESTARTS are used
+#   run_applied <skill>                  print each applied checkpoint of the open runs
+#                                        of <skill>, newest run first, one per line:
+#                                        `<id>`, its question's first line, then its
+#                                        action's type, key and arguments if any,
+#                                        tab-separated; exit 1 when the runs or a
+#                                        run's record cannot be read
 #   run_close <run>                      record phase `done`; exit 1, naming each
 #                                        checkpoint not applied (`open:`) or applied
 #                                        but its anchor not finalized (`unfinalized:`)
@@ -154,11 +160,11 @@ _rr_issues() {
     | awk '!seen[$0]++'
 }
 
-# Run IDs sort by their start time, so the newest is the last name.
-run_find() {
-  local skill=${1:?usage: run_find <skill> <issue>...} root d rec list pat=() n
-  : "${2:?usage: run_find <skill> <issue>...}"
-  for n in "${@:2}"; do pat+=(-e "$n"); done
+# The directories of <skill>'s open runs, newest first. Run IDs sort by their
+# start time. An unreadable record is no answer: "no open run" must be
+# confirmed, so a run listing or a record that cannot be read fails.
+_rr_open_runs() {
+  local skill=$1 root d list
   root=$(_rr_root) || return 1
   [ -e "$root/.stenswf/_runs" ] || return 0   # no runs yet
   { [ -d "$root/.stenswf/_runs" ] \
@@ -166,12 +172,19 @@ run_find() {
     || { echo "run-record: cannot list the runs in $root/.stenswf/_runs" >&2; return 1; }
   while IFS= read -r d; do
     [[ ${d##*/} =~ ^$skill-[0-9]{8}T[0-9]{6}Z$ ]] || continue
-    # An unreadable record is no answer: "no open run" must be confirmed.
-    { [ -r "$d/state.md" ] && rec=$(cat "$d/state.md"); } \
-      || { echo "run-record: cannot read the record of run ${d##*/}" >&2; return 1; }
-    [ "$(sed -n 's/^phase: //p' <<<"$rec")" != done ] || continue
-    _rr_issues /dev/stdin <<<"$rec" | grep -qxF "${pat[@]}" && { printf '%s\n' "${d##*/}"; return 0; }
+    [ -r "$d/state.md" ] || { echo "run-record: cannot read the record of run ${d##*/}" >&2; return 1; }
+    [ "$(sed -n 's/^phase: //p' "$d/state.md")" = done ] || printf '%s\n' "$d"
   done < <(sort -r <<<"$list")
+}
+
+run_find() {
+  local skill=${1:?usage: run_find <skill> <issue>...} d dirs pat=() n
+  : "${2:?usage: run_find <skill> <issue>...}"
+  for n in "${@:2}"; do pat+=(-e "$n"); done
+  dirs=$(_rr_open_runs "$skill") || return 1
+  while IFS= read -r d; do
+    [ -z "$d" ] || ! _rr_issues "$d/state.md" | grep -qxF "${pat[@]}" || { printf '%s\n' "${d##*/}"; return 0; }
+  done <<<"$dirs"
   return 0
 }
 
@@ -187,6 +200,22 @@ _rr_restart() {
   n=$(grep -cxF "restart: $2" "$1")
   [ "$n" -lt "$RR_RESTARTS" ] || { echo "exhausted: $2 replaced $n of $RR_RESTARTS" >&2; return 1; }
   _rr_edit "$1" '{ print } END { print "restart: " ENVIRON["V1"] }' "$2" "" && echo "restart: $2 $((n + 1))/$RR_RESTARTS"
+}
+
+# The record's format stays here: the route asks for applied checkpoints
+# (a re-route, a posted park) through this query.
+run_applied() {
+  local d dirs id c l
+  dirs=$(_rr_open_runs "${1:?usage: run_applied <skill>}") || return 1
+  while IFS= read -r d; do
+    [ -n "$d" ] || continue
+    for id in $(sed -n 's/^applied: \([^ ]*\).*/\1/p' "$d/state.md"); do
+      c="$d/${id##*/}"
+      printf '%s\t%s' "$id" "$(head -n1 "$c.md" 2>/dev/null)"
+      [ ! -f "$c.action" ] || while IFS= read -r l; do printf '\t%s' "$l"; done < "$c.action"
+      printf '\n'
+    done
+  done <<<"$dirs"
 }
 
 run_close() {
@@ -479,7 +508,7 @@ run_read_sha() { _rr_kv read_sha "${1:?usage: run_read_sha <run> [<sha>]}" "${@:
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    run_start|run_phase|run_issues|run_find|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha) "$@" ;;
-    *) echo "usage: run-record.sh run_start|run_phase|run_issues|run_find|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha <args>" >&2; exit 2 ;;
+    run_start|run_phase|run_issues|run_find|run_applied|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha) "$@" ;;
+    *) echo "usage: run-record.sh run_start|run_phase|run_issues|run_find|run_applied|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha <args>" >&2; exit 2 ;;
   esac
 fi

@@ -490,6 +490,27 @@ assert_eq "several issues: the newest open run naming any of them" "$(fr run_fin
 assert_eq "several issues, one named by an older run only: that run" "$(fr run_find coordinate 99 8)" "coordinate-20261202T100000Z"
 assert_eq "run_issues on an unknown run fails" "$(fr run_issues nope 1 2>/dev/null; echo $?)" "1"
 
+# run_applied: the applied checkpoints of a skill's open runs, with their
+# question's first line and action, so the route never reads the record's files.
+RA=$(fr run_start coordinate)
+C1=$(fr checkpoint_open "$RA" "Re-route #5 to plan and ship
+scope >6 tasks")
+fr checkpoint_answer "$C1" "plan and ship" "a full re-plan fits" >/dev/null
+fr checkpoint_applied "$C1" >/dev/null
+C2=$(fr checkpoint_open "$RA" "effect: issue_comment park-x 5")
+fr checkpoint_answer "$C2" effect "" issue_comment park-x 5 /tmp/park.md >/dev/null
+fr checkpoint_applied "$C2" >/dev/null
+fr checkpoint_open "$RA" "still pending" >/dev/null
+TAB=$'\t'
+assert_eq "run_applied: each applied checkpoint, its question's first line and its action" "$(fr run_applied coordinate)" \
+  "$C1${TAB}Re-route #5 to plan and ship"$'\n'"$C2${TAB}effect: issue_comment park-x 5${TAB}issue_comment${TAB}$RA/park-x${TAB}5${TAB}/tmp/park.md"
+assert_eq "run_applied: another skill's runs have none" "$(fr run_applied plan)" ""
+fr run_phase "$RA" done >/dev/null
+assert_eq "run_applied: a closed run is not read" "$(fr run_applied coordinate)" ""
+mkdir -p "$F/.stenswf/_runs/coordinate-20991231T000000Z"
+assert_eq "run_applied: a record that cannot be read fails" "$(fr run_applied coordinate 2>/dev/null; echo "rc=$?")" "rc=1"
+rmdir "$F/.stenswf/_runs/coordinate-20991231T000000Z"
+
 # A checkout path with a space still finds its run.
 SP="$WORK/with space"; mkdir -p "$SP"; git init -q "$SP/repo"
 mkdir -p "$SP/repo/.stenswf/_runs/coordinate-20261201T100000Z"

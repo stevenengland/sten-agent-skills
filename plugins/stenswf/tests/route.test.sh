@@ -42,6 +42,9 @@ case "\$1" in
   api)
     P=\$(path "\$@"); P=\${P#repos/\{owner\}/\{repo\}/issues/}; n=\${P%%/*}
     jq -e --arg n "\$n" '.issues[\$n]' "\$GH" >/dev/null || { echo "HTTP 404: Not Found" >&2; exit 1; }
+    # A state read that fails, on demand: $WORK/fail-state names the issue.
+    [ "\$P" != "\$n" ] || [ "\$(cat "$WORK/fail-state" 2>/dev/null)" != "\$n" ] || case "\$(q "\$@")" in
+      *.state*) echo "HTTP 502: Bad Gateway" >&2; exit 1 ;; esac
     case "\$P" in
       */comments)   jq -r --arg n "\$n" "[.issues[\\\$n].comments // [] | .[]] | \$(q "\$@")" "\$GH" ;;
       */sub_issues) # A transient failure: the next sub-issue lookup fails, once.
@@ -364,8 +367,8 @@ driver_entry() { local b
   bash -c "$b"$'\n''echo "$RUN"' 2>/dev/null | tail -n1; }
 RUN0=$(driver_entry 300)
 assert_match "the driver's entry on the PRD starts a run" "$RUN0" "coordinate-"
-assert_eq "it records the PRD's whole slice set" \
-  "$(bash "$ROOT/scripts/run-record.sh" run_issues "$RUN0" | paste -sd' ' -)" "300 301 302 303 304"
+assert_eq "it records the issue and its PRD, never the slice set" \
+  "$(bash "$ROOT/scripts/run-record.sh" run_issues "$RUN0" | paste -sd' ' -)" "300"
 assert_eq "a restart on 304, before 301 pushes and before 304 is dispatched: the same run" "$(driver_entry 304)" "$RUN0"
 plan_lite 301
 at "301 planned: its shipper, and 302's planner beside it" "DISPATCH ship-light 301 & plan 302" 300 303
@@ -395,6 +398,8 @@ set_issue 300 '.' ; jq --arg m "reviewer loop: nothing more to say
 at "converged on the PR's head, a check running: wait for the checks" "WAIT checks $PR3" 300 302
 jq '.pulls["310"].checks = [{name: "test", state: "SUCCESS", required: true}]' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 at "converged, checks green: the merge hand-back" "HANDBACK merge $PR3" 300
+assert_eq "final-only re-entry has no writer's line: blocked, saying what unblocks it" "$(STENSWF_CI_MODE=final-only route_next 300)" \
+  "HANDBACK blocked $PR3 — the writer's final checks: none on re-entry; a re-run gives this hand-back until a new head lands"
 jq '.pulls["310"].headRefOid = "5ddddddddddddddddddddddddddddddddddddddd"' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 at "the head moved past the convergence: the pair again" "DISPATCH review-loop+apply-loop $PR3" 300
 assert_eq "the capstone review and apply are never dispatched" "$(grep -E '(DISPATCH| &) (review|apply) ' <<<"$SEEN")" ""
@@ -536,6 +541,13 @@ assert_eq "a request the interview turned into a PRD: that PRD's route, no secon
 raw 403; prd 410 bug-brief
 mkdir -p .stenswf/410 && echo '{"issue": 410, "kind": "bug-brief", "bug_ref": 403, "slices": []}' > .stenswf/410/manifest.json
 assert_eq "a bug triage fanned out, not yet sliced: slice its bug brief" "$(route_next 403)" "DISPATCH prd-to-issues 410"
+raw 408; echo 408 > "$WORK/fail-state"
+assert_eq "a raw request whose state cannot be read: blocked, never triaged" "$(route_next 408 2>/dev/null)" \
+  "HANDBACK blocked $U/408 — cannot read #408"
+prd 409; echo 409 > "$WORK/fail-state"
+assert_eq "a PRD with no slices whose state cannot be read: blocked, never sliced" "$(route_next 409 2>/dev/null)" \
+  "HANDBACK blocked $U/409 — cannot read #409"
+rm "$WORK/fail-state"
 raw 404; set_issue 404 '.state = "closed"'
 assert_eq "a request closed with no PRD or bug brief (rejected): stopped" "$(route_next 404)" \
   "HANDBACK stopped $U/404 — #404 is closed and names no PRD or bug brief"
@@ -599,7 +611,7 @@ jq 'del(.pulls["165"])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 prd 500; RUN5=$(driver_entry 500)
 issue 501 "slice — AFK" true 500; issue 502 "slice — AFK" true 500 "blocked_by: 501"; set_issue 500 '.sub_issues = [501, 502]'
 assert_eq "a restart on a slice the run never recorded: its PRD's run" "$(driver_entry 502)" "$RUN5"
-assert_eq "route_issues: a slice, its PRD and the PRD's slices" "$(route_issues 502 | paste -sd' ' -)" "502 500 501"
+assert_eq "route_issues: a slice and its PRD" "$(route_issues 502 | paste -sd' ' -)" "502 500"
 assert_eq "route_issues: an issue gh cannot read is still named" "$(route_issues 999 | paste -sd' ' -)" "999"
 mkdir -p .stenswf/_runs/coordinate-20991231T000000Z   # a driver run whose record is gone
 assert_eq "route_run: a driver run that cannot be read fails, never starts a second run" \
