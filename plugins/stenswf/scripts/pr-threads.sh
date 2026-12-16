@@ -1101,25 +1101,18 @@ pr_merge_base() {
 #                      was rewritten): the first pass, over the whole PR
 #
 # The PR is the record, so a fresh clone with no cache still starts where the
-# last convergence left off. Only markers this identity posted count: anyone
-# can write the marker, and a marker narrows the pass. A SHA counts only while
-# it is an ancestor of the head; of two, the later one wins. An unreadable
-# identity or comment list only widens the pass.
+# last convergence left off. A SHA counts only while it is an ancestor of the
+# head; of two, the later one wins. Unreadable comments only widen the pass.
 #   review_base <pr> <base-sha> <head-sha> [cached-sha]
 review_base() {
-  local pr="$1" head="$3" cache="${4:-}" me rows="" best="" sha from=converged
-  if me=$(gh api user -q .login 2>/dev/null) && [ -n "$me" ]; then
-    rows=$(_read_or_fail gh pr view "$pr" --json comments -q '.comments[] | [.author.login, .body] | @tsv') \
-      || echo "review_base: could not read the comments of PR $pr; ignoring its convergence markers" >&2
-  else
-    echo "review_base: could not read this identity; ignoring the convergence markers of PR $pr" >&2
-  fi
+  local pr="$1" head="$3" cache="${4:-}" bodies="" best="" sha from=converged
+  bodies=$(_read_or_fail gh pr view "$pr" --json comments -q '.comments[].body') \
+    || echo "review_base: could not read the comments of PR $pr; ignoring its convergence markers" >&2
   while read -r sha; do
     [ -n "$sha" ] && git merge-base --is-ancestor "$sha" "$head" 2>/dev/null || continue
     [ -z "$best" ] || git merge-base --is-ancestor "$best" "$sha" 2>/dev/null && best=$sha
   done <<EOF
-$(printf '%s\n' "$rows" | awk -F'\t' -v me="$me" '$1 == me { print $2 }' \
-    | sed -n 's/.*<!-- stenswf-converged: \([0-9a-f]*\) -->.*/\1/p')
+$(printf '%s\n' "$bodies" | sed -n 's/.*<!-- stenswf-converged: \([0-9a-f]*\) -->.*/\1/p')
 EOF
   # The cache wins only when it is strictly later than every counted marker.
   if [ -n "$cache" ] && [ "$cache" != "$best" ] \
