@@ -209,7 +209,7 @@ DRIVER=$(between '^## Driver' "$CO" '^## [^D]')
 assert_file "the route reference exists" "$ROUTE"
 has "coordinate driver" "$DRIVER" "(../../references/coordination-route.md)" "With an issue argument" \
   "Without one" "source ../../scripts/route.sh" "route_next" "DISPATCH <skill> <args>" "WAIT checks <pr-url>" \
-  "HANDBACK <kind> <url>" "HANDBACK <merge|parked|blocked|capped|stopped> <issue-or-pr-url>" "STENSWF_ROUTE_GOAL" \
+  "HANDBACK <kind> <url>" "HANDBACK <merge|parked|blocked|capped|stopped> <issue-or-pr-url>" \
   "run_close" "PR and head" "loop outcome" "CI" "parked" "Decided by coordinator"
 # The driver's planner briefs carry the plan-review line, by link to the Brief
 # paragraph that defines it (#109), never by restating its rule.
@@ -217,10 +217,12 @@ has "coordinate Brief defines the plan-review line" "$(between '^## Brief' "$CO"
   "\`Plan review: required\` is optional too. Only the driver" "\`plan\`, \`plan-light\` and \`prd-to-issues\` brief"
 has "the driver's DISPATCH step carries the plan-review line" "$(between '^   - `DISPATCH <skill> <args>`' "$CO" '^   - `DISPATCH review-loop')" \
   "for \`plan\`, \`plan-light\` and \`prd-to-issues\` with [\`Plan review: required\`](#brief)"
-# A coordinated ship never waits for the merge: the coordinator owns the hand-back.
+# A coordinated ship never waits for the merge: the coordinator owns the
+# hand-back. The rule lives in pr-ci-merge.md; ship and post-dispatch link it.
+in_file "$ROOT/references/pr-ci-merge.md" "A [coordinated](coordination.md) run never waits, in either PR scope"
+in_file "$SK/ship/post-dispatch.md" "(no wait in a [coordinated](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only) run)"
 has "ship's coordinated line" "$(awk '/^[*][*]Coordinated:[*][*]/ { on = 1 } on && /^$/ { exit } on' "$SK/ship/SKILL.md")" \
-  "never waits for the merge" "[merge wait](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only)" "\`prd_waits\`" \
-  "ends \`PR_OPENED <pr-url>\`, then \`NEXT_STEP: /stenswf:review-loop <pr-url>\`"
+  "never waits for the merge" "[merge wait](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only)"
 assert_eq "the driver path holds no merge command" "$(grep -nE 'gh pr merge|git merge|merge[.]sh' "$CO" "$ROUTE" "$ROOT/scripts/route.sh")" ""
 # Without an argument the brief-and-answer role is as before.
 has "coordinate brief" "$(between '^## Brief' "$CO" '^## ')" "You are running coordinated per <PLUGIN>/references/coordination.md." \
@@ -228,7 +230,7 @@ has "coordinate brief" "$(between '^## Brief' "$CO" '^## ')" "You are running co
 has "coordinate envelopes" "$(between '^## Envelopes' "$CO" '^## ')" "**\`DECISION_NEEDED\`**" \
   "**\`SUBAGENT_REQUEST\`**" "**\`NEXT_STEP\`** — dispatch that skill next, or stop." "**Dead worker**"
 in_file "$ROUTE" "(coordination.md" "route_next <issue> [<envelope-file>]" "DISPATCH review-loop+apply-loop <pr-url>" \
-  "WAIT checks <pr-url>" "STENSWF_ROUTE_GOAL" "ci_snapshot" "Kind: confirm" "Tier: coordinator"
+  "WAIT checks <pr-url>" "ci_snapshot" "Kind: confirm" "Tier: coordinator"
 assert_nomatch "the hand-back line is defined once, in coordinate" "$(read_file "$ROUTE")" "<merge|parked|blocked|capped|stopped>"
 has "NEXT_STEP section" "$(between '^## NEXT_STEP' "$COORD" '^## ')" \
   "\`ROUTE_HEAVY: <reason>\` only ever means \"re-plan with the full planner\"" \

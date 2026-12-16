@@ -39,9 +39,9 @@ Easy decisions are made in-line.
 **Coordinated:** follow [coordination](../../references/coordination.md). Work every task inline per [Inline execution](dispatch.md#inline-execution),
 with no per-task worker, so the run keeps one git writer; only read-only passes go via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
 Heartbeat as `shipper` (waits: a task subagent, the suite, `gh pr checks --watch`).
-It never waits for the merge, whatever `WAIT_FOR_MERGE` or `prd_waits` say
-([merge wait](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only)):
-the coordinator owns the hand-back. Once it opens or pushes a PR it runs
+It never waits for the merge
+([merge wait](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only)).
+Once it opens or pushes a PR it runs
 `run_close "$RUN"` and ends `PR_OPENED <pr-url>`, then `NEXT_STEP: /stenswf:review-loop <pr-url>`, per the
 [envelope](../../references/pr-ci-merge.md#envelope-when-dispatched-as-a-subagent).
 

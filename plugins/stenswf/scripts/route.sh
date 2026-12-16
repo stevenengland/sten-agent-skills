@@ -80,15 +80,14 @@ _route_terminal() {
   case $last in
     "NEXT_STEP: /stenswf:"*)
       read -r skill args <<<"${last#NEXT_STEP: /stenswf:}"
-      if _route_hold "$n" "$skill"; then _route_entry "$STENSWF_ROUTE_GOAL"
-      else _route_dispatch "$skill" "$args"; fi ;;
+      _route_dispatch "$skill" "$args" ;;
     "LOOP_CONVERGED "*)
       read -r _ url sha _ <<<"$last"
       _route_checks "$url" "$sha" "$2" ;;
     "LOOP_CAPPED "*) read -r _ url _ <<<"$last"; printf 'HANDBACK capped %s\n' "$url" ;;
     "CI_BLOCKER "*)  read -r _ url _ <<<"$last"; printf 'HANDBACK blocked %s\n' "$url" ;;
     "ROUTE_HEAVY:"*) _route_heavy "$n" ;;
-    "BLOCKED: blocked by #"*) _route_blocker "$n" "${last#BLOCKED: }" ;;
+    "BLOCKED: blocked by #"*) _route_blocker "$n" "${last#BLOCKED: blocked by #}" ;;
     "BLOCKED: "*)    _route_handback blocked "$n" "${last#BLOCKED: }" ;;
     "PARKED: "*)     _route_handback parked "$n" "${last#PARKED: }" ;;
     "ABORT_NOT_SLICE: "*) _route_handback stopped "$n" "$last" ;;
@@ -114,36 +113,11 @@ _route_hitl_open() {
   _route_handback blocked "$1" "HITL slice #$1 unresolved: resolve its judgment calls with /stenswf:plan-light $1"
 }
 
-# BLOCKED: blocked by #<b>: the blocker's entry action when it is on this
-# run's route and can start, else back to the owner.
+# BLOCKED: blocked by #<b>: back to the owner, naming the blocker and what
+# must happen before the slice is retried (pr-threads.sh blockers_unmet).
 _route_blocker() {
-  local n=$1 reason=$2 b action=""
-  b=${reason#blocked by #}; b=${b%%[!0-9]*}
-  [ -n "$b" ] && _route_on_route "$n" "$b" && action=$(_route_entry "$b")
-  case $action in
-    "DISPATCH "*) printf '%s\n' "$action" ;;
-    *) _route_handback blocked "$n" "$reason" ;;
-  esac
-}
-
-# Hold review while the driven slice has not pushed: a review-loop named by a
-# worker on another issue (a blocker the driver routed first) returns to the
-# goal, STENSWF_ROUTE_GOAL, which the driver sets to the issue it drives.
-_route_hold() {
-  [ "$2" = review-loop ] && [ -n "${STENSWF_ROUTE_GOAL:-}" ] && [ "$1" != "$STENSWF_ROUTE_GOAL" ]
-}
-
-# Whether <other> is on the route of <issue>: both are slices of one PRD.
-_route_on_route() {
-  local a b
-  a=$(_route_prd "$1") && b=$(_route_prd "$2") && [ -n "$a" ] && [ "$a" = "$b" ]
-}
-
-_route_prd() {
-  local f p
-  f=$(_route_body "$1") || return 1
-  p=$(get_fm prd_ref "$f"); rm -f "$f"
-  printf '%s\n' "${p//\"/}"
+  local n=$1 b=${2%%[!0-9]*}
+  _route_handback blocked "$n" "blocked by #$b: retry /stenswf:coordinate $n once #$b is closed as completed (or, with prScope=prd, closed by the PRD's open PR)"
 }
 
 # The issue's body in a temporary file, printed as its path.
