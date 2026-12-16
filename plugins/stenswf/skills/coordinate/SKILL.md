@@ -27,6 +27,15 @@ Scripts: <PLUGIN>/scripts
 READ AND FOLLOW: <PLUGIN>/skills/<skill>/SKILL.md with $ARGUMENTS=<args>
 SKILLS TO LOAD: <PLUGIN>/skills/tdd/SKILL.md, <PLUGIN>/skills/brevity/SKILL.md
 Model policy: <owner entries>
+Environment: STENSWF_PR_SCOPE=prd (export it in every shell you run)
+```
+
+`Environment:` is the driver's only ([Driver](#driver)): one PR per PRD. It
+names `STENSWF_PR_SCOPE=prd` unless the owner's environment already sets
+`STENSWF_PR_SCOPE`; this prints the line, or nothing:
+
+```bash
+[ -n "${STENSWF_PR_SCOPE:-}" ] || echo "Environment: STENSWF_PR_SCOPE=prd (export it in every shell you run)"
 ```
 
 `Model policy:` is optional: the owner's tier choices, resolved into entries
@@ -60,10 +69,10 @@ worker's brief adds `Run ID: <run>`.
   write its output ([agent type](../../references/coordination.md#subagent_request)),
   then answer; write `<name>.failed` for one that errors or returns nothing.
 - **`NEXT_STEP`** — dispatch that skill next, or stop. Several slices
-  shipping into one open PRD PR: run their planners in parallel, then their
-  shippers one at a time in blocker order; hold the `review-loop` each names
-  for that PR until the last has pushed, then run one review-loop and
-  apply-loop pair on it.
+  shipping into one PRD PR: plan each just in time, once every slice it is
+  blocked by has pushed to that PR, ship one at a time in blocker order, and
+  run one review-loop and apply-loop pair after the last has pushed
+  ([just in time](../../references/coordination-route.md#a-prds-slices)).
 - **Dead worker** — read its heartbeat and the harness's agent status before
   declaring it dead, then dispatch a replacement with the same run ID; caps,
   replacement and reconciling a parked recovery:
@@ -82,29 +91,45 @@ to merge. Without one, skip this section. You stay the coordinator above: you
 brief every worker and answer its envelopes as before. What each action means:
 [coordination-route.md](../../references/coordination-route.md).
 
-1. Start your run and route the issue:
+1. Find your run, or start one, record the issue and route it. A re-run
+   after an interruption reuses the run
+   ([re-entry](../../references/coordination-recovery.md#re-entry)):
 
    ```bash
-   RUN=$(bash ../../scripts/run-record.sh run_start coordinate)
+   RUN=$(bash ../../scripts/run-record.sh run_find coordinate <issue>)
+   [ -n "$RUN" ] || RUN=$(bash ../../scripts/run-record.sh run_start coordinate)
+   bash ../../scripts/run-record.sh run_issues "$RUN" <issue>
    source ../../scripts/route.sh
    route_next <issue>
    ```
 
 2. Act on the one line it prints, then route again:
-   - `DISPATCH <skill> <args>` — dispatch a worker for it per [Brief](#brief)
-     and answer its envelopes per [Envelopes](#envelopes): human-tier
-     checkpoints go to the owner in chat, and you wait. When it ends on a
-     terminal line, write its final output to
+   - `DISPATCH <skill> <args>` — dispatch a worker for it per [Brief](#brief),
+     with the `Environment:` line when it prints one, and answer its envelopes per
+     [Envelopes](#envelopes): human-tier checkpoints go to the owner in chat,
+     and you wait. Before you dispatch, record its issue with
+     `run_issues "$RUN" <issue>`, and run `run_find <skill> <issue>`: an open
+     run there is resumed, its run ID as the brief's `Run ID:`. When it ends
+     on a terminal line, write its final output to
      `.stenswf/_runs/$RUN/envelope.txt` and run
      `route_next <its issue> .stenswf/_runs/$RUN/envelope.txt`. A `DISPATCH
      plan` after `ROUTE_HEAVY` is recorded first
      ([re-route](../../references/coordination-route.md#re-route)).
+   - `DISPATCH <skill> <args> & <skill> <args>` — steps that can start
+     together: dispatch each, and route each envelope as it comes back.
+
+     For any `DISPATCH`, skip a step whose issue already has a worker
+     running; its envelope comes back to you. A shipper (`ship`, `ship-light`)
+     waits while another git writer runs
+     ([Single git writer](#single-git-writer)): drop it, and the route gives
+     it again once that writer ends.
    - `DISPATCH review-loop+apply-loop <pr-url>` — dispatch both loops on that
      PR; route on `review-loop`'s final output.
    - `WAIT checks <pr-url>` — run `gh pr checks <pr-url> --watch`, then route
      again with the same envelope.
-   - `HANDBACK <kind> <url>` — stop routing, run
-     `bash ../../scripts/run-record.sh run_close "$RUN"`, and hand back.
+   - `HANDBACK <kind> <url>` — stop routing and hand back. For `merge`, run
+     `bash ../../scripts/run-record.sh run_close "$RUN"` first; any other
+     kind leaves the run open, so the re-run after the owner acts reuses it.
 
 3. Hand back. The first line is the `HANDBACK <kind> <url>` line without its
    reason ([hand-back line](../../references/coordination-route.md#hand-back-line)).

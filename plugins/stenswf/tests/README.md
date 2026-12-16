@@ -28,7 +28,7 @@ Dev-only. Not packaged for end users.
   `review-loop` does neither; and the publishing and `idLabels` keys.
 - [`config.test.sh`](config.test.sh) — the policy reader: precedence, defaults, refusals.
 - [`ci-mode.test.sh`](ci-mode.test.sh) — `final_checks` outcomes and `ciMode` wiring.
-- [`run-record.test.sh`](run-record.test.sh) — run record: IDs, resume, answer once, default-deny replay of external actions.
+- [`run-record.test.sh`](run-record.test.sh) — run record: IDs, resume, answer once, default-deny replay of external actions, and finding a skill's open run by issue (`run_find`).
 - [`base-ref.test.sh`](base-ref.test.sh) — pinned reads: read ref, snapshot, integration base.
 - [`heartbeat.test.sh`](heartbeat.test.sh) — the per-role heartbeat line.
 - [`repo-root.test.sh`](repo-root.test.sh) — scripts called from anywhere in the repo, or outside git.
@@ -40,8 +40,10 @@ Dev-only. Not packaged for end users.
 - [`coordination.test.sh`](coordination.test.sh) — structural guards for coordinated runs, and that
   `scripts/route.sh`'s edge table agrees with every `NEXT_STEP` line in the skills.
 - [`route.test.sh`](route.test.sh) — the driver's routing module (`scripts/route.sh`) on real git
-  with a fake `gh`: where an issue enters, `NEXT_STEP` dispatched as it is, the loop pair, the
-  checks on the converged head, and every terminal line's action. Also runs `plan-light`'s and
+  with a fake `gh`: where any issue enters (a raw request, a PRD, a bug brief, a slice, an open
+  PR) and re-enters, a PRD's slices planned just in time and shipped one at a time, the
+  shapes that stop, `NEXT_STEP` dispatched as it is, the loop pair, the checks on the
+  converged head, every terminal line's action, and the brief's `STENSWF_PR_SCOPE` line. Also runs `plan-light`'s and
   `ship-light`'s blocks: a tool or environment failure ends `BLOCKED`, never `ROUTE_HEAVY`.
 - Read-only skills under a coordinator — checked by [`scenarios/coordinated-runs.md`](scenarios/coordinated-runs.md), not a shell test.
 - Full PRD dry runs through every workflow skill, attended and coordinated (#86) — recorded in [`scenarios/full-prd-runs.md`](scenarios/full-prd-runs.md), with the evidence in [`scenarios/full-prd-runs/`](scenarios/full-prd-runs/).

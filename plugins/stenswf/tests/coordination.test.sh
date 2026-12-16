@@ -219,6 +219,25 @@ in_file "$ROUTE" "(coordination.md" "route_next <issue> [<envelope-file>]" "DISP
 has "NEXT_STEP section" "$(between '^## NEXT_STEP' "$COORD" '^## ')" \
   "\`ROUTE_HEAVY: <reason>\` only ever means \"re-plan with the full planner\"" \
   "A failing tool or environment ends \`BLOCKED: <reason>\`" "(coordination-route.md)"
+# A whole PRD from any entry point, and re-entry (#110).
+ENVS=$(between '^## Envelopes' "$CO" '^## ')
+assert_nomatch "coordinate no longer runs a PRD's planners all in parallel" "$(flat "$ENVS")" "run their planners in parallel"
+has "coordinate's just-in-time rule" "$ENVS" "plan each just in time, once every slice it is blocked by has pushed" \
+  "(../../references/coordination-route.md#a-prds-slices)"
+has "coordinate driver re-entry" "$DRIVER" "run_find coordinate <issue>" "run_issues \"\$RUN\" <issue>" \
+  "(../../references/coordination-recovery.md#re-entry)" "run_find <skill> <issue>" "\`Run ID:\`" \
+  "DISPATCH <skill> <args> & <skill> <args>" "skip a step whose issue already has a worker running"
+assert_eq "STENSWF_PR_SCOPE=prd is defined in coordinate's brief alone" \
+  "$(grep -c 'STENSWF_PR_SCOPE=prd' "$CO"):$(between '^## Brief' "$CO" '^## ' | grep -c 'STENSWF_PR_SCOPE=prd')" "3:3"
+in_file "$ROUTE" "## A PRD's slices" "just in time" "one at a time" "blocker order" "never routed" \
+  "DISPATCH <skill> <args> & <skill> <args>" "STENSWF_PR_SCOPE" "| A wayfinder map or ticket |" "both a lite and a heavy plan"
+in_file "$ROOT/references/coordination-recovery.md" "## Re-entry" "run_find coordinate <issue>" "run_issues"
+has "triage's feature exits name the interview" "$(read_file "$SK/triage-issue/SKILL.md")" \
+  "If confirmed, exit; coordinated, the exit first writes the [triage handoff]" \
+  "NEXT_STEP: /stenswf:prd-from-grill-me \$ARGUMENTS"
+assert_eq "both feature exits of triage end with the interview's NEXT_STEP" \
+  "$(grep -c 'NEXT_STEP: /stenswf:prd-from-grill-me' "$SK/triage-issue/SKILL.md")" "2"
+
 DADR="$REPO/docs/stenswf/decisions/2026-12-16-coordinate-driver.md"
 assert_file "the driver's decision record exists" "$DADR"
 has "driver decision record" "$(read_file "$DADR")" "## Decision" "derived" "NEXT_STEP" "workflow engine" \

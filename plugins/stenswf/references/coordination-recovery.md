@@ -9,7 +9,7 @@ recovery step fails or parks.
 [scripts/run-record.sh](../scripts/run-record.sh) keeps the run's state in
 `.stenswf/_runs/<run>/state.md`, outside any issue tree, so it works before
 an issue exists (for example an inline brief in Phase 0). It holds the
-phase, the issue once known, one line per checkpoint (pending, answered,
+phase, the issue once known (a driver run: every issue its route names), one line per checkpoint (pending, answered,
 applied or parked), the dispatch directory while one is open and the pinned
 read SHA. Every write holds the run's lock and fails loudly; a failed write
 changes nothing. `checkpoint_question <id>` prints a checkpoint's question
@@ -22,6 +22,17 @@ gone, the coordinator dispatches a replacement with the run ID. It first
 runs `checkpoint_replay <run>`, then reads `run_phase <run>`, resumes at
 that phase and accepts the matching answer, once. It reads an open dispatch
 directory from `run_dispatch <run>` and the read SHA from the run record.
+
+## Re-entry
+
+A driver run (`/stenswf:coordinate <issue>`) interrupted half-way resumes
+with the same command. `run_find coordinate <issue>` prints the newest open
+`coordinate` run that names the issue, and the driver reuses it. The run names
+each issue the driver dispatched a worker for (`run_issues`), so a re-run on
+any of them finds it. Before each dispatch, `run_find <skill> <issue>` finds a
+worker's open run, and the driver resumes it as above, its ID as the brief's
+`Run ID:`. Where the route stands is worked out again
+([coordination-route.md](coordination-route.md)), never read from the run.
 
 ## Replay policy
 

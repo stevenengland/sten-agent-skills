@@ -5,15 +5,16 @@
 #
 #   route_next <issue> [<envelope-file>]
 #                          print the one action that comes next for <issue>:
-#                          DISPATCH <skill> <args>, WAIT <what> or
-#                          HANDBACK <kind> <url> [— <reason>]
+#                          DISPATCH <skill> <args>[ & <skill> <args>]...,
+#                          WAIT <what> or HANDBACK <kind> <url> [— <reason>]
 #   route_edges            print the edge table, one `<from> <to> <via>` per line
 #
 # Route state is derived, never stored: every call reads GitHub (through `gh`)
-# and the issue's .stenswf/ files again.
+# and the .stenswf/ files of the route's issues again. The PR scope is
+# STENSWF_PR_SCOPE, else prd: the driver's briefs name the same.
 
-. "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" || return 1
-. "$(dirname -- "${BASH_SOURCE[0]}")/extractors.sh" || return 1
+. "$(dirname -- "${BASH_SOURCE[0]}")/pr-threads.sh" || return 1
+ROUTE_HOME=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 # The route's edges. `via` says which line takes the edge:
 #   NEXT_STEP    the skill names it; route_next dispatches it as it is
@@ -25,6 +26,7 @@ ROUTE_EDGES='
 triage-issue       prd-to-issues  NEXT_STEP
 triage-issue       plan-light     NEXT_STEP
 triage-issue       plan           NEXT_STEP
+triage-issue       prd-from-grill-me  NEXT_STEP
 prd-from-grill-me  prd-to-issues  NEXT_STEP
 prd-to-issues      plan-light     NEXT_STEP
 prd-to-issues      plan           NEXT_STEP
@@ -47,45 +49,211 @@ route_next() {
   if [ -z "$env" ]; then _route_entry "$n"; else _route_terminal "$n" "$env"; fi
 }
 
-# Where an issue with no envelope enters the route. Each case not handled yet
-# stops with its reason; the driver never guesses.
+# Where an issue with no envelope stands on the route. A shape with no rule
+# stops with its reason; the driver never guesses. An issue the route leads
+# back to stops too, so a cycle of blockers or links cannot loop.
 _route_entry() {
-  local n=$1 f TYPE MODE SLICE_TYPE lite hitl
+  local n=$1 f TYPE MODE SLICE_TYPE
+  case " ${_ROUTE_SEEN:-} " in
+    *" $n "*) _route_handback stopped "$n" "the route leads back to #$n"; return 0 ;;
+  esac
+  local _ROUTE_SEEN="${_ROUTE_SEEN:-} $n"
   f=$(_route_body "$n") || { _route_handback stopped "$n" "cannot read issue #$n"; return 0; }
+  TYPE=$(get_fm type "$f")
   if ! head -5 "$f" | grep -q '^<!-- stenswf:v1'; then
-    _route_handback stopped "$n" "no entry rule: #$n has no stenswf:v1 front-matter"
-  elif TYPE=$(get_fm type "$f"); ! parse_type 2>/dev/null; then
+    _route_raw "$n"
+  elif [ "$TYPE" = wayfinder ] || [ "$TYPE" = wayfinder-ticket ]; then
+    _route_handback stopped "$n" "#$n is a $TYPE issue; the driver routes requests, PRDs, bug briefs and slices"
+  elif ! parse_type 2>/dev/null; then
     _route_handback stopped "$n" "no entry rule: #$n has type '$TYPE'"
-  elif [ "$MODE" != slice ]; then
-    _route_handback stopped "$n" "no entry rule: #$n is a $MODE, not a slice"
-  elif ! hitl=$(hitl_status "$f" 2>/dev/null); then
-    _route_handback blocked "$n" "slice #$n has invalid HITL front-matter"
-  elif [ "$hitl" = open ]; then
-    _route_hitl_open "$n"
-  elif lite=$(get_fm lite_eligible "$f"); [ "$lite" != true ]; then
-    _route_handback stopped "$n" "no entry rule: slice #$n is not lite-eligible"
-  elif _route_planned "$n"; then
-    _route_handback stopped "$n" "no entry rule: slice #$n already has a plan"
+  elif [ "$MODE" = slice ]; then
+    _route_slice "$n" "$f"
   else
-    printf 'DISPATCH plan-light %s\n' "$n"
+    _route_prd "$n"
   fi
   rm -f "$f"
 }
 
-# Whether the issue has a plan-light or heavy plan on disk.
-_route_planned() {
-  [ -e "$STENSWF_TOP/.stenswf/$1/plan-light.md" ] || [ -e "$STENSWF_TOP/.stenswf/$1/manifest.json" ]
+# A raw request: triaged already when a comment or a bug brief's manifest
+# names what triage made of it; else triage, or the PRD interview when triage
+# left its handoff (a feature or refactor request).
+_route_raw() {
+  local n=$1 p st
+  p=$(_route_triaged "$n") || { _route_handback blocked "$n" "cannot read the comments of #$n"; return 0; }
+  if [ -n "$p" ]; then _route_entry "$p"; return 0; fi
+  st=$(gh api "repos/{owner}/{repo}/issues/$n" -q '.state // "open"')
+  if [ "$st" = closed ]; then
+    _route_handback stopped "$n" "#$n is closed and names no PRD or bug brief"
+  elif [ -e "$STENSWF_TOP/.stenswf/$n/triage-handoff.md" ]; then
+    printf 'DISPATCH prd-from-grill-me %s\n' "$n"
+  else
+    printf 'DISPATCH triage-issue %s\n' "$n"
+  fi
+}
+
+# The PRD or bug brief a raw request became: the last `Triaged → PRD #<p>` or
+# `Triaged → bug-brief #<p>` in its comments, else the bug brief whose
+# manifest names it as its `bug_ref`. Nothing when it has none.
+_route_triaged() {
+  local c m
+  c=$(gh api --paginate "repos/{owner}/{repo}/issues/$1/comments" -q '.[].body') || return 1
+  m=$(grep -oE 'Triaged → (PRD|bug-brief) #[0-9]+' <<<"$c" | tail -1)
+  if [ -n "$m" ]; then printf '%s\n' "${m##*#}"; return 0; fi
+  for m in "$STENSWF_TOP"/.stenswf/*/manifest.json; do
+    [ -f "$m" ] || continue
+    jq -r --argjson n "$1" 'select(.kind == "bug-brief" and .bug_ref == $n) | .issue' "$m" 2>/dev/null
+  done | head -1
+}
+
+# A slice's next undone step. Once it has pushed, or while a blocker has
+# not, its PRD's route decides (PRD scope); otherwise its blocker's.
+_route_slice() {
+  local n=$1 f=$2 hitl plans prd b unmet st
+  if ! hitl=$(hitl_status "$f" 2>/dev/null); then
+    _route_handback blocked "$n" "slice #$n has invalid HITL front-matter"; return 0
+  fi
+  plans=$(_route_plans "$n")
+  [ "$plans" != both ] || { _route_both "$n"; return 0; }
+  st=$(gh api "repos/{owner}/{repo}/issues/$n" -q '.state + ":" + (.state_reason // "")') \
+    || { _route_handback stopped "$n" "cannot read issue #$n"; return 0; }
+  [ "$st" != closed:not_planned ] || { _route_handback stopped "$n" "slice #$n was closed as not planned"; return 0; }
+  prd=$(_route_prd_ref "$f")
+  unmet=$(_route_unmet "$n" "$n" $(get_fm blocked_by "$f")) \
+    || { _route_handback blocked "$n" "cannot tell whether #$n or its blockers have pushed"; return 0; }
+  if ! grep -qxF -- "$n" <<<"$unmet"; then
+    if [ -n "$prd" ]; then _route_prd "$prd"; else _route_handback stopped "$n" "slice #$n has shipped"; fi
+    return 0
+  fi
+  b=$(grep -vxF -- "$n" <<<"$unmet" | head -1)
+  if [ -n "$b" ]; then
+    if [ -n "$prd" ] && [ "$(_route_scope)" = prd ]; then _route_prd "$prd"
+    else _route_blocker "$n" "blocked by #$b"; fi
+  elif [ "$hitl" = open ] && [ "$plans" = none ]; then
+    _route_hitl_open "$n"
+  else
+    printf 'DISPATCH %s\n' "$(_route_step "$n" "$plans" "$(get_fm lite_eligible "$f")")"
+  fi
+}
+
+# A PRD's or bug brief's route: slice it, then plan each slice just in time
+# and ship one at a time, then the loop pair on its PR. <pr-url>, when given,
+# is the PR the last shipper named: the pair runs there once every slice has
+# pushed. Every step that can start now is on the one DISPATCH line: at most
+# one shipper, then every planner.
+_route_prd() {
+  local p=$1 url=${2:-} slices open="" s f dir blockers="" unmet line="" ship="" plans step hitl="" wait="" b
+  slices=$(_route_slices "$p") || { _route_handback blocked "$p" "cannot read the slices of #$p"; return 0; }
+  if [ -z "$slices" ]; then
+    if [ -n "$url" ]; then _route_dispatch review-loop "$url"
+    elif [ "$(gh api "repos/{owner}/{repo}/issues/$p" -q .state)" = closed ]; then
+      _route_handback stopped "$p" "#$p is closed and has no slices"
+    else printf 'DISPATCH prd-to-issues %s\n' "$p"; fi
+    return 0
+  fi
+  if [ -z "$url" ] && [ -n "$(bash "$ROUTE_HOME/run-record.sh" run_find prd-to-issues "$p")" ]; then
+    printf 'DISPATCH prd-to-issues %s\n' "$p"; return 0
+  fi
+  if [ "$(_route_scope)" != prd ] && [ "$(wc -l <<<"$slices")" -gt 1 ]; then
+    _route_handback stopped "$p" "#$p has several slices and STENSWF_PR_SCOPE is $(_route_scope); the driver ships a PRD in one PR"
+    return 0
+  fi
+  dir=$(mktemp -d) || return 1
+  for s in $slices; do
+    f=$(_route_body "$s") || { rm -rf "$dir"; _route_handback blocked "$p" "cannot read slice #$s"; return 0; }
+    mv "$f" "$dir/$s"
+    [ "$(gh api "repos/{owner}/{repo}/issues/$s" -q .state)" != closed ] || continue
+    open="${open:+$open }$s"; blockers="$blockers $(get_fm blocked_by "$dir/$s")"
+  done
+  if [ -z "$open" ]; then rm -rf "$dir"; _route_pair "$p" "$url" "${slices%%$'\n'*}"; return 0; fi
+  unmet=$(_route_unmet ${open%% *} $open $blockers) || {
+    rm -rf "$dir"; _route_handback blocked "$p" "cannot tell which slices of #$p have pushed"; return 0; }
+  for s in $open; do
+    f="$dir/$s"; plans=$(_route_plans "$s")
+    if [ "$plans" = both ]; then rm -rf "$dir"; _route_both "$s"; return 0; fi
+    grep -qxF -- "$s" <<<"$unmet" || continue
+    b=$(get_fm blocked_by "$f" | tr ' ' '\n' | grep -xF -f <(printf '%s\n' $unmet) | head -1)
+    if [ -n "$b" ]; then wait=${wait:-"slice #$s is blocked by #$b"}; continue; fi
+    if [ "$plans" = none ] && [ "$(hitl_status "$f" 2>/dev/null)" = open ]; then hitl=${hitl:-$s}; continue; fi
+    step=$(_route_step "$s" "$plans" "$(get_fm lite_eligible "$f")")
+    case $step in
+      ship*) ship=${ship:-$step} ;;
+      *)     line="$line & $step" ;;
+    esac
+  done
+  rm -rf "$dir"
+  line="${ship}${line}"; line=${line#" & "}
+  if [ -n "$line" ]; then printf 'DISPATCH %s\n' "$line"
+  elif [ -n "$hitl" ]; then _route_hitl_open "$hitl"
+  elif [ -n "$wait" ]; then _route_handback blocked "$p" "$wait, which no ready slice of #$p ships"
+  else _route_pair "$p" "$url" "$open"; fi
+}
+
+# Every slice has pushed: the loop pair on the PRD's PR, or, once it has
+# converged on the PR's head, the checks there.
+_route_pair() {
+  local p=$1 url=$2 anchor=${3%% *} t pr head
+  if [ -z "$url" ]; then
+    t=$(STENSWF_PR_SCOPE=prd prd_target "$anchor" 2>/dev/null) && pr=$(jq -r '.pr // empty' <<<"$t") \
+      || { _route_handback blocked "$p" "cannot read the PR of #$p"; return 0; }
+    [ -n "$pr" ] || { _route_handback stopped "$p" "every slice of #$p has shipped and no PR is open"; return 0; }
+    url=$(gh pr view "$pr" --json url -q .url) || { _route_handback blocked "$p" "cannot read PR #$pr"; return 0; }
+    head=$(gh pr view "$url" --json headRefOid -q .headRefOid)
+    if [ -n "$head" ] && _converged_on "$url" "$head"; then _route_checks "$url" "$head"; return 0; fi
+  fi
+  _route_dispatch review-loop "$url"
+}
+
+# The issues among <issue>... not pushed: neither closed as completed nor,
+# in PRD scope, closed by the open PR of <slice>'s PRD (blockers_unmet).
+#   _route_unmet <slice> <issue>...
+_route_unmet() { STENSWF_PR_SCOPE=$(_route_scope) blockers_unmet "$@"; }
+
+_route_scope() { printf '%s\n' "${STENSWF_PR_SCOPE:-prd}"; }
+
+# A PRD's slices: its sub-issues and the slices its manifest lists (triage's
+# one slice is not a sub-issue), in issue order.
+_route_slices() {
+  local subs m="$STENSWF_TOP/.stenswf/$1/manifest.json"
+  subs=$(_sub_issues "$1") || return 1
+  { awk '{ print $1 }' <<<"$subs"; [ ! -f "$m" ] || jq -r '.slices // [] | .[]' "$m"; } | awk NF | sort -nu
+}
+
+_route_prd_ref() { local p; p=$(get_fm prd_ref "$1"); printf '%s\n' "${p//\"/}"; }
+
+# The plans a slice has on disk: none, lite (plan-light.md), heavy
+# (manifest.json) or both.
+_route_plans() {
+  local d="$STENSWF_TOP/.stenswf/$1" l="" h=""
+  [ ! -e "$d/plan-light.md" ] || l=1
+  [ ! -e "$d/manifest.json" ] || h=1
+  case $l$h in 11) echo both ;; 1) [ -n "$l" ] && echo lite || echo heavy ;; *) echo none ;; esac
+}
+
+_route_both() {
+  _route_handback stopped "$1" "slice #$1 has both a lite and a heavy plan; keep the one that applies"
+}
+
+# The step that comes next for a ready slice: its planner, by lite_eligible,
+# or the shipper its plan names.
+#   _route_step <slice> <plans> <lite_eligible>
+_route_step() {
+  case $2 in
+    lite)  echo "ship-light $1" ;;
+    heavy) echo "ship $1" ;;
+    *)     if [ "$3" = true ]; then echo "plan-light $1"; else echo "plan $1"; fi ;;
+  esac
 }
 
 # What a worker's terminal line means: the terminal mapping.
 _route_terminal() {
-  local n=$1 last skill args url sha _
+  local n=$1 last skill args url sha prd _
   last=$(awk 'NF { l = $0 } END { print l }' "$2" 2>/dev/null)
   last=${last#"${last%%[![:space:]]*}"}
   case $last in
     "NEXT_STEP: /stenswf:"*)
       read -r skill args <<<"${last#NEXT_STEP: /stenswf:}"
-      _route_dispatch "$skill" "$args" ;;
+      if [ "$skill" = review-loop ] && prd=$(_route_held "$n"); then _route_prd "$prd" "$args"
+      else _route_dispatch "$skill" "$args"; fi ;;
     "LOOP_CONVERGED "*)
       read -r _ url sha _ <<<"$last"
       _route_checks "$url" "$sha" ;;
@@ -98,6 +266,15 @@ _route_terminal() {
     "ABORT_NOT_SLICE: "*) _route_handback stopped "$n" "$last" ;;
     *)               _route_handback stopped "$n" "no route for the terminal line: ${last:-(none)}" ;;
   esac
+}
+
+# In PRD scope a slice's shipper names the loop pair on the PRD's PR; the
+# pair waits until every slice has pushed. Prints the slice's PRD.
+_route_held() {
+  local f p
+  [ "$(_route_scope)" = prd ] && f=$(_route_body "$1") || return 1
+  p=$(_route_prd_ref "$f"); rm -f "$f"
+  [ -n "$p" ] && printf '%s\n' "$p"
 }
 
 # ROUTE_HEAVY: re-plan with the full planner, unless the slice is an
@@ -126,14 +303,14 @@ _route_blocker() {
 # Whether <other> is on the route of <issue>: both are slices of one PRD.
 _route_on_route() {
   local a b
-  a=$(_route_prd "$1") && b=$(_route_prd "$2") && [ -n "$a" ] && [ "$a" = "$b" ]
+  a=$(_route_parent "$1") && b=$(_route_parent "$2") && [ -n "$a" ] && [ "$a" = "$b" ]
 }
 
-_route_prd() {
+_route_parent() {
   local f p
   f=$(_route_body "$1") || return 1
-  p=$(get_fm prd_ref "$f"); rm -f "$f"
-  printf '%s\n' "${p//\"/}"
+  p=$(_route_prd_ref "$f"); rm -f "$f"
+  printf '%s\n' "$p"
 }
 
 # The issue's body in a temporary file, printed as its path.

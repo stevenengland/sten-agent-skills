@@ -4,6 +4,10 @@
 #
 #   run_start <skill>                    print a new run ID, create its record
 #   run_phase <run> [<phase> [<issue>]]  print the phase, or record it (and the issue)
+#   run_issues <run> [<issue>...]        print the issues the run names, one per line,
+#                                        or record each issue its route names, once
+#   run_find <skill> <issue>             print the newest open run of <skill> that
+#                                        names <issue>, or nothing
 #   run_close <run>                      record phase `done`; exit 1, naming each
 #                                        checkpoint not applied (`open:`) or applied
 #                                        but its anchor not finalized (`unfinalized:`)
@@ -48,7 +52,7 @@
 #   run_read_sha <run> [<sha>]           print or record the pinned read SHA
 #
 # The record is .stenswf/_runs/<run>/state.md at the repo root of the working
-# directory: `phase:`, `issue:`, one `pending: <id>`, `answered: <id> <answer>`
+# directory: `phase:`, `issue:`, `issues:` once a route names more, one `pending: <id>`, `answered: <id> <answer>`
 # or `applied: <id> <answer>` line per checkpoint, `dispatch: <dir>` while set,
 # and `read_sha: <sha>` once reads are pinned; a `parked: <id> <answer>` line
 # replaces `answered:` when recovery refuses to replay. C<n>.md beside it holds
@@ -125,6 +129,34 @@ run_phase() {
   if [ $# -eq 1 ]; then sed -n 's/^phase: //p' "$f"; return; fi
   _rr_locked "$f" _rr_edit "$f" '/^phase: / { $0 = "phase: " ENVIRON["V1"] }
     ENVIRON["V2"] != "" && /^issue: / { $0 = "issue: " ENVIRON["V2"] } { print }' "$2" "${3:-}"
+}
+
+# The issue of `issue:`, then each of `issues:`, once each.
+run_issues() {
+  local f
+  f=$(_rr_file "${1:?usage: run_issues <run> [<issue>...]}") || return 1
+  if [ $# -eq 1 ]; then _rr_issues "$f"; return; fi
+  _rr_locked "$f" _rr_edit "$f" '$1 == "issues:" { l = $0; next } { print }
+    END { n = split(substr(l, 8) " " ENVIRON["V1"], a, " "); l = "issues:"
+          for (i = 1; i <= n; i++) if (a[i] != "" && !seen[a[i]]++) l = l " " a[i]
+          print l }' "${*:2}" ""
+}
+
+_rr_issues() {
+  awk '$1 == "issue:" && $2 != "-" { print $2 } $1 == "issues:" { for (i = 2; i <= NF; i++) print $i }' "$1" \
+    | awk '!seen[$0]++'
+}
+
+# Run IDs sort by their start time, so the newest is the last name.
+run_find() {
+  local skill=${1:?usage: run_find <skill> <issue>} n=${2:?usage: run_find <skill> <issue>} root d
+  root=$(_rr_root) || return 1
+  for d in $(find "$root/.stenswf/_runs" -mindepth 1 -maxdepth 1 -type d -name "$skill-*" 2>/dev/null | sort -r); do
+    [[ ${d##*/} =~ ^$skill-[0-9]{8}T[0-9]{6}Z$ ]] || continue
+    [ "$(sed -n 's/^phase: //p' "$d/state.md")" != done ] || continue
+    _rr_issues "$d/state.md" | grep -qxF -- "$n" && { printf '%s\n' "${d##*/}"; return 0; }
+  done
+  return 0
 }
 
 run_close() {
@@ -417,7 +449,7 @@ run_read_sha() { _rr_kv read_sha "${1:?usage: run_read_sha <run> [<sha>]}" "${@:
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    run_start|run_phase|run_close|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha) "$@" ;;
-    *) echo "usage: run-record.sh run_start|run_phase|run_close|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha <args>" >&2; exit 2 ;;
+    run_start|run_phase|run_issues|run_find|run_close|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha) "$@" ;;
+    *) echo "usage: run-record.sh run_start|run_phase|run_issues|run_find|run_close|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha <args>" >&2; exit 2 ;;
   esac
 fi

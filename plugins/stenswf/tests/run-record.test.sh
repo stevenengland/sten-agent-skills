@@ -462,6 +462,32 @@ assert_eq "run_dispatch - clears it" "$(rr run_dispatch "$RUN")" ""
 timeout 5 bash -c "cd '$WORK/repo' && bash '$SCRIPT' run_start a/b" 2>/dev/null; RC=$?
 assert_eq "run_start fails when it cannot create the run" "$RC" "1"
 
+# --- run_find and run_issues: the driver's run on re-entry --------------------
+# run_issues records each issue a run's route names, once; run_find prints the
+# newest open run of a skill that names an issue, in `issue:` or there.
+F="$WORK/find"; git init -q "$F"
+fr() { ( cd "$F" && bash "$SCRIPT" "$@" ); }
+# mkrun <run> <phase> <issue>: a run record as run_start and run_phase leave it.
+mkrun() { mkdir -p "$F/.stenswf/_runs/$1"; printf '# Run %s\n\nphase: %s\nissue: %s\n' "$1" "$2" "$3" > "$F/.stenswf/_runs/$1/state.md"; }
+assert_eq "no runs yet: run_find prints nothing" "$(fr run_find coordinate 7):$?" ":0"
+mkrun coordinate-20261201T100000Z intake 7
+mkrun coordinate-20261202T100000Z intake 8
+mkrun coordinate-20261203T100000Z done 7
+mkrun plan-light-20261204T100000Z intake 7
+assert_eq "the newest open run of the skill that names the issue" "$(fr run_find coordinate 7)" "coordinate-20261201T100000Z"
+assert_eq "a closed run is never found" "$(fr run_find coordinate 9)" ""
+assert_eq "another skill's run is not found, even one whose name the skill prefixes" "$(fr run_find plan 7)" ""
+assert_eq "plan-light finds its own" "$(fr run_find plan-light 7)" "plan-light-20261204T100000Z"
+fr run_issues coordinate-20261202T100000Z 12 13
+fr run_issues coordinate-20261202T100000Z 13 14
+assert_eq "run_issues prints the route's issues, each once" \
+  "$(fr run_issues coordinate-20261202T100000Z | paste -sd' ' -)" "8 12 13 14"
+assert_eq "an issue the route recorded finds the run" "$(fr run_find coordinate 13)" "coordinate-20261202T100000Z"
+assert_eq "an issue number is matched whole, not as a prefix" "$(fr run_find coordinate 1)" ""
+mkrun coordinate-20261205T100000Z intake 13
+assert_eq "of two open runs naming the issue, the newer" "$(fr run_find coordinate 13)" "coordinate-20261205T100000Z"
+assert_eq "run_issues on an unknown run fails" "$(fr run_issues nope 1 2>/dev/null; echo $?)" "1"
+
 # --- outside a git repository ---------------------------------------------------
 mkdir "$WORK/plain"
 ERR=$( cd "$WORK/plain" && bash "$SCRIPT" run_start plan 2>&1 ); RC=$?
