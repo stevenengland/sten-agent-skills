@@ -40,7 +40,7 @@ and so does an issue the route leads back to.
 | No front-matter | `DISPATCH triage-issue <N>` |
 | A wayfinder map or ticket | `HANDBACK stopped` |
 | A PRD or bug brief | [Its slices](#a-prds-slices) |
-| A slice with both a lite and a heavy plan (`plan-light.md` and `manifest.json`) | `HANDBACK stopped` |
+| A slice with both a lite and a heavy plan (`plan-light.md` and `manifest.json`) | `HANDBACK stopped`; after a [re-route](#re-route) applied in a driver run, the heavy plan counts |
 | A slice that has pushed, or whose blocker has not | [Its PRD's slices](#a-prds-slices); with no PRD, or in slice scope, the blocker's entry (`HANDBACK blocked` off the route) |
 | An unresolved HITL slice without a plan | `HANDBACK blocked`: only the owner can resolve it |
 | Any other slice | Its next step: `plan-light` or `plan` by `lite_eligible`, then the shipper its plan names (`ship-light` or `ship`) |

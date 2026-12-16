@@ -221,12 +221,30 @@ _route_slices() {
 _route_prd_ref() { local p; p=$(get_fm prd_ref "$1"); printf '%s\n' "${p//\"/}"; }
 
 # The plans a slice has on disk: none, lite (plan-light.md), heavy
-# (manifest.json) or both.
+# (manifest.json) or both. Both after a re-route the driver recorded is the
+# heavy plan: the re-route left the lite one behind.
 _route_plans() {
   local d="$STENSWF_TOP/.stenswf/$1" l="" h=""
   [ ! -e "$d/plan-light.md" ] || l=1
   [ ! -e "$d/manifest.json" ] || h=1
-  case $l$h in 11) echo both ;; 1) [ -n "$l" ] && echo lite || echo heavy ;; *) echo none ;; esac
+  case $l$h in
+    11) if _route_rerouted "$1"; then echo heavy; else echo both; fi ;;
+    1) [ -n "$l" ] && echo lite || echo heavy ;;
+    *) echo none ;;
+  esac
+}
+
+# Whether a driver run holds an applied re-route of <slice>: a checkpoint
+# whose question starts `Re-route #<slice> to plan and ship`
+# (coordination-route.md#re-route).
+_route_rerouted() {
+  local q c st
+  for q in "$STENSWF_TOP"/.stenswf/_runs/coordinate-*/C*.md; do
+    [ -f "$q" ] && [ "$(head -n1 "$q")" = "Re-route #$1 to plan and ship" ] || continue
+    c=${q##*/}; c=${c%.md}; st="${q%/*}/state.md"
+    awk -v c="$c" '$1 == "applied:" && $2 ~ ("/" c "$") { f = 1 } END { exit !f }' "$st" && return 0
+  done
+  return 1
 }
 
 _route_both() {

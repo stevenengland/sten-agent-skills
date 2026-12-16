@@ -147,6 +147,21 @@ assert_eq "a slice with both a heavy and a lite plan: stopped" "$(route_next 132
   "HANDBACK stopped $U/132 — slice #132 has both a lite and a heavy plan; keep the one that applies"
 issue 133 "epic" true 107
 assert_eq "an unrecognised type: stopped" "$(route_next 133)" "HANDBACK stopped $U/133 — no entry rule: #133 has type 'epic'"
+# A ROUTE_HEAVY re-route leaves both plans; the driver's run records the
+# re-route (coordination-route.md#re-route), so the heavy plan wins there.
+issue 150 "slice — AFK" true 107; plan_lite 150; plan_heavy 150
+RR="$ROOT/scripts/run-record.sh"
+RRUN=$(bash "$RR" run_start coordinate)
+C=$(bash "$RR" checkpoint_open "$RRUN" "Re-route #150 to plan and ship
+scope >6 tasks" 150)
+assert_eq "a re-route opened, not yet applied: both plans still stop" "$(route_next 150)" \
+  "HANDBACK stopped $U/150 — slice #150 has both a lite and a heavy plan; keep the one that applies"
+bash "$RR" checkpoint_answer "$C" "plan and ship" "Coordinator: a full re-plan fits" >/dev/null
+bash "$RR" checkpoint_applied "$C" >/dev/null
+assert_eq "after a recorded re-route, re-entry ships the heavy plan" "$(route_next 150)" "DISPATCH ship 150"
+assert_eq "another slice's re-route does not count" "$(route_next 132)" \
+  "HANDBACK stopped $U/132 — slice #132 has both a lite and a heavy plan; keep the one that applies"
+rm -rf ".stenswf/_runs/$RRUN"
 for n in 130 131 132 133; do assert_nomatch "#$n: nothing dispatched" "$(route_next $n)" "DISPATCH"; done
 
 # --- NEXT_STEP: the skill's own edge, dispatched as it is -------------------------
