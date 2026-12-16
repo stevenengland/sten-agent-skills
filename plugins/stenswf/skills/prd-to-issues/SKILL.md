@@ -199,8 +199,11 @@ slicing propagates everywhere. Pause and step back:
 - Did any slice exceed the Lite envelope without a recorded
   disqualifier?
 
-If the answer changes the slice set, revise and re-quiz the user
-before step 6.
+**Plan review.** When the brief carries `Plan review: required`, request
+it and act on it per [plan-review.md](../../references/plan-review.md).
+
+If the reflection or the review changes the slice set, revise and
+re-quiz the user before step 6.
 
 ### 6. Create the issues
 
