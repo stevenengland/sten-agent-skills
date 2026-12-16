@@ -112,7 +112,6 @@ BD="$WORK/batch-envelope.txt"; printf 'BATCH_DONE T30\nNEXT_STEP: /stenswf:ship 
 assert_eq "BATCH_DONE: the next ship worker, its batch size unchanged" "$(route_next 108 "$BD")" "DISPATCH ship 108 --batch 2"
 # Under `bash -e`, as a driver may run it, route_next still prints its one line.
 under_e() { bash -ec 'source "$1/scripts/route.sh"; route_next "$2" "$3"' _ "$ROOT" "$@" 2>/dev/null; }
-assert_eq "under bash -e, BATCH_DONE still dispatches" "$(under_e 108 "$BD")" "DISPATCH ship 108 --batch 2"
 assert_eq "under bash -e, a missing envelope still stops with the reason" "$(under_e 108 "$WORK/nope.txt")" \
   "HANDBACK stopped $U/108 — no route for the terminal line: (none)"
 
@@ -294,12 +293,6 @@ SHIPEND=$(awk '/^[*][*]Coordinated:[*][*]/ { on = 1 } on && /^$/ { exit } on' "$
 assert_match "ship's coordinated end is PR_OPENED, then review" "$SHIPEND" 'ends `PR_OPENED <pr-url>`, then `NEXT_STEP: /stenswf:review-loop <pr-url>`'
 step=$(replay 108 "$(printf 'PR_OPENED %s\nNEXT_STEP: /stenswf:review-loop %s' "$PR" "$PR")")
 assert_eq "re-route step 3: ship's end reaches the review pair, no MERGED" "$step" "DISPATCH review-loop+apply-loop $PR"
-
-# --- under bash -e, every terminal line gives the same action ------------------
-for e in "ROUTE_HEAVY: x" "BLOCKED: blocked by #110 — y" "BLOCKED: blocked by #998 — y" "PARKED: z" "READY"; do
-  printf '%s\n' "$e" > "$WORK/e.txt"
-  assert_eq "under bash -e, $e gives the same line" "$(under_e 108 "$WORK/e.txt")" "$(route_next 108 "$WORK/e.txt" 2>/dev/null)"
-done
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

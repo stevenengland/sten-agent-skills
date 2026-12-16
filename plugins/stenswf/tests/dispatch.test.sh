@@ -229,6 +229,12 @@ manifest 2
 git -C "$R" checkout -q impl/111-batches; commit_task T10; commit_task T10
 assert_match "two commits for one pending task: ambiguous, BLOCKED" "$(worker "111 --batch 2")" "BLOCKED: "
 assert_eq "the ambiguous task is not repeated" "$(git -C "$R" log --format=%s master..impl/111-batches | grep -c 'task T10')" "2"
+# A blocked task with a commit (TASK_BLOCKER "Committed: YES") is worked again, never taken as done.
+manifest 2; RUN=$(cd "$R" && bash "$SCRIPTS/run-record.sh" run_start ship)
+git -C "$R" checkout -q impl/111-batches; commit_task T10
+jq '.tasks[0].status = "blocked"' "$M" > "$M.t" && mv "$M.t" "$M"
+assert_eq "a blocked task with a commit is worked again" "$(blk "$STEP" BATCH=2 RUN="$RUN" WORKED=0)" "TASK T10"
+assert_eq "a blocked task with a commit stays blocked" "$(jq -r '.tasks[0].status' "$M")" "blocked"
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

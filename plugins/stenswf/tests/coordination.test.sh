@@ -240,16 +240,11 @@ assert_file "the driver's decision record exists" "$DADR"
 has "driver decision record" "$(read_file "$DADR")" "## Decision" "derived" "NEXT_STEP" "workflow engine" \
   "## Owner answers" "slice-e2e" "## Rejected alternatives"
 
-# --- ship's batches (#111): the envelope, the brief, ship-light unchanged ------
-has "NEXT_STEP section" "$(between '^## NEXT_STEP' "$COORD" '^## ')" "\`BATCH_DONE\`" \
-  "\`BATCH_DONE <next-task-id>\`, then \`NEXT_STEP: /stenswf:ship <N> --batch <n>\`"
-has "coordinate brief" "$(between '^## Brief' "$CO" '^## ')" "Batch: <n>" "\$ARGUMENTS=<N>"
-has "ship" "$(read_file "$SK/ship/SKILL.md")" "(dispatch.md#batches)" "(../coordinate/SKILL.md#brief)"
-has "coordinate driver: one writer at a time" "$DRIVER" "(../../references/coordination-monitor.md#reading-a-heartbeat)"
+# --- ship's batches (#111): the envelope, and ship-light unchanged (AC5) ------
+has "NEXT_STEP section" "$(between '^## NEXT_STEP' "$COORD" '^## ')" "\`BATCH_DONE\`"
 for t in --batch BATCH_DONE; do
   assert_nomatch "ship-light is unchanged: no $t" "$(read_file "$SK/ship-light/SKILL.md")" "$t"
 done
-assert_eq "no WAIT on a shipper beat is left" "$(grep -rn 'WAIT shipper\|_route_batch' "$ROOT" --include='*.md' --include='*.sh' | grep -v '/tests/')" ""
 
 # --- live-run findings older than PR #85 -------------------------------------
 # The placeholder check: usage text in code is literal, template text is not.

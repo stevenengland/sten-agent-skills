@@ -82,7 +82,10 @@ worker's brief adds `Run ID: <run>`.
 
 A run has exactly one git writer: one worker at a time branches, commits or
 pushes. Read-only workers run in parallel; you write no git state while a
-writer runs.
+writer runs. Before you start a writer, confirm the previous one has ended, by
+its agent status ([reading a heartbeat](../../references/coordination-monitor.md#reading-a-heartbeat)):
+where the harness can deliver a worker's output before it ends, wait on that
+worker's handle.
 
 ## Driver
 
@@ -105,11 +108,7 @@ above. The actions and what each terminal line routes to:
      `plan`, `plan-light` and `prd-to-issues` with
      [`Plan review: required`](#brief), and answer
      its envelopes per [Envelopes](#envelopes); a human-tier checkpoint goes to
-     the owner in chat, and you wait. Before a worker that writes git state,
-     confirm the previous writer has ended, by its agent status
-     ([reading a heartbeat](../../references/coordination-monitor.md#reading-a-heartbeat)):
-     where the harness can deliver a worker's output before it ends, wait on
-     that worker's handle. Write its final output to the envelope
+     the owner in chat, and you wait. Write its final output to the envelope
      file. Record a `DISPATCH plan` after `ROUTE_HEAVY` first
      ([re-route](../../references/coordination-route.md#re-route)).
    - `DISPATCH review-loop+apply-loop <pr-url>` — dispatch both loops; write

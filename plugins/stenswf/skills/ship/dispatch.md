@@ -226,7 +226,11 @@ while :; do
     printf 'BATCH_DONE %s\nNEXT_STEP: /stenswf:ship %s --batch %s\n' "$NEXT" "$ARGUMENTS" "$BATCH"; exit 0
   fi
   # A worker that died between a task's commit and its manifest update left
-  # the commit: take it as done rather than repeat the task.
+  # a pending task with a commit: take it as done rather than repeat it. A
+  # blocked task is worked again. With idLabels=false the trailer names no
+  # task, so after such a crash one task may be worked twice; none is lost.
+  [ "$(jq -r --arg id "$NEXT" '.tasks[] | select(.id==$id) | .status' "$M")" = pending ] \
+    || { echo "TASK $NEXT"; exit 0; }
   SHAS=$(git log --format=%H --grep="^Refs: #$ARGUMENTS $NEXT\$" "$(jq -r .base_sha "$M")..HEAD") \
     || { echo "BLOCKED: cannot read the commits of #$ARGUMENTS"; exit 1; }
   case $(grep -c . <<<"$SHAS") in
