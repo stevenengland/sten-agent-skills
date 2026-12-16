@@ -90,11 +90,13 @@ bash ../../scripts/run-record.sh run_effect "$RUN" issue_comment "park-<checkpoi
 The worker's pending anchor is step 2; its run stays open for the answer.
 Then route that issue again, with no envelope. While the checkpoint is
 pending, its issue and every slice blocked by it, directly or transitively,
-wait; a park on the PRD holds back every slice. The rest goes on. When
-nothing else can start: `HANDBACK parked`, listing each checkpoint ID and
-the issue it is posted on. Without `STENSWF_UNATTENDED` a park holds back
-nothing: the re-run resumes each parked worker, and its question goes to
-the owner in chat.
+wait, whether or not they have pushed; a park on the PRD holds back every
+slice. The rest goes on. When nothing else can start: `HANDBACK parked`,
+listing each checkpoint ID and the issue it is posted on.
+
+Without `STENSWF_UNATTENDED`, the re-run resumes each parked worker first,
+even on an issue that has pushed, and its question goes to the owner in
+chat. What waits for it still waits.
 
 ## Terminal lines
 

@@ -428,8 +428,25 @@ assert_eq "unattended: the parked slice and its direct and transitive dependents
   "$(unattended 500)" "DISPATCH plan-light 504"
 assert_eq "unattended: entry on the parked slice routes its PRD's other work" "$(unattended 501)" "DISPATCH plan-light 504"
 assert_eq "unattended: entry on a dependent of the parked slice, the same" "$(unattended 503)" "DISPATCH plan-light 504"
-assert_eq "attended: a park holds back nothing; the slice's worker resumes and asks again" \
+assert_eq "attended: the parked slice's worker resumes and asks again; the rest goes on" \
   "$(route_next 500)" "DISPATCH plan-light 501 & plan-light 504"
+# Only 501 has pushed to the PRD's PR, its question still parked: what waits
+# for it still waits, from the PRD and from a slice that waits for it.
+PR5=https://github.com/o/r/pull/530
+pr530() { jq --arg u "$PR5" --argjson c "$1" '.pulls["530"] = {number: 530, url: $u, state: "OPEN", headRefName: "impl/500-x",
+  baseRefName: "master", headRefOid: "5eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  closingIssuesReferences: ($c | map({number: .})), comments: [], checks: []}' "$GH" > "$GH.t" && mv "$GH.t" "$GH"; }
+pr530 '[501, 500]'
+assert_eq "unattended: a parked slice that has pushed still holds back what waits for it" "$(unattended 500)" "DISPATCH plan-light 504"
+assert_eq "unattended: entry on a dependent of a pushed parked slice, the same" "$(unattended 502)" "DISPATCH plan-light 504"
+assert_eq "attended: a pushed parked slice's worker resumes before its shipped work is skipped" \
+  "$(route_next 500)" "DISPATCH plan-light 501 & plan-light 504"
+assert_eq "attended: the same from the pushed parked slice itself" "$(route_next 501)" "DISPATCH plan-light 501 & plan-light 504"
+set_issue 504 '.state = "closed" | .state_reason = "completed"'
+assert_eq "unattended: a pushed parked slice, nothing independent left: parked" "$(unattended 502)" \
+  "HANDBACK parked $U/500 — waiting on the owner: $P501 posted on $U/501"
+set_issue 504 '.state = "open" | .state_reason = null'
+jq 'del(.pulls["530"])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 set_issue 504 '.state = "closed" | .state_reason = "completed"'
 assert_eq "unattended, nothing independent left: parked, each checkpoint ID and where it is posted" \
   "$(unattended 500)" "HANDBACK parked $U/500 — waiting on the owner: $P501 posted on $U/501"
@@ -440,10 +457,7 @@ assert_eq "unattended: a checkpoint the driver has not parked, or whose post fai
   "$(unattended 500)" "HANDBACK parked $U/500 — waiting on the owner: $P501 posted on $U/501"
 # Every slice has pushed to the PRD's PR, 501 with its question still parked:
 # the loop pair waits, also after the last shipper names it.
-PR5=https://github.com/o/r/pull/530
-jq --arg u "$PR5" '.pulls["530"] = {number: 530, url: $u, state: "OPEN", headRefName: "impl/500-x", baseRefName: "master",
-  headRefOid: "5eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", closingIssuesReferences: [{number: 501}, {number: 502}, {number: 503},
-  {number: 504}, {number: 500}], comments: [], checks: []}' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+pr530 '[501, 502, 503, 504, 500]'
 assert_eq "unattended: a parked slice that has pushed holds back the loop pair" "$(unattended 500)" \
   "HANDBACK parked $U/500 — waiting on the owner: $P501 posted on $U/501"
 assert_eq "unattended: the last shipper's review is held while a slice is parked" \
@@ -452,6 +466,15 @@ assert_eq "unattended: the last shipper's review is held while a slice is parked
 jq 'del(.pulls["530"])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 bash "$RR" checkpoint_answer "$P501" "90 days" "Human (via coordinator): owner answered" >/dev/null
 assert_eq "unattended: once the parked checkpoint is answered, its slice goes on" "$(unattended 500)" "DISPATCH plan-light 501"
+# 501 and 502 have pushed, 502's shipper with its question parked: 503 waits.
+pr530 '[501, 502, 500]'; set_issue 504 '.state = "open" | .state_reason = null'; P502=$(park 502 ship-light)
+assert_eq "unattended: a pushed parked intermediate slice holds back the slice that waits for it" \
+  "$(unattended 500)" "DISPATCH plan-light 504"
+assert_eq "attended: the pushed intermediate's shipper resumes, first as the one shipper" \
+  "$(route_next 503)" "DISPATCH ship-light 502 & plan-light 504"
+bash "$RR" checkpoint_answer "$P502" "yes" "Human (via coordinator): owner answered" >/dev/null
+assert_eq "unattended: once answered, the slice that waited goes on" "$(unattended 500)" "DISPATCH plan-light 503 & plan-light 504"
+jq 'del(.pulls["530"])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"; set_issue 504 '.state = "closed" | .state_reason = "completed"'
 set_issue 504 '.state = "open" | .state_reason = null'
 P500=$(park 500 prd-to-issues)
 assert_eq "unattended: a park on the PRD itself blocks every slice" "$(unattended 500)" \

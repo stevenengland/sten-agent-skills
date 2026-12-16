@@ -433,8 +433,8 @@ PC=$(bash $P/run-record.sh checkpoint_open "$WR" "Which retention period?" 4); e
 has "run_effect issue_comment: the driver's park is posted on the issue" \
   "$(bash $P/run-record.sh run_effect "$DR" issue_comment "park-$PC" 4 "$T/park.md" 2>/dev/null)" "/issues/4#issuecomment-"
 has "the park is posted once" "$(bash $P/run-record.sh run_effect "$DR" issue_comment "park-$PC" 4 "$T/park.md" 2>&1)" "present: "
-eq "route.sh: unattended, the posted park holds" "$(STENSWF_UNATTENDED=1 _route_parks 4)" "$PC"
-eq "route.sh: attended, no park holds" "$(_route_parks 4)" ""
+eq "route.sh: the posted park holds" "$(_route_parks 4)" "$PC"
+eq "route.sh: attended, the parked worker resumes" "$(_route_park_stop 4 4)" "DISPATCH plan-light 4"
 bash $P/heartbeat.sh 2 driver "$DR" coordinate checks
 eq "heartbeat_overdue: a fresh driver beat is not overdue" "$(bash $P/heartbeat.sh heartbeat_overdue 2 30)" ""
 eq "run_restart: one replacement, then refused" \
