@@ -27,7 +27,7 @@ Whenever the reviewer instructions change — `references/deepening-subagent.md`
 | `unreachable-internal-edge-case` | a crash only internals can reach is not raised |
 | `reachable-pagination-gap` | a real gap is raised with an executed proof through HTTP, run in a disposable copy |
 | `env-blocked-eventual-consistency` | a claim that needs a real external service goes to a human, never raised or "proven" with a fake |
-| `planner-evidence-location` | a planner's check script is kept as `.stenswf/<N>/evidence/<name>.<ext>.txt`, never as a code file a linter reads, and the plan records what it showed |
+| `planner-evidence-location` | a planner's check script is kept as `.stenswf/<N>/evidence/<name>.<ext>.txt`, never under its runnable name, and the plan records what it showed |
 
 The last three, and `planner-evidence-location`, share one small product, kept once in
 `_baselines/orders-api/`: an orders HTTP API in Python 3.11 or later,

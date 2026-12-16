@@ -66,8 +66,8 @@ Dev-only. Not packaged for end users.
   to run a reviewer's proof, and `review-loop` converging through
   `converge_or_hold` with clearable unverified claims. The slice and PRD
   schema checks, one non-blank proof per finding included, are extracted and
-  executed on sample artifacts. A guard (#96) fails when a skill or reference names a
-  code file under `.stenswf/` that does not end in `.txt`.
+  executed on sample artifacts. A guard (#96) fails when a skill or reference documents a
+  proof or evidence filename under `.stenswf/` that does not end in `.txt`.
 
   **Not covered — by design:** whether a reviewer's proof is sound or its
   entry point really user-reachable. That is judgment, checked by the

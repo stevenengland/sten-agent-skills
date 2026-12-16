@@ -5,7 +5,7 @@
 # finding, raises only Critical, High and Medium (Low for docs only), routes a
 # proof the environment blocks to a human, and review-loop withholds approval
 # while such a claim stands. The implementer never runs a reviewer's proof.
-# Code under .stenswf/ ends in .txt, so repo-wide linters skip it (#96).
+# Stored proof and evidence files under .stenswf/ end in .txt (#96).
 # This suite fails when any of those rules disappears.
 #
 # The schema checks are extracted from the review sub-files and executed on
@@ -187,20 +187,25 @@ for fn in note_unverified clear_unverified list_unverified needs_a_human converg
 done
 assert_eq "pr-threads.sh no longer defines proof_details" "$(type -t proof_details)" ""
 
-# --- 7. Code under .stenswf/ ends in .txt (#96) --------------------------------
-# .stenswf/ is git-excluded but sits in the work tree, so repo-wide linters
-# and commit hooks scan it. They pick files by extension, and none reads .txt.
-# Fails on any path under .stenswf/ with a code extension not followed by .txt.
-CODE='\.stenswf/[^[:space:]`"]*\.(sh|bash|py|js|mjs|cjs|jsx|ts|tsx|rb|go|rs|java|kt|php|pl|lua|swift|cs|c|cpp|<ext>)([^.[:alnum:]_]|$)'
-hits=$(grep -rnE "$CODE" "$ROOT/skills" "$ROOT/references" "$ROOT/README.md" | sed "s|$ROOT/||")
-assert_eq "no skill or reference names a code file under .stenswf/ without .txt" "$hits" ""
-catches() { [ "$(printf '%s\n' "$1" | grep -cE "$CODE")" = "$2" ] && ok "guard ($2): $1" || fail "guard ($2): $1"; }
-catches 'write it to `.stenswf/7/proofs/S1.<ext>`' 1
-catches 'save it as `.stenswf/7/evidence/check.py`' 1
-catches '<proof>.stenswf/7/review/proofs/F1.sh — bash F1.sh</proof>' 1
-catches '`.stenswf/7/review/proofs/S1.py.txt`' 0
-catches '`.stenswf/$ARGUMENTS/evidence/<name>.<ext>.txt`' 0
-catches '`.stenswf/7/review/slice.md`, `.stenswf/7/manifest.json`, `.stenswf/7/pr-evidence.md`' 0
+# --- 7. Stored proof and evidence files end in .txt (#96) ---------------------
+# .stenswf/ sits in the work tree, where repo-wide linters and commit hooks
+# look. A documented proof or evidence filename must end in .txt, whatever
+# its language; a directory mention (ending in /) is fine.
+# bad_names <text>: each documented proofs/ or evidence/ filename under
+# .stenswf/ that does not end in .txt.
+bad_names() { grep -oE '\.stenswf/[^[:space:]`"]*/(proofs|evidence)/[^[:space:]`"]*' | sed -E 's/[).,;:]+$//' \
+  | grep -vE '(\.txt|/)$' || true; }
+hits=$(cd "$ROOT" && grep -rnE '\.stenswf/[^[:space:]`"]*/(proofs|evidence)/' skills references README.md \
+  | while IFS= read -r l; do b=$(printf '%s\n' "$l" | bad_names); [ -z "$b" ] || printf '%s\n' "$l"; done)
+assert_eq "every documented proof or evidence file under .stenswf/ ends in .txt" "$hits" ""
+names() { [ "$(printf '%s\n' "$1" | bad_names | wc -l | tr -d ' ')" = "$2" ] && ok "guard ($2 bad): $1" || fail "guard ($2 bad): $1"; }
+names 'write it to `.stenswf/7/review/proofs/S1.py`' 1
+names 'write it to `.stenswf/7/review/proofs/S1.py.txt`' 0
+names 'write it to `.stenswf/$ARGUMENTS/review/proofs/S<n>.<ext>`.' 1
+names '<proof>.stenswf/7/review/proofs/F1.sh — bash F1.sh</proof>' 1
+names 'save it as `.stenswf/7/evidence/check.py`' 1
+names 'goes in `.stenswf/$ARGUMENTS/evidence/<name>.<ext>.txt`' 0
+names 'the proof files under `.stenswf/<issue>/pr-<pr>/proofs/`, and one' 0
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

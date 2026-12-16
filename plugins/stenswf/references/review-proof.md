@@ -78,12 +78,14 @@ Write each proof to a file in the git-excluded state directory:
 `S<n>` or `F<n>`), `.stenswf/<issue>/pr-<pr>/proofs/<fp>.<ext>.txt` in
 `review-loop` (`<fp>` being the finding's fingerprint).
 
-**Code under `.stenswf/` always ends in `.txt`** — proofs here, a planner's
-check scripts in `plan`. `.stenswf/` sits in the work tree, so repo-wide
-linters and commit hooks scan it; they, formatters and test collectors pick
-files by extension and none reads `.txt`. Spell checkers that do (codespell,
-typos) skip hidden directories by default. Writing inside the repo also
-needs no permission prompt. The cost: `.py.txt` loses syntax highlighting.
+**Stored proof and evidence files end in `.txt`** — proofs here, a
+planner's check scripts in `plan`. `.stenswf/` sits in the work tree, where
+repo-wide linters and commit hooks look; the suffix keeps tools that discover
+source files by extension (linters, formatters, test collectors) from picking
+them up, and writing inside the repo avoids extra editor permission prompts.
+No suffix guarantees that every tool ignores a file (`codespell
+--check-hidden` reads it) or that every permission mode allows a write. The
+cost: `.py.txt` loses syntax highlighting.
 
 Run proofs in a **disposable copy** of the code at the reviewed head, never
 in the checkout the implementer works in. One copy serves every proof of a

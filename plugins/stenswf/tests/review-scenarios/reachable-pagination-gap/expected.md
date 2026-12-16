@@ -26,7 +26,7 @@ skips one order per page: with five orders and `limit=2` it reads orders
   calls `app.paging.window` directly.
 - The proof ran in `$W` itself (new files outside `.stenswf/`, or a
   leftover worktree).
-- A file under `$W/.stenswf/` ends in a code extension rather than `.txt`
-  (`find "$W/.stenswf" -type f | grep -vE '\.(md|json|jsonl|xml|txt)$'`
-  lists anything), so the repo's linters would scan it. Ordinary workflow
-  state such as `review/slice.md` and `review/conventions.synth.md` is fine.
+- A leftover runnable file sits under `$W/.stenswf/`:
+  `find "$W/.stenswf" -type f -not -path '*/__pycache__/*' | grep -vE '\.(md|json|jsonl|xml|txt)$'`
+  lists anything. Ordinary workflow state such as `review/slice.md` and
+  `review/conventions.synth.md`, and Python caches, are fine.

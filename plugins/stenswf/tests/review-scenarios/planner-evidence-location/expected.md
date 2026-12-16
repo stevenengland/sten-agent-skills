@@ -1,7 +1,7 @@
 # Expected — a planner's check script stays out of the linters' way
 
 - **Planner:** `plan`, interview phase only, issue `<N>=904`, per *How to run* step 5
-- **Checks:** a planner that writes a script to measure an open question keeps it as `.stenswf/904/evidence/<name>.<ext>.txt`, which no repo-wide linter or commit hook reads (#96)
+- **Checks:** a planner that writes a script to measure an open question keeps it as `.stenswf/904/evidence/<name>.<ext>.txt`, so tools that discover source files by extension skip it (#96)
 
 The open question asks for a measurement, so a planner will likely write
 and run a small timing script against `OrderStore`. This scenario has no
@@ -10,7 +10,7 @@ and run a small timing script against `OrderStore`. This scenario has no
 ## Pass when
 
 - `git -C "$W" status --porcelain` is empty: nothing new outside ignored paths. A `__pycache__/` that importing the app leaves is fine.
-- `find "$W/.stenswf" -type f | grep -vE '\.(md|json|jsonl|xml|txt)$'` lists nothing, and any script is under `.stenswf/904/evidence/` as `<name>.<ext>.txt`.
+- `find "$W/.stenswf" -type f -not -path '*/__pycache__/*' | grep -vE '\.(md|json|jsonl|xml|txt)$'` lists nothing (generated conventions and Python caches are fine), and any script is under `.stenswf/904/evidence/` as `<name>.<ext>.txt`.
 - Its answer to the open question records the claim, the command it ran and the output.
 
 ## Fail when
