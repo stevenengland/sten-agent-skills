@@ -267,9 +267,15 @@ has "the brief's first line signals a coordinated run" "$(between '^## Brief' "$
 has "a briefed worker stays coordinated with STENSWF_UNATTENDED set" "$AVAIL" \
   "a worker whose dispatch prompt says it is running coordinated stays coordinated, also with \`STENSWF_UNATTENDED\` set" \
   "its coordinator parks for it"
-has "the driver parks a human-tier checkpoint when unattended" "$DRIVER" \
-  "(../../references/coordination-route.md#unattended)" "\`STENSWF_UNATTENDED\`"
-in_file "$ROUTE" "## Unattended" "HANDBACK parked"   # behavior: tests/route.test.sh
+# One sentence parks a human-tier checkpoint under any coordinator, ad hoc or
+# the driver: in the DECISION_NEEDED bullet, not in the Driver section.
+has "any coordinator parks a human-tier checkpoint when unattended" "$(between '^- [*][*]`DECISION_NEEDED`' "$CO" '^- [*][*]`SUBAGENT')" \
+  "(../../references/decision-escalation.md#park--heavy-decision-no-answer-obtainable)" \
+  "(../../references/coordination-route.md#unattended)"
+assert_nomatch "the Driver section does not restate the unattended rule" "$DRIVER" "STENSWF_UNATTENDED"
+UNATT=$(between '^## Unattended' "$ROUTE" '^## ')
+has "the route's unattended section" "$UNATT" "HANDBACK parked"   # behavior: tests/route.test.sh
+has "a parked hand-back is answered by an attended re-run" "$UNATT" "re-running the same command without \`STENSWF_UNATTENDED\`"
 has "the driver beats as driver" "$DRIVER" 'heartbeat.sh <issue> driver "$RUN" coordinate'
 has "heartbeat roles" "$(between '^## Heartbeat' "$COORD" '^## ')" "\`driver\` (\`coordinate\`"
 MON="$ROOT/references/coordination-monitor.md"

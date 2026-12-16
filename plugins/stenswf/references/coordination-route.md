@@ -96,9 +96,10 @@ wait, whether or not they have pushed; a park on the PRD holds back every
 slice. The rest goes on. When nothing else can start: `HANDBACK parked`,
 listing each checkpoint ID and the issue it is posted on.
 
-Without `STENSWF_UNATTENDED`, the re-run resumes each parked worker first,
-even on an issue that has pushed, and its question goes to the owner in
-chat. What waits for it still waits.
+The owner answers by re-running the same command without
+`STENSWF_UNATTENDED`; an answer left on the issue is not read. That re-run
+resumes each parked worker first, even on an issue that has pushed, and its
+question goes to the owner in chat. What waits for it still waits.
 
 ## Terminal lines
 
