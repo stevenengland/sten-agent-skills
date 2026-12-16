@@ -145,7 +145,12 @@ A run has one of three availability values:
 
 A run is coordinated when EITHER `STENSWF_COORDINATED` is non-empty OR the
 dispatch prompt says it is running coordinated. If both coordinated and
-unattended are signalled, **unattended wins**. A run is unattended when EITHER:
+unattended are signalled, **unattended wins**, with one exception: a worker
+whose dispatch prompt says it is running coordinated stays coordinated, also
+with `STENSWF_UNATTENDED` set, and its coordinator parks for it
+([Subagents bubble up](#subagents-bubble-up)). The variable may be its
+driver's ([coordinate](../skills/coordinate/SKILL.md#driver)). A run is
+unattended when EITHER:
 
 - the environment variable **`STENSWF_UNATTENDED`** is set and non-empty — a
   direct run the user launched intending to walk away (check with

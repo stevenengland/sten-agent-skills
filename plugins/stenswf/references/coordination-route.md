@@ -78,6 +78,29 @@ lists. In PRD scope they ship into its one PR:
 With `STENSWF_PR_SCOPE` set to `slice` by the owner, a PRD with several
 slices gives `HANDBACK stopped`: the driver ships a PRD in one PR.
 
+## Unattended
+
+With `STENSWF_UNATTENDED` set when the owner starts the driver, a human-tier
+checkpoint is parked rather than asked. Write
+[PARK step 1](decision-escalation.md#park--heavy-decision-no-answer-obtainable)'s
+comment to a file and post it on the checkpoint's issue, keyed by its ID:
+
+```bash
+bash ../../scripts/run-record.sh run_effect "$RUN" issue_comment "park-<checkpoint-id>" <issue> <comment-file>
+```
+
+The worker's pending anchor is step 2; its run stays open for the answer.
+Then route that issue again, with no envelope. While the checkpoint is
+pending, its issue and every slice blocked by it, directly or transitively,
+wait, whether or not they have pushed; a park on the PRD holds back every
+slice. The rest goes on. When nothing else can start: `HANDBACK parked`,
+listing each checkpoint ID and the issue it is posted on.
+
+The owner answers by re-running the same command without
+`STENSWF_UNATTENDED`; an answer left on the issue is not read. That re-run
+resumes each parked worker first, even on an issue that has pushed, and its
+question goes to the owner in chat. What waits for it still waits.
+
 ## Terminal lines
 
 A skill's `NEXT_STEP` decides the edge it names. `route_edges` prints the

@@ -511,6 +511,15 @@ mkdir -p "$F/.stenswf/_runs/coordinate-20991231T000000Z"
 assert_eq "run_applied: a record that cannot be read fails" "$(fr run_applied coordinate 2>/dev/null; echo "rc=$?")" "rc=1"
 rmdir "$F/.stenswf/_runs/coordinate-20991231T000000Z"
 
+# checkpoint_status: a checkpoint's state, so the route never reads a record.
+RS=$(fr run_start plan); S1=$(fr checkpoint_open "$RS" "first"); S2=$(fr checkpoint_open "$RS" "second")
+fr checkpoint_answer "$S1" "yes" "because" >/dev/null
+assert_eq "checkpoint_status: a pending checkpoint" "$(fr checkpoint_status "$S2")" "pending"
+assert_eq "checkpoint_status: an answered one" "$(fr checkpoint_status "$S1")" "answered"
+assert_eq "checkpoint_status: an ID the record does not hold prints nothing" "$(fr checkpoint_status "$RS/C9"; echo "rc=$?")" "rc=0"
+assert_eq "checkpoint_status: a run with no record fails" "$(fr checkpoint_status "plan-20990101T000000Z/C1" 2>/dev/null; echo "rc=$?")" "rc=1"
+assert_eq "checkpoint_status needs an ID" "$(fr checkpoint_status 2>/dev/null; echo "rc=$?")" "rc=2"
+
 # A checkout path with a space still finds its run.
 SP="$WORK/with space"; mkdir -p "$SP"; git init -q "$SP/repo"
 mkdir -p "$SP/repo/.stenswf/_runs/coordinate-20261201T100000Z"
@@ -525,6 +534,20 @@ ERR=$(fr run_find coordinate 99 2>&1 >/dev/null); RC=$?
 assert_eq "a run whose record cannot be read: run_find fails" "$RC" "1"
 assert_match "and names it" "$ERR" "coordinate-20261206T100000Z"
 rmdir "$F/.stenswf/_runs/coordinate-20261206T100000Z"
+# --- run_restart: one replacement per dead worker's step ------------------------
+# The driver records each replacement in its own run; the budget is the named
+# constant RR_RESTARTS, read from the script.
+D=coordinate-20261202T100000Z
+assert_eq "the restart budget is the named constant RR_RESTARTS, one" \
+  "$(bash -c ". '$SCRIPT' && echo \$RR_RESTARTS")" "1"
+assert_eq "a first death: the replacement is recorded" "$(fr run_restart "$D" ship-20261202T110000Z)" "restart: ship-20261202T110000Z 1/1"
+OUT=$(fr run_restart "$D" ship-20261202T110000Z 2>&1); RC=$?
+assert_eq "a second death at the same step: refused, exit 1" "$RC" "1"
+assert_eq "refused, it names the step and the budget" "$OUT" "exhausted: ship-20261202T110000Z replaced 1 of 1"
+assert_eq "refused, nothing more is recorded" "$(grep -c '^restart: ' "$F/.stenswf/_runs/$D/state.md")" "1"
+assert_eq "another step has its own budget" "$(fr run_restart "$D" plan-20261202T110000Z)" "restart: plan-20261202T110000Z 1/1"
+assert_eq "the recorded restarts leave the run findable" "$(fr run_find coordinate 13)" "coordinate-20261205T100000Z"
+assert_eq "run_restart needs a step" "$(fr run_restart "$D" 2>/dev/null; echo $?)" "2"
 
 # The run listing itself must be read: no _runs yet is a confirmed nothing,
 # a _runs that cannot be listed is an error, not "no match".

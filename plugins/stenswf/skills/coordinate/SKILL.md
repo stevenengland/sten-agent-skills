@@ -66,6 +66,9 @@ worker's brief adds `Run ID: <run>`.
   [owner-questions.md](../../references/owner-questions.md#dialogs-parked-decisions-and-relays),
   worded from the envelope's `Context:` and the checkpoint's recorded
   context. Keep the checkpoint ID to record the answer. You may raise a tier, never lower it.
+  With `STENSWF_UNATTENDED` set when the owner started you, PARK it instead
+  ([decision-escalation](../../references/decision-escalation.md#park--heavy-decision-no-answer-obtainable));
+  as the driver, per [unattended](../../references/coordination-route.md#unattended).
   Before you approve an artifact, check the values it lists as interpreting
   the owner's intent: one that settles a human-tier item goes to the human
   first ([human-tier precedence](../../references/decision-escalation.md#checkpoint-tiers-coordinated-runs)).
@@ -75,10 +78,8 @@ worker's brief adds `Run ID: <run>`.
 - **`NEXT_STEP`** — dispatch that skill next, or stop. Several slices
   shipping into one PRD PR follow
   [A PRD's slices](../../references/coordination-route.md#a-prds-slices).
-- **Dead worker** — read its heartbeat and the harness's agent status before
-  declaring it dead, then dispatch a replacement with the same run ID; caps,
-  replacement and reconciling a parked recovery:
-  [coordination-monitor.md](../../references/coordination-monitor.md).
+- **Overdue or dead worker** —
+  [overdue and dead workers](../../references/coordination-monitor.md#overdue-and-dead-workers).
 
 ## Single git writer
 
@@ -113,8 +114,7 @@ above. The actions and what each terminal line routes to:
    - `DISPATCH <skill> <args>` — brief a worker per [Brief](#brief), with
      its `Environment:` line when one prints, for `plan`, `plan-light` and
      `prd-to-issues` with [`Plan review: required`](#brief), and answer
-     its envelopes per [Envelopes](#envelopes); a human-tier checkpoint goes to
-     the owner in chat, and you wait. First record its route's issues with
+     its envelopes per [Envelopes](#envelopes). First record its route's issues with
      `run_issues "$RUN" $(route_issues <issue>)`, and resume its worker's
      open run ([re-entry](../../references/coordination-recovery.md#re-entry)).
      Write its final output to the envelope file. Record a `DISPATCH plan`
@@ -133,6 +133,13 @@ above. The actions and what each terminal line routes to:
    - `HANDBACK <kind> <url>` — stop routing and hand back. For `merge`, run
      `bash ../../scripts/run-record.sh run_close "$RUN"` first; any other
      kind leaves the run open, so the re-run after the owner acts reuses it.
+
+   Before each wait on a worker or on checks, beat as `driver`, naming what
+   you wait on (the worker's skill, or `checks`):
+
+   ```bash
+   bash ../../scripts/heartbeat.sh <issue> driver "$RUN" coordinate <skill-or-checks>
+   ```
 
 3. Hand back. The first line is
    `HANDBACK <merge|parked|blocked|capped|stopped> <issue-or-pr-url>`: the
