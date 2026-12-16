@@ -126,7 +126,7 @@ T=$(mktemp -d) && git worktree add --quiet --detach "$T" "$HEAD_SHA"
 git worktree remove --force "$T"
 ```
 
-**Thermo and deepening run on a full pass only.** A `full` pass runs the engine sub-file's thermo and deepening subagent passes as written. A `delta` pass skips both and writes `Thermo and deepening: skipped (run on a full pass only).` in their place.
+**Thermo and deepening run on a full pass only.** A `full` pass runs the engine sub-file's thermo and deepening subagent passes as written. A `delta` pass skips both and writes `Thermo and deepening: skipped (run on a full pass only).` in their place: a full pass already judged the PR's structure.
 
 Run the engine sub-file's critique over that delta, with
 `DIFF_RANGE=$BASE_SHA..$HEAD_SHA` set so the engine's diff inputs — its patch and its deepening trigger — read that range

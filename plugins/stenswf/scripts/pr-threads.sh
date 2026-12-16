@@ -847,13 +847,20 @@ $needs" "$sha" >/dev/null || return 1
   fi
 }
 
+# SHAs of the convergence markers on the PR: each comment's last line,
+# exactly as signal_convergence writes it, so a quoted marker never counts.
+#   _convergence_shas <pr>
+_convergence_shas() {
+  local bodies
+  bodies=$(_read_or_fail gh pr view "$1" --json comments \
+    -q '.comments[].body | sub("\\s+$"; "") | split("\n") | last // ""') || return 1
+  printf '%s\n' "$bodies" | sed -n 's/^<!-- stenswf-converged: \([0-9a-f]\{40\}\) -->$/\1/p'
+}
+
 # Does the PR carry the convergence marker for <sha>? The marker rides on
 # both routes (see signal_convergence), so this is the one freshness test.
 #   _converged_on <pr> <sha>
-_converged_on() {
-  gh pr view "$1" --json comments -q '.comments[].body' 2>/dev/null \
-    | grep -qF "$(_converged_marker "$2")"
-}
+_converged_on() { _convergence_shas "$1" 2>/dev/null | grep -qxF "$2"; }
 
 # Has the reviewer said "nothing more to say" ABOUT THE CURRENT HEAD?
 # Prints one of:
@@ -1095,17 +1102,17 @@ pr_merge_base() {
 # is in references/pr-conversation-loop.md § Re-review scope — delta.
 #   review_base <pr> <base-sha> <head-sha> [cached-sha]
 review_base() {
-  local pr="$1" base="$2" head="$3" bodies="" tips="" sha
-  bodies=$(_read_or_fail gh pr view "$pr" --json comments \
-      -q '.comments[].body | sub("\\s+$"; "") | split("\n") | last // ""') \
+  local pr="$1" base="$2" head="$3" shas="" tips="" sha mb
+  mb=$(pr_merge_base "$base" "$head") || return 1
+  shas=$(_convergence_shas "$pr") \
     || echo "review_base: could not read the comments of PR $pr; ignoring its convergence markers" >&2
-  for sha in $(printf '%s\n' "$bodies" | sed -n 's/^<!-- stenswf-converged: \([0-9a-f]\{40\}\) -->$/\1/p') ${4:-}; do
+  for sha in $shas ${4:-}; do
     git merge-base --is-ancestor "$sha" "$head" 2>/dev/null && tips="$tips $sha"
   done
   # shellcheck disable=SC2086 # $tips is a list of SHAs
-  [ -z "$tips" ] || tips=$(git merge-base --independent $tips)
+  tips=$(git merge-base --independent "$mb" $tips)
   case "$tips" in
-    ""|*[!0-9a-f]*) sha=$(pr_merge_base "$base" "$head") || return 1; printf 'full %s\n' "$sha" ;;
+    "$mb"|*[!0-9a-f]*) printf 'full %s\n' "$mb" ;;  # nothing later, or forked tips
     *) printf 'delta %s\n' "$tips" ;;
   esac
 }
