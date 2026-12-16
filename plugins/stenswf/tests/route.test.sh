@@ -505,6 +505,11 @@ mkdir -p .stenswf/_runs/coordinate-20991231T000000Z   # a driver run whose recor
 assert_eq "route_run: a driver run that cannot be read fails, never starts a second run" \
   "$(route_run 502 2>/dev/null; echo "rc=$?")" "rc=1"
 rmdir .stenswf/_runs/coordinate-20991231T000000Z
+BEFORE=$(ls .stenswf/_runs | grep -c '^coordinate-')
+assert_eq "route_run: an issue gh cannot read fails, naming it" "$(route_run 999 2>&1; echo "rc=$?")" \
+  "route: cannot read issue #999 to find its PRD"$'\n'"rc=1"
+driver_entry 999 >/dev/null
+assert_eq "the driver's entry on an issue gh cannot read starts no run" "$(ls .stenswf/_runs | grep -c '^coordinate-')" "$BEFORE"
 
 # --- every brief the driver writes names PRD scope, unless the owner set one -------
 ENV_BLOCK=$(fenced_bash "\`STENSWF_PR_SCOPE\`; this prints the line, or nothing:" "$ROOT/skills/coordinate/SKILL.md")
