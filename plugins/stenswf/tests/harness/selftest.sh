@@ -416,11 +416,15 @@ eq "pr edit applied" "$(gh pr view $PR --json body -q .body)" "$(printf 'Selftes
 
 echo "== route.sh (the driver's routing)"
 . $P/route.sh
-eq "route_next: an unplanned lite slice enters at plan-light" "$(route_next 2)" "DISPATCH plan-light 2"
+eq "route_next: a slice on the PRD's PR routes its PRD: the next slice's planner" "$(route_next 2)" "DISPATCH plan-light 3"
 printf 'BLOCKED: blocked by #2 — re-run /stenswf:plan-light 3 once it is met\n' > "$T/envelope.txt"
-eq "route_next: a blocker of the same PRD is routed first" "$(route_next 3 "$T/envelope.txt")" "DISPATCH plan-light 2"
+eq "route_next: a blocker of the same PRD is routed" "$(route_next 3 "$T/envelope.txt")" "DISPATCH plan-light 3"
 printf 'PR_OPENED %s\nNEXT_STEP: /stenswf:review-loop %s\n' "$PR_URL" "$PR_URL" > "$T/envelope.txt"
-eq "route_next: NEXT_STEP review-loop dispatches the loop pair" "$(route_next 2 "$T/envelope.txt")" "DISPATCH review-loop+apply-loop $PR_URL"
+eq "route_next: the loop pair waits while a slice is left" "$(route_next 2 "$T/envelope.txt")" "DISPATCH plan-light 3"
+SUBS=$(jq -c '.issues["1"].sub_issues' "$S")
+setst '.issues["1"].sub_issues = [2]'
+eq "route_next: NEXT_STEP review-loop after the last slice dispatches the loop pair" "$(route_next 2 "$T/envelope.txt")" "DISPATCH review-loop+apply-loop $PR_URL"
+setst --argjson s "$SUBS" '.issues["1"].sub_issues = $s'
 printf 'LOOP_CONVERGED %s %s\n' "$PR_URL" "$H" > "$T/envelope.txt"
 CK=$(jq -c --arg h "$H" '.checks_by_sha[$h]' "$S")
 setst --arg h "$H" '.checks_by_sha[$h] = [{name: "test", required: true, state: "IN_PROGRESS"}]'
