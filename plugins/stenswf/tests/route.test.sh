@@ -346,6 +346,25 @@ at() { local pos=$1 want=$2 n got; shift 2
 at "nothing planned: the independent slices' planners together, by lite_eligible" \
   "DISPATCH plan-light 301 & plan 302" 300 303 304
 at "nothing planned: a ready slice's own planner" "DISPATCH plan-light 301" 301
+# Slicing's coordinated end, replayed: the PRD's route, as fresh entry gives
+# it, so a slice with no blocker never waits for the one the slicer named.
+SLICED=$(tr -s '[:space:]' ' ' < "$ROOT/skills/prd-to-issues/SKILL.md" | grep -oE '`NEXT_STEP: /stenswf:plan(-light)? <N>`' | tr -d '`')
+assert_eq "prd-to-issues ends naming either planner" "$(wc -l <<<"$SLICED")" "2"
+while IFS= read -r l; do n=302; [[ $l != *plan-light* ]] || n=301
+  assert_eq "slicing's end '${l//<N>/$n}', replayed: as fresh entry on the PRD" \
+    "$(route_next 300 "$(env_file "${l//<N>/$n}")")" "DISPATCH plan-light 301 & plan 302"; done <<<"$SLICED"
+# The driver's first step, run as written: it finds its run or starts one and
+# records the route's issues, so a restart on any of them keeps the run.
+driver_entry() { local b
+  b=$(awk '/^## Driver/ { d = 1 } d && $0 == "   ```bash" { on = 1; next } on && $0 == "   ```" { exit } on { print substr($0, 4) }' \
+    "$ROOT/skills/coordinate/SKILL.md")
+  b=${b//<issue>/$1}; b=${b//..\/..\/scripts\//$ROOT/scripts/}
+  bash -c "$b"$'\n''echo "$RUN"' 2>/dev/null | tail -n1; }
+RUN0=$(driver_entry 300)
+assert_match "the driver's entry on the PRD starts a run" "$RUN0" "coordinate-"
+assert_eq "it records the PRD's whole slice set" \
+  "$(bash "$ROOT/scripts/run-record.sh" run_issues "$RUN0" | paste -sd' ' -)" "300 301 302 303 304"
+assert_eq "a restart on 304, before 301 pushes and before 304 is dispatched: the same run" "$(driver_entry 304)" "$RUN0"
 plan_lite 301
 at "301 planned: its shipper, and 302's planner beside it" "DISPATCH ship-light 301 & plan 302" 300 303
 assert_eq "plan-light's NEXT_STEP is dispatched as it is" \
@@ -383,6 +402,11 @@ mkdir -p .stenswf/_runs/prd-to-issues-20261201T000000Z
 printf '# Run x\n\nphase: step-6\nissue: 300\n' > .stenswf/_runs/prd-to-issues-20261201T000000Z/state.md
 assert_eq "slicing left unfinished (its run is open): slice again, to resume it" "$(route_next 300)" "DISPATCH prd-to-issues 300"
 rm -rf .stenswf/_runs/prd-to-issues-20261201T000000Z
+prd 490; issue 491 "slice — AFK" true 490; set_issue 490 '.sub_issues = [491]'
+mkdir -p .stenswf/_runs/prd-to-issues-20261204T000000Z   # a slicing run whose record is gone
+assert_eq "one slice visible, a slicing run that cannot be read: blocked, nothing planned" "$(route_next 490 2>/dev/null)" \
+  "HANDBACK blocked $U/490 — cannot read the slicing runs of #490"
+rmdir .stenswf/_runs/prd-to-issues-20261204T000000Z
 assert_eq "PR scope set to slice by the owner: a PRD with several slices stops" "$(STENSWF_PR_SCOPE=slice route_next 300)" \
   "HANDBACK stopped $U/300 — #300 has several slices and STENSWF_PR_SCOPE is slice; the driver ships a PRD in one PR"
 assert_eq "PR scope slice: the shipper's loop pair is not held" \
@@ -428,8 +452,27 @@ assert_eq "unattended: the parked slice and its direct and transitive dependents
   "$(unattended 500)" "DISPATCH plan-light 504"
 assert_eq "unattended: entry on the parked slice routes its PRD's other work" "$(unattended 501)" "DISPATCH plan-light 504"
 assert_eq "unattended: entry on a dependent of the parked slice, the same" "$(unattended 503)" "DISPATCH plan-light 504"
-assert_eq "attended: a park holds back nothing; the slice's worker resumes and asks again" \
+assert_eq "unattended: slicing's planner line takes the same route, the park holding back its dependents" \
+  "$(unattended 500 "$(env_file "NEXT_STEP: /stenswf:plan-light 502")")" "DISPATCH plan-light 504"
+assert_eq "attended: the parked slice's worker resumes and asks again; the rest goes on" \
   "$(route_next 500)" "DISPATCH plan-light 501 & plan-light 504"
+# Only 501 has pushed to the PRD's PR, its question still parked: what waits
+# for it still waits, from the PRD and from a slice that waits for it.
+PR5=https://github.com/o/r/pull/530
+pr530() { jq --arg u "$PR5" --argjson c "$1" '.pulls["530"] = {number: 530, url: $u, state: "OPEN", headRefName: "impl/500-x",
+  baseRefName: "master", headRefOid: "5eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  closingIssuesReferences: ($c | map({number: .})), comments: [], checks: []}' "$GH" > "$GH.t" && mv "$GH.t" "$GH"; }
+pr530 '[501, 500]'
+assert_eq "unattended: a parked slice that has pushed still holds back what waits for it" "$(unattended 500)" "DISPATCH plan-light 504"
+assert_eq "unattended: entry on a dependent of a pushed parked slice, the same" "$(unattended 502)" "DISPATCH plan-light 504"
+assert_eq "attended: a pushed parked slice's worker resumes before its shipped work is skipped" \
+  "$(route_next 500)" "DISPATCH plan-light 501 & plan-light 504"
+assert_eq "attended: the same from the pushed parked slice itself" "$(route_next 501)" "DISPATCH plan-light 501 & plan-light 504"
+set_issue 504 '.state = "closed" | .state_reason = "completed"'
+assert_eq "unattended: a pushed parked slice, nothing independent left: parked" "$(unattended 502)" \
+  "HANDBACK parked $U/500 — waiting on the owner: $P501 posted on $U/501"
+set_issue 504 '.state = "open" | .state_reason = null'
+jq 'del(.pulls["530"])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 set_issue 504 '.state = "closed" | .state_reason = "completed"'
 assert_eq "unattended, nothing independent left: parked, each checkpoint ID and where it is posted" \
   "$(unattended 500)" "HANDBACK parked $U/500 — waiting on the owner: $P501 posted on $U/501"
@@ -440,10 +483,7 @@ assert_eq "unattended: a checkpoint the driver has not parked, or whose post fai
   "$(unattended 500)" "HANDBACK parked $U/500 — waiting on the owner: $P501 posted on $U/501"
 # Every slice has pushed to the PRD's PR, 501 with its question still parked:
 # the loop pair waits, also after the last shipper names it.
-PR5=https://github.com/o/r/pull/530
-jq --arg u "$PR5" '.pulls["530"] = {number: 530, url: $u, state: "OPEN", headRefName: "impl/500-x", baseRefName: "master",
-  headRefOid: "5eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", closingIssuesReferences: [{number: 501}, {number: 502}, {number: 503},
-  {number: 504}, {number: 500}], comments: [], checks: []}' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+pr530 '[501, 502, 503, 504, 500]'
 assert_eq "unattended: a parked slice that has pushed holds back the loop pair" "$(unattended 500)" \
   "HANDBACK parked $U/500 — waiting on the owner: $P501 posted on $U/501"
 assert_eq "unattended: the last shipper's review is held while a slice is parked" \
@@ -452,6 +492,15 @@ assert_eq "unattended: the last shipper's review is held while a slice is parked
 jq 'del(.pulls["530"])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 bash "$RR" checkpoint_answer "$P501" "90 days" "Human (via coordinator): owner answered" >/dev/null
 assert_eq "unattended: once the parked checkpoint is answered, its slice goes on" "$(unattended 500)" "DISPATCH plan-light 501"
+# 501 and 502 have pushed, 502's shipper with its question parked: 503 waits.
+pr530 '[501, 502, 500]'; set_issue 504 '.state = "open" | .state_reason = null'; P502=$(park 502 ship-light)
+assert_eq "unattended: a pushed parked intermediate slice holds back the slice that waits for it" \
+  "$(unattended 500)" "DISPATCH plan-light 504"
+assert_eq "attended: the pushed intermediate's shipper resumes, first as the one shipper" \
+  "$(route_next 503)" "DISPATCH ship-light 502 & plan-light 504"
+bash "$RR" checkpoint_answer "$P502" "yes" "Human (via coordinator): owner answered" >/dev/null
+assert_eq "unattended: once answered, the slice that waited goes on" "$(unattended 500)" "DISPATCH plan-light 503 & plan-light 504"
+jq 'del(.pulls["530"])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"; set_issue 504 '.state = "closed" | .state_reason = "completed"'
 set_issue 504 '.state = "open" | .state_reason = null'
 P500=$(park 500 prd-to-issues)
 assert_eq "unattended: a park on the PRD itself blocks every slice" "$(unattended 500)" \
@@ -534,9 +583,21 @@ assert_eq "slice scope, a PRD's one slice with its own open PR: the loop pair on
   "$(STENSWF_PR_SCOPE=slice route_next 482)" "DISPATCH review-loop+apply-loop $P164"
 jq 'del(.pulls["165"])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 
-# The driver records a slice's PRD too, so re-entry on the PRD finds the run.
-assert_eq "route_prd: a slice's PRD" "$(route_prd 108)" "107"
-assert_eq "route_prd: a PRD has none" "$(route_prd 107)" ""
+# A restart on a slice created after the run's last record: its PRD names the run.
+prd 500; RUN5=$(driver_entry 500)
+issue 501 "slice — AFK" true 500; issue 502 "slice — AFK" true 500 "blocked_by: 501"; set_issue 500 '.sub_issues = [501, 502]'
+assert_eq "a restart on a slice the run never recorded: its PRD's run" "$(driver_entry 502)" "$RUN5"
+assert_eq "route_issues: a slice, its PRD and the PRD's slices" "$(route_issues 502 | paste -sd' ' -)" "502 500 501"
+assert_eq "route_issues: an issue gh cannot read is still named" "$(route_issues 999 | paste -sd' ' -)" "999"
+mkdir -p .stenswf/_runs/coordinate-20991231T000000Z   # a driver run whose record is gone
+assert_eq "route_run: a driver run that cannot be read fails, never starts a second run" \
+  "$(route_run 502 2>/dev/null; echo "rc=$?")" "rc=1"
+rmdir .stenswf/_runs/coordinate-20991231T000000Z
+BEFORE=$(ls .stenswf/_runs | grep -c '^coordinate-')
+assert_eq "route_run: an issue gh cannot read fails, naming it" "$(route_run 999 2>&1; echo "rc=$?")" \
+  "route: cannot read issue #999 to find its PRD"$'\n'"rc=1"
+driver_entry 999 >/dev/null
+assert_eq "the driver's entry on an issue gh cannot read starts no run" "$(ls .stenswf/_runs | grep -c '^coordinate-')" "$BEFORE"
 
 # --- every brief the driver writes names PRD scope, unless the owner set one -------
 ENV_BLOCK=$(fenced_bash "\`STENSWF_PR_SCOPE\`; this prints the line, or nothing:" "$ROOT/skills/coordinate/SKILL.md")

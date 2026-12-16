@@ -73,16 +73,10 @@ worker's brief adds `Run ID: <run>`.
   write its output ([agent type](../../references/coordination.md#subagent_request)),
   then answer; write `<name>.failed` for one that errors or returns nothing.
 - **`NEXT_STEP`** — dispatch that skill next, or stop. Several slices
-  shipping into one PRD PR: plan each just in time, once every slice it is
-  blocked by has pushed to that PR, ship one at a time in blocker order, and
-  run one review-loop and apply-loop pair after the last has pushed
-  ([just in time](../../references/coordination-route.md#a-prds-slices)).
-- **Dead worker** — read its heartbeat and the harness's agent status before
-  declaring it dead, then dispatch a replacement with the same run ID; caps,
-  replacement and reconciling a parked recovery:
-  [coordination-monitor.md](../../references/coordination-monitor.md). The
-  driver checks each running worker with `heartbeat_overdue` and replaces a
-  dead one once ([overdue and dead workers](../../references/coordination-monitor.md#overdue-and-dead-workers)).
+  shipping into one PRD PR follow
+  [A PRD's slices](../../references/coordination-route.md#a-prds-slices).
+- **Overdue or dead worker** —
+  [overdue and dead workers](../../references/coordination-monitor.md#overdue-and-dead-workers).
 
 ## Single git writer
 
@@ -101,15 +95,14 @@ is open. Without one, skip this section. You stay the coordinator
 above. The actions and what each terminal line routes to:
 [coordination-route.md](../../references/coordination-route.md).
 
-1. Find your run, or start one, record the issue and route it. A re-run
-   after an interruption reuses the run
+1. Find your run, or start one, record the route's issues and route it
    ([re-entry](../../references/coordination-recovery.md#re-entry)):
 
    ```bash
-   RUN=$(bash ../../scripts/run-record.sh run_find coordinate <issue>) || exit 1
-   [ -n "$RUN" ] || RUN=$(bash ../../scripts/run-record.sh run_start coordinate)
    source ../../scripts/route.sh
-   bash ../../scripts/run-record.sh run_issues "$RUN" <issue> $(route_prd <issue>)
+   RUN=$(route_run <issue>) || exit 1
+   [ -n "$RUN" ] || RUN=$(bash ../../scripts/run-record.sh run_start coordinate)
+   bash ../../scripts/run-record.sh run_issues "$RUN" $(route_issues <issue>)
    route_next <issue>
    ```
 
@@ -122,13 +115,11 @@ above. The actions and what each terminal line routes to:
      the owner in chat, and you wait. With `STENSWF_UNATTENDED` set when the
      owner started you, park it instead and route on
      ([unattended](../../references/coordination-route.md#unattended)).
-     First record its issue and its PRD
-     with `run_issues "$RUN" <issue> $(route_prd <issue>)`, and run
-     `run_find <skill> <issue>`: an open run there is resumed, its ID as the
-     brief's `Run ID:`. When `run_find` fails, hand back `blocked`: a run
-     record it cannot read is never taken for no run. Write its final output
-     to the envelope file. Record a `DISPATCH plan` after
-     `ROUTE_HEAVY` first ([re-route](../../references/coordination-route.md#re-route)).
+     First record its route's issues with
+     `run_issues "$RUN" $(route_issues <issue>)`, and resume its worker's
+     open run ([re-entry](../../references/coordination-recovery.md#re-entry)).
+     Write its final output to the envelope file. Record a `DISPATCH plan`
+     after `ROUTE_HEAVY` first ([re-route](../../references/coordination-route.md#re-route)).
    - `DISPATCH <skill> <args> & <skill> <args>` — steps that can start
      together: dispatch each, and route each envelope as it comes back.
 

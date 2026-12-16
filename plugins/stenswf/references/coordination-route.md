@@ -56,7 +56,8 @@ A PRD's or bug brief's slices are its sub-issues and the slices its manifest
 lists. In PRD scope they ship into its one PR:
 
 - **No slices:** `DISPATCH prd-to-issues <N>`. So too while an open
-  `prd-to-issues` run names it (`run_find`): slicing was interrupted.
+  `prd-to-issues` run names it (`run_find`): slicing was interrupted. A
+  slicing run that cannot be read gives `HANDBACK blocked`.
 - **Planned just in time:** a slice's planner (`plan-light` or `plan`, by
   its `lite_eligible`) starts once every slice it is blocked by has pushed,
   so it reads the code it ships onto. Slices with no blocker relation plan
@@ -90,11 +91,13 @@ bash ../../scripts/run-record.sh run_effect "$RUN" issue_comment "park-<checkpoi
 The worker's pending anchor is step 2; its run stays open for the answer.
 Then route that issue again, with no envelope. While the checkpoint is
 pending, its issue and every slice blocked by it, directly or transitively,
-wait; a park on the PRD holds back every slice. The rest goes on. When
-nothing else can start: `HANDBACK parked`, listing each checkpoint ID and
-the issue it is posted on. Without `STENSWF_UNATTENDED` a park holds back
-nothing: the re-run resumes each parked worker, and its question goes to
-the owner in chat.
+wait, whether or not they have pushed; a park on the PRD holds back every
+slice. The rest goes on. When nothing else can start: `HANDBACK parked`,
+listing each checkpoint ID and the issue it is posted on.
+
+Without `STENSWF_UNATTENDED`, the re-run resumes each parked worker first,
+even on an issue that has pushed, and its question goes to the owner in
+chat. What waits for it still waits.
 
 ## Terminal lines
 
@@ -103,7 +106,7 @@ edge table; a test fails when it contradicts a skill's `NEXT_STEP` line.
 
 | Terminal line | Action |
 |---|---|
-| `NEXT_STEP` naming `<skill> <args>` | `DISPATCH <skill> <args>`; `review-loop` dispatches the pair, held in PRD scope while a slice of the PRD has not pushed: [its slices](#a-prds-slices) instead |
+| `NEXT_STEP` naming `<skill> <args>` | `DISPATCH <skill> <args>`. A planner (`plan`, `plan-light`) of a slice with a PRD, as slicing ends: [its PRD's slices](#a-prds-slices), as at entry. `review-loop` dispatches the pair, held in PRD scope while a slice of the PRD has not pushed: [its slices](#a-prds-slices) instead |
 | `LOOP_CONVERGED <pr-url> <sha>` | The [checks](#checks) at `<sha>` decide |
 | `LOOP_CAPPED <pr-url> <sha>` | `HANDBACK capped <pr-url>` |
 | `CI_BLOCKER <pr-url>` | `HANDBACK blocked <pr-url>` |

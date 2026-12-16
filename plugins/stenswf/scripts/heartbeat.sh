@@ -8,10 +8,11 @@
 # `<iso8601-utc> <run> <skill> <phase> <pid|->`. Writes nothing when <run> is
 # empty or `-`: only coordinated runs beat.
 #
-#   heartbeat_overdue <issue> <cap-min>
+#   heartbeat_overdue <issue> <role> <run> <cap-min>
 #
-# Prints `<role> <phase> <age-min>` for each beat on <issue> older than
-# <cap-min> minutes, and nothing otherwise (coordination-monitor.md).
+# Prints `<phase> <age-min>` when <role>'s beat on <issue> names <run> and is
+# older than <cap-min> minutes, and nothing otherwise: another role's beat, or
+# an earlier run's, never counts (coordination-monitor.md).
 
 HB_HOME=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
@@ -25,16 +26,13 @@ heartbeat() {
 }
 
 heartbeat_overdue() {
-  [ $# -eq 2 ] || { echo "usage: heartbeat_overdue <issue> <cap-min>" >&2; return 1; }
-  local dir f ts phase t now
-  dir=$( . "$HB_HOME/repo-root.sh" && printf '%s\n' "$STENSWF_TOP/.stenswf/$1/heartbeat") || return 1
-  now=$(date -u +%s)
-  for f in "$dir"/*; do
-    [ -f "$f" ] || continue
-    read -r ts _ _ phase _ < "$f" || continue
-    t=$(date -u -d "$ts" +%s 2>/dev/null || date -u -j -f '%Y-%m-%dT%H:%M:%SZ' "$ts" +%s 2>/dev/null) || continue
-    [ $(( (now - t) / 60 )) -le "$2" ] || printf '%s %s %s\n' "${f##*/}" "$phase" "$(( (now - t) / 60 ))"
-  done
+  [ $# -eq 4 ] || { echo "usage: heartbeat_overdue <issue> <role> <run> <cap-min>" >&2; return 1; }
+  local f ts run phase t age
+  f=$( . "$HB_HOME/repo-root.sh" && printf '%s\n' "$STENSWF_TOP/.stenswf/$1/heartbeat/$2") || return 1
+  [ -f "$f" ] && read -r ts run _ phase _ < "$f" && [ "$run" = "$3" ] || return 0
+  t=$(date -u -d "$ts" +%s 2>/dev/null || date -u -j -f '%Y-%m-%dT%H:%M:%SZ' "$ts" +%s 2>/dev/null) || return 0
+  age=$(( ($(date -u +%s) - t) / 60 ))
+  [ "$age" -le "$4" ] || printf '%s %s\n' "$phase" "$age"
 }
 
 [ "${BASH_SOURCE[0]}" != "$0" ] || case ${1:-} in

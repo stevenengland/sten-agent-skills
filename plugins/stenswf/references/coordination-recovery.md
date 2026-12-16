@@ -26,12 +26,17 @@ directory from `run_dispatch <run>` and the read SHA from the run record.
 ## Re-entry
 
 A driver run (`/stenswf:coordinate <issue>`) interrupted half-way resumes
-with the same command. `run_find coordinate <issue>` prints the newest open
-`coordinate` run that names the issue, and the driver reuses it. The run names
-each issue the driver dispatched a worker for, with a slice's PRD
-(`run_issues`), so a re-run on any of them finds it. Before each dispatch, `run_find <skill> <issue>` finds a
-worker's open run, and the driver resumes it as above, its ID as the brief's
-`Run ID:`. Where the route stands is worked out again
+with the same command. `route_run <issue>` ([scripts/route.sh](../scripts/route.sh))
+prints the newest open `coordinate` run that names the issue or its PRD, and
+the driver reuses it. The driver records, with `run_issues`, each issue it
+enters or dispatches, its PRD and the PRD's slices (`route_issues`), so a
+restart on any of them, or on a slice created since, finds the run.
+
+Before each dispatch, `run_find <skill> <issue>` finds the worker's open run,
+and the driver resumes it as above, its ID as the brief's `Run ID:`. A run
+record or an issue that cannot be read is never taken for no run: the lookup
+fails, and the driver stops at entry or hands back `blocked` at a dispatch. Where the
+route stands is worked out again
 ([coordination-route.md](coordination-route.md)), never read from the run.
 
 ## Replay policy

@@ -728,20 +728,16 @@ demand; tiers:
 [decision-escalation](references/decision-escalation.md#checkpoint-tiers-coordinated-runs);
 rationale: [decision record](../../docs/stenswf/decisions/2026-12-13-coordinated-runs.md).
 
-With an issue argument, `/stenswf:coordinate N` drives the issue, attended:
-the owner is at hand for human-tier questions. N may be a raw request, a
-PRD, a bug brief, a slice at any step, or an issue whose PRD's PR is open;
-the same command after an interruption resumes the run. It dispatches each
-step [scripts/route.sh](scripts/route.sh) names, ships a PRD's slices into
-one PR, answers the workers, waits for the checks on the converged head and
-hands back a PR ready to merge. It never merges. Started with
-`STENSWF_UNATTENDED`, it parks the owner's questions on their issues and goes
-on ([unattended](references/coordination-route.md#unattended)). For one
-slice, start `/stenswf:coordinate <slice>` with `STENSWF_UNATTENDED=1` and
-`STENSWF_PR_SCOPE=slice`. Otherwise the driver defaults to PRD scope
+With an issue argument, `/stenswf:coordinate N` drives N, attended, to a PR
+ready to merge; it never merges. N may be a raw request, a PRD, a bug brief
+or a slice at any step: a PRD's slices ship into one PR. After an
+interruption, the same command on any issue of the run resumes it. Started
+with `STENSWF_UNATTENDED`, it parks the owner's questions on their issues
+and goes on ([unattended](references/coordination-route.md#unattended)). For
+one slice, start `/stenswf:coordinate <slice>` with `STENSWF_UNATTENDED=1`
+and `STENSWF_PR_SCOPE=slice`. Otherwise the driver defaults to PRD scope
 ([Brief](skills/coordinate/SKILL.md#brief)) and can ship sibling slices
-before review. A wayfinder issue, a slice with both a lite and a heavy plan,
-or any other unknown shape stops with a reason. Rules:
+before review. Rules:
 [references/coordination-route.md](references/coordination-route.md);
 rationale: [decision record](../../docs/stenswf/decisions/2026-12-16-coordinate-driver.md).
 
