@@ -120,6 +120,20 @@ anyone, so the implementer reads it as evidence and never runs it. A
 citation proof replaces the last three lines with `Proof: <citations>`. The
 fingerprint covers the finding text only, never the proof.
 
+A pass posts all of its new threads together, as **one review submitted
+with event `COMMENT`**; a pass with no new finding posts no review. A
+thread created on its own would join the poster's *pending* review, a
+draft no other account sees: with a separate reviewer identity the
+implementer would never see the finding (#43). One review is also atomic,
+so an interrupted pass leaves no draft behind, and GitHub rejects the
+whole review when it cannot place one thread. There is no separate submit
+step, so the loop never publishes a draft it did not write.
+
+A draft can still exist, left by an older version or by hand. The thread
+query reads each comment's review state, and every thread read fails with
+`PENDING_REVIEW` while one is there, so a draft never counts for dedup,
+clearing or convergence. Submitting or discarding it is the owner's call.
+
 The implementer may append a reply and (when it acts as sole writer)
 resolve the thread, or leave it open with a disposition marker. Three
 markers can follow in replies, and **the latest one decides** the thread's
@@ -340,8 +354,10 @@ The `gh` CLI is the seam (swap it for `glab`/`gitea` adapters).
 The snippets below are what `pr-threads.sh` wraps.
 
 **List threads** — `list_threads <pr>` (all), `list_open_threads <pr>`
-(unresolved only), `list_fingerprints <pr>` (the dedup set) all read the
-same query:
+(unresolved only), `list_unmarked_threads <pr>` (disposition `none`),
+`list_left_open_threads <pr>` (disposition `left-open`, with a
+fingerprint) and `list_fingerprints <pr>` (the dedup set) all read the
+same query. Callers use these filters instead of indexing the TSV columns.
 
 ```graphql
 query($owner:String!,$name:String!,$pr:Int!,$cursor:String){
@@ -426,18 +442,24 @@ mode on each child the PR closes, `slice` runs slice mode.
 fails when they differ. The implementer calls it before any write, so a
 mis-targeted session stops there instead of committing to another branch.
 
-**Add a fingerprinted thread** — `add_thread <pr> <path> <line> <fp> <body>`:
+**Post a pass's findings** — `queue_finding <queue> <path> <line> <fp> <body>`
+appends one finding to a JSON-lines file, with the
+`<!-- stenswf-fp: <hash> -->` marker appended to `$body`.
+`post_findings <pr> <queue>` then posts the whole queue, each fingerprint
+once, as one review ([thread schema](#thread-schema)) and prints the posted
+fingerprints. An empty queue posts nothing; a missing one is an error. It
+fails unless the review comes back `COMMENTED` with every thread and each
+fingerprint reads back from the PR:
 
 ```graphql
-mutation($prId:ID!,$body:String!,$path:String!,$line:Int!){
-  addPullRequestReviewThread(input:{
-    pullRequestId:$prId, body:$body, path:$path, line:$line, subjectType:LINE
-  }){ thread{ id } }
+mutation($prId:ID!,$event:PullRequestReviewEvent!,$body:String!,
+         $threads:[DraftPullRequestReviewThread!]!){
+  addPullRequestReview(input:{
+    pullRequestId:$prId, event:$event, body:$body, threads:$threads
+  }){ pullRequestReview{ id state comments(first:1){ totalCount } } }
 }
+# variables: event COMMENT, threads [{path, line, side: RIGHT, body}]
 ```
-
-The `<!-- stenswf-fp: <hash> -->` marker is appended to `$body` before
-the mutation runs.
 
 **Signal / read convergence** — `signal_convergence [--no-approve] <pr> [body] [reviewed-sha]` and
 `read_convergence <pr>` (`approved` | `converged` | `pending`, gated on
@@ -477,9 +499,14 @@ marker when a dispute is taken into a deliberation:
 mutation($threadId:ID!,$body:String!){
   addPullRequestReviewThreadReply(input:{
     pullRequestReviewThreadId:$threadId, body:$body
-  }){ comment{ id } }
+  }){ comment{ id pullRequestReview{ state } } }
 }
 ```
+
+Without a review id the reply should post at once. The schema describes
+that id as the pending review the reply belongs to, so a reply may land in
+an existing draft of this account instead; this is not yet observed live.
+`add_reply` fails when the reply comes back `PENDING`.
 
 **Resolve a thread** — `resolve_thread <thread-id>` (after the pass's
 fixes are committed and pushed **once**; the fixed threads are then

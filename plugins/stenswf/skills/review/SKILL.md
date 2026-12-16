@@ -101,7 +101,7 @@ if { [ "$TYPE" = "PRD" ] || [ "$TYPE" = "bug-brief" ]; } \
    && [ ! -f ".stenswf/$ARGUMENTS/manifest.json" ]; then
   mkdir -p ".stenswf/$ARGUMENTS"
   cp "/tmp/slice-$ARGUMENTS.md" ".stenswf/$ARGUMENTS/concept.md"
-  CONCEPT_SHA=$(sha256sum ".stenswf/$ARGUMENTS/concept.md" | awk '{print $1}')
+  CONCEPT_SHA=$(sha256sum ".stenswf/$ARGUMENTS/concept.md" | cut -d' ' -f1)
   CLAUDE_SHA=$(git log -1 --format=%H -- CLAUDE.md AGENTS.md 2>/dev/null | head -1)
   PRD_BASE=$(get_fm prd_base_sha "/tmp/slice-$ARGUMENTS.md")
   [ -n "$PRD_BASE" ] || { echo "#$ARGUMENTS missing prd_base_sha in front-matter" >&2; exit 1; }

@@ -45,6 +45,10 @@ trap 'rm -rf "$WORK"' EXIT
 # ---------------------------------------------------------------------------
 
 ATT='hitl_resolved: 2026-08-15 — 1 judgment call resolved via hitl-escape-hatch\n'
+# The attestation the references prescribe and the hatch writes: pinned to
+# them exactly below, and run through the gate once, filled in, in the table.
+TPL='<YYYY-MM-DD> — <n> judgment call(s) resolved via hitl-escape-hatch'
+DOC_ATT="hitl_resolved: $(printf '%s' "$TPL" | sed 's/<YYYY-MM-DD>/2026-08-15/; s/<n>/1/')\n"
 RES='\n## Resolved judgment calls\n\n- **A** → x. Anchor: D1.\n'
 OPEN='\n## Open judgment calls\n\n- **C** — still pending\n'
 
@@ -69,6 +73,9 @@ an en-dash HITL slice still reads open|slice – HITL|||open
 a double-hyphen HITL slice still reads open|slice -- HITL|||open
 hitl-cat3 on a HITL slice is legitimate|slice — HITL|disqualifier: hitl-cat3\n||open
 a full valid attestation clears|slice — HITL|${ATT}|${RES}|cleared
+the documented attestation clears|slice — HITL|${DOC_ATT}|${RES}|cleared
+the documented call(s) spelling clears|slice — HITL|hitl_resolved: 2026-08-15 — 1 judgment call(s) resolved via hitl-escape-hatch\n|${RES}|cleared
+a half-parenthesised noun is rejected|slice — HITL|hitl_resolved: 2026-08-15 — 1 judgment call(s resolved via hitl-escape-hatch\n|${RES}|INVALID
 an attestation with no decisions is rejected|slice — HITL|${ATT}||INVALID
 decisions with no attestation are rejected|slice — HITL||${RES}|INVALID
 a boilerplate-only resolved section is rejected|slice — HITL|${ATT}|\n## Resolved judgment calls\n\n<!-- comment -->\n|INVALID
@@ -79,6 +86,16 @@ wrong wording with a matching count is rejected|slice — HITL|hitl_resolved: 20
 a wrong-format date is rejected|slice — HITL|hitl_resolved: 15-08-2026 — 1 judgment call resolved via hitl-escape-hatch\n|${RES}|INVALID
 open and resolved together are rejected|slice — HITL|${ATT}|${RES}${OPEN}|INVALID
 TABLE
+
+# The references state the template verbatim: the hatch's instruction as the
+# whole `hitl_resolved:` line, the other two as a complete backtick-delimited
+# value. A changed character on either side fails here.
+sed 's/^[[:space:]]*//' "$ROOT/$REF" | grep -qxF "hitl_resolved: $TPL" \
+  && ok "$REF has the hatch write the pinned attestation line" \
+  || fail "$REF has the hatch write the pinned attestation line"
+for doc in references/extractors.md references/front-matter-schema.md; do
+  assert_match "$doc states the pinned attestation" "$(cat "$ROOT/$doc")" "\`$TPL\`"
+done
 
 # The real fixtures must agree with the table.
 assert_eq "the resolved fixture reads cleared" \

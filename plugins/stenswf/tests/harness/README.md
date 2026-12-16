@@ -93,7 +93,7 @@ while one is there.
 `pulls/n/reviews`, `pulls/n/comments`, `commits/<sha>/check-runs|status|statuses`),
 and `api graphql` for exactly the review-thread calls `scripts/pr-threads.sh`
 makes. Flags: `--json`, `-q/--jq`, `--body/--body-file` (`-` = stdin),
-`-f/-F` (`@file`, typed), `-X/--method`, `--paginate`, `-R/--repo` (this repo
+`-f/-F` (`@file`, typed), `--input` (GraphQL only), `-X/--method`, `--paginate`, `-R/--repo` (this repo
 only). [GAP-CHECK.md](GAP-CHECK.md) maps each skill call to this surface.
 
 Refused with exit 2, logged:

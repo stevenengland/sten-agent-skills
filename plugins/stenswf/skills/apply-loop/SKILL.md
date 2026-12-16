@@ -116,14 +116,12 @@ It refuses rather than rebases when the branch has diverged — that is a
 merge decision, and it belongs to the user, not to a sync step on its way
 into an edit.
 
-`list_open_threads $PR` yields every open thread as
-`<node-id>\t<isResolved>\t<author>\t<disposition>\t<fingerprint>\t<body>`.
-**Skip any row whose `disposition` is not `none`** — it is already
-handled, and the PR says so, so a restarted harness never double-replies
-even with `$STATE` deleted:
+Process only open threads with disposition `none`. The PR records prior
+replies, so restarting without `$STATE` won't repeat them. Escalate disputes
+below.
 
 ```bash
-list_open_threads "$PR" | awk -F'\t' '$4=="none"'
+list_unmarked_threads "$PR"
 ```
 
 For each remaining thread — **regardless of author** (the paired reviewer
