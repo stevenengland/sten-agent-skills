@@ -437,6 +437,12 @@ prd 480; issue 481 "slice — AFK" true 480; set_issue 480 '.sub_issues = [481]'
 mkrun plan-light-20261202T000000Z step-5 481
 assert_eq "in a PRD's route too: the unfinished planner, not the shipper" "$(route_next 480)" "DISPATCH plan-light 481"
 rm -rf .stenswf/_runs/plan-light-2026120[12]T000000Z .stenswf/_runs/plan-20261201T000000Z
+mkdir -p .stenswf/_runs/plan-light-20261203T000000Z   # a planner run whose record is gone
+assert_eq "a planner run that cannot be read: blocked, never shipped" "$(route_next 162 2>/dev/null)" \
+  "HANDBACK blocked $U/162 — cannot read the planner runs of #162"
+assert_eq "the same in a PRD's route" "$(route_next 480 2>/dev/null)" \
+  "HANDBACK blocked $U/481 — cannot read the planner runs of #481"
+rmdir .stenswf/_runs/plan-light-20261203T000000Z
 
 # A failed read never lets review start early: the hold cannot be checked.
 assert_eq "NEXT_STEP review-loop from an issue gh cannot read: blocked, not the pair" \
