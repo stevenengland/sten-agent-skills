@@ -61,7 +61,7 @@ Contains three coordinated workflows plus always-on craft skills.
 | PRD capstone | `/stenswf:review P` (PRD) | — | `/stenswf:apply P` (PRD) | post-delivery cleanup PR |
 | Coordinated run | `/stenswf:coordinate` | another session dispatches the skills above by SKILL.md path | — | a coordinator drives the workers |
 | Driven issue | `/stenswf:coordinate N` | triage, slicing and each slice's planner, routed | each slice's shipper into one PR per PRD, then the review loops | any issue on the route, attended; a re-run resumes |
-| Unattended slice | `/stenswf:coordinate <slice>`, started with `STENSWF_UNATTENDED` | the slice's planner, routed | its shipper, then the review loops | walk away; the owner's questions are parked on the issue |
+| Unattended slice | `/stenswf:coordinate <slice>`, started with `STENSWF_UNATTENDED=1` and `STENSWF_PR_SCOPE=slice` ([why](#coordinated-runs)) | the slice's planner, routed | its shipper, then the review loops | walk away; the owner's questions are parked on the issue |
 
 ---
 
@@ -736,10 +736,12 @@ step [scripts/route.sh](scripts/route.sh) names, ships a PRD's slices into
 one PR, answers the workers, waits for the checks on the converged head and
 hands back a PR ready to merge. It never merges. Started with
 `STENSWF_UNATTENDED`, it parks the owner's questions on their issues and goes
-on ([unattended](references/coordination-route.md#unattended)); on a slice,
-this is the unattended entry. A wayfinder issue, a slice
-with both a lite and a heavy plan, or any other unknown shape stops with a
-reason. Rules:
+on ([unattended](references/coordination-route.md#unattended)). For one
+slice, start `/stenswf:coordinate <slice>` with `STENSWF_UNATTENDED=1` and
+`STENSWF_PR_SCOPE=slice`. Otherwise the driver defaults to PRD scope
+([Brief](skills/coordinate/SKILL.md#brief)) and can ship sibling slices
+before review. A wayfinder issue, a slice with both a lite and a heavy plan,
+or any other unknown shape stops with a reason. Rules:
 [references/coordination-route.md](references/coordination-route.md);
 rationale: [decision record](../../docs/stenswf/decisions/2026-12-16-coordinate-driver.md).
 
@@ -763,6 +765,8 @@ Read them with `stenswf_config <key>` from [scripts/config.sh](scripts/config.sh
 | `tiers` | `role=class/effort` entries ([Overrides](references/subagent-tiers.md#overrides)) | unset (starting points) | `STENSWF_TIERS` |
 | `batchSize` | a positive whole number: the most tasks one coordinated `ship` worker works ([batches](skills/ship/dispatch.md#batches)) | `10` | `STENSWF_BATCH_SIZE` |
 
+The table describes the repo settings. The driver sets its own PR scope
+unless `STENSWF_PR_SCOPE` is set ([Brief](skills/coordinate/SKILL.md#brief)).
 The publishing and `idLabels` keys apply in
 [scripts/publish-decisions.sh](scripts/publish-decisions.sh).
 `ciMode=final-only` leaves CI to `apply-loop`'s final watch of the converged

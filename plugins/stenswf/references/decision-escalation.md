@@ -164,9 +164,10 @@ environment, not parsed out of the arguments.
 
 - **Direct top-level invocation**, env var unset → available.
 - **`STENSWF_UNATTENDED` set** → unavailable.
-- **`/stenswf:coordinate <slice>`, started with `STENSWF_UNATTENDED`,** is the
-  unattended entry for one slice. Its workers stay coordinated, and the driver
-  parks for them ([unattended](coordination-route.md#unattended)).
+- **`/stenswf:coordinate <slice>`, started with `STENSWF_UNATTENDED=1` and
+  `STENSWF_PR_SCOPE=slice`,** is the unattended entry starting from a slice
+  ([why](../README.md#coordinated-runs)). Its workers stay coordinated, and
+  the driver parks for them ([unattended](coordination-route.md#unattended)).
 
 The harness cannot detect whether a human walked away from an *available* run; a
 heavy ASK in that case blocks until answered (Ctrl-C to park manually). Setting

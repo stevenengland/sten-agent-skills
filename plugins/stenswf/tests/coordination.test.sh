@@ -286,11 +286,14 @@ has "driver decision record" "$(read_file "$DADR")" "## Decision" "derived" "NEX
 # so that this file does not name the skill either.
 assert_eq "no file under plugins/stenswf names the removed runner" \
   "$(grep -rlE 'slice[-]e2e' "$ROOT"; find "$ROOT" -name '*slice[-]e2e*')" ""
+# One slice needs slice scope: the driver defaults to PRD scope and would ship
+# sibling slices before review. The checks pin the command and the settings.
+UNATTENDED_SLICE=("\`/stenswf:coordinate <slice>\`" "STENSWF_UNATTENDED" "STENSWF_PR_SCOPE=slice")
 has "availability names the driver as the unattended entry" \
-  "$(between '^## Availability' "$ROOT/references/decision-escalation.md" '^### ')" \
-  "\`/stenswf:coordinate <slice>\`, started with \`STENSWF_UNATTENDED\`,"
-assert_match "the README's track table has the unattended driver row" \
-  "$(grep -E '^[|].*`/stenswf:coordinate <slice>`.*`STENSWF_UNATTENDED`' "$ROOT/README.md")" "|"
+  "$(between '^## Availability' "$ROOT/references/decision-escalation.md" '^### ')" "${UNATTENDED_SLICE[@]}"
+has "the README's unattended slice row" "$(grep -E '^[|] Unattended slice [|]' "$ROOT/README.md")" "${UNATTENDED_SLICE[@]}"
+has "the README's coordinated runs section scopes one slice" \
+  "$(between '^## Coordinated runs' "$ROOT/README.md" '^## ')" "${UNATTENDED_SLICE[@]}" "sibling slices"
 
 # --- ship's batches (#111): the envelope, and ship-light unchanged (AC5) ------
 has "NEXT_STEP section" "$(between '^## NEXT_STEP' "$COORD" '^## ')" "\`BATCH_DONE\`"
