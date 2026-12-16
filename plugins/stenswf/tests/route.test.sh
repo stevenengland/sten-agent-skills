@@ -176,6 +176,14 @@ assert_eq "PR_OPENED, then NEXT_STEP review-loop: the review-loop / apply-loop p
   "$(route_next 108 "$(env_file "PR_OPENED $PR" "NEXT_STEP: /stenswf:review-loop $PR")")" \
   "DISPATCH review-loop+apply-loop $PR"
 
+# --- BATCH_DONE: ship's own NEXT_STEP, dispatched as it is (#111) ---------------
+BD="$WORK/batch-envelope.txt"; printf 'BATCH_DONE T30\nNEXT_STEP: /stenswf:ship 108\n' > "$BD"
+assert_eq "BATCH_DONE: the next ship worker" "$(route_next 108 "$BD")" "DISPATCH ship 108"
+# Under `bash -e`, as a driver may run it, route_next still prints its one line.
+under_e() { bash -ec 'source "$1/scripts/route.sh"; route_next "$2" "$3"' _ "$ROOT" "$@" 2>/dev/null; }
+assert_eq "under bash -e, a missing envelope still stops with the reason" "$(under_e 108 "$WORK/nope.txt")" \
+  "HANDBACK stopped $U/108 — no route for the terminal line: (none)"
+
 # --- the loop pair's outcome, and the checks on the converged head ----------------
 # Watch mode (the default) unless a test sets STENSWF_CI_MODE.
 unset STENSWF_CI_MODE
@@ -346,6 +354,9 @@ openpr 301; plan_heavy 302
 at "301 pushed: one shipper (302), and 303's planner, now unblocked" "DISPATCH ship 302 & plan-light 303" 300 301 304
 assert_eq "301's shipper names the loop pair: held while slices are left, the next steps instead" \
   "$(route_next 301 "$(env_file "PR_OPENED $PR3" "NEXT_STEP: /stenswf:review-loop $PR3")")" "DISPATCH ship 302 & plan-light 303"
+assert_eq "a ship batch of a PRD slice ends BATCH_DONE: the next ship worker on that slice, not a new step" \
+  "$(route_next 302 "$(env_file "BATCH_DONE T5" "NEXT_STEP: /stenswf:ship 302")")" "DISPATCH ship 302"
+assert_eq "under bash -e, a PRD's entry prints the same line" "$(under_e 300 "")" "DISPATCH ship 302 & plan-light 303"
 openpr 301 302; plan_lite 303
 at "302 pushed, 303 planned: one shipper at a time" "DISPATCH ship-light 303" 300 302
 openpr 301 302 303

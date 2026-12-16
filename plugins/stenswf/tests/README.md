@@ -33,7 +33,7 @@ Dev-only. Not packaged for end users.
 - [`heartbeat.test.sh`](heartbeat.test.sh) — the per-role heartbeat line.
 - [`repo-root.test.sh`](repo-root.test.sh) — scripts called from anywhere in the repo, or outside git.
 - [`plan-self-review.test.sh`](plan-self-review.test.sh) — plan's self-review validator: every AC on exactly one task, `Done when: (ACn)` IDs match the manifest, duplicates included, and a final docs task with an unnumbered `Done when`.
-- [`dispatch.test.sh`](dispatch.test.sh) — dispatch directories, the wait-all check, and `dispatch_output`: a failed, timed-out, empty or unpublished item gives no result; a `No changes.` review is usable.
+- [`dispatch.test.sh`](dispatch.test.sh) — dispatch directories, the wait-all check, and `dispatch_output`: a failed, timed-out, empty or unpublished item gives no result; a `No changes.` review is usable; plus `ship`'s batches, worker to router to worker, each block in a fresh shell.
 - [`delivery.test.sh`](delivery.test.sh) — shipping scripts: the branch slug, the archive sweep, and the clean-tree gate (`scripts/clean-tree-gate.sh`: a dirty start refused, and the run's changes saved as binary patches that re-apply, restored and named, created files moved and named — `git mv`, an index-only change, a staged new file, a binary rewrite, a deletion, a created directory, a path with a space, a concurrent edit, a file the run untracked and replaced, a directory where a tracked file was and a file where a tracked directory was, each recoverable from the save folder; ignored content in a tracked path's place, a held index lock and a moved `HEAD` fail), plus wiring: the checkpoint commits before the gate, checks run read-only first, and earlier steps, older Phase 3 checklists included, run only the affected tests.
 - [`log-issue.test.sh`](log-issue.test.sh) — the feedback boundary ping counts only its own session's entries; the run-wide trace is recorded and selects one run's entries; the driver's logging block and merge friction report, replayed; "Who must log" names every skill that logs.
 - [`skill-arguments.test.sh`](skill-arguments.test.sh) — no SKILL.md in the repo holds `$<digit>` or `${<digit>`, which the skill loader replaces with arguments (#30).
@@ -42,7 +42,7 @@ Dev-only. Not packaged for end users.
   plan review: gated on the driver's `Plan review: required` brief line, run
   before each planner's handoff, a failure ending `BLOCKED: plan review
   failed`, owner questions before any edit, and a changed slice set re-quizzed.
-- [`route.test.sh`](route.test.sh) — the driver's routing (`scripts/route.sh`) on real git with a fake `gh`, from any entry point and on re-entry, plus replays of real worker output to the hand-back.
+- [`route.test.sh`](route.test.sh) — the driver's routing (`scripts/route.sh`) on real git with a fake `gh`, from any entry point and on re-entry, plus replays of real worker output to the hand-back, every terminal line also under `bash -e`.
 - Read-only skills under a coordinator — checked by [`scenarios/coordinated-runs.md`](scenarios/coordinated-runs.md), not a shell test.
 - Full PRD dry runs through every workflow skill, attended and coordinated (#86) — recorded in [`scenarios/full-prd-runs.md`](scenarios/full-prd-runs.md), with the evidence in [`scenarios/full-prd-runs/`](scenarios/full-prd-runs/).
 - [`deliberation.test.sh`](deliberation.test.sh) — behavior tests for the peer

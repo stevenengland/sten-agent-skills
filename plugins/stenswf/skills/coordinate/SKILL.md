@@ -92,7 +92,10 @@ worker's brief adds `Run ID: <run>`.
 
 A run has exactly one git writer: one worker at a time branches, commits or
 pushes. Read-only workers run in parallel; you write no git state while a
-writer runs.
+writer runs. Before you start a writer, confirm the previous one has ended, by
+its agent status ([reading a heartbeat](../../references/coordination-monitor.md#reading-a-heartbeat)):
+where the harness can deliver a worker's output before it ends, wait on that
+worker's handle.
 
 ## Friction
 
@@ -142,9 +145,8 @@ above. The actions and what each terminal line routes to:
 
      For any `DISPATCH`, skip a step whose issue already has a worker
      running; its envelope comes back to you. A shipper (`ship`, `ship-light`)
-     waits while another git writer runs
-     ([Single git writer](#single-git-writer)): drop it, and the route gives
-     it again once that writer ends.
+     that [Single git writer](#single-git-writer) does not let start yet is
+     dropped: the route gives it again once the running writer ends.
    - `DISPATCH review-loop+apply-loop <pr-url>` — dispatch both loops; write
      `apply-loop`'s final output, then `review-loop`'s, to the envelope file.
    - `WAIT checks <pr-url>` — run `gh pr checks <pr-url> --watch`, then route
