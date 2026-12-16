@@ -17,8 +17,13 @@ date -u +%FT%TZ   # keep the printed value as FB_SINCE
 ```bash
 export STENSWF_SKILL=<skill-name>
 export STENSWF_ISSUE=$ARGUMENTS
+export STENSWF_TRACE=<the brief's Trace: value>   # only when the brief has one
 bash ../../scripts/log-issue.sh <category> "<summary>" [evidence]
 ```
+
+A coordinated brief's `Trace:` names the driver's run, so the driver's
+merge hand-back reports your entries with its own
+([friction report](coordination-route.md#friction-report)).
 
 Categories: `contract_violation`, `ambiguous_instruction`,
 `missing_artifact`, `tool_failure`, `user_override`.

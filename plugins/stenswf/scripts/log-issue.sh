@@ -5,15 +5,21 @@
 # Usage:
 #   log-issue.sh <category> <summary> [evidence]
 #   log-issue.sh --ping <since>
+#   log-issue.sh --trace <id>
 #
 # --ping prints the boundary ping of references/feedback-session.md: the
 # entries of this skill and issue logged at or after <since> (UTC,
 # %Y-%m-%dT%H:%M:%SZ), in any day log; nothing when there are none.
 #
+# --trace prints the entries logged under that trace, as they are, from every
+# day log in order: one coordinated run's friction, issue number or not.
+#
 # Env (optional, set by the caller):
 #   STENSWF_SKILL        — current skill name (e.g. ship-light). Default: "unknown".
 #   STENSWF_PHASE        — current phase (e.g. preflight). Default: "".
 #   STENSWF_ISSUE        — current issue number. Default: "".
+#   STENSWF_TRACE        — the run-wide trace (a driver's `Trace:`). Recorded as
+#                          `trace` when set; no field otherwise.
 #
 # Fixed categories: contract_violation | ambiguous_instruction |
 #                   missing_artifact  | tool_failure | user_override |
@@ -35,6 +41,12 @@ ping() {
   [ "${n:-0}" -eq 0 ] ||
     echo "stenswf: $n workflow issues reported this session — see $DIR/"
 }
+
+if [ "${1:-}" = "--trace" ]; then
+  [ -n "${2:-}" ] || { echo "usage: log-issue.sh --trace <id>" >&2; exit 2; }
+  cat "$DIR"/*.jsonl 2>/dev/null | jq -Rr --arg t "$2" '. as $l | fromjson? | select(type == "object" and .trace == $t) | $l'
+  exit 0
+fi
 
 if [ "${1:-}" = "--ping" ]; then
   [ -n "${2:-}" ] || { echo "usage: log-issue.sh --ping <since>" >&2; exit 2; }
@@ -100,5 +112,7 @@ ISSUE="${STENSWF_ISSUE:-}"
   fi
   printf '"category":"%s",' "$CATEGORY"
   printf '"summary":"%s",' "$SUM_ESC"
-  printf '"evidence":"%s"}\n' "$EV_ESC"
+  printf '"evidence":"%s"' "$EV_ESC"
+  [ -z "${STENSWF_TRACE:-}" ] || printf ',"trace":"%s"' "$(esc "$STENSWF_TRACE")"
+  printf '}\n'
 } >> "$LOG"

@@ -28,6 +28,7 @@ READ AND FOLLOW: <PLUGIN>/skills/<skill>/SKILL.md with $ARGUMENTS=<args>
 SKILLS TO LOAD: <PLUGIN>/skills/tdd/SKILL.md, <PLUGIN>/skills/brevity/SKILL.md
 Model policy: <owner entries>
 Environment: STENSWF_PR_SCOPE=prd (export it in every shell you run)
+Trace: <run-id>
 ```
 
 `Model policy:` is optional: the owner's tier choices, resolved into entries
@@ -45,6 +46,11 @@ names `STENSWF_PR_SCOPE=prd` unless the owner's environment already sets
 ```bash
 [ -n "${STENSWF_PR_SCOPE:-}" ] || echo "Environment: STENSWF_PR_SCOPE=prd (export it in every shell you run)"
 ```
+
+`Trace:` is the driver's only too: its run ID, the trace every worker's
+friction entries record
+([feedback-session.md](../../references/feedback-session.md#during-the-session-logging)).
+It is never `Run ID:`, which marks a replacement worker.
 
 `SKILLS TO LOAD` adds to the skills the workflow SKILL.md tells the worker to
 load (ship-light's `clean-code` and `lint-escape`), never replaces them: list
@@ -88,6 +94,17 @@ A run has exactly one git writer: one worker at a time branches, commits or
 pushes. Read-only workers run in parallel; you write no git state while a
 writer runs.
 
+## Friction
+
+Log your own friction on the worker's issue, as
+[Coordinator friction](../../references/feedback-log.md#coordinator-friction)
+lists it; as the driver, under your run's trace:
+
+```bash
+STENSWF_SKILL=coordinate STENSWF_ISSUE=<issue> STENSWF_TRACE="${RUN:-}" \
+  bash ../../scripts/log-issue.sh <category> "<summary>" "<evidence>"
+```
+
 ## Driver
 
 With an issue argument, `$ARGUMENTS` names the issue you drive to a PR ready
@@ -111,8 +128,9 @@ above. The actions and what each terminal line routes to:
 2. Act on the line it prints, then route again with
    `route_next <the worker's issue> .stenswf/_runs/$RUN/envelope.txt`:
    - `DISPATCH <skill> <args>` — brief a worker per [Brief](#brief), with
-     its `Environment:` line when one prints, for `plan`, `plan-light` and
-     `prd-to-issues` with [`Plan review: required`](#brief), and answer
+     [`Trace:`](#brief) `$RUN`, its `Environment:` line when one prints,
+     for `plan`, `plan-light` and `prd-to-issues` with
+     [`Plan review: required`](#brief), and answer
      its envelopes per [Envelopes](#envelopes); a human-tier checkpoint goes to
      the owner in chat, and you wait. First record its issue with
      `run_issues "$RUN" <issue>`, and run `run_find <skill> <issue>`: an open
@@ -145,7 +163,8 @@ above. The actions and what each terminal line routes to:
    - parked items: each pending `parked` anchor in the routed issues'
      `decisions.md`, or none;
    - the `Decided by coordinator` digest: the lines of that section in each
-     routed issue's `decisions.md`.
+     routed issue's `decisions.md`;
+   - the [friction report](../../references/coordination-route.md#friction-report).
 
    For any other kind, the summary gives the reason and what waits, and where.
    You never merge: the merge is the owner's.

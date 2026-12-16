@@ -6,7 +6,7 @@
 if [ -z "${STENSWF_SANDBOXED:-}" ]; then
   _sb_suite=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[1]}")" && pwd)/$(basename -- "${BASH_SOURCE[1]}")
   _sb_dir=$(mktemp -d) && git init -q "$_sb_dir" || exit 1
-  (cd "$_sb_dir" && unset STENSWF_SKILL STENSWF_PHASE STENSWF_ISSUE \
+  (cd "$_sb_dir" && unset STENSWF_SKILL STENSWF_PHASE STENSWF_ISSUE STENSWF_TRACE \
     && STENSWF_SANDBOXED=1 bash "$_sb_suite" "$@")
   _sb_rc=$?
   rm -rf "$_sb_dir"

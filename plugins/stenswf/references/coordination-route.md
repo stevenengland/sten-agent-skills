@@ -124,3 +124,23 @@ C=$(bash ../../scripts/run-record.sh checkpoint_open "$RUN" "Re-route #<N> to pl
 bash ../../scripts/run-record.sh checkpoint_answer "$C" "plan and ship" "Coordinator: <why a full re-plan fits>"
 bash ../../scripts/run-record.sh checkpoint_applied "$C"
 ```
+
+## Friction report
+
+The merge hand-back ends with the whole run's friction: the driver's own and
+every worker's, selected by the run's trace. Only `HANDBACK merge` shows it;
+after any other hand-back the entries wait in the log, under the trace, for
+the re-run. It prints counts per category, then each summary once, with its
+skill, issue, evidence and repeat count, then the log path:
+
+```bash
+bash ../../scripts/log-issue.sh --trace "$RUN" | jq -rs '
+  if length == 0 then "No friction logged." else
+    (group_by(.category)[] | "\(.[0].category): \(length)"),
+    (group_by([.category, .skill, .issue, .summary])[] | .[0] as $e
+      | "- \($e.category) — \($e.skill)\(if $e.issue then " #\($e.issue)" else "" end): \($e.summary)"
+        + (if ($e.evidence // "") != "" then " (\($e.evidence))" else "" end)
+        + (if length > 1 then " ×\(length)" else "" end))
+  end'
+echo "Log: .stenswf/_feedback/ (log-issue.sh --trace $RUN)"
+```
