@@ -47,8 +47,8 @@ names `STENSWF_PR_SCOPE=prd` unless the owner's environment already sets
 [ -n "${STENSWF_PR_SCOPE:-}" ] || echo "Environment: STENSWF_PR_SCOPE=prd (export it in every shell you run)"
 ```
 
-`Trace:` is the driver's only too: its run ID, the trace every worker's
-friction entries record
+`Trace:` is the driver's only too: its run ID. Every worker exports it as
+`STENSWF_TRACE` in every shell that logs
 ([feedback-session.md](../../references/feedback-session.md#during-the-session-logging)).
 It is never `Run ID:`, which marks a replacement worker.
 
@@ -99,14 +99,8 @@ worker's handle.
 
 ## Friction
 
-Log your own friction on the worker's issue, as
-[Coordinator friction](../../references/feedback-log.md#coordinator-friction)
-lists it; as the driver, under your run's trace:
-
-```bash
-STENSWF_SKILL=coordinate STENSWF_ISSUE=<issue> STENSWF_TRACE="${RUN:-}" \
-  bash ../../scripts/log-issue.sh <category> "<summary>" "<evidence>"
-```
+Log your own friction per
+[Coordinator friction](../../references/feedback-log.md#coordinator-friction).
 
 ## Driver
 
@@ -131,7 +125,7 @@ above. The actions and what each terminal line routes to:
 2. Act on the line it prints, then route again with
    `route_next <the worker's issue> .stenswf/_runs/$RUN/envelope.txt`:
    - `DISPATCH <skill> <args>` — brief a worker per [Brief](#brief), with
-     [`Trace:`](#brief) `$RUN`, its `Environment:` line when one prints,
+     `Trace: $RUN`, its `Environment:` line when one prints,
      for `plan`, `plan-light` and `prd-to-issues` with
      [`Plan review: required`](#brief), and answer
      its envelopes per [Envelopes](#envelopes); a human-tier checkpoint goes to

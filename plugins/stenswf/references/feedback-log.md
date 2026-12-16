@@ -70,7 +70,13 @@ Craft skills
 
 ## Coordinator friction
 
-What `coordinate` logs about its workers, with the evidence to point at:
+`coordinate` logs these events on the worker's issue; as the driver, under
+its run's trace:
+
+```bash
+STENSWF_SKILL=coordinate STENSWF_ISSUE=<issue> STENSWF_TRACE="${RUN:-}" \
+  bash ../../scripts/log-issue.sh <category> "<summary>" "<evidence>"
+```
 
 | Event | Category | Evidence |
 |---|---|---|

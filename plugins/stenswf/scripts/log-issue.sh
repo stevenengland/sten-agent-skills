@@ -12,7 +12,8 @@
 # %Y-%m-%dT%H:%M:%SZ), in any day log; nothing when there are none.
 #
 # --trace prints the entries logged under that trace, as they are, from every
-# day log in order: one coordinated run's friction, issue number or not.
+# day log in order: one coordinated run's friction, issue number or not. It
+# exits 1, after printing what it could read, when a day log cannot be read.
 #
 # Env (optional, set by the caller):
 #   STENSWF_SKILL        — current skill name (e.g. ship-light). Default: "unknown".
@@ -27,7 +28,8 @@
 
 set -eu
 
-. "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" && cd "$STENSWF_TOP" || exit 1
+HOME_DIR=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+. "$HOME_DIR/repo-root.sh" && cd "$STENSWF_TOP" || exit 1
 DIR=".stenswf/_feedback"
 
 # Entries of this session: same skill and issue, logged since <since>. The
@@ -42,10 +44,27 @@ ping() {
     echo "stenswf: $n workflow issues reported this session — see $DIR/"
 }
 
+# One trace's lines, day log by day log. No log folder yet is an empty run;
+# one that cannot be read is a failure, never an empty run.
+trace() {
+  local f lines rc=0
+  [ -e "$DIR" ] || [ -L "$DIR" ] || return 0
+  [ -d "$DIR" ] && [ -r "$DIR" ] && [ -x "$DIR" ] \
+    || { echo "log-issue: cannot read $DIR" >&2; return 1; }
+  shopt -s nullglob
+  for f in "$DIR"/*.jsonl; do
+    lines=$(cat -- "$f" 2>/dev/null) || { echo "log-issue: cannot read $f" >&2; rc=1; continue; }
+    printf '%s\n' "$lines" \
+      | jq -Rr --arg t "$1" '. as $l | fromjson? | select(type == "object" and .trace == $t) | $l' \
+      || rc=1
+  done
+  return "$rc"
+}
+
 if [ "${1:-}" = "--trace" ]; then
   [ -n "${2:-}" ] || { echo "usage: log-issue.sh --trace <id>" >&2; exit 2; }
-  cat "$DIR"/*.jsonl 2>/dev/null | jq -Rr --arg t "$2" '. as $l | fromjson? | select(type == "object" and .trace == $t) | $l'
-  exit 0
+  trace "$2"
+  exit
 fi
 
 if [ "${1:-}" = "--ping" ]; then
@@ -94,25 +113,13 @@ esc() {
   '
 }
 
-SKILL_ESC=$(esc "${STENSWF_SKILL:-unknown}")
-PHASE_ESC=$(esc "${STENSWF_PHASE:-}")
-SUM_ESC=$(esc "$SUMMARY")
-EV_ESC=$(esc "$EVIDENCE")
-ISSUE="${STENSWF_ISSUE:-}"
+ISSUE="${STENSWF_ISSUE:-null}"
+TRACE=""
+[ -z "${STENSWF_TRACE:-}" ] || TRACE=",\"trace\":\"$(esc "$STENSWF_TRACE")\""
 
-# Emit one JSON line.
-{
-  printf '{"ts":"%s",' "$TS"
-  printf '"skill":"%s",' "$SKILL_ESC"
-  printf '"phase":"%s",' "$PHASE_ESC"
-  if [ -n "$ISSUE" ]; then
-    printf '"issue":%s,' "$ISSUE"
-  else
-    printf '"issue":null,'
-  fi
-  printf '"category":"%s",' "$CATEGORY"
-  printf '"summary":"%s",' "$SUM_ESC"
-  printf '"evidence":"%s"' "$EV_ESC"
-  [ -z "${STENSWF_TRACE:-}" ] || printf ',"trace":"%s"' "$(esc "$STENSWF_TRACE")"
-  printf '}\n'
-} >> "$LOG"
+# The whole record first, then one append under the day log's lock, so
+# parallel workers never split or interleave a line.
+REC="{\"ts\":\"$TS\",\"skill\":\"$(esc "${STENSWF_SKILL:-unknown}")\",\"phase\":\"$(esc "${STENSWF_PHASE:-}")\",\"issue\":$ISSUE,\"category\":\"$CATEGORY\",\"summary\":\"$(esc "$SUMMARY")\",\"evidence\":\"$(esc "$EVIDENCE")\"$TRACE}"
+append() { printf '%s\n' "$REC" >> "$LOG"; }
+. "$HOME_DIR/run-record.sh"
+_rr_locked "$LOG" append || { echo "log-issue: cannot append to $LOG" >&2; exit 1; }

@@ -127,20 +127,20 @@ bash ../../scripts/run-record.sh checkpoint_applied "$C"
 
 ## Friction report
 
-The merge hand-back ends with the whole run's friction: the driver's own and
-every worker's, selected by the run's trace. Only `HANDBACK merge` shows it;
-after any other hand-back the entries wait in the log, under the trace, for
-the re-run. It prints counts per category, then each summary once, with its
-skill, issue, evidence and repeat count, then the log path:
+Only the `HANDBACK merge` summary ends with this report; after any other
+hand-back the entries wait in the log, under the trace.
 
 ```bash
-bash ../../scripts/log-issue.sh --trace "$RUN" | jq -rs '
-  if length == 0 then "No friction logged." else
+if E=$(bash ../../scripts/log-issue.sh --trace "$RUN"); then OK=true; else OK=false; fi
+printf '%s\n' "$E" | jq -Rrn --argjson ok "$OK" '[inputs | fromjson? | objects] |
+  (if $ok then empty else "INCOMPLETE: a day log could not be read; this report is partial." end),
+  (if length == 0 then (if $ok then "No friction logged." else empty end) else
     (group_by(.category)[] | "\(.[0].category): \(length)"),
-    (group_by([.category, .skill, .issue, .summary])[] | .[0] as $e
+    (group_by([.category, .skill, .issue, .summary])[]
+      | .[0] as $e | ([.[].evidence // "" | select(. != "")][0] // "") as $ev
       | "- \($e.category) — \($e.skill)\(if $e.issue then " #\($e.issue)" else "" end): \($e.summary)"
-        + (if ($e.evidence // "") != "" then " (\($e.evidence))" else "" end)
+        + (if $ev != "" then " (\($ev))" else "" end)
         + (if length > 1 then " ×\(length)" else "" end))
-  end'
+  end)'
 echo "Log: .stenswf/_feedback/ (log-issue.sh --trace $RUN)"
 ```

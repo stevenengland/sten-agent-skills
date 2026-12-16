@@ -98,11 +98,16 @@ _rr_edit() {
 
 # Run a command holding the record's lock. mkdir is atomic; as with
 # wayfinder's map lock, a lock older than its TTL (a minute) is a crashed
-# holder's and is taken over.
+# holder's and is taken over. A lock gone by the time it is checked was
+# released: try again at once; only repeated misses mean it cannot be made.
 _rr_locked() {
-  local l="$1.lock" i=0 rc; shift
+  local l="$1.lock" i=0 miss=0 rc; shift
   until mkdir "$l" 2>/dev/null; do
-    [ -d "$l" ] || { echo "run-record: cannot lock $l" >&2; return 1; }
+    if [ ! -d "$l" ]; then
+      miss=$((miss + 1)); [ "$miss" -lt 20 ] || { echo "run-record: cannot lock $l" >&2; return 1; }
+      continue
+    fi
+    miss=0
     [ -z "$(find "$l" -maxdepth 0 -mmin +1 2>/dev/null)" ] || rmdir "$l" 2>/dev/null
     i=$((i + 1)); [ "$i" -lt 300 ] || { echo "run-record: $l is held" >&2; return 1; }
     sleep 0.1
