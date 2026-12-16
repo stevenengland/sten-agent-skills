@@ -62,8 +62,7 @@ Missing or empty on a HITL slice → the producer broke its contract. Log
 ## Resolve
 
 Per entry, apply the
-[ASK contract](decision-escalation.md#the-ask-contract), worded per
-[owner-questions.md](owner-questions.md); where industry-leader precedent
+[ASK contract](decision-escalation.md#the-ask-contract); where industry-leader precedent
 genuinely informs the fork, name it as company + specific practice. Weigh per
 [decision-weighting.md](decision-weighting.md) — build effort is not a factor.
 Ask with the harness question facility (e.g. `AskUserQuestion`), one call per

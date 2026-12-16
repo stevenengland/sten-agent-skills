@@ -20,10 +20,9 @@ ESC="$REFS/decision-escalation.md"
 LINK='owner-questions.md'
 GT=$(read_file "$GUIDE")
 
-# --- 1. The guide and the headings other files anchor to ---------------------
+# --- 1. The guide and the headings other files link to -----------------------
 assert_file "the owner-questions guide exists" "$GUIDE"
-for h in "The four-part rule" "Short form" "Dialogs, parked decisions and relays" \
-         "Before you send" "Example"; do
+for h in "The four-part rule" "Dialogs, parked decisions and relays"; do
   assert_match "the guide has the section: $h" "$GT" $'\n'"## $h"$'\n'
 done
 assert_match "the guide links the ASK contract" "$GT" "(decision-escalation.md#the-ask-contract)"
@@ -47,7 +46,6 @@ assert_match "coordinate's Envelopes links the guide" \
 for f in grill-me/SKILL.md brevity/SKILL.md architecture/SKILL.md visual-pr/SKILL.md ship/dispatch.md; do
   assert_match "skills/$f links the guide" "$(read_file "$SK/$f")" "../../references/$LINK"
 done
-assert_match "the HITL escape hatch links the guide" "$(read_file "$REFS/hitl-escape-hatch.md")" "($LINK)"
 assert_match "ship's PARK links PARK step 1" "$(read_file "$SK/ship/dispatch.md")" \
   "decision-escalation.md#park--heavy-decision-no-answer-obtainable"
 assert_match "the lens parked block links PARK step 1" \

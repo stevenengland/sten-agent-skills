@@ -238,12 +238,8 @@ Every ASK — without exception — presents:
    well-known companies whenever one informs the options — not only when it
    breaks a tie. Each alternative carries a one-line
    trade-off.
-3. **A recommendation** — listed first among the alternatives, marked
-   "(Recommended)", with its rationale.
+3. **A recommendation**, with its rationale.
 4. **The rejected-alternative rationale** when the answer is taken.
-
-This contract says what a question contains;
-[owner-questions.md](owner-questions.md) says how it is worded and ordered.
 
 Use the harness question facility (e.g. `AskUserQuestion`) where available.
 After the answer, record a `decision` anchor per
@@ -297,7 +293,6 @@ file**.
    </details>
    ````
 
-   Every skill that parks writes the tracker this way.
 2. **Pending note → `decisions.md`.** Append a pending `decision` anchor
    (status `parked`) naming the decision and pointing at the tracker location,
    per [decision-anchor-link.md](decision-anchor-link.md).
@@ -333,17 +328,11 @@ Recommendation: <A|B> — <one-line rationale>
 ─────────────────────────────────────────────
 ```
 
-`Context:` is free text in plain words: what the decision is about and the
-fact that decides it, per
-[owner-questions.md](owner-questions.md#the-four-part-rule). A title and
-trade-offs can leave that fact out, so a worker that hands a decision to
-someone else to word for the owner writes it. The fact travels once: when the
-checkpoint's recorded context ([coordination.md](coordination.md#decision_needed-in-a-coordinated-run))
-already carries it, as for a simple coordinated confirmation, leave
-`Context:` out. Whoever relays the envelope words the question from it and
-never invents a fact; when the fact is missing, they get it from the worker
-first, resuming or re-dispatching one that has exited, before asking or
-parking.
+`Context:` holds, in plain words, what the decision is about and the fact that
+decides it ([owner-questions.md](owner-questions.md#the-four-part-rule)). A
+worker that hands off a decision writes it; a checkpoint whose recorded context
+already carries the fact may leave it out. Whoever relays the envelope never
+invents a fact: a missing one comes from the worker before asking or parking.
 
 A coordinated run adds lines and a checkpoint ID to this envelope, per
 [coordination.md](coordination.md#decision_needed-in-a-coordinated-run).

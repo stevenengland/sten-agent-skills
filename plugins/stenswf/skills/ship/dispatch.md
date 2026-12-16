@@ -175,17 +175,14 @@ NOT decide. Stop before committing the affected change and emit:
   TASK_REPORT T<id> DECISION_NEEDED
   ─────────────────────────────────────────────
   Decision:       <one sentence>
-  Context:        <the fact that decides, in plain words>
+  Context:        <in plain words, for someone who hasn't seen the code: what
+                  this is about and the fact that decides it>
   Reversible:     yes | no
   Alternatives:
     A) <option> — <one-line trade-off>
     B) <option> — <one-line trade-off>
   Recommendation: <A|B> — <one-line rationale>
   ─────────────────────────────────────────────
-
-Context: in plain words, for someone who has not seen the code: what this is
-about and the fact that decides it (what goes wrong otherwise, a cost, what
-cannot be undone). One sentence may be enough; never leave it out.
 
 DECISION_NEEDED is NOT a failure (unlike BLOCKED) — it is a healthy stop at a
 fork the orchestrator must resolve with the user.
@@ -221,11 +218,11 @@ when an eligible worker now exists.
   expected). Route per
   [../../references/decision-escalation.md](../../references/decision-escalation.md):
   **available** → ASK the user with the reported alternatives + recommendation,
-  the question worded from `Context:` per
-  [../../references/owner-questions.md](../../references/owner-questions.md);
-  when `Context:` is missing the deciding fact, get it before asking or
-  parking: resume the worker if the harness allows, else re-dispatch the task
-  asking only for that fact; never guess it. Then re-dispatch the task with the chosen alternative appended to the tail
+  worded from `Context:` per
+  [../../references/owner-questions.md](../../references/owner-questions.md).
+  A missing deciding fact comes from the worker first: resume it if the
+  harness allows, else re-dispatch the task asking only for that fact. Then
+  re-dispatch the task with the chosen alternative appended to the tail
   (or resume inline when no worker is eligible, per
   [Inline execution](#inline-execution)),
   and record the choice as a `decision` anchor (source `ship`). **unattended**

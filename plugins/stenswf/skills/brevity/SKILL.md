@@ -27,10 +27,11 @@ No exceptions for "just this once".
 - Security warnings, destructive-action confirmations
 - Final user-facing explanations when the user explicitly asks "explain" / "why"
 
-**Questions to the owner** follow
-[owner-questions.md](../../references/owner-questions.md). The Rules below
-still apply inside them: no filler, hedges or pleasantries. Fewer words, not
-fewer concepts.
+**Questions to the owner** keep the Rules below but are never compressed.
+From the question alone, the owner must be able to tell what it is about in
+their words, which fact decides it, and what each answer changes for them,
+with the recommended answer first. Short form, dialogs and examples:
+[owner-questions.md](../../references/owner-questions.md).
 
 ## Rules
 

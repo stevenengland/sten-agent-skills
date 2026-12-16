@@ -48,12 +48,10 @@ worker's brief adds `Run ID: <run>`.
 - **`DECISION_NEEDED`** — answer `Tier: coordinator` yourself, naming its
   checkpoint ID, and record it per
   [Decided by coordinator](../../references/coordination.md#decided-by-coordinator).
-  Take `Tier: human` to the human, reworded for a cold reader per
-  [owner-questions.md](../../references/owner-questions.md#dialogs-parked-decisions-and-relays), from
-  the envelope's `Context:` and the checkpoint's recorded context. Never
-  forward the wire format and never invent a fact; when the context is too
-  thin to word the question, ask the worker for more. Keep the checkpoint ID
-  to record the answer. You may raise a tier, never lower it.
+  Take `Tier: human` to the human as a relayed decision per
+  [owner-questions.md](../../references/owner-questions.md#dialogs-parked-decisions-and-relays),
+  worded from the envelope's `Context:` and the checkpoint's recorded
+  context. Keep the checkpoint ID to record the answer. You may raise a tier, never lower it.
   Before you approve an artifact, check the values it lists as interpreting
   the owner's intent: one that settles a human-tier item goes to the human
   first ([human-tier precedence](../../references/decision-escalation.md#checkpoint-tiers-coordinated-runs)).
