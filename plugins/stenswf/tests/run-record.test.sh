@@ -495,6 +495,14 @@ printf '# Run x\n\nphase: intake\nissue: 7\n' > "$SP/repo/.stenswf/_runs/coordin
 assert_eq "run_find in a checkout whose path has a space" \
   "$( cd "$SP/repo" && bash "$SCRIPT" run_find coordinate 7 )" "coordinate-20261201T100000Z"
 
+# "No open run" must be a confirmed answer: a run directory whose record
+# cannot be read fails run_find, naming it, rather than being skipped.
+mkdir -p "$F/.stenswf/_runs/coordinate-20261206T100000Z"
+ERR=$(fr run_find coordinate 99 2>&1 >/dev/null); RC=$?
+assert_eq "a run whose record cannot be read: run_find fails" "$RC" "1"
+assert_match "and names it" "$ERR" "coordinate-20261206T100000Z"
+rmdir "$F/.stenswf/_runs/coordinate-20261206T100000Z"
+
 # --- outside a git repository ---------------------------------------------------
 mkdir "$WORK/plain"
 ERR=$( cd "$WORK/plain" && bash "$SCRIPT" run_start plan 2>&1 ); RC=$?
