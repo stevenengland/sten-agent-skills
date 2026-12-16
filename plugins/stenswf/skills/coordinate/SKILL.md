@@ -27,11 +27,16 @@ Scripts: <PLUGIN>/scripts
 READ AND FOLLOW: <PLUGIN>/skills/<skill>/SKILL.md with $ARGUMENTS=<args>
 SKILLS TO LOAD: <PLUGIN>/skills/tdd/SKILL.md, <PLUGIN>/skills/brevity/SKILL.md
 Model policy: <owner entries>
+Batch: <n>
 ```
 
 `Model policy:` is optional: the owner's tier choices, resolved into entries
 per [Overrides](../../references/subagent-tiers.md#overrides); add none of
 your own. Dispatch each worker at its role's resolved tier and announce it.
+
+`Batch:` is for `ship` only. For `ship <N> --batch <n>` the brief gives
+`$ARGUMENTS=<N>` and `Batch: <n>`, so the skill and every file it reads get
+the issue alone; for `ship <N>` it has no `Batch:` line.
 
 `SKILLS TO LOAD` adds to the skills the workflow SKILL.md tells the worker to
 load (ship-light's `clean-code` and `lint-escape`), never replaces them: list
@@ -92,7 +97,11 @@ brief every worker and answer its envelopes as before. What each action means:
 
 2. Act on the one line it prints, then route again:
    - `DISPATCH <skill> <args>` — dispatch a worker for it per [Brief](#brief)
-     and answer its envelopes per [Envelopes](#envelopes): human-tier
+     and answer its envelopes per [Envelopes](#envelopes). Before a worker
+     that writes git state, confirm the previous writer has ended, by its
+     agent status ([reading a heartbeat](../../references/coordination-monitor.md#reading-a-heartbeat)):
+     where the harness can deliver a worker's output before it ends, wait
+     on that worker's handle. Human-tier
      checkpoints go to the owner in chat, and you wait. When it ends on a
      terminal line, write its final output to
      `.stenswf/_runs/$RUN/envelope.txt` and run
@@ -103,8 +112,6 @@ brief every worker and answer its envelopes as before. What each action means:
      PR; route on `review-loop`'s final output.
    - `WAIT checks <pr-url>` — run `gh pr checks <pr-url> --watch`, then route
      again with the same envelope.
-   - `WAIT shipper <N>` — wait until the ship worker on #N has ended, then
-     route again with the same envelope.
    - `HANDBACK <kind> <url>` — stop routing, run
      `bash ../../scripts/run-record.sh run_close "$RUN"`, and hand back.
 

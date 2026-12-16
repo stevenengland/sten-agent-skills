@@ -102,21 +102,15 @@ assert_eq "PR_OPENED, then NEXT_STEP review-loop: the review-loop / apply-loop p
   "$(route_next 108 "$(env_file "PR_OPENED $PR" "NEXT_STEP: /stenswf:review-loop $PR")")" \
   "DISPATCH review-loop+apply-loop $PR"
 
-# --- BATCH_DONE: the next ship batch, once the batch's worker has ended (#111) ---
-BD="$WORK/batch-envelope.txt"; printf 'Batch done.\nBATCH_DONE T30\nNEXT_STEP: /stenswf:ship 108 --batch 2\n' > "$BD"
-RUNB=$(bash "$ROOT/scripts/run-record.sh" run_start ship)
-bash "$ROOT/scripts/heartbeat.sh" 108 shipper "$RUNB" ship phase1
-assert_eq "BATCH_DONE while the batch's worker has not closed its run: wait for it" \
-  "$(route_next 108 "$BD")" "WAIT shipper 108"
-assert_eq "plan's NEXT_STEP to ship is not a batch: dispatched as it is" \
-  "$(route_next 108 "$(env_file "NEXT_STEP: /stenswf:ship 108")")" "DISPATCH ship 108"
-bash "$ROOT/scripts/run-record.sh" run_close "$RUNB" >/dev/null
-assert_eq "BATCH_DONE once the batch's worker has ended: the next ship worker, its batch unchanged" \
-  "$(route_next 108 "$BD")" "DISPATCH ship 108 --batch 2"
-rm -f .stenswf/108/heartbeat/shipper
-assert_eq "BATCH_DONE with no shipper beat: nothing runs, the next ship worker" \
-  "$(route_next 108 "$BD")" "DISPATCH ship 108 --batch 2"
+# --- BATCH_DONE: ship's own NEXT_STEP, dispatched as it is (#111) ---------------
+BD="$WORK/batch-envelope.txt"; printf 'BATCH_DONE T30\nNEXT_STEP: /stenswf:ship 108 --batch 2\n' > "$BD"
+assert_eq "BATCH_DONE: the next ship worker, its batch size unchanged" "$(route_next 108 "$BD")" "DISPATCH ship 108 --batch 2"
 assert_match "the edge table holds ship's batch edge" "$(route_edges)" "ship ship NEXT_STEP"
+# Under `bash -e`, as a driver may run it, route_next still prints its one line.
+under_e() { bash -ec 'source "$1/scripts/route.sh"; route_next "$2" "$3"' _ "$ROOT" "$@" 2>/dev/null; }
+assert_eq "under bash -e, BATCH_DONE still dispatches" "$(under_e 108 "$BD")" "DISPATCH ship 108 --batch 2"
+assert_eq "under bash -e, a missing envelope still stops with the reason" "$(under_e 108 "$WORK/nope.txt")" \
+  "HANDBACK stopped $U/108 — no route for the terminal line: (none)"
 
 # --- the loop pair's outcome, and the checks on the converged head ----------------
 H=5aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
@@ -215,6 +209,12 @@ for f in "$PL" "$SL"; do
   assert_eq "${f#"$ROOT"/}: no ROUTE_HEAVY line names a tool or environment failure" \
     "$(grep -nE 'ROUTE_HEAVY: (could not resolve|branch creation|phase 1 gate|invalid HITL|plan-light artifact write)' "$f")" ""
   assert_match "${f#"$ROOT"/}: its final lines include BLOCKED: <reason>" "$(read_file "$f")" "BLOCKED: <one-sentence reason>"
+done
+
+# --- under bash -e, every terminal line gives the same action ------------------
+for e in "ROUTE_HEAVY: x" "BLOCKED: blocked by #110 — y" "BLOCKED: blocked by #998 — y" "PARKED: z" "READY"; do
+  printf '%s\n' "$e" > "$WORK/e.txt"
+  assert_eq "under bash -e, $e gives the same line" "$(under_e 108 "$WORK/e.txt")" "$(route_next 108 "$WORK/e.txt" 2>/dev/null)"
 done
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"

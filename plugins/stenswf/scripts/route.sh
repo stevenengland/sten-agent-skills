@@ -80,15 +80,13 @@ _route_planned() {
 
 # What a worker's terminal line means: the terminal mapping.
 _route_terminal() {
-  local n=$1 last prev skill args url sha _
-  read -r prev _ <<<"$(awk 'NF { p = l; l = $0 } END { print p }' "$2" 2>/dev/null)"
-  last=$(awk 'NF { l = $0 } END { print l }' "$2" 2>/dev/null)
+  local n=$1 last skill args url sha _
+  last=$(awk 'NF { l = $0 } END { print l }' "$2" 2>/dev/null) || last=""
   last=${last#"${last%%[![:space:]]*}"}
   case $last in
     "NEXT_STEP: /stenswf:"*)
       read -r skill args <<<"${last#NEXT_STEP: /stenswf:}"
-      if [ "$prev $skill" = "BATCH_DONE ship" ]; then _route_batch "$n" "$args"
-      else _route_dispatch "$skill" "$args"; fi ;;
+      _route_dispatch "$skill" "$args" ;;
     "LOOP_CONVERGED "*)
       read -r _ url sha _ <<<"$last"
       _route_checks "$url" "$sha" ;;
@@ -101,20 +99,6 @@ _route_terminal() {
     "ABORT_NOT_SLICE: "*) _route_handback stopped "$n" "$last" ;;
     *)               _route_handback stopped "$n" "no route for the terminal line: ${last:-(none)}" ;;
   esac
-}
-
-# BATCH_DONE: the next ship batch, on the same branch, only once the
-# batch's worker has ended. It closes its run before its final lines, so a
-# shipper beat naming a run still open means it has not ended yet.
-_route_batch() {
-  local n=$1 run state
-  run=$(awk '{ print $2; exit }' "$STENSWF_TOP/.stenswf/$n/heartbeat/shipper" 2>/dev/null)
-  state="$STENSWF_TOP/.stenswf/_runs/$run/state.md"
-  if [ -n "$run" ] && [ -f "$state" ] && ! grep -qx 'phase: done' "$state"; then
-    printf 'WAIT shipper %s\n' "$n"
-  else
-    _route_dispatch ship "$2"
-  fi
 }
 
 # ROUTE_HEAVY: re-plan with the full planner, unless the slice is an

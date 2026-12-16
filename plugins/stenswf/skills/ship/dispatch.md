@@ -207,33 +207,48 @@ when an eligible worker now exists.
 
 ## Batches
 
-[Coordinated](../../references/coordination.md) only. A run works at most
-`$BATCH` tasks (`--batch <n>`, default 10), so no worker runs out of context
-on a long plan. The driver then starts the next worker on the same branch,
-once this one has ended: the run keeps one git writer. At the first task,
-list the batch, the first `$BATCH` tasks the manifest does not mark done:
+[Coordinated](../../references/coordination.md) only. A worker works at most
+`$BATCH` tasks ([batch size](SKILL.md#prerequisites)), a replacement worker
+included, so none runs out of context on a long plan. The manifest is the
+only record of progress. `WORKED` counts the tasks this worker has committed,
+0 at the start. Run the batch step before each task, and again when the
+cross-task seam reflection adds one:
 
 ```bash
-jq -r --argjson n "$BATCH" '[.tasks[] | select(.status != "done") | .id][:$n][]' "$D/manifest.json"
+M=.stenswf/$ARGUMENTS/manifest.json
+while :; do
+  NEXT=$(jq -er 'first(.tasks[] | select(.status != "done") | .id) // ""' "$M") \
+    || { echo "BLOCKED: cannot read $M"; exit 1; }
+  [ -n "$NEXT" ] || { echo "all tasks done"; exit 0; }
+  if [ "$WORKED" -ge "$BATCH" ]; then
+    bash ../../scripts/run-record.sh run_close "$RUN" >/dev/null \
+      || { echo "BLOCKED: run_close refused run $RUN"; exit 1; }
+    printf 'BATCH_DONE %s\nNEXT_STEP: /stenswf:ship %s --batch %s\n' "$NEXT" "$ARGUMENTS" "$BATCH"; exit 0
+  fi
+  # A worker that died between a task's commit and its manifest update left
+  # the commit: take it as done rather than repeat the task.
+  SHAS=$(git log --format=%H --grep="^Refs: #$ARGUMENTS $NEXT\$" "$(jq -r .base_sha "$M")..HEAD") \
+    || { echo "BLOCKED: cannot read the commits of #$ARGUMENTS"; exit 1; }
+  case $(grep -c . <<<"$SHAS") in
+    0) echo "TASK $NEXT"; exit 0 ;;
+    1) jq --arg id "$NEXT" --arg sha "$SHAS" '(.tasks[] | select(.id==$id)) |= (.status="done" | .sha=$sha)' \
+         "$M" > "$M.tmp" && mv "$M.tmp" "$M" || { echo "BLOCKED: cannot update $M"; exit 1; } ;;
+    *) echo "BLOCKED: $NEXT has several commits:" $SHAS; exit 1 ;;
+  esac
+done
 ```
 
-Work only those, each per [Inline execution](#inline-execution). After the
-last one's [manifest update](#1c-update-manifest), end the batch
-(`$ARGUMENTS` is the issue number alone, per
-[Arguments](SKILL.md#prerequisites)):
+It prints one of:
 
-```bash
-NEXT=$(jq -r 'first(.tasks[] | select(.status != "done") | .id) // empty' "$D/manifest.json")
-[ -z "$NEXT" ] || { bash ../../scripts/run-record.sh run_close "$RUN" >/dev/null &&
-  printf 'BATCH_DONE %s\nNEXT_STEP: /stenswf:ship %s --batch %s\n' "$NEXT" "$ARGUMENTS" "$BATCH"; }
-```
-
-While tasks remain it prints the batch's
-[final lines](../../references/coordination.md#next_step): end the turn with
-them. The post-task steps ([post-dispatch.md](post-dispatch.md)), the
-delivery checkpoint and the PR step belong to the last batch. When it prints
-nothing, every task is done: this is the last batch, so go on to the
-cross-task seam reflection.
+- `TASK <id>` — work that task per [Inline execution](#inline-execution),
+  through [1c](#1c-update-manifest); add one to `WORKED`.
+- `all tasks done` — only after a manifest read that shows none pending.
+  This is the last batch: go on to the cross-task seam reflection, then the
+  post-task steps ([post-dispatch.md](post-dispatch.md)) with the delivery
+  checkpoint and the PR step.
+- `BATCH_DONE <next-task-id>` and its `NEXT_STEP` — the worker's
+  [final lines](../../references/coordination.md#next_step): end the turn with them.
+- `BLOCKED: <reason>` — end the turn with it.
 
 ## 1b. Verify the subagent report
 

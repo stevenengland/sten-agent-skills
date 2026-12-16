@@ -24,8 +24,6 @@ action line:
   one git writer. Route on `review-loop`'s final output.
 - `WAIT checks <pr-url>` — checks are still running on the PR: wait for them
   (`gh pr checks <pr-url> --watch`), then route again with the same envelope.
-- `WAIT shipper <N>` — the ship worker that ended a batch has not closed its
-  run: wait until it has ended, then route again with the same envelope.
 - `HANDBACK <kind> <url>` — stop and hand back. A reason, when there is one,
   follows on the same line after ` — `.
 
@@ -58,7 +56,6 @@ contradicts a skill's `NEXT_STEP` line. No skill owns these edges:
 | Terminal line | Action |
 |---|---|
 | `NEXT_STEP` naming `<skill> <args>` | `DISPATCH <skill> <args>`; `review-loop` dispatches the pair |
-| `BATCH_DONE <next-task-id>`, then `NEXT_STEP` naming `ship <N> --batch <n>` | `DISPATCH ship <N> --batch <n>`, the next worker on the same branch, once the batch's worker has ended; `WAIT shipper <N>` while the run in #N's `shipper` heartbeat is open |
 | `LOOP_CONVERGED <pr-url> <sha>` | The [checks](#checks) at `<sha>` decide |
 | `LOOP_CAPPED <pr-url> <sha>` | `HANDBACK capped <pr-url>` |
 | `CI_BLOCKER <pr-url>` | `HANDBACK blocked <pr-url>` |

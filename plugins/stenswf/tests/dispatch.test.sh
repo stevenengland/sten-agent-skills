@@ -62,29 +62,22 @@ pending "$D2" 2>/dev/null; rc=$?
 assert_eq "a directory without prompts is not clean" "$rc" "2"
 
 # --- ship's batches (coordinated, #111) ---------------------------------------
-# Each worker runs ship's argument split, its branch block, the batch list,
-# then per task a commit and the manifest update (1c), then the batch end.
-# The skill loader substitutes `$ARGUMENTS` in SKILL.md textually, code blocks
-# included, and each block runs in a fresh shell: SKILL.md's blocks run as
-# loaded, never with ARGUMENTS in the environment. In the files read by path
-# the agent fills in `$ARGUMENTS`, which SKILL.md defines as the issue number.
+# A coordinated worker reads ship by path, and its brief gives the issue alone
+# as `$ARGUMENTS` and the batch size as `Batch:` (coordinate's Brief). Each
+# block runs in a fresh shell with `$ARGUMENTS` filled in and only the values
+# the worker carries between blocks (BATCH, RUN, WORKED, D, HEAD_SHA) set.
 SHIPDIR=$(CDPATH= cd -- "$HERE/../skills/ship" && pwd)
 SCRIPTS=$(CDPATH= cd -- "$HERE/../scripts" && pwd)
+. "$SCRIPTS/route.sh"
 # item_bash <prefix> <file>: the indented bash block of the list item starting with <prefix>.
 item_bash() { awk -v h="$1" 'index($0, h) == 1 { s = 1; next }
   s && $0 == "  ```bash" { on = 1; next } on && $0 == "  ```" { exit } on { print substr($0, 3) }' "$2"; }
-# nth_bash <n> <text>: the <n>th ```bash block of the text.
-nth_bash() { awk -v n="$1" '$0 == "```bash" { i++; on = (i == n); next } $0 == "```" { on = 0 } on' <<<"$2"; }
-BATCHES=$(between '^## Batches' "$SHIPDIR/dispatch.md" '^## ')
-# loaded <arguments>: ship's SKILL.md as the loader hands it over, as a file.
-loaded() { local t; t=$(cat "$SHIPDIR/SKILL.md"); printf '%s\n' "${t//\$ARGUMENTS/$1}" > "$WORK/loaded.md"; echo "$WORK/loaded.md"; }
-SPLIT=$(item_bash "- [ ] **Arguments.**" "$(loaded "111 --batch 2")")
-LIST=$(nth_bash 1 "$BATCHES"); END=$(nth_bash 2 "$BATCHES")
-UPDATE=$(between '^## 1c[.]' "$SHIPDIR/dispatch.md" '^## ' | awk '$0 == "```bash" { on = 1; next } $0 == "```" { exit } on')
-assert_match "ship splits --batch off its arguments" "$SPLIT" "--batch"
-assert_match "ship's batch list reads the manifest" "$LIST" "manifest.json"
-assert_match "ship's batch end names BATCH_DONE" "$END" "BATCH_DONE"
-assert_match "ship's manifest update is found" "$UPDATE" 'status="done"'
+first_bash() { awk '$0 == "```bash" { on = 1; next } $0 == "```" && on { exit } on'; }
+SIZE=$(item_bash "- [ ] **Batch size**" "$SHIPDIR/SKILL.md")
+BRANCH=$(item_bash "- [ ] **Establish the feature branch**" "$SHIPDIR/SKILL.md")
+STEP=$(between '^## Batches' "$SHIPDIR/dispatch.md" '^## ' | first_bash)
+UPDATE=$(between '^## 1c[.]' "$SHIPDIR/dispatch.md" '^## ' | first_bash)
+for b in SIZE BRANCH STEP UPDATE; do [ -n "${!b}" ] && ok "ship's $b block is found" || fail "ship's $b block is found"; done
 
 mkdir "$WORK/bin"
 printf '#!/usr/bin/env bash\ncase "$1 $2" in "repo view") echo master ;; *) echo "fake gh: $*" >&2; exit 3 ;; esac\n' > "$WORK/bin/gh"
@@ -92,69 +85,122 @@ chmod +x "$WORK/bin/gh"
 R="$WORK/ship"
 git init -q -b master "$R" && git -C "$R" commit -q --allow-empty -m init
 git clone -q --bare "$R" "$WORK/origin.git" && git -C "$R" remote add origin "$WORK/origin.git"
-git -C "$R" branch impl/111-batches
-# manifest <n>: a recorded branch and <n> pending tasks T10, T20, ...
-manifest() { mkdir -p "$R/.stenswf/111"; echo prefix > "$R/.stenswf/111/stable-prefix.md"
+M="$R/.stenswf/111/manifest.json"
+# manifest <n>: a fresh branch recorded in the manifest, and <n> pending tasks T10, T20, ...
+manifest() { git -C "$R" checkout -q master; git -C "$R" branch -qf impl/111-batches master
+  mkdir -p "$R/.stenswf/111"; echo prefix > "$R/.stenswf/111/stable-prefix.md"
   jq -n --argjson n "$1" --arg s "$(git -C "$R" rev-parse HEAD)" '{branch: "impl/111-batches", base_sha: $s,
-    tasks: [range(1; $n + 1) | {id: ("T" + (. * 10 | tostring)), status: "pending"}]}' > "$R/.stenswf/111/manifest.json"; }
-# Every bash block of the loaded SKILL.md keeps the arguments only where it
-# parses them: no path, branch or gh call gets "111 --batch 2".
-assert_eq "loaded with --batch, SKILL.md's blocks name the arguments only where they parse them" \
-  "$(awk '/^ *```bash$/ { on = 1; next } /^ *```$/ { on = 0 } on' "$(loaded "111 --batch 2")" \
-     | grep -- '111 --batch 2' | grep -v '<<<"111 --batch 2"')" ""
-# worker <arguments>: one coordinated ship worker; prints each task it works, then its batch end.
-worker() {
-  local script f
-  f=$(loaded "$1")
-  script="$(item_bash "- [ ] **Arguments.**" "$f")
-$(item_bash "- [ ] Confirm the local plan tree exists" "$f")
-$(item_bash "- [ ] **Establish the feature branch**" "$f")
-$(fenced_bash "**Branch gate — HARD INVARIANT (before the first dispatch).** No task may be" "$f")
-echo \"batch \$BATCH\"
-ARGUMENTS=${1%% *}
-RUN=\$(bash ../../scripts/run-record.sh run_start ship)
-for TASK in \$($LIST); do
-  echo \"worked \$TASK\"
-  git commit -q --allow-empty -m \"task \$TASK\"; HEAD_SHA=\$(git rev-parse HEAD)
-  ${UPDATE//T<id>/\$TASK}
-done
-$END"
-  script=${script//..\/..\/scripts\//$SCRIPTS/}
-  (cd "$R" && git checkout -q master && PATH="$WORK/bin:$PATH" env -u ARGUMENTS bash -c "$script" 2>&1) | grep -v "^Switched to branch"
-}
+    tasks: [range(1; $n + 1) | {id: ("T" + (. * 10 | tostring)), status: "pending"}]}' > "$M"; }
+# blk <block> [VAR=value...]: one block in a fresh shell, as the worker runs it, issue #111.
+blk() { local b=${1//\$ARGUMENTS/111}; shift
+  b=${b//..\/..\/scripts\//$SCRIPTS/}
+  (cd "$R" && env -i PATH="$WORK/bin:$PATH" HOME="$HOME" "$@" bash -c "$b" 2>&1) | grep -v '^Switched to branch'; }
+# commit_task <id>: the task's commit, with its Refs trailer as ship's dispatch tail writes it.
+commit_task() { git -C "$R" commit -q --allow-empty -m "task $1" -m "Refs: #111 $1"; }
+# worker <ship arguments>: one coordinated ship worker. The brief carries the
+# issue alone and `Batch:` when the command has --batch. Prints each task it
+# works, `tail` when it goes on to the post-task steps, or its final lines.
+worker() { local args=$1 rest size=() out B WORKED=0 RUN id
+  rest=${args#"${args%% *}"}
+  case $rest in " --batch "*) size=("BATCH=${rest# --batch }") ;; " --batch") size=(BATCH=) ;; esac
+  out=$(blk "$SIZE" "${size[@]}")
+  [[ $out == "batch size "* ]] || { echo "$out"; return; }; B=${out#batch size }
+  out=$(blk "$BRANCH"); [ -z "$out" ] || { echo "$out"; return; }
+  RUN=$(cd "$R" && bash "$SCRIPTS/run-record.sh" run_start ship)
+  while out=$(blk "$STEP" BATCH="$B" RUN="$RUN" WORKED="$WORKED"); do
+    case $out in
+      "TASK "*) id=${out#TASK }; echo "worked $id"; commit_task "$id"
+        blk "${UPDATE//T<id>/$id}" D=.stenswf/111 HEAD_SHA="$(git -C "$R" rev-parse HEAD)"
+        WORKED=$((WORKED + 1)) ;;
+      "all tasks done") echo tail; return ;;
+      *) echo "$out"; return ;;
+    esac
+  done; echo "the batch step failed: $out"; }
+# drive <ship arguments>: worker, router, worker, ... as the driver runs them.
+drive() { local args=$1 out act
+  while :; do
+    out=$(worker "$args"); echo "$out"
+    printf '%s\n' "$out" > "$WORK/envelope.txt"
+    [[ $out == *"NEXT_STEP: "* ]] || return
+    act=$(cd "$R" && route_next 111 "$WORK/envelope.txt"); echo "route: $act"
+    [[ $act == "DISPATCH ship "* ]] || return; args=${act#DISPATCH ship }
+  done; }
+
 manifest 5
-assert_eq "a first batch of two: works T10 and T20, then hands back with the next task" "$(worker "111 --batch 2")" \
-"batch 2
-worked T10
+OUT=$(drive "111 --batch 2")
+assert_eq "worker, router, worker: batches of two, then the post-task steps" "$OUT" "worked T10
 worked T20
 BATCH_DONE T30
-NEXT_STEP: /stenswf:ship 111 --batch 2"
-assert_eq "the batch ran on the recorded branch" "$(git -C "$R" branch --show-current)" "impl/111-batches"
-LAST_RUN=$(ls -t "$R/.stenswf/_runs" | head -1)
-assert_match "the batch's worker closed its run before its final lines" "$(read_file "$R/.stenswf/_runs/$LAST_RUN/state.md")" "phase: done"
-assert_eq "a later batch starts at the first task not done" "$(worker "111 --batch 2")" \
-"batch 2
+NEXT_STEP: /stenswf:ship 111 --batch 2
+route: DISPATCH ship 111 --batch 2
 worked T30
 worked T40
 BATCH_DONE T50
-NEXT_STEP: /stenswf:ship 111 --batch 2"
-assert_eq "the last batch works what is left and prints no batch end: the post-task steps follow" \
-  "$(worker "111 --batch 2")" "batch 2
-worked T50"
+NEXT_STEP: /stenswf:ship 111 --batch 2
+route: DISPATCH ship 111 --batch 2
+worked T50
+tail"
+assert_eq "the post-task steps run once" "$(grep -c '^tail$' <<<"$OUT")" "1"
+assert_eq "every batch ran on the recorded branch" "$(git -C "$R" branch --show-current)" "impl/111-batches"
 assert_eq "no task repeated or skipped: one commit per task, in order" \
   "$(git -C "$R" log --format=%s --reverse master..impl/111-batches)" "task T10
 task T20
 task T30
 task T40
 task T50"
-assert_eq "the manifest marks every task done" \
-  "$(jq -r '[.tasks[] | select(.status == "done")] | length' "$R/.stenswf/111/manifest.json")" "5"
+assert_eq "the manifest marks every task done" "$(jq -r '[.tasks[] | select(.status == "done")] | length' "$M")" "5"
+LAST_RUN=$(ls -t "$R/.stenswf/_runs" | sed -n 2p)
+assert_match "a worker that hands off closed its run" "$(read_file "$R/.stenswf/_runs/$LAST_RUN/state.md")" "phase: done"
+
 manifest 12
 OUT=$(worker "111")
-assert_eq "without --batch the batch size is ten" "$(head -1 <<<"$OUT")" "batch 10"
-assert_eq "without --batch a batch is ten tasks" "$(grep -c '^worked ' <<<"$OUT")" "10"
-assert_eq "without --batch the batch end names the default batch" "$(tail -2 <<<"$OUT")" "BATCH_DONE T110
+assert_eq "without --batch a worker works ten tasks" "$(grep -c '^worked ' <<<"$OUT")" "10"
+assert_eq "without --batch the hand-off names the default size" "$(tail -2 <<<"$OUT")" "BATCH_DONE T110
 NEXT_STEP: /stenswf:ship 111 --batch 10"
+
+# Invalid sizes end BLOCKED before any work.
+for b in 0 -1 abc 2x 010 ""; do
+  manifest 3
+  OUT=$(worker "111 --batch $b")
+  assert_match "--batch '$b' ends BLOCKED" "$OUT" "BLOCKED: invalid batch size '$b'"
+  assert_eq "--batch '$b' does no work" "$(git -C "$R" log --oneline master..impl/111-batches)" ""
+done
+
+# The batch step never takes a failed read or close for the end of the work.
+manifest 2; RUN=$(cd "$R" && bash "$SCRIPTS/run-record.sh" run_start ship)
+echo '{"tasks": [' > "$M"
+assert_match "an unreadable manifest ends BLOCKED" "$(blk "$STEP" BATCH=2 RUN="$RUN" WORKED=0)" "BLOCKED: "
+rm -f "$M"
+assert_match "a missing manifest ends BLOCKED" "$(blk "$STEP" BATCH=2 RUN="$RUN" WORKED=0)" "BLOCKED: "
+manifest 3; (cd "$R" && bash "$SCRIPTS/run-record.sh" checkpoint_open "$RUN" "an open question" >/dev/null)
+OUT=$(blk "$STEP" BATCH=2 RUN="$RUN" WORKED=2)
+assert_match "a refused run_close ends BLOCKED" "$OUT" "BLOCKED: "
+assert_nomatch "a refused run_close hands nothing off" "$OUT" "BATCH_DONE"
+
+# Seam reflection adds a task after the last one: a worker already at n hands it off.
+manifest 2; RUN=$(cd "$R" && bash "$SCRIPTS/run-record.sh" run_start ship)
+jq '.tasks |= map(.status = "done")' "$M" > "$M.t" && mv "$M.t" "$M"
+assert_eq "all tasks done: the post-task steps" "$(blk "$STEP" BATCH=2 RUN="$RUN" WORKED=2)" "all tasks done"
+jq '.tasks += [{id: "T25", status: "pending"}]' "$M" > "$M.t" && mv "$M.t" "$M"
+assert_eq "a task the seam reflection adds, at n: handed off" "$(blk "$STEP" BATCH=2 RUN="$RUN" WORKED=2)" \
+  "BATCH_DONE T25
+NEXT_STEP: /stenswf:ship 111 --batch 2"
+
+# A replacement after a crash between a task's commit and its manifest update.
+manifest 4
+git -C "$R" checkout -q impl/111-batches; commit_task T10
+jq --arg s "$(git -C "$R" rev-parse HEAD)" '.tasks[0] |= (.status = "done" | .sha = $s)' "$M" > "$M.t" && mv "$M.t" "$M"
+commit_task T20; T20=$(git -C "$R" rev-parse HEAD)
+OUT=$(worker "111 --batch 2")
+assert_eq "the replacement takes the committed task as done, then works its own batch" "$OUT" "worked T30
+worked T40
+tail"
+assert_eq "the committed task is not repeated" "$(git -C "$R" log --format=%s master..impl/111-batches | grep -c 'task T20')" "1"
+assert_eq "the manifest records the committed task's sha" "$(jq -r '.tasks[1] | "\(.status) \(.sha)"' "$M")" "done $T20"
+manifest 2
+git -C "$R" checkout -q impl/111-batches; commit_task T10; commit_task T10
+assert_match "two commits for one pending task: ambiguous, BLOCKED" "$(worker "111 --batch 2")" "BLOCKED: "
+assert_eq "the ambiguous task is not repeated" "$(git -C "$R" log --format=%s master..impl/111-batches | grep -c 'task T10')" "2"
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
