@@ -171,9 +171,9 @@ Nothing else counts. Every gate links here. None restates this policy.
 
 ## Structural completion
 
-A `(structural)` AC is complete when **the existing suite stays green
-and every applicable validator the repo already runs for the changed
-artifacts passes**. No RED step applies.
+A `(structural)` AC is complete when **the tests that cover the change
+stay green and every applicable validator the repo already runs for the
+changed artifacts passes**. No RED step applies.
 
 Find the applicable checks from the actual change:
 
@@ -252,8 +252,8 @@ checkpoint runs again.
 | Checkpoint | What it requires |
 |---|---|
 | Before implementation | Classify each AC or finding ([classifier](#classifier)), resolve any uncertainty, and write the failing test first for each `(behavior)` one unless an approved verification decision covers it ([Behavioral completion](#behavioral-completion)). |
-| Before each implementation commit | Tests of the affected behavior pass, the relevant existing checks pass ([Structural completion](#structural-completion) for `(structural)` work), and only intended files are staged, by explicit path. No repo-wide cycle per TDD step. |
-| Before delivery (push, or reporting work complete) | The [delivery checkpoint](pr-ci-merge.md#delivery-checkpoint): the whole candidate against the branch base, coverage, and the full applicable suite on the staged candidate. Then each deferred CI job confirmed on the delivered commit, per the [CI loop](pr-ci-merge.md#ci-loop). |
+| Before each implementation commit | Tests of the affected behavior pass, the relevant existing checks pass ([Structural completion](#structural-completion) for `(structural)` work), and only intended files are staged, by explicit path. Affected tests only, never the full suite: not per task, AC, TDD step, refactor or ponytail cut. |
+| Before delivery (push, or reporting work complete) | The [delivery checkpoint](pr-ci-merge.md#delivery-checkpoint): the whole candidate against the branch base, coverage, and the full applicable suite once per candidate commit, from a clean tree, at the [clean-tree gate](pr-ci-merge.md#clean-tree-gate). Then each deferred CI job confirmed on the delivered commit, per the [CI loop](pr-ci-merge.md#ci-loop). |
 
 ---
 

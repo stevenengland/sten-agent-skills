@@ -64,7 +64,7 @@ ALL of these must hold:
   `conventions.md` line, no chosen architecture pattern, no readability
   extraction.
 - **No test** covering a `(behavior)` AC is added, weakened, or removed.
-- The full suite **stays green**.
+- The tests that cover the cut **stay green**.
 
 AND the finding is one of:
 
@@ -138,7 +138,8 @@ recorded decision.
 
 1. Classify each finding (safe / contentious).
 2. Apply safe cuts.
-3. Re-run the suite. Any test that breaks was implementation-coupled → route
+3. Re-run the affected tests. Any test that breaks, there or later at
+   the delivery gate, was implementation-coupled → route
    to the bad-test audit (`behavior-change-signal.md`). **No
    green-by-deletion** — the
    [coverage invariant](behavior-change-signal.md#coverage-invariant) holds.

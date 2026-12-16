@@ -90,7 +90,7 @@ HARD CONSTRAINTS (from CLAUDE.md — non-negotiable, verbatim, compressed):
 <compressed hard-constraints block: untouchable files, forbidden
  suppressions, required tooling, enforced commands>
 
-TEST COMMAND: <exact test command from orientation>
+TEST COMMAND: <exact test command from orientation, and how to run the affected tests>
 LINT COMMAND: <exact lint/check command from orientation>
 
 HOUSE RULES (from the plan, read before every task):
@@ -162,7 +162,7 @@ exactly one task's `Done when` line, per the
 
 ## Self-report Checklist
 - [ ] `<lint command>` green.
-- [ ] `<test command>` green.
+- [ ] `<test command>` green for the affected tests.
 - [ ] Invariants pass.
 - [ ] Regression tests exist or absences justified in PR.
 - [ ] No stale references to deleted symbols.

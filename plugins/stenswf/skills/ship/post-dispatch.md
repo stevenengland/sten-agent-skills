@@ -131,7 +131,8 @@ Then work through `$RS`:
 - **Architectural Invariants:** run the invariant test file. All pass.
 - **Recommended Regression Tests:** confirm each exists, or note
   justified absence in PR body.
-- **Self-report Checklist:** execute each item.
+- **Self-report Checklist:** execute each item. Run affected tests only,
+  even when an older checklist names the full suite.
 
 Mark the manifest only once the pass ran; `sha` is the HEAD it reviewed and
 `REPORT` names any justified absence:
@@ -146,7 +147,9 @@ jq --arg sha "$(git rev-parse HEAD)" --arg r "${REPORT:-}" \
 ## Phase 4 — PR, CI Loop, Merge Wait
 
 Run the shared PR+CI+merge procedure with `CI_MAX_CYCLES=3` and
-`WAIT_FOR_MERGE=yes`; the CI loop runs per
+`WAIT_FOR_MERGE=yes`; name the files its
+[clean-tree gate](../../references/pr-ci-merge.md#clean-tree-gate) restored
+or moved in the final report. The CI loop runs per
 [CI mode](../../references/pr-ci-merge.md#ci-mode). Full recipe:
 [../../references/pr-ci-merge.md](../../references/pr-ci-merge.md).
 

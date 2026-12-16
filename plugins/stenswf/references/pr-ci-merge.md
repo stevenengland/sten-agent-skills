@@ -61,9 +61,11 @@ that will actually ship:
    files.
 3. Make the working tree the candidate, so checks test what ships:
    `git diff --quiet` passes (no unstaged edits) and
-   `git ls-files --others --exclude-standard` names nothing the change
-   or its checks use. Otherwise stage what is intended, set the rest
-   aside, and repeat from step 2.
+   `git ls-files --others --exclude-standard` names nothing. Otherwise
+   stage what is intended and repeat from step 2. Anything left is the
+   user's: stop and name each entry, ASK when attended and PARK when
+   unattended, per [decision-escalation.md](decision-escalation.md).
+   Never stash, move, restore or delete it.
 4. **Semantic backstop.** Review the whole candidate,
    `git diff --cached "$BASE_SHA"`, against the
    [classifier](behavior-change-signal.md#classifier). A change that
@@ -77,13 +79,51 @@ that will actually ship:
    config keys and persisted shapes finds candidates but is not the
    boundary: a removed guard, a `>` → `>=` or a changed release
    trigger may match no token.
-5. Run the full suite, lint and every applicable check, structural
-   validators included
-   ([Structural completion](behavior-change-signal.md#structural-completion)).
-6. After any fix, repeat from step 2.
-7. Commit anything staged with the caller's message and trailers, then
+5. Commit anything staged with the caller's message and trailers, then
    verify: `git diff "$BASE_SHA" HEAD` is the candidate you checked
    and `git status` shows no intended change left out.
+6. Pass the [clean-tree gate](#clean-tree-gate) on that commit: the
+   full suite, lint and every applicable check, structural validators
+   included
+   ([Structural completion](behavior-change-signal.md#structural-completion)).
+7. The full suite runs once per candidate commit: after any fix, CI
+   repairs included, run again from step 2 on the new commit.
+
+### Clean-tree gate
+
+```bash
+bash ../../scripts/clean-tree-gate.sh sh -c '<lint> && <each applicable check> && <suite>'
+```
+
+Read-only checks come first and the suite, which may write, last, so
+every check sees the committed bytes. The script runs whatever command
+it is given; this order is the only guard, so keep it.
+`scripts/clean-tree-gate.sh`:
+
+- refuses, and runs nothing, unless `git status --porcelain` is empty
+  (`gate: refused dirty tree`, each entry named as `gate: dirty <entry>`);
+- runs the command at the repo's top level;
+- saves what the run changed, before it overwrites anything, in a new
+  folder under `$(git rev-parse --git-common-dir)/stenswf-gate/`
+  (`gate: saved <dir>`): the index as `staged.patch` and the worktree
+  against the commit as `worktree.patch` (`git diff --binary`);
+- moves every untracked file into that folder's `created/`, each named
+  as `gate: moved <path>`, including one that took a tracked path's place;
+- restores every tracked file to the commit, index included, each named
+  as `gate: restored <status> <path>`;
+- ends `gate: pass`, `gate: fail <rc>`, `gate: fail head moved` when
+  the run moved `HEAD` (then it restores nothing), or
+  `gate: fail restore` when it could not save or restore everything.
+  It stops before overwriting what it could not save, such as an
+  ignored file where a tracked file was.
+
+The save folders stay until someone removes them by hand. Empty
+directories the run left are left alone.
+
+Only `gate: pass` passes. Name each restored and moved file and the
+saved folder in the run's report: a test that writes into the tree is a
+finding, even on a pass. Never commit a restored rewrite to quiet the
+gate; an intended update is a change like any other, made before step 2.
 
 ## PRD scope
 
