@@ -452,6 +452,8 @@ assert_eq "unattended: the parked slice and its direct and transitive dependents
   "$(unattended 500)" "DISPATCH plan-light 504"
 assert_eq "unattended: entry on the parked slice routes its PRD's other work" "$(unattended 501)" "DISPATCH plan-light 504"
 assert_eq "unattended: entry on a dependent of the parked slice, the same" "$(unattended 503)" "DISPATCH plan-light 504"
+assert_eq "unattended: slicing's planner line takes the same route, the park holding back its dependents" \
+  "$(unattended 500 "$(env_file "NEXT_STEP: /stenswf:plan-light 502")")" "DISPATCH plan-light 504"
 assert_eq "attended: the parked slice's worker resumes and asks again; the rest goes on" \
   "$(route_next 500)" "DISPATCH plan-light 501 & plan-light 504"
 # Only 501 has pushed to the PRD's PR, its question still parked: what waits
