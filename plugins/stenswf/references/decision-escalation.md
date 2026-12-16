@@ -149,13 +149,9 @@ whose dispatch prompt says it is running coordinated stays coordinated, also
 with `STENSWF_UNATTENDED` set, and its coordinator parks for it
 ([Subagents bubble up](#subagents-bubble-up)). The variable may be its
 driver's ([coordinate](../skills/coordinate/SKILL.md#driver)). A run is
-unattended when EITHER:
-
-- the environment variable **`STENSWF_UNATTENDED`** is set and non-empty — a
-  direct run the user launched intending to walk away (check with
-  `[ -n "$STENSWF_UNATTENDED" ]`); or
-- the skill was **dispatched as a subagent** whose prompt says it is unattended
-  (it cannot prompt the user regardless — see below).
+unattended when the environment variable **`STENSWF_UNATTENDED`** is set and
+non-empty — a direct run the user launched intending to walk away (check with
+`[ -n "$STENSWF_UNATTENDED" ]`).
 
 There is no second dial and no slice-TYPE involvement: the slice `type`
 (`HITL` / `AFK` / `spike`) governs plan **interview depth**, not reachability.
@@ -212,8 +208,8 @@ agreement. Contradicting the record still needs a human.
 
 ### Subagents bubble up
 
-A subagent (a dispatched `Task`) can never prompt the user. How it handles a
-heavy decision depends on *what it was dispatched to run*:
+A subagent (a dispatched `Task`) can never prompt the user, so it hands a
+heavy decision up:
 
 - **A task-fragment worker** (e.g. a `ship` per-task subagent) does **not**
   decide and does **not** park on its own — it emits a `DECISION_NEEDED`
@@ -221,10 +217,6 @@ heavy decision depends on *what it was dispatched to run*:
   then ASKs (available) or PARKs (unattended) and re-dispatches with the answer.
   So a worker under an available orchestrator is *reachable*; the worker
   boundary is not an unavailability boundary.
-- **A full skill dispatched in unattended mode** *is its own unattended
-  orchestrator*: it owns the whole slice, has no available human above it, and
-  therefore **PARKs directly** rather than bubbling `DECISION_NEEDED`. It
-  returns a `PARKED` envelope to its caller, which relays it.
 
 ---
 

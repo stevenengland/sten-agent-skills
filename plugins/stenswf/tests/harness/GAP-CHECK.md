@@ -12,6 +12,9 @@ the sections named in the table).
 `coordinate` and `grill-me` call no `gh` themselves. Paths are relative to
 `plugins/stenswf/`.
 
+Removed since: a removed lite runner (#114) was dropped from the list, so this
+record no longer names every skill that SHA had.
+
 Added since: the driver (#107). `scripts/route.sh` reads an issue with
 `gh api repos/{owner}/{repo}/issues/<n> -q .body` and `-q .html_url`, a PR with
 `gh pr view <url> --json headRefOid -q .headRefOid` and, through

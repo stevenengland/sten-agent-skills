@@ -317,6 +317,11 @@ has "driver decision record" "$(read_file "$DADR")" "## Decision" "derived" "NEX
 # so that this file does not name the skill either.
 assert_eq "no file under plugins/stenswf names the removed runner" \
   "$(grep -rlE 'slice[-]e2e' "$ROOT"; find "$ROOT" -name '*slice[-]e2e*')" ""
+# No caller dispatches a full skill in unattended mode any more (D17).
+DE=$(flat "$(read_file "$ROOT/references/decision-escalation.md")")
+assert_nomatch "no full skill dispatched in unattended mode" "$DE" "dispatched in unattended mode"
+assert_nomatch "no subagent unattended by its prompt" "$DE" "whose prompt says it is unattended"
+has "GAP-CHECK notes the dropped runner" "$(read_file "$HERE/harness/GAP-CHECK.md")" "removed lite runner (#114)"
 # One slice needs slice scope: the driver defaults to PRD scope and would ship
 # sibling slices before review. The checks pin the command and the settings.
 UNATTENDED_SLICE=("\`/stenswf:coordinate <slice>\`" "STENSWF_UNATTENDED" "STENSWF_PR_SCOPE=slice")
