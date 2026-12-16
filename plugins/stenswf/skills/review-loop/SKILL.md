@@ -118,8 +118,6 @@ T=$(mktemp -d) && git worktree add --quiet --detach "$T" "$HEAD_SHA"
 ( cd "$T" && <the proof's command> )   # one per finding, same copy
 git worktree remove --force "$T"
 ```
-Cache `last_reviewed_sha` in `$STATE` — a cache, not the record: the PR is
-the authority, and this pass must be correct with `$STATE` deleted.
 
 **Thermo and deepening run on the first pass only.** The first pass — the one whose delta starts at the merge-base, so it covers the whole PR — runs the engine sub-file's thermo and deepening subagent passes as written. Every later pass skips both and writes `Thermo and deepening: skipped (run on the first pass only).` in their place: later deltas are fix-ups, and the first pass already judged the PR's structure.
 
@@ -129,7 +127,8 @@ instead of the index. Start the pass with an empty findings queue:
 
 ```bash
 FINDINGS=".stenswf/$ISSUE/pr-$PR/findings.jsonl"
-mkdir -p "$(dirname "$FINDINGS")" && : > "$FINDINGS"
+{ mkdir -p "$(dirname "$FINDINGS")" && : > "$FINDINGS"; } \
+  || <stop: the findings queue could not be created; report it, no terminal line>
 ```
 
 For each finding it produces:
@@ -157,7 +156,8 @@ For each finding it produces:
    Class: <class>
    Proof: <actor> → <entry point>
    $ <command>
-   <the few lines of observed output>"
+   <the few lines of observed output>" \
+     || <stop: the finding could not be queued; report it, no terminal line>
    ```
 
    A finding without an executed proof puts its citations in `Proof:`. The
@@ -169,19 +169,27 @@ clear the claims they prove:
 ```bash
 POSTED=$(post_findings "$PR" "$FINDINGS") \
   || <stop: the review was not posted, so its claims stay live; report it, no terminal line>
-for fp in $(cut -f1 <<<"$POSTED"); do
+for fp in $POSTED; do
   clear_unverified "$PR" "$fp" \
     || <stop: report the failed read, no terminal line; the next pass retries the clearing>
 done
 ```
 
-`post_findings` posts nothing for an empty queue. It fails when GitHub
-rejects the review (one unresolvable line rejects them all), leaves it
-unsubmitted, or a posted fingerprint cannot be read back; see
+`post_findings` posts each fingerprint once and prints the ones it posted,
+or nothing for an empty queue; see
 [thread schema](../../references/pr-conversation-loop.md#thread-schema).
 `clear_unverified` clears only a live claim whose fingerprint a thread on
 the PR carries, so nothing but a posted finding releases the hold on
 approval.
+
+Only now cache `last_reviewed_sha=$HEAD_SHA` in `$STATE`. A pass that
+stopped earlier leaves it unchanged, so the retry reviews the same delta.
+`$STATE` is a cache, not the record: the PR is the authority, and this pass
+must be correct with `$STATE` deleted.
+
+A thread read that reports `PENDING_REVIEW` means this account has an
+unsubmitted review on the PR, which nobody else can see. Stop and report
+it, no terminal line: the owner submits or discards it, then reruns.
 
 A claim the environment still blocks after the
 [ladder](../../references/review-proof.md#when-the-environment-blocks-a-proof)

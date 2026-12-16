@@ -268,7 +268,8 @@ case "\$1 \$2" in
                       endCursor:   ((\$off + \$size) | tostring) },
           nodes: (.[\$off:\$off+\$size] | map({
             id, isResolved,
-            root:   { nodes: [ { author: { login: .author }, body: .body } ] },
+            root:   { nodes: [ { author: { login: .author }, body: .body,
+                                 pullRequestReview: { state: (.review // "COMMENTED") } } ] },
             # A capped newest-comments window, standing in for the
             # last:100 of the real query — totalCount reports the truth.
             recent: { totalCount: (.replies | length),
@@ -311,32 +312,49 @@ fp=$(fingerprint "src/foo.js" "function bar" "unchecked null deref")
 fp2=$(fingerprint "src/bar.js" "function qux" "missing await")
 queue_finding "$Q" "src/foo.js" 10 "$fp" "unchecked null deref"
 queue_finding "$Q" "src/bar.js" 4 "$fp2" "missing await"
+queue_finding "$Q" "src/foo.js" 30 "$fp" "unchecked null deref"   # same finding, met twice
 OUT=$(post_findings 77 "$Q"); RC=$?
 assert_eq "post_findings succeeds" "$RC" "0"
 assert_eq "a pass with two findings sends one review" "$(wc -l < "$WORK/review-requests" | tr -d ' ')" "1"
 REQ=$(cat "$WORK/review-requests")
 assert_eq "the review is submitted as a comment" "$(jq -r .variables.event <<<"$REQ")" "COMMENT"
-assert_eq "the review carries both threads" "$(jq -r '.variables.threads | map(.path + ":" + (.line | tostring)) | join(" ")' <<<"$REQ")" "src/foo.js:10 src/bar.js:4"
+assert_eq "a fingerprint queued twice is posted once" "$(jq -r '.variables.threads | map(.path + ":" + (.line | tostring)) | join(" ")' <<<"$REQ")" "src/foo.js:10 src/bar.js:4"
 assert_match "each thread body carries its stenswf-fp marker" "$(jq -r '.variables.threads[0].body' <<<"$REQ")" "<!-- stenswf-fp: $fp -->"
 assert_match "each thread body keeps the finding text" "$(jq -r '.variables.threads[1].body' <<<"$REQ")" "missing await"
 assert_nomatch "no thread is created outside the review" "$(jq -r .query <<<"$REQ")" "addPullRequestReviewThread("
 assert_eq "every thread the pass posts is on a submitted review" \
-  "$(jq -r '[.[] | select(.review) | .review] | unique | join(",")' "$THREADS")" "COMMENTED"
-assert_eq "post_findings prints each fingerprint with its thread id" "$OUT" "$fp	RT_rev1
-$fp2	RT_rev2"
-assert_match "the posted fingerprints join the dedup set" "$(list_fingerprints 77)" "$fp2"
+  "$(jq -r '[.[] | select(.review) | .review] | join(",")' "$THREADS")" "COMMENTED,COMMENTED"
+assert_eq "post_findings prints each verified fingerprint once, so each claim clears once" "$OUT" "$fp
+$fp2"
 
 : > "$WORK/review-requests"; : > "$WORK/empty.jsonl"
 OUT=$(post_findings 77 "$WORK/empty.jsonl"); RC=$?
 assert_eq "a pass with no findings posts no review" "$RC/$OUT/$(cat "$WORK/review-requests")" "0//"
+OUT=$(post_findings 77 "$WORK/no-such-queue.jsonl" 2>/dev/null); RC=$?
+assert_eq "a missing queue is an error, not an empty pass" "$RC/$OUT/$(cat "$WORK/review-requests")" "1//"
+queue_finding "$WORK/no-such-dir/findings.jsonl" "src/foo.js" 1 "$fp" "x" 2>/dev/null \
+  && fail "queue_finding fails when it cannot append" || ok "queue_finding fails when it cannot append"
 
+# A review that stays pending is not posted. Its draft is visible to this
+# account only, so it must not count for dedup, clearing or convergence on
+# the retry: every read of the threads stops until the owner settles it.
+: > "$PRCOMMENTS"
+note_unverified 77 "0badf00d0009" "Unverified (environment): draft only — needs a replica set"
 : > "$Q"; queue_finding "$Q" "src/foo.js" 11 "0badf00d0009" "draft only"
 touch "$WORK/review-pending"
 OUT=$(post_findings 77 "$Q" 2>"$WORK/err"); RC=$?
 rm -f "$WORK/review-pending"
 assert_eq "a review that stays pending is not reported as posted" "$RC/$OUT" "1/"
 assert_match "and says so" "$(cat "$WORK/err")" "PENDING"
-cp "$WORK/threads.before-review" "$THREADS"; : > "$WORK/review-requests"
+list_fingerprints 77 >/dev/null 2>"$WORK/err" && fail "the retry's dedup read stops on the draft" \
+  || ok "the retry's dedup read stops on the draft"
+assert_match "and says how to recover" "$(cat "$WORK/err")" "Submit or discard that review"
+clear_unverified 77 "0badf00d0009" 2>/dev/null && fail "the draft does not clear the claim" \
+  || ok "the draft does not clear the claim"
+assert_eq "the claim stays live" "$(list_unverified 77 | cut -f1)" "0badf00d0009"
+converge_or_hold 77 "sha-base" >/dev/null 2>&1; RC=$?
+assert_eq "the reviewer does not converge over the draft" "$RC" "1"
+cp "$WORK/threads.before-review" "$THREADS"; : > "$WORK/review-requests"; : > "$PRCOMMENTS"; : > "$WORK/review-calls"
 
 # --- pr-threads.sh never opens a pending review ---------------------------
 # A lone thread mutation, or a review without an event, leaves a draft that
@@ -573,10 +591,10 @@ for mode in review-rejects review-null; do
   note_unverified 77 "0badf00d0001" "$REJ"
   touch "$WORK/$mode"
   : > "$Q"; queue_finding "$Q" "src/store.js" 12 "0badf00d0001" "lost write on failover"
-  TID=$(post_findings 77 "$Q" 2>/dev/null); RC=$?
+  OUT=$(post_findings 77 "$Q" 2>/dev/null); RC=$?
   rm -f "$WORK/$mode"
   assert_eq "$mode: post_findings fails" "$RC" "1"
-  assert_eq "$mode: post_findings prints no thread id" "$TID" ""
+  assert_eq "$mode: post_findings prints no fingerprint" "$OUT" ""
   clear_unverified 77 "0badf00d0001"
   assert_eq "$mode: a clear without a thread leaves the claim live" \
     "$(list_unverified 77 | cut -f1)" "0badf00d0001"
@@ -590,8 +608,8 @@ done
 reset_converge
 note_unverified 77 "0badf00d0002" "$REJ"
 : > "$Q"; queue_finding "$Q" "src/store.js" 12 "0badf00d0002" "lost write on failover"
-TID=$(post_findings 77 "$Q"); RC=$?
-assert_eq "a posted thread returns its id" "$RC/$TID" "0/0badf00d0002	RT_rev1"
+OUT=$(post_findings 77 "$Q"); RC=$?
+assert_eq "a posted finding prints its fingerprint" "$RC/$OUT" "0/0badf00d0002"
 assert_eq "the claim stays live until it is cleared" "$(list_unverified 77 | cut -f1)" "0badf00d0002"
 assert_match "the fingerprint is on the PR, so the next pass skips the finding" \
   "$(list_fingerprints 77)" "0badf00d0002"

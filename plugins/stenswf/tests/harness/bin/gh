@@ -761,8 +761,8 @@ cmd_api() {
 }
 
 # GraphQL: exactly the review-thread query, thread-comments query and the
-# mutations pr-threads.sh issues (a review with its threads, a lone thread,
-# reply, resolve), backed by .pulls[n].threads and .pulls[n].reviews. Any other GraphQL is refused.
+# mutations pr-threads.sh issues (a review with its threads, reply,
+# resolve), backed by .pulls[n].threads and .pulls[n].reviews. Any other GraphQL is refused.
 gql_err() { jq -nc --arg m "$1" '{data: null, errors: [{type: "NOT_FOUND", message: $m}]}'; die 1 "gh: $1"; }
 thread_loc() {  # thread node id -> "<pr> <index>" or empty
   q -r --arg id "$1" 'first(.pulls[] | . as $p | (.threads // []) | to_entries[]
@@ -782,12 +782,14 @@ api_graphql() {
       api_out "$(q -c --arg n "$pr" --argjson size "$size" --argjson cur "$(jq -c '.cursor // null' <<<"$params")" '
         (.pulls[$n].threads // []) as $all
         | (if $cur == null then 0 else ($cur | tonumber) end) as $off
+        | ((.pulls[$n].reviews // []) | map({key: (.id | tostring), value: .state}) | from_entries) as $rs
         | ($all[$off:$off + $size]) as $page
         | {data: {repository: {pullRequest: {reviewThreads: {
             pageInfo: {hasNextPage: (($off + $size) < ($all | length)),
                        endCursor: (if ($page | length) > 0 then ($off + ($page | length) | tostring) else null end)},
-            nodes: [$page[] | {id, isResolved: .is_resolved,
-              root: {nodes: [.comments[:1][] | {author: {login: .author}, body}]},
+            nodes: [$page[] | . as $th | {id, isResolved: .is_resolved,
+              root: {nodes: [.comments[:1][] | {author: {login: .author}, body,
+                pullRequestReview: {state: ($rs[($th.review_id // -1) | tostring] // "COMMENTED")}}]},
               recent: {totalCount: (.comments | length), nodes: [.comments[-100:][] | {body}]}}]}}}}}')" ;;
     query*PullRequestReviewThread*)
       id=$(jq -r '.id // ""' <<<"$params"); loc=$(thread_loc "$id")
@@ -800,23 +802,6 @@ api_graphql() {
             pageInfo: {hasNextPage: (($off + 100) < ($all | length)),
                        endCursor: (if ($page | length) > 0 then ($off + ($page | length) | tostring) else null end)},
             nodes: [$page[] | {body}]}}}}')" ;;
-    mutation*addPullRequestReviewThread\(*)
-      local prid path line hs cid tid
-      prid=$(jq -r '.prId // ""' <<<"$params"); pr=${prid#PR_fake}
-      [ "$(kind_of "$pr")" = pulls ] || gql_err "Could not resolve to a node with the global id of '$prid'"
-      path=$(jq -r '.path // ""' <<<"$params"); line=$(jq -r '.line // ""' <<<"$params")
-      case $line in ''|*[!0-9]*) gql_err "line must be an Int" ;; esac
-      [ -n "$(jq -r '.body // ""' <<<"$params")" ] || gql_err "body cannot be blank"
-      hs=$(q -r --arg n "$pr" '.pulls[$n].head_sha')
-      git --git-dir="$ORIGIN" cat-file -e "$hs:$path" 2>/dev/null \
-        || gql_err "Path could not be resolved: $path is not in the pull request's head ($hs)"
-      cid=$(alloc next_id) || exit $?; tid="PRRT_fake$cid"
-      mut '.pulls[$n].threads = ((.pulls[$n].threads // []) + [{id: $tid, path: $path, line: ($line | tonumber),
-             commit_id: .pulls[$n].head_sha, is_resolved: false, resolved_by: null,
-             comments: [{id: $cid, author: $me, body: $p.body, created_at: $t}]}]) | .pulls[$n].updated_at = $t' \
-        --arg n "$pr" --arg tid "$tid" --arg path "$path" --arg line "$line" --argjson cid "$cid" \
-        --arg me "$me" --argjson p "$params" --arg t "$t"
-      api_out "$(jq -nc --arg id "$tid" '{data: {addPullRequestReviewThread: {thread: {id: $id}}}}')" ;;
     mutation*addPullRequestReview\(*)
       # One review with all its threads, validated before anything is
       # written: GitHub rejects the whole review when one line fails. It is

@@ -416,8 +416,9 @@ _pr_node_id() {
 # root comment, while the `stenswf-left-open` disposition arrives as a
 # later reply. Fetching only the root (as this query once did) makes a
 # left-open thread indistinguishable from an unhandled one, and the loops
-# then cannot converge from PR state alone.
-_THREADS_QUERY='query($owner:String!,$name:String!,$pr:Int!,$cursor:String){repository(owner:$owner,name:$name){pullRequest(number:$pr){reviewThreads(first:50,after:$cursor){pageInfo{hasNextPage endCursor}nodes{id isResolved root:comments(first:1){nodes{author{login} body}} recent:comments(last:100){totalCount nodes{body}}}}}}}'
+# then cannot converge from PR state alone. Each comment's review state
+# shows a pending draft, which only the calling account can see.
+_THREADS_QUERY='query($owner:String!,$name:String!,$pr:Int!,$cursor:String){repository(owner:$owner,name:$name){pullRequest(number:$pr){reviewThreads(first:50,after:$cursor){pageInfo{hasNextPage endCursor}nodes{id isResolved root:comments(first:1){nodes{author{login} body pullRequestReview{state}}} recent:comments(last:100){totalCount nodes{body pullRequestReview{state}}}}}}}}'
 
 # The three disposition markers a thread can carry in its replies; the
 # LATEST one decides the disposition. `left-open` is the implementer's
@@ -495,8 +496,17 @@ _threads_json() {
           marker: $marker,
           replies: (.recent.nodes | length),
           total: (.recent.totalCount // 0),
+          pending: ([.root.nodes[]?, .recent.nodes[]?] | any(.pullRequestReview.state? == "PENDING")),
           body: $root
         } | disposition') || return 1
+
+    # A comment in a pending review is a draft only this account sees. Used
+    # for dedup, clearing or convergence, it would pass for a posted finding
+    # (#43). Stop; submitting or discarding the draft is the owner's call.
+    tid=$(printf '%s\n' "$rows" | jq -r 'select(.pending) | .id' | head -n 1)
+    [ -z "$tid" ] || {
+      printf 'PENDING_REVIEW: PR %s has an unsubmitted review of this account (thread %s); only this account can see it. Submit or discard that review on the PR, then rerun.\n' "$pr" "$tid" >&2
+      return 1; }
 
     # Read from a here-doc, not a pipe: a `while` fed by a pipeline runs in
     # a subshell, and a failure to page a thread's comments could not then
@@ -578,40 +588,43 @@ list_reraised() {
   printf '%s\n' "$j" | jq -r 'select(.resolved == false and .marker == "reraise") | .id'
 }
 
-# Queue one finding for the pass's review. Appends a JSON line to <queue>;
-# the fingerprint marker is appended to the body so a later pass can dedup
-# by fingerprint. Posts nothing: `post_findings` sends the whole queue.
+# Queue one finding for the pass's review: append a JSON line to <queue>,
+# with the fingerprint marker appended to the body for later dedup. Posts
+# nothing; `post_findings` sends the whole queue. Non-zero when the append
+# fails, so a caller never loses a finding silently.
 #   queue_finding <queue> <path> <line> <fingerprint> <body>
 queue_finding() {
-  local queue="$1" path="$2" line="$3" fp="$4" body="$5"
-  jq -nc --arg path "$path" --argjson line "$line" --arg fp "$fp" --arg body "$body
+  local queue="$1" path="$2" line="$3" fp="$4" body="$5" rec
+  rec=$(jq -nc --arg path "$path" --argjson line "$line" --arg fp "$fp" --arg body "$body
 
-<!-- stenswf-fp: $fp -->" '{path: $path, line: $line, fp: $fp, body: $body}' >> "$queue"
+<!-- stenswf-fp: $fp -->" '{path: $path, line: $line, fp: $fp, body: $body}') \
+    && printf '%s\n' "$rec" >> "$queue" \
+    || { echo "queue_finding: could not queue $fp in $queue" >&2; return 1; }
 }
 
-# Post every queued finding as resolvable threads on ONE review, submitted
-# with event COMMENT, so all of them are visible at once (#43). A thread
-# created on its own joins the poster's pending review, which no other
-# account sees; a review is atomic, so an interrupted pass leaves no draft.
-# An empty or missing queue posts nothing.
+# Post the queued findings as ONE review submitted with event COMMENT
+# (../references/pr-conversation-loop.md#thread-schema). A fingerprint queued
+# twice is posted once. An empty queue posts nothing; a missing one is an
+# error, since it means the pass lost its findings.
 #
-# Prints `<fingerprint>\t<thread-id>` per finding. Non-zero when GitHub
-# rejects the review (a line it cannot resolve rejects them all), when the
-# review is not submitted with every thread, or when a posted fingerprint
-# cannot be read back: a caller must never treat a finding as posted when
-# no visible thread carries it.
-#   post_findings <pr> <queue> [review-body]
+# Prints each posted fingerprint once it reads back from the PR. Non-zero
+# when GitHub rejects the review, when it is not submitted with every
+# thread, or when a fingerprint does not read back: a caller must never
+# treat a finding as posted when no visible thread carries it.
+#   post_findings <pr> <queue>
 post_findings() {
-  local pr="$1" queue="$2" n pr_id out st count j
-  local body="${3:-review-loop: new findings on this pass.}"
-  [ -s "$queue" ] || return 0
-  n=$(jq -s length "$queue") || return 1
+  local pr="$1" queue="$2" uniq n pr_id out st count seen fp
+  [ -f "$queue" ] || { echo "post_findings: no findings queue at $queue" >&2; return 1; }
+  uniq=$(jq -sc 'reduce .[] as $f ([]; if any(.[]; .fp == $f.fp) then . else . + [$f] end)' "$queue") \
+    || { echo "post_findings: unreadable findings queue $queue" >&2; return 1; }
+  n=$(jq length <<<"$uniq")
+  [ "$n" -gt 0 ] || return 0
   pr_id=$(_pr_node_id "$pr") && [ -n "$pr_id" ] \
     || { echo "post_findings: no node id for PR $pr" >&2; return 1; }
-  out=$(jq -sc --arg prId "$pr_id" --arg body "$body" '{
+  out=$(jq -c --arg prId "$pr_id" '{
       query: "mutation($prId:ID!,$event:PullRequestReviewEvent!,$body:String!,$threads:[DraftPullRequestReviewThread!]!){addPullRequestReview(input:{pullRequestId:$prId,event:$event,body:$body,threads:$threads}){pullRequestReview{id state comments(first:1){totalCount}}}}",
-      variables: {prId: $prId, event: "COMMENT", body: $body,
-                  threads: map({path, line, side: "RIGHT", body})}}' "$queue" \
+      variables: {prId: $prId, event: "COMMENT", body: "review-loop: new findings on this pass.",
+                  threads: map({path, line, side: "RIGHT", body})}}' <<<"$uniq" \
     | gh api graphql --input -) \
     || { echo "post_findings: GitHub rejected the review; none of its $n threads were posted" >&2; return 1; }
   st=$(printf '%s' "$out" | jq -r '.data.addPullRequestReview.pullRequestReview.state // empty' 2>/dev/null)
@@ -619,10 +632,11 @@ post_findings() {
   [ "$st" = COMMENTED ] && [ "$count" = "$n" ] || {
     echo "post_findings: review not submitted (state ${st:-none}, $count of $n threads); only its author may see it" >&2
     return 1; }
-  j=$(_threads_json "$pr") || { echo "post_findings: posted, but could not read the threads back" >&2; return 1; }
-  printf '%s\n' "$j" | jq -rs --slurpfile q "$queue" '. as $rows
-    | $q[] | .fp as $fp | ([$rows[] | select(.fp == $fp)] | last) as $t
-    | if $t then "\($fp)\t\($t.id)" else error("post_findings: fingerprint \($fp) not on the PR") end'
+  seen=$(list_fingerprints "$pr") || { echo "post_findings: posted, but could not read the threads back" >&2; return 1; }
+  for fp in $(jq -r '.[].fp' <<<"$uniq"); do
+    grep -qx -- "$fp" <<<"$seen" || { echo "post_findings: $fp is not visible on the PR" >&2; return 1; }
+  done
+  jq -r '.[].fp' <<<"$uniq"
 }
 
 # Dispute a left-open disposition: reply with the evidence the implementer's
@@ -1087,8 +1101,8 @@ add_reply() {
   out=$(gh api graphql \
     -f query='mutation($threadId:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$threadId,body:$body}){comment{id pullRequestReview{state}}}}' \
     -f threadId="$thread_id" -f body="$body") || return 1
-  # With no review id the reply is posted at once, unless this account has
-  # a pending review on the PR: then GitHub files it there, unseen (#43).
+  # With no review id the reply should post at once; the schema suggests it
+  # may instead join this account's pending review, unseen (#43).
   [ "$(printf '%s' "$out" | jq -r '.data.addPullRequestReviewThreadReply.comment.pullRequestReview.state // empty')" != PENDING ] || {
     echo "add_reply: the reply on $thread_id joined this account's pending review; submit or discard that review on the PR" >&2
     return 1; }

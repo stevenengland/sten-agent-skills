@@ -126,7 +126,13 @@ thread created on its own would join the poster's *pending* review, a
 draft no other account sees: with a separate reviewer identity the
 implementer would never see the finding (#43). One review is also atomic,
 so an interrupted pass leaves no draft behind, and GitHub rejects the
-whole review when it cannot place one thread.
+whole review when it cannot place one thread. There is no separate submit
+step, so the loop never publishes a draft it did not write.
+
+A draft can still exist, left by an older version or by hand. The thread
+query reads each comment's review state, and every thread read fails with
+`PENDING_REVIEW` while one is there, so a draft never counts for dedup,
+clearing or convergence. Submitting or discarding it is the owner's call.
 
 The implementer may append a reply and (when it acts as sole writer)
 resolve the thread, or leave it open with a disposition marker. Three
@@ -437,10 +443,11 @@ mis-targeted session stops there instead of committing to another branch.
 **Post a pass's findings** — `queue_finding <queue> <path> <line> <fp> <body>`
 appends one finding to a JSON-lines file, with the
 `<!-- stenswf-fp: <hash> -->` marker appended to `$body`.
-`post_findings <pr> <queue> [review-body]` then posts the whole queue as
-one review ([thread schema](#thread-schema)) and prints
-`<fp>\t<thread-id>` per finding. It fails unless the review comes back
-`COMMENTED` with every thread and each fingerprint reads back from the PR:
+`post_findings <pr> <queue>` then posts the whole queue, each fingerprint
+once, as one review ([thread schema](#thread-schema)) and prints the posted
+fingerprints. An empty queue posts nothing; a missing one is an error. It
+fails unless the review comes back `COMMENTED` with every thread and each
+fingerprint reads back from the PR:
 
 ```graphql
 mutation($prId:ID!,$event:PullRequestReviewEvent!,$body:String!,
@@ -494,8 +501,9 @@ mutation($threadId:ID!,$body:String!){
 }
 ```
 
-Without a review id the reply posts at once, unless this account has a
-pending review on the PR; GitHub then files the reply in that draft, so
+Without a review id the reply should post at once. The schema describes
+that id as the pending review the reply belongs to, so a reply may land in
+an existing draft of this account instead; this is not yet observed live.
 `add_reply` fails when the reply comes back `PENDING`.
 
 **Resolve a thread** — `resolve_thread <thread-id>` (after the pass's
