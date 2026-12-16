@@ -147,7 +147,7 @@ For each finding it produces:
    it clears a claim an earlier pass posted the thread for but failed to clear,
    and does nothing otherwise.
 3. Otherwise queue it with its class and proof. An executed proof stays in
-   `.stenswf/$ISSUE/pr-$PR/proofs/$fp.<ext>`; the thread carries only a
+   `.stenswf/$ISSUE/pr-$PR/proofs/$fp.<ext>.txt`; the thread carries only a
    short reproduction, never the file:
 
    ```bash

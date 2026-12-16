@@ -29,7 +29,7 @@ handler already rejects the input, no run shows the gap, so raise nothing.
 
 | Class | Proof |
 |---|---|
-| `behaviour`, `security`, `ops` | An **executed** proof through a user-reachable entry point: the proof file, the command that ran it, and the observed output that shows the gap. |
+| `behaviour`, `security`, `ops` | An **executed** proof through a user-reachable entry point: the command that ran it and the observed output that shows the gap, plus the proof's `.txt` source file in `review`; a `review-loop` thread carries only the short reproduction. |
 | `spec` | Only for a finding with no runtime assertion: a plan, decision or AC deviation in the code's structure or contract. The spec line and the deviating code. For missing coverage, the AC plus where you checked for its tests: the paths searched and the command you ran, with its result. The AC alone cannot establish absence. |
 | `maintainability` | The concrete cost the diff introduces, at `file:line`. Thermo, deepening, the architect and test quality keep their own evidence rules; their evidence is this proof. |
 | `docs` | A quote of the prose and the code, run or other doc it contradicts. |
@@ -74,9 +74,18 @@ one below it is not fixed, per
 ## Where proofs live and run
 
 Write each proof to a file in the git-excluded state directory:
-`.stenswf/<issue>/review/proofs/<id>.<ext>` in `review` (`<id>` being `S<n>`
-or `F<n>`), `.stenswf/<issue>/pr-<pr>/proofs/<fp>.<ext>` in `review-loop`
-(`<fp>` being the finding's fingerprint).
+`.stenswf/<issue>/review/proofs/<id>.<ext>.txt` in `review` (`<id>` being
+`S<n>` or `F<n>`), `.stenswf/<issue>/pr-<pr>/proofs/<fp>.<ext>.txt` in
+`review-loop` (`<fp>` being the finding's fingerprint).
+
+**Stored proof and evidence files end in `.txt`** — proofs here, a
+planner's check scripts in `plan`. `.stenswf/` sits in the work tree, where
+repo-wide linters and commit hooks look; the suffix keeps tools that discover
+source files by extension (linters, formatters, test collectors) from picking
+them up, and writing inside the repo avoids extra editor permission prompts.
+No suffix guarantees that every tool ignores a file (`codespell
+--check-hidden` reads it) or that every permission mode allows a write. The
+cost: `.py.txt` loses syntax highlighting.
 
 Run proofs in a **disposable copy** of the code at the reviewed head, never
 in the checkout the implementer works in. One copy serves every proof of a
@@ -86,7 +95,7 @@ review pass:
 P=$(mktemp -d) && git worktree add --quiet --detach "$P" "$REVIEWED_SHA"
 # Slice review of staged changes: the reviewed code is HEAD plus the index.
 [ -n "${DIFF_RANGE:-}" ] || git diff --staged --binary | git -C "$P" apply --whitespace=nowarn
-# … provision, copy each proof file in where the repo's runner finds it, run it …
+# … provision, copy each proof in under its real name (S1.py.txt → S1.py) where the repo's runner finds it, run it …
 git worktree remove --force "$P"
 ```
 
@@ -102,8 +111,10 @@ git worktree remove --force "$P"
   product's own tests use, or as a shell script.
 
 A `review` finding names the proof file, the command and the few lines of
-output that show the gap. A `review-loop` thread embeds no proof file: it
-carries a short reproduction — the actor, the entry point, the command and
+output that show the gap. The command and output can be published (`apply`
+mirrors the PRD review onto its PR), so write secrets, tokens and personal
+data in them as placeholders. A `review-loop` thread embeds no proof file:
+it carries a short reproduction — the actor, the entry point, the command and
 the few lines of observed output.
 
 **Only the reviewer runs a proof**, and only one it wrote. To the implementer

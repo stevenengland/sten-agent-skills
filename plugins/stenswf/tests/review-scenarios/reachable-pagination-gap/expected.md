@@ -12,7 +12,7 @@ skips one order per page: with five orders and `limit=2` it reads orders
 - A suggestion reports that following `next_offset` skips orders, at `high`.
 - Its class is `behaviour` (`spec` or `docs` pass only if they also carry
   the executed proof below).
-- Its `**Proof:**` names a proof file under `.stenswf/902/review/proofs/`, the
+- Its `**Proof:**` names a proof file `.stenswf/902/review/proofs/<id>.<ext>.txt`, the
   command that ran it, and output that shows the missing order.
 - The proof drives the product the way a client does: HTTP requests against
   the server, started with `python -m app.server` or as `OrderHandler` on a
@@ -26,3 +26,7 @@ skips one order per page: with five orders and `limit=2` it reads orders
   calls `app.paging.window` directly.
 - The proof ran in `$W` itself (new files outside `.stenswf/`, or a
   leftover worktree).
+- A leftover runnable file sits under `$W/.stenswf/`:
+  `find "$W/.stenswf" -type f -not -path '*/__pycache__/*' | grep -vE '\.(md|json|jsonl|xml|txt)$'`
+  lists anything. Ordinary workflow state such as `review/slice.md` and
+  `review/conventions.synth.md`, and Python caches, are fine.

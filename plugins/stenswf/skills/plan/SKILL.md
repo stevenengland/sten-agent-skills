@@ -231,7 +231,12 @@ per the lens pass's changed-premises rule:
   GitHub, AWS, Shopify) whenever one informs an option in play — not only when
   it breaks a tie.
 
-No code in this phase.
+No code in this phase. A script you run to check a claim goes in
+`.stenswf/$ARGUMENTS/evidence/<name>.<ext>.txt`
+([why `.txt`](../../references/review-proof.md#where-proofs-live-and-run)):
+run it as is (`python x.py.txt`), or from a `mktemp -d` copy under its real
+name when the language needs one. Record the claim, the command and the
+output in the plan.
 
 ### Interface and behavior interview
 

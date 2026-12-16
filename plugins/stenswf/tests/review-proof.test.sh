@@ -5,6 +5,7 @@
 # finding, raises only Critical, High and Medium (Low for docs only), routes a
 # proof the environment blocks to a human, and review-loop withholds approval
 # while such a claim stands. The implementer never runs a reviewer's proof.
+# Stored proof and evidence files under .stenswf/ end in .txt (#96).
 # This suite fails when any of those rules disappears.
 #
 # The schema checks are extracted from the review sub-files and executed on
@@ -56,10 +57,10 @@ for f in review/slice.md review/prd.md; do
   assert_nomatch "$f: an uncovered AC is not its own proof" "$(flat "$(read_file "$SK/$f")")" "is its own proof"
 done
 has "slice" "$SK/review/slice.md" "**Class:**" "**Proof:**" \
-  ".stenswf/\$ARGUMENTS/review/proofs/S<n>.<ext>" "## Unverified (environment, not counted)"
+  ".stenswf/\$ARGUMENTS/review/proofs/S<n>.<ext>.txt" "## Unverified (environment, not counted)"
 assert_nomatch "slice: no plain nit severity" "$(read_file "$SK/review/slice.md")" "**Low** — nit, style."
 has "prd" "$SK/review/prd.md" "<proof>" "class=\"behaviour\"" \
-  ".stenswf/\$ARGUMENTS/review/proofs/F<n>.<ext>" "<unverified needs="
+  ".stenswf/\$ARGUMENTS/review/proofs/F<n>.<ext>.txt" "<unverified needs="
 
 # --- 3. The schema checks are executed, not restated -------------------------
 schema() { awk '/^### Schema validation/ { s = 1; next } s && /^```bash$/ { on = 1; next } on && /^```$/ { exit } on' "$1"; }
@@ -76,7 +77,7 @@ slice_art() { # <class-of-S2> <priority-of-S2> <proof-of-S2>
 1. **What:** reject a negative page size
    **Why:** GET /orders?limit=-1 returns 500
    **Class:** behaviour
-   **Proof:** \`.stenswf/9/review/proofs/S1.sh\` — \`bash S1.sh\` → \`HTTP 500\`
+   **Proof:** \`.stenswf/9/review/proofs/S1.sh.txt\` — \`bash S1.sh\` → \`HTTP 500\`
    **Priority:** high
 2. **What:** fix the README's port
    **Why:** it says 8000; the server binds 8080
@@ -185,6 +186,26 @@ for fn in note_unverified clear_unverified list_unverified needs_a_human converg
   assert_eq "pr-threads.sh defines $fn" "$(type -t "$fn")" "function"
 done
 assert_eq "pr-threads.sh no longer defines proof_details" "$(type -t proof_details)" ""
+
+# --- 7. Stored proof and evidence files end in .txt (#96) ---------------------
+# .stenswf/ sits in the work tree, where repo-wide linters and commit hooks
+# look. A documented proof or evidence filename must end in .txt, whatever
+# its language; a directory mention (ending in /) is fine.
+# bad_names <text>: each documented proofs/ or evidence/ filename under
+# .stenswf/ that does not end in .txt.
+bad_names() { grep -oE '\.stenswf/[^[:space:]`"]*/(proofs|evidence)/[^[:space:]`"]*' | sed -E 's/[).,;:]+$//' \
+  | grep -vE '(\.txt|/)$' || true; }
+hits=$(cd "$ROOT" && grep -rnE '\.stenswf/[^[:space:]`"]*/(proofs|evidence)/' skills references README.md \
+  | while IFS= read -r l; do b=$(printf '%s\n' "$l" | bad_names); [ -z "$b" ] || printf '%s\n' "$l"; done)
+assert_eq "every documented proof or evidence file under .stenswf/ ends in .txt" "$hits" ""
+names() { [ "$(printf '%s\n' "$1" | bad_names | wc -l | tr -d ' ')" = "$2" ] && ok "guard ($2 bad): $1" || fail "guard ($2 bad): $1"; }
+names 'write it to `.stenswf/7/review/proofs/S1.py`' 1
+names 'write it to `.stenswf/7/review/proofs/S1.py.txt`' 0
+names 'write it to `.stenswf/$ARGUMENTS/review/proofs/S<n>.<ext>`.' 1
+names '<proof>.stenswf/7/review/proofs/F1.sh — bash F1.sh</proof>' 1
+names 'save it as `.stenswf/7/evidence/check.py`' 1
+names 'goes in `.stenswf/$ARGUMENTS/evidence/<name>.<ext>.txt`' 0
+names 'the proof files under `.stenswf/<issue>/pr-<pr>/proofs/`, and one' 0
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
