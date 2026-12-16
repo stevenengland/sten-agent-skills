@@ -31,6 +31,7 @@ Dev-only. Not packaged for end users.
 - [`dispatch.test.sh`](dispatch.test.sh) — dispatch directories and the wait-all check.
 - [`delivery.test.sh`](delivery.test.sh) — shipping scripts: the branch slug and the archive sweep.
 - [`log-issue.test.sh`](log-issue.test.sh) — the feedback boundary ping counts only its own session's entries.
+- [`skill-arguments.test.sh`](skill-arguments.test.sh) — no SKILL.md in the repo holds `$<digit>` or `${<digit>`, which the skill loader replaces with arguments (#30).
 - [`coordination.test.sh`](coordination.test.sh) — structural guards for coordinated runs.
 - Read-only skills under a coordinator — checked by [`scenarios/coordinated-runs.md`](scenarios/coordinated-runs.md), not a shell test.
 - Full PRD dry runs through every workflow skill, attended and coordinated (#86) — recorded in [`scenarios/full-prd-runs.md`](scenarios/full-prd-runs.md), with the evidence in [`scenarios/full-prd-runs/`](scenarios/full-prd-runs/).
@@ -200,6 +201,7 @@ bash plugins/stenswf/tests/heartbeat.test.sh
 bash plugins/stenswf/tests/repo-root.test.sh
 bash plugins/stenswf/tests/plan-self-review.test.sh
 bash plugins/stenswf/tests/coordination.test.sh
+bash plugins/stenswf/tests/skill-arguments.test.sh
 bash plugins/stenswf/tests/show-me.test.sh
 bash plugins/stenswf/tests/visual-pr.test.sh
 bash plugins/stenswf/tests/strategic-programming.test.sh

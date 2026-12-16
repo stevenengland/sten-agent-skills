@@ -315,6 +315,28 @@ assert_match "list_open_threads returns the thread author"       "$listing" "rev
 assert_match "list_open_threads surfaces the fingerprint body"   "$listing" "stenswf-fp: deadbeef0001"
 assert_nomatch "list_open_threads excludes resolved threads"     "$listing" "RT_done"
 
+# --- named thread filters: callers never index the TSV columns (#30) ------
+# A skill body that filtered with `awk '$4=="none"'` had `$4` replaced by a
+# skill argument at load time, so the filter lives here instead.
+ids_of() { cut -f1 | sort | tr '\n' ' '; }
+assert_eq "list_unhandled_threads lists open threads with no disposition" \
+  "$(list_unhandled_threads 77 | ids_of)" "RT_human RT_open RT_quote "
+assert_eq "list_left_open_threads lists left-open threads with a fingerprint" \
+  "$(list_left_open_threads 77 | ids_of)" "RT_deep "
+cp "$THREADS" "$WORK/threads.saved"
+jq '. + [{"id":"RT_nofp","isResolved":false,"author":"human-dev","body":"no marker",
+  "replies":["verified: intended\n\n<!-- stenswf-left-open: intended -->"]}]' \
+  "$WORK/threads.saved" > "$THREADS"
+assert_nomatch "list_left_open_threads skips a thread without a fingerprint" \
+  "$(list_left_open_threads 77)" "RT_nofp"
+cp "$WORK/threads.saved" "$THREADS"
+: > "$WORK/deep-fetch-fails"
+list_unhandled_threads 77 >/dev/null 2>&1 && fail "list_unhandled_threads fails when the read fails" \
+  || ok "list_unhandled_threads fails when the read fails"
+list_left_open_threads 77 >/dev/null 2>&1 && fail "list_left_open_threads fails when the read fails" \
+  || ok "list_left_open_threads fails when the read fails"
+rm -f "$WORK/deep-fetch-fails"
+
 # --- a body with a literal quote does not corrupt the listing (#17) --------
 # `tojson | @tsv` double-escaped a `"` in the body, so a single HTML-quoting
 # thread made every list_* call fail its downstream jq parse. The listing

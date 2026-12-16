@@ -185,8 +185,7 @@ do not resolve (resolving is the implementer's job).
 left open — `disposition` `left-open`, with a fingerprint:
 
 ```bash
-THREADS=$(list_threads "$PR") || <stop: report the failed read, no terminal line>
-printf '%s\n' "$THREADS" | awk -F'\t' '$4=="left-open" && $5!=""'
+list_left_open_threads "$PR" || <stop: report the failed read, no terminal line>
 ```
 
 Verify its `<!-- stenswf-left-open: <reason> -->` against your finding per

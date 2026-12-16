@@ -250,7 +250,7 @@ host CLI round-trip (contract boundary — producers populate, consumer
 verifies):
 
 ```bash
-KEYWORD=$(printf '%s' "$FINAL" | awk '{print $1}')
+KEYWORD=${FINAL%% *}
 ARG=$(printf '%s' "$FINAL" | cut -d' ' -f2-)
 case "$KEYWORD" in
   PR_OPENED|CI_BLOCKER)
