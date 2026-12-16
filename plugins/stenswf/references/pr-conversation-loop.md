@@ -202,55 +202,49 @@ being the only writer.
 ## Resuming an interrupted applier
 
 A usage limit, a crash or a failed push can stop `apply-loop` mid-pass.
-Its next run picks up from git and the PR, never from memory.
+Its next run picks up from git and the PR, never from memory. Phase 0 only
+detects leftover changes (`leftover_changes`). Recovery happens in the
+first pass, after `sync_to_pr_head` and a successful thread read, before
+any fix. A thread read that stops with `PENDING_REVIEW` stops it too.
 
-**Unpushed commits.** `sync_to_pr_head` keeps them and prints
-`ahead of PR head …`; the pass's end-of-pass push carries them. The
-`<node-id> <sha>` notes for the end-of-pass replies are lost, but those
-threads still have disposition `none`, so `list_unmarked_threads` lists
-them and the pass re-verifies them. When the finding is already fixed at HEAD, do not fix it again:
-find the commit that fixed it and note that SHA. Each fix commit carries
-a `Stenswf-Thread: <node-id>` trailer, so
+**Commits from the stopped run.** `sync_to_pr_head` keeps commits ahead of
+the PR head, and the end-of-pass push publishes them before any reply. Their
+threads still have disposition `none`, so the pass re-verifies them. Each
+fix commit carries a `Stenswf-Thread: <node-id>` trailer:
 
 ```bash
-git log -1 --format=%h --grep="^Stenswf-Thread: <node-id>\$" HEAD
+SHA=$(git log -1 --format=%H --grep="^Stenswf-Thread: <node-id>\$" HEAD)
 ```
 
-names it, pushed or not. Nothing else ties a commit to a thread: the
-subject is free text, the decision trailers name decisions, and the
-implementer cache may not have been written before the stop.
+A miss prints nothing and still succeeds. A match is only a candidate:
+check the fix and its evidence at `$SHA^`, at `$SHA` and at HEAD as the
+verification step would, then note `<node-id> $SHA` as usual. With no
+match, attribute the fix to a commit by its diff and evidence, or leave
+the thread unresolved and report it.
 
-**Leftover changes in the work tree.** Phase 0 runs `leftover_changes`,
-which lists staged, modified and untracked files (the git-excluded
-`.stenswf/` never shows). When it lists anything:
+**Leftover changes in the work tree.** A dirty tree alone proves no
+ownership: a human may have edited, staged or added files.
 
-1. Tie the changes to the open thread they belong to, and re-verify that
-   finding per [review-finding-validation.md](review-finding-validation.md).
-   A thread read that stops with `PENDING_REVIEW` stops the resume too:
-   leave the changes as they are until the owner settles the draft.
-2. Check they are a correct fix, test-first per
-   [tdd](../skills/tdd/SKILL.md): the test fails without the fix, for the
-   reason the finding names, passes with it, and the suite passes. Finish
-   the fix if it is incomplete.
-3. Commit only the files of that fix, by path
-   (`git add -- <files>` then `git commit … -- <files>`), as any fix.
-   Leave every other change as it is, uncommitted: it may be
-   a human's own edit. List it in the end-of-session summary. If such a
-   change sits in a file the fix must change, stop and name the files
-   rather than guess.
-4. If the changes do not hold up — no open thread they belong to, or not
-   a correct fix — do not commit them. Set them aside and redo the fix
-   from the thread:
+- Resume only changes tied to an eligible thread, through the pass's
+  normal verification and commit steps.
+- Before editing, staging or stashing a path, check what else changed in
+  it. Stop and name any file with mixed or unclear ownership.
+- Leave every other change untouched, staged or not, and report it.
+- Work that is clearly the stopped run's and fails verification goes to a
+  named stash, untracked files included. `git reset` first, so a staged
+  rename is stashed whole:
 
-   ```bash
-   git stash push --include-untracked \
-     -m "stenswf apply-loop PR <pr>: leftover from an interrupted pass" -- <files>
-   ```
+  ```bash
+  git reset -q -- <files>
+  git stash push --include-untracked \
+    -m "stenswf apply-loop PR <pr>: leftover from an interrupted pass" -- <files>
+  ```
 
-   Report the stash. Never discard anything.
+  Then check that `leftover_changes` no longer lists those files, report
+  the stash and redo the fix from the thread. Never discard anything.
 
-A [coordinated](coordination.md) run never prompts: the stash, the
-unrelated changes and any stop go in its final report.
+A [coordinated](coordination.md) run never prompts: stops, untouched
+changes and stashes go in its final report.
 
 ## When a thread cannot be settled — deliberation
 
@@ -497,10 +491,10 @@ mode on each child the PR closes, `slice` runs slice mode.
 fails when they differ. The implementer calls it before any write, so a
 mis-targeted session stops there instead of committing to another branch.
 
-**List leftover changes** — `leftover_changes` prints one
-`<kind>\t<path>` line per staged, modified or untracked file, nothing on a
-clean tree. The implementer runs it at Phase 0; see [Resuming an
-interrupted applier](#resuming-an-interrupted-applier).
+**List leftover changes** — `leftover_changes` is
+`git status --porcelain=v1 --untracked-files=all`: empty on a clean tree,
+non-zero when git cannot read it. The implementer runs it at Phase 0; see
+[Resuming an interrupted applier](#resuming-an-interrupted-applier).
 
 **Post a pass's findings** — `queue_finding <queue> <path> <line> <fp> <body>`
 appends one finding to a JSON-lines file, with the

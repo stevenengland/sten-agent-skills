@@ -401,26 +401,12 @@ assert_pr_branch() {
   return 1
 }
 
-# What an interrupted applier may have left in the working tree: one
-# `<kind>\t<path>` line per change, kind `staged`, `modified` or
-# `untracked`. A path both staged and changed again gets one line per kind.
-# The git-excluded `.stenswf/` cache never shows. Prints nothing when the
-# tree is clean; non-zero only when git cannot read the tree.
+# What an interrupted applier may have left in the working tree, in git's
+# own short format: staged and unstaged columns, `??` for untracked, both
+# paths of a rename. The git-excluded `.stenswf/` never shows. Prints
+# nothing on a clean tree and fails when git cannot read it.
 #   leftover_changes
-leftover_changes() {
-  local out entry xy path src
-  out=$(git status --porcelain=v1 -z --untracked-files=all | tr '\0' '\n') || return 1
-  while IFS= read -r entry; do
-    [ -n "$entry" ] || continue
-    xy=${entry:0:2}; path=${entry:3}
-    case "$xy" in
-      '??') printf 'untracked\t%s\n' "$path"; continue ;;
-      R*|C*) IFS= read -r src ;;   # -z puts a rename's source on its own line
-    esac
-    [ "${xy:0:1}" = ' ' ] || printf 'staged\t%s\n' "$path"
-    [ "${xy:1:1}" = ' ' ] || printf 'modified\t%s\n' "$path"
-  done <<<"$out"
-}
+leftover_changes() { git status --porcelain=v1 --untracked-files=all; }
 
 # Repository owner and name, space-separated. Internal helper.
 _owner_repo() {

@@ -1032,23 +1032,26 @@ assert_pr_branch 77 >/dev/null 2>&1 && fail "assert_pr_branch refuses a mismatch
 printf 'feature-branch\n' > "$HEADREF"
 
 # --- leftover_changes: what an interrupted applier left in the tree -------
-# Real git: staged, modified and untracked files are reported by kind, a
-# path that is both staged and modified once per kind, and the git-excluded
-# .stenswf/ cache not at all.
+# Real git: staged, modified, untracked and both paths of a rename are
+# reported; the git-excluded .stenswf/ cache is not; a tree git cannot read
+# fails rather than looking clean.
 (
   PATH=${PATH#"$WORK:"}; G="$WORK/lo"; mkdir -p "$G"; cd "$G" || exit 1
   git init -q . && git config user.email t@t && git config user.name t
-  printf 'a\n' > kept.sh; printf 'b\n' > both.sh; git add . && git commit -q -m base
+  printf 'a\n' > kept.sh; printf 'b\n' > both.sh; printf 'o\n' > old.sh
+  git add . && git commit -q -m base
   echo "clean: [$(leftover_changes)] rc=$?"
   printf '.stenswf/\n' >> .git/info/exclude; mkdir -p .stenswf/7 && : > .stenswf/7/cache.json
   printf 'x\n' > "new test.sh"; git add "new test.sh"
   printf 'b2\n' > both.sh; git add both.sh; printf 'b3\n' > both.sh
-  printf 'a2\n' > kept.sh; : > untracked.txt
-  leftover_changes | sort
+  printf 'a2\n' > kept.sh; : > untracked.txt; git mv old.sh new.sh
+  leftover_changes
+  printf 'garbage' > .git/index
+  leftover_changes >/dev/null 2>&1 || echo "unreadable: failed"
 ) > "$WORK/lo.out" 2>&1
-assert_eq "leftover_changes reports staged, modified and untracked files, not .stenswf/" \
+assert_eq "leftover_changes reports staged, modified, untracked and renamed files, not .stenswf/" \
   "$(cat "$WORK/lo.out")" \
-  "$(printf 'clean: [] rc=0\nmodified\tboth.sh\nmodified\tkept.sh\nstaged\tboth.sh\nstaged\tnew test.sh\nuntracked\tuntracked.txt')"
+  "$(printf 'clean: [] rc=0\nMM both.sh\n M kept.sh\nA  "new test.sh"\nR  old.sh -> new.sh\n?? untracked.txt\nunreadable: failed')"
 
 # --- linked-issue mode drives slice-vs-PRD dispatch -----------------------
 prd_body="$WORK/issue-prd.md"
