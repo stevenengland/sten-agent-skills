@@ -19,8 +19,9 @@ proof worktree below is the one exception.
 The only writes this skill performs are:
 
 - the review artifact tree under `.stenswf/<issue>/review/`,
-- the proof files in `$PROOFS`, outside the work tree, per
-  [../../references/review-proof.md](../../references/review-proof.md#where-proofs-live-and-run),
+- the proof files in `$PROOFS`, which this skill sets in the review mode
+  of [where proofs live](../../references/review-proof.md#where-proofs-live-and-run)
+  before loading a mode file,
 - a disposable copy of the code (a temporary detached `git worktree`) in
   which the proofs run, removed when the review ends,
 - a drift-accepted `decision` meta-entry appended to
@@ -50,11 +51,10 @@ the orchestrator's only writes remain those listed above.
 
 **Constraint reminder before loading mode-specific logic.** The mode
 files (`slice.md`, `prd.md`) are long; the no-source-edits invariant
-must survive that read. Restate before proceeding: **plan-only — no
-edits to source/test files, no state-modifying git, no
-`gh issue comment`. Permitted writes: `.stenswf/<issue>/review/`
-(proofs included), the disposable proof copy, the drift-continue append to
-`.stenswf/<issue>/decisions.md`, `.stenswf/_feedback/`, and `/tmp/`.**
+must survive that read. Set `$PROOFS` now, then restate before
+proceeding: **plan-only — no edits to source/test files, no
+state-modifying git, no `gh issue comment`; writes only those listed
+above.**
 
 ## Mode Detection
 

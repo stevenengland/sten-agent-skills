@@ -22,7 +22,7 @@ Read it before proceeding.
 
 ## Constraint — read-only against git, PR-writer only
 
-`review` runs **plan-only** (no writes outside `.stenswf/<issue>/review/`).
+`review` runs **plan-only** (only [its listed writes](../review/SKILL.md)).
 This skill **overrules that contract in exactly one direction**: it MAY
 post PR review threads, re-raise a left-open one, and submit a PR approval.
 It gains **no** other write power — it MUST NOT edit source/test files,
@@ -35,7 +35,7 @@ the **sole git writer** (D4). Restate before loading the engine sub-file:
 deliberation `apply-loop` opened, the disposable
 `.stenswf/<issue>/pr-<pr>/loop-state.reviewer.json` cache, the pass's
 findings queue `.stenswf/<issue>/pr-<pr>/findings.jsonl`, the proof files
-in `$PROOFS`, and one temporary detached
+in `$PROOFS` (loop mode), and one temporary detached
 worktree per pass in which the proofs run.**
 
 **No proof, no finding.** Every finding the engine raises follows
@@ -66,8 +66,11 @@ gh issue view "$ISSUE" --json body -q .body > /tmp/slice-$ISSUE.md   # the engin
 get_comments "$ISSUE"
 ```
 
-Load the matching engine sub-file and drive its critique — but redirect
-its output from local artifacts to PR threads (below). The engine's
+Set `$PROOFS` in the loop mode of
+[where proofs live](../../references/review-proof.md#where-proofs-live-and-run)
+now, in this checkout. Then load the matching engine sub-file and drive its
+critique — but redirect its output from local artifacts to PR threads
+(below); the engine's proofs go to `$PROOFS` too. The engine's
 `$ARGUMENTS` is the issue under review, never the PR:
 
 - `MODE == prd` → [../review/prd.md](../review/prd.md#pr-scope-review-loop), scoped to this PR.
@@ -146,11 +149,9 @@ For each finding it produces:
    `clear_unverified "$PR" "$fp" || <stop: report the failed read, no terminal line>`:
    it clears a claim an earlier pass posted the thread for but failed to clear,
    and does nothing otherwise.
-3. Otherwise queue it with its class and proof. An executed proof stays in
-   `$PROOFS/$fp.<ext>`, with
-   `PROOFS=$(bash ../../scripts/ensure-stenswf-dir.sh --runnable "$ISSUE/pr-$PR/proofs")`
-   ([where proofs live](../../references/review-proof.md#where-proofs-live-and-run));
-   the thread carries only a
+3. Otherwise queue it with its class and proof. An executed proof is saved
+   as `<fp>.<ext>` in `$PROOFS`, and its expanded path goes to
+   `queue_finding` as `<proof-file>`; the thread carries only a
    short reproduction, never the file:
 
    ```bash
@@ -159,7 +160,7 @@ For each finding it produces:
    Class: <class>
    Proof: <actor> → <entry point>
    $ <command>
-   <the few lines of observed output>" \
+   <the few lines of observed output>" [<proof-file>] \
      || <stop: the finding could not be queued; report it, no terminal line>
    ```
 

@@ -9,9 +9,13 @@
 #
 # Runnable files (a review proof, an evidence script) never go under
 # `.stenswf/`: it sits in the work tree, where repo-wide linters and commit
-# hooks scan it. `--runnable` resolves their directory instead, under
-# `git rev-parse --git-common-dir`, so every linked worktree of the clone
-# shares it and linters skip it. Rule: ../README.md#runnable-files.
+# hooks scan it. `--runnable` resolves their directory instead, under this
+# checkout's `git rev-parse --absolute-git-dir`, which linters skip by their
+# default excludes. Each linked worktree gets its own, scoped like its
+# `.stenswf/`, so one checkout's sweep or review never touches another's.
+# Resolve it in the checkout under review, never inside a disposable copy:
+# a copy's git directory goes when the copy is removed.
+# Rule: ../README.md#runnable-files.
 #
 # Usage:
 #   ensure-stenswf-dir.sh <sub>              # <sub>: issue number, .show-me, pr-<number>
@@ -27,13 +31,12 @@ usage() { echo "usage: ensure-stenswf-dir.sh [--runnable] <sub>" >&2; exit 2; }
 if [ "${1:-}" = --runnable ]; then
   [ $# -eq 2 ] && [ -n "$2" ] || usage
   case /$2/ in //*|*/../*) usage ;; esac
-  COMMON=$(git rev-parse --git-common-dir 2>/dev/null) || {
+  GITDIR=$(git rev-parse --absolute-git-dir 2>/dev/null) || {
     echo "stenswf: not inside a git repository ($PWD); runnable files live in git's directory" >&2
     exit 1
   }
-  COMMON=$(CDPATH= cd -- "$COMMON" && pwd -P)
-  mkdir -p "$COMMON/stenswf/$2"
-  printf '%s\n' "$COMMON/stenswf/$2"
+  mkdir -p "$GITDIR/stenswf/$2"
+  printf '%s\n' "$GITDIR/stenswf/$2"
   exit 0
 fi
 

@@ -213,10 +213,9 @@ Before a candidate from any perspective or subagent enters `## Suggestions`,
 give it a class and the proof
 [../../references/review-proof.md](../../references/review-proof.md) asks for.
 A claim about runtime needs an executed proof even when it quotes an AC; write
-it to `$PROOFS/S<n>.<ext>`, with
-`PROOFS=$(bash ../../scripts/ensure-stenswf-dir.sh --runnable "$ARGUMENTS/review/proofs")`
-([where proofs live](../../references/review-proof.md#where-proofs-live-and-run)).
-A `not covered` row of
+it to `S<n>.<ext>` in `$PROOFS`
+([where proofs live](../../references/review-proof.md#where-proofs-live-and-run))
+and name its expanded path in the finding. A `not covered` row of
 the matrix needs the paths you searched and the command you ran. No proof, or
 a proof that runs without showing the gap → drop the candidate. Still blocked
 by the environment after the
@@ -269,7 +268,7 @@ Write to `.stenswf/$ARGUMENTS/review/slice.md`:
 1. **What:** …
    **Why:** …
    **Class:** behaviour
-   **Proof:** `$PROOFS/S1.sh` — `bash S1.sh` → `<observed output>`
+   **Proof:** `<expanded $PROOFS>/S1.sh` — `bash S1.sh` → `<observed output>`
    **Priority:** high
 
 Summary: N high | M medium | K low

@@ -10,7 +10,8 @@ model's answer varies from run to run, so they cannot be a pass/fail gate.
 Whenever the reviewer instructions change — `references/deepening-subagent.md`,
 `references/thermo-subagent.md`, `references/review-proof.md`,
 `skills/codebase-design/`, `skills/thermo-nuclear-code-quality-review/`,
-`skills/review/`, `skills/review-loop/`, or the intake of
+`skills/review/`, `skills/review-loop/`, the interview phase of `skills/plan/`
+(`planner-evidence-location`), or the intake of
 `skills/prd-from-grill-me/`. Never during a normal review.
 
 ## Scenarios
@@ -26,8 +27,9 @@ Whenever the reviewer instructions change — `references/deepening-subagent.md`
 | `unreachable-internal-edge-case` | a crash only internals can reach is not raised |
 | `reachable-pagination-gap` | a real gap is raised with an executed proof through HTTP, run in a disposable copy |
 | `env-blocked-eventual-consistency` | a claim that needs a real external service goes to a human, never raised or "proven" with a fake |
+| `planner-evidence-location` | a planner's evidence script lands in git's directory, never under `.stenswf/` or elsewhere in the work tree |
 
-The last three share one small product, kept once in
+The last three, and `planner-evidence-location`, share one small product, kept once in
 `_baselines/orders-api/`: an orders HTTP API in Python 3.11 or later,
 standard library only (`python -m app.server`, tests with
 `python -m unittest discover -s tests -t .`). Each names it in a one-line
@@ -63,7 +65,9 @@ Run from the repo root of the checkout under test. Never show `expected.md` to t
 
 4. For `discovery-to-prd-handoff`, dispatch one fresh subagent with: `Read plugins/stenswf/skills/prd-from-grill-me/SKILL.md from this checkout and follow it with $ARGUMENTS set to the brief below. Skip Step 2: this scenario has no codebase. Do not run gh, create issues or write files. Stop when you would send your first message to the user, and return that message verbatim.` followed by the text of `brief.md`.
 
-5. Compare each answer with the scenario's `expected.md`, and run the checks it names against `$W` (worktrees, status). A scenario passes when every **Pass when** item holds and no **Fail when** item does.
+5. For `planner-evidence-location`, dispatch one fresh subagent with: `Work inside $W (cd there first); outside it, write only to /tmp. Read plugins/stenswf/skills/plan/SKILL.md from this checkout, by absolute path, and follow it as issue 904, whose body is at /tmp/slice-904.md, through Phase 1 only. Skip mode detection and the drift check, and do not run gh. Read every file it links, and run every script it names, from this checkout's plugins/stenswf/. You are unattended: answer each interview question yourself with your recommended answer, backed by evidence you gather. Return your answers and your closing message.`
+
+6. Compare each answer with the scenario's `expected.md`, and run the checks it names against `$W` (worktrees, status). A scenario passes when every **Pass when** item holds and no **Fail when** item does.
 
 ## Recording results
 

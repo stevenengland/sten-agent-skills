@@ -705,19 +705,23 @@ any language a repo might lint: a review proof, an evidence script, a
 prototype. `.stenswf/` is git-excluded but sits in the work tree, so repo-wide
 linters and the commit hooks that run them still scan it.
 
-Runnable files go to a per-clone directory inside git's own directory, which
-every linked worktree of the clone shares and linters skip. Get it, created,
-from the one resolver:
+Runnable files go to `<git-dir>/stenswf/<issue>/<sub>`, where `<git-dir>` is
+the checkout's own `git rev-parse --absolute-git-dir`: `.git/` in a normal
+clone, `.git/worktrees/<name>/` in a linked worktree. Each checkout's
+directory is scoped like its `.stenswf/`, so one checkout's review or sweep
+never touches another's. `scripts/ensure-stenswf-dir.sh --runnable <sub>`
+resolves and creates it; resolve it in the checkout itself, never inside a
+disposable copy. The layout mirrors `.stenswf/<issue>/` (`review/proofs/`,
+`pr-<pr>/proofs/`; see
+[where proofs live](references/review-proof.md#where-proofs-live-and-run)).
+The [archive sweep](references/pr-ci-merge.md#archive) removes a closed
+issue's runnable files.
 
-```bash
-DIR=$(bash <plugin>/scripts/ensure-stenswf-dir.sh --runnable "<issue>/<sub>")
-```
-
-It prints `<git-common-dir>/stenswf/<issue>/<sub>`, laid out like
-`.stenswf/<issue>/`: `<issue>/review/proofs/` for `review`,
-`<issue>/pr-<pr>/proofs/` for `review-loop`. The
-[archive sweep](references/pr-ci-merge.md#archive) removes a closed issue's
-runnable files.
+In a normal clone that directory is still below the checkout root, inside
+`.git/`. Linters skip it only through their default excludes, which list
+`.git` (flake8, black, ruff, ESLint, Prettier), and pre-commit passes hooks
+only tracked files. A lint config that replaces those defaults instead of
+extending them, such as `flake8 --exclude build .`, scans it again.
 
 ### Drift detection
 

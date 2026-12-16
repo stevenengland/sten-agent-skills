@@ -74,14 +74,23 @@ one below it is not fixed, per
 ## Where proofs live and run
 
 A proof is a [runnable file](../README.md#runnable-files), so it never goes
-under `.stenswf/`. Write each proof to `$PROOFS/<id>.<ext>` in `review`
-(`<id>` being `S<n>` or `F<n>`) and `$PROOFS/<fp>.<ext>` in `review-loop`
-(`<fp>` being the finding's fingerprint), with `$PROOFS` from the resolver:
+under `.stenswf/`. It goes to `$PROOFS`, which the calling skill sets once,
+in the checkout under review, before it loads a mode file or creates the
+disposable copy. The mode picks the directory:
+
+| Mode | `<scope>` | Set by | Proof file |
+|---|---|---|---|
+| review | `review` | `review` | `<id>.<ext>`, `<id>` being `S<n>` or `F<n>` |
+| loop | `pr-<pr>` | `review-loop` | `<fp>.<ext>`, `<fp>` being the finding's fingerprint |
 
 ```bash
-PROOFS=$(bash ../../scripts/ensure-stenswf-dir.sh --runnable "<issue>/review/proofs")    # review
-PROOFS=$(bash ../../scripts/ensure-stenswf-dir.sh --runnable "<issue>/pr-<pr>/proofs")  # review-loop
+PROOFS=$(bash ../../scripts/ensure-stenswf-dir.sh --runnable "<issue>/<scope>/proofs")
 ```
+
+The slice, PRD and loop instructions then name only the file. Each local
+finding records the expanded path, never `$PROOFS`, so a later agent can
+find the file: a `review` finding in its proof field, a `review-loop`
+finding as the `proof` argument of `queue_finding`.
 
 Run proofs in a **disposable copy** of the code at the reviewed head, never
 in the checkout the implementer works in. One copy serves every proof of a
@@ -106,8 +115,8 @@ git worktree remove --force "$P"
   browser script, a worker a message on its queue. Write it in whatever the
   product's own tests use, or as a shell script.
 
-A `review` finding names the proof file, the command and the few lines of
-output that show the gap. A `review-loop` thread embeds no proof file: it
+A `review` finding names the proof file by its expanded path, the command
+and the few lines of output that show the gap. A `review-loop` thread embeds no proof file: it
 carries a short reproduction — the actor, the entry point, the command and
 the few lines of observed output.
 

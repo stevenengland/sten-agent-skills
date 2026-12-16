@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Archive the plan tree of every closed issue: .stenswf/<n>/ moves to
 # .stenswf/.archive/<n>-<date>/, and its runnable files (proofs, evidence
-# scripts) under git's directory are removed. Rules:
+# scripts) under this checkout's git directory are removed. Rules:
 # ../references/pr-ci-merge.md#archive, ../README.md#runnable-files.
 #
 # Usage:
@@ -15,7 +15,7 @@ set -eu
 
 . "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" && cd "$STENSWF_TOP" || exit 1
 DATE=$(date +%Y-%m-%d)
-RUNNABLE="$(git rev-parse --git-common-dir)/stenswf"
+RUNNABLE="$(git rev-parse --absolute-git-dir)/stenswf"   # this checkout's only
 
 for n in $(for d in .stenswf/[0-9]*/ "$RUNNABLE"/[0-9]*/; do
              [ -d "$d" ] && basename "$d"; done | grep -x '[0-9][0-9]*' | sort -un); do

@@ -56,10 +56,10 @@ for f in review/slice.md review/prd.md; do
   assert_nomatch "$f: an uncovered AC is not its own proof" "$(flat "$(read_file "$SK/$f")")" "is its own proof"
 done
 has "slice" "$SK/review/slice.md" "**Class:**" "**Proof:**" \
-  "\$PROOFS/S<n>.<ext>" "## Unverified (environment, not counted)"
+  "## Unverified (environment, not counted)"
 assert_nomatch "slice: no plain nit severity" "$(read_file "$SK/review/slice.md")" "**Low** — nit, style."
 has "prd" "$SK/review/prd.md" "<proof>" "class=\"behaviour\"" \
-  "\$PROOFS/F<n>.<ext>" "<unverified needs="
+  "<unverified needs="
 
 # --- 3. The schema checks are executed, not restated -------------------------
 schema() { awk '/^### Schema validation/ { s = 1; next } s && /^```bash$/ { on = 1; next } on && /^```$/ { exit } on' "$1"; }
@@ -172,8 +172,7 @@ assert_eq "no implementer-side file tells you to run the reviewer's proof" "$bad
 RL="$SK/review-loop/SKILL.md"
 has "review-loop" "$RL" "Proof: <actor> → <entry point>" \
   'note_unverified "$PR" "$fp"' 'clear_unverified "$PR" "$fp"' \
-  'OUT=$(converge_or_hold "$PR" "$HEAD_SHA"); RC=$?' 'needs_a_human "$PR"' \
-  "\$PROOFS/\$fp.<ext>"
+  'OUT=$(converge_or_hold "$PR" "$HEAD_SHA"); RC=$?' 'needs_a_human "$PR"'
 assert_nomatch "review-loop: no claims read piped into a write" "$(read_file "$RL")" 'list_unverified "$PR" |'
 has "loop contract" "$LOOPREF" "### Needs a human" "signal_convergence --no-approve" \
   "<!-- stenswf-unverified: <fp> -->" "<!-- stenswf-unverified-cleared: <fp> -->"
