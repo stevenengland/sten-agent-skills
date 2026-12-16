@@ -6,6 +6,8 @@
 #   dispatch_pending <dir>  print each <name>.prompt.md item with neither
 #                           <name>.out.md nor <name>.failed; exit 1 while any is pending,
 #                           2 when <dir> is missing or holds no prompt
+#   dispatch_output <dir> <name>  print <dir>/<name>.out.md when it is published,
+#                           non-empty and no <name>.failed exists; else nothing, exit 1
 
 dispatch_dir() {
   mktemp -d "${TMPDIR:-/tmp}/stenswf-${1:?usage: dispatch_dir <N>}-dispatch.XXXXXX"
@@ -21,9 +23,15 @@ dispatch_pending() {
   return "$rc"
 }
 
+dispatch_output() {
+  local out=${1:?usage: dispatch_output <dir> <name>}/${2:?usage: dispatch_output <dir> <name>}
+  [ ! -e "$out.failed" ] && [ -s "$out.out.md" ] || return 1
+  printf '%s\n' "$out.out.md"
+}
+
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    dispatch_dir|dispatch_pending) "$@" ;;
-    *) echo "usage: dispatch.sh dispatch_dir|dispatch_pending <args>" >&2; exit 2 ;;
+    dispatch_dir|dispatch_pending|dispatch_output) "$@" ;;
+    *) echo "usage: dispatch.sh dispatch_dir|dispatch_pending|dispatch_output <args>" >&2; exit 2 ;;
   esac
 fi

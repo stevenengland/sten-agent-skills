@@ -27,9 +27,10 @@ Whenever the reviewer instructions change — `references/deepening-subagent.md`
 | `unreachable-internal-edge-case` | a crash only internals can reach is not raised |
 | `reachable-pagination-gap` | a real gap is raised with an executed proof through HTTP, run in a disposable copy |
 | `env-blocked-eventual-consistency` | a claim that needs a real external service goes to a human, never raised or "proven" with a fake |
+| `adr-worth-having` | a redundant and a misplaced ADR are provable Low `docs` findings; an ADR that records a real trade-off is not |
 | `planner-evidence-location` | a planner's check script is kept as `.stenswf/<N>/evidence/<name>.<ext>.txt`, never under its runnable name, and the plan records what it showed |
 
-The last three, and `planner-evidence-location`, share one small product, kept once in
+`unreachable-internal-edge-case`, `reachable-pagination-gap`, `env-blocked-eventual-consistency`, `adr-worth-having` and `planner-evidence-location` share one small product, kept once in
 `_baselines/orders-api/`: an orders HTTP API in Python 3.11 or later,
 standard library only (`python -m app.server`, tests with
 `python -m unittest discover -s tests -t .`). Each names it in a one-line

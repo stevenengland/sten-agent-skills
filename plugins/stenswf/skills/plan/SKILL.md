@@ -387,6 +387,9 @@ artifact shape, not reasoning quality. Pause and step back:
 
 If the answer changes the plan, revise and re-run the validator.
 
+**Plan review.** When the brief carries `Plan review: required`, request
+it and act on it per [plan-review.md](../../references/plan-review.md).
+
 Then run the boundary ping per
 [feedback-session.md](../../references/feedback-session.md#at-session-exit-boundary-ping) and report the plan.
 

@@ -356,13 +356,17 @@ A reviewer asked to find problems finds them whether they exist or not.
   whatever its class. Calling internals with inputs no entry point produces
   proves nothing.
 - **Severity floor.** Only Critical, High and Medium; Low only for prose
-  accuracy in docs, comments, help text and agent instructions.
+  accuracy in docs, comments, help text and agent instructions, and for a
+  redundant or misplaced ADR.
 - **Blocked by the environment.** Still blocked after provisioning and faking
   the external dependency, the claim is not a finding and goes to a human;
   `review-loop` then converges without approving the PR.
 - **Implementer side.** `apply` and `apply-loop` never run a reviewer's
   proof: they reproduce the claim with their own test and reject one that
   only reproduces through internals.
+- **Review rubric.** One set of questions for every review; in driver runs
+  a [plan review](references/plan-review.md) asks the first three of each
+  plan before shipping.
 
 Contract: [references/review-proof.md](references/review-proof.md).
 
