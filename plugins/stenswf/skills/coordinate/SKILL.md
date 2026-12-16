@@ -97,7 +97,9 @@ above. The actions and what each terminal line routes to:
 
 2. Act on the line it prints, then route again with
    `route_next <the worker's issue> .stenswf/_runs/$RUN/envelope.txt`:
-   - `DISPATCH <skill> <args>` — brief a worker per [Brief](#brief) and answer
+   - `DISPATCH <skill> <args>` — brief a worker per [Brief](#brief), for
+     `plan`, `plan-light` and `prd-to-issues` with
+     [`Plan review: required`](#brief), and answer
      its envelopes per [Envelopes](#envelopes); a human-tier checkpoint goes to
      the owner in chat, and you wait. Write its final output to the envelope
      file. Record a `DISPATCH plan` after `ROUTE_HEAVY` first

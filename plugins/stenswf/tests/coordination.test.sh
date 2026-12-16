@@ -211,6 +211,12 @@ has "coordinate driver" "$DRIVER" "(../../references/coordination-route.md)" "Wi
   "Without one" "source ../../scripts/route.sh" "route_next" "DISPATCH <skill> <args>" "WAIT checks <pr-url>" \
   "HANDBACK <kind> <url>" "HANDBACK <merge|parked|blocked|capped|stopped> <issue-or-pr-url>" "STENSWF_ROUTE_GOAL" \
   "run_close" "PR and head" "loop outcome" "CI" "parked" "Decided by coordinator"
+# The driver's planner briefs carry the plan-review line, by link to the Brief
+# paragraph that defines it (#109), never by restating its rule.
+has "coordinate Brief defines the plan-review line" "$(between '^## Brief' "$CO" '^## ')" \
+  "\`Plan review: required\` is optional too. Only the driver" "\`plan\`, \`plan-light\` and \`prd-to-issues\` brief"
+has "the driver's DISPATCH step carries the plan-review line" "$(between '^   - `DISPATCH <skill> <args>`' "$CO" '^   - `DISPATCH review-loop')" \
+  "for \`plan\`, \`plan-light\` and \`prd-to-issues\` with [\`Plan review: required\`](#brief)"
 assert_eq "the driver path holds no merge command" "$(grep -nE 'gh pr merge|git merge|merge[.]sh' "$CO" "$ROUTE")" ""
 # Without an argument the brief-and-answer role is as before.
 has "coordinate brief" "$(between '^## Brief' "$CO" '^## ')" "You are running coordinated per <PLUGIN>/references/coordination.md." \
