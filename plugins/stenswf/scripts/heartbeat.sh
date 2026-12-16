@@ -7,6 +7,11 @@
 # Replaces .stenswf/<N>/heartbeat/<role> at the repo root with one line:
 # `<iso8601-utc> <run> <skill> <phase> <pid|->`. Writes nothing when <run> is
 # empty or `-`: only coordinated runs beat.
+#
+#   heartbeat_overdue <issue> <cap-min>
+#
+# Prints `<role> <phase> <age-min>` for each beat on <issue> older than
+# <cap-min> minutes, and nothing otherwise (coordination-monitor.md).
 
 HB_HOME=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
@@ -19,4 +24,20 @@ heartbeat() {
     && mv "$dir/$2.tmp" "$dir/$2"
 }
 
-[ "${BASH_SOURCE[0]}" != "$0" ] || heartbeat "$@"
+heartbeat_overdue() {
+  [ $# -eq 2 ] || { echo "usage: heartbeat_overdue <issue> <cap-min>" >&2; return 1; }
+  local dir f ts phase t now
+  dir=$( . "$HB_HOME/repo-root.sh" && printf '%s\n' "$STENSWF_TOP/.stenswf/$1/heartbeat") || return 1
+  now=$(date -u +%s)
+  for f in "$dir"/*; do
+    [ -f "$f" ] || continue
+    read -r ts _ _ phase _ < "$f" || continue
+    t=$(date -u -d "$ts" +%s 2>/dev/null || date -u -j -f '%Y-%m-%dT%H:%M:%SZ' "$ts" +%s 2>/dev/null) || continue
+    [ $(( (now - t) / 60 )) -le "$2" ] || printf '%s %s %s\n' "${f##*/}" "$phase" "$(( (now - t) / 60 ))"
+  done
+}
+
+[ "${BASH_SOURCE[0]}" != "$0" ] || case ${1:-} in
+  heartbeat_overdue) "$@" ;;
+  *) heartbeat "$@" ;;
+esac

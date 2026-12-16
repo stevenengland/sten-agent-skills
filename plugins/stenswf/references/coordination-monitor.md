@@ -34,6 +34,27 @@ Caps are the coordinator's policy. Guidance:
 | `gh pr checks --watch` | CI's usual run time plus 15 min |
 | A loop's wait for the other side's next pass | that loop's cadence plus 15 min |
 
+The driver uses this table. While a worker runs, it checks the worker's
+issue against the cap for what the worker waits on:
+
+```bash
+bash ../../scripts/heartbeat.sh heartbeat_overdue <issue> <cap-min>
+```
+
+It prints `<role> <phase> <age-min>` for each beat older than the cap, and
+nothing otherwise.
+
+## Overdue and dead workers
+
+- **Alive but over its cap** (the harness's agent status): report it to the
+  owner with its overdue line and log it as `tool_failure`. Never kill it;
+  keep waiting.
+- **Dead:** the driver first records the replacement in its own run with
+  `run_restart "$RUN" <worker-run>`. It allows `RR_RESTARTS` (one)
+  replacement per step. When it refuses, a second death at the same step,
+  hand back `HANDBACK blocked <issue-url>` with the worker's last beat and
+  its last envelope, or none.
+
 ## Replacing a dead worker
 
 Once the harness shows the worker died, dispatch a replacement with the same

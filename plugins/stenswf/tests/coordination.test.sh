@@ -255,6 +255,25 @@ has "triage's feature exits name the interview" "$(read_file "$SK/triage-issue/S
 assert_eq "both feature exits of triage end with the interview's NEXT_STEP" \
   "$(grep -c 'NEXT_STEP: /stenswf:prd-from-grill-me' "$SK/triage-issue/SKILL.md")" "2"
 
+# Unattended runs and liveness (#112). Workers stay coordinated under an
+# unattended driver: the brief's first line is the signal the availability
+# switch lets win over STENSWF_UNATTENDED.
+AVAIL=$(between '^## Availability' "$ROOT/references/decision-escalation.md" '^### ')
+has "the brief's first line signals a coordinated run" "$(between '^## Brief' "$CO" '^## ')" "You are running coordinated per"
+has "a briefed worker stays coordinated with STENSWF_UNATTENDED set" "$AVAIL" \
+  "a worker whose dispatch prompt says it is running coordinated stays coordinated, also with \`STENSWF_UNATTENDED\` set" \
+  "its coordinator parks for it"
+has "the driver parks a human-tier checkpoint when unattended" "$DRIVER" \
+  "(../../references/coordination-route.md#unattended)" "\`STENSWF_UNATTENDED\`"
+in_file "$ROUTE" "## Unattended" "directly or transitively" "a park on the PRD holds back every slice" "HANDBACK parked"
+has "the driver beats as driver" "$DRIVER" 'heartbeat.sh <issue> driver "$RUN" coordinate'
+has "heartbeat roles" "$(between '^## Heartbeat' "$COORD" '^## ')" "\`driver\` (\`coordinate\`"
+MON="$ROOT/references/coordination-monitor.md"
+in_file "$MON" "heartbeat_overdue <issue> <cap-min>" "The driver uses this table" "\`tool_failure\`" "Never kill it" \
+  "run_restart" "RR_RESTARTS" "HANDBACK blocked" "last beat" "envelope"
+has "the dead-worker bullet sends the driver to the monitor rules" "$(between '^## Envelopes' "$CO" '^## ')" \
+  "heartbeat_overdue" "(../../references/coordination-monitor.md#overdue-and-dead-workers)"
+
 DADR="$REPO/docs/stenswf/decisions/2026-12-16-coordinate-driver.md"
 assert_file "the driver's decision record exists" "$DADR"
 has "driver decision record" "$(read_file "$DADR")" "## Decision" "derived" "NEXT_STEP" "workflow engine" \

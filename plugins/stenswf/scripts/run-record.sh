@@ -8,6 +8,9 @@
 #                                        or record each issue its route names, once
 #   run_find <skill> <issue>             print the newest open run of <skill> that
 #                                        names <issue>, or nothing
+#   run_restart <run> <step>             record a replacement of the dead worker of
+#                                        <step> (its run ID); exit 1, recording
+#                                        nothing, once RR_RESTARTS are used
 #   run_close <run>                      record phase `done`; exit 1, naming each
 #                                        checkpoint not applied (`open:`) or applied
 #                                        but its anchor not finalized (`unfinalized:`)
@@ -52,7 +55,8 @@
 #   run_read_sha <run> [<sha>]           print or record the pinned read SHA
 #
 # The record is .stenswf/_runs/<run>/state.md at the repo root of the working
-# directory: `phase:`, `issue:`, `issues:` once a route names more, one `pending: <id>`, `answered: <id> <answer>`
+# directory: `phase:`, `issue:`, `issues:` once a route names more, `restart: <step>`
+# per replacement, one `pending: <id>`, `answered: <id> <answer>`
 # or `applied: <id> <answer>` line per checkpoint, `dispatch: <dir>` while set,
 # and `read_sha: <sha>` once reads are pinned; a `parked: <id> <answer>` line
 # replaces `answered:` when recovery refuses to replay. C<n>.md beside it holds
@@ -77,6 +81,8 @@
 # other type parks for reconciliation by hand.
 
 RR_HOME=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# Replacements per step: a second death after this many hands the step back.
+RR_RESTARTS=1
 
 _rr_root() { ( . "$RR_HOME/repo-root.sh" && printf '%s\n' "$STENSWF_TOP" ); }
 
@@ -157,6 +163,20 @@ run_find() {
     _rr_issues "$d/state.md" | grep -qxF -- "$n" && { printf '%s\n' "${d##*/}"; return 0; }
   done
   return 0
+}
+
+run_restart() {
+  local f
+  [ $# -eq 2 ] && [ -n "$2" ] || { echo "usage: run_restart <run> <step>" >&2; return 2; }
+  f=$(_rr_file "$1") || return 1
+  _rr_locked "$f" _rr_restart "$f" "$2"
+}
+
+_rr_restart() {
+  local n
+  n=$(grep -cxF "restart: $2" "$1")
+  [ "$n" -lt "$RR_RESTARTS" ] || { echo "exhausted: $2 replaced $n of $RR_RESTARTS" >&2; return 1; }
+  _rr_edit "$1" '{ print } END { print "restart: " ENVIRON["V1"] }' "$2" "" && echo "restart: $2 $((n + 1))/$RR_RESTARTS"
 }
 
 run_close() {
@@ -449,7 +469,7 @@ run_read_sha() { _rr_kv read_sha "${1:?usage: run_read_sha <run> [<sha>]}" "${@:
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    run_start|run_phase|run_issues|run_find|run_close|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha) "$@" ;;
-    *) echo "usage: run-record.sh run_start|run_phase|run_issues|run_find|run_close|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha <args>" >&2; exit 2 ;;
+    run_start|run_phase|run_issues|run_find|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha) "$@" ;;
+    *) echo "usage: run-record.sh run_start|run_phase|run_issues|run_find|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha <args>" >&2; exit 2 ;;
   esac
 fi

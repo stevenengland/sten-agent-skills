@@ -80,7 +80,9 @@ worker's brief adds `Run ID: <run>`.
 - **Dead worker** — read its heartbeat and the harness's agent status before
   declaring it dead, then dispatch a replacement with the same run ID; caps,
   replacement and reconciling a parked recovery:
-  [coordination-monitor.md](../../references/coordination-monitor.md).
+  [coordination-monitor.md](../../references/coordination-monitor.md). The
+  driver checks each running worker with `heartbeat_overdue` and replaces a
+  dead one once ([overdue and dead workers](../../references/coordination-monitor.md#overdue-and-dead-workers)).
 
 ## Single git writer
 
@@ -114,7 +116,10 @@ above. The actions and what each terminal line routes to:
      its `Environment:` line when one prints, for `plan`, `plan-light` and
      `prd-to-issues` with [`Plan review: required`](#brief), and answer
      its envelopes per [Envelopes](#envelopes); a human-tier checkpoint goes to
-     the owner in chat, and you wait. First record its issue with
+     the owner in chat, and you wait. With `STENSWF_UNATTENDED` set when the
+     owner started you, park it instead and route on
+     ([unattended](../../references/coordination-route.md#unattended)).
+     First record its issue with
      `run_issues "$RUN" <issue>`, and run `run_find <skill> <issue>`: an open
      run there is resumed, its ID as the brief's `Run ID:`. Write its final
      output to the envelope file. Record a `DISPATCH plan` after
@@ -134,6 +139,13 @@ above. The actions and what each terminal line routes to:
    - `HANDBACK <kind> <url>` — stop routing and hand back. For `merge`, run
      `bash ../../scripts/run-record.sh run_close "$RUN"` first; any other
      kind leaves the run open, so the re-run after the owner acts reuses it.
+
+   Before each wait on a worker or on checks, beat as `driver`, naming what
+   you wait on (the worker's skill, or `checks`):
+
+   ```bash
+   bash ../../scripts/heartbeat.sh <issue> driver "$RUN" coordinate <skill-or-checks>
+   ```
 
 3. Hand back. The first line is
    `HANDBACK <merge|parked|blocked|capped|stopped> <issue-or-pr-url>`: the

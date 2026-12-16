@@ -392,6 +392,57 @@ prd 461; issue 210 "slice — AFK" true 200; issue 460 "slice — AFK" true 461 
 assert_eq "a blocker of another PRD: blocked, naming it" "$(route_next 461)" \
   "HANDBACK blocked $U/461 — slice #460 is blocked by #210, which no ready slice of #461 ships"
 
+# --- unattended: a park holds back its slice and what depends on it -----------------
+# The driver parks a worker's human-tier checkpoint with the block
+# coordination-route.md#unattended gives, replayed. PRD 500: 502 waits for
+# 501, 503 for 502 (transitively for 501); 504 is independent.
+unset STENSWF_UNATTENDED
+PARK_BLOCK=$(fenced_bash "comment to a file and post it on the checkpoint's issue, keyed by its ID:" "$ROOT/references/coordination-route.md")
+assert_match "the route reference has the park block" "$PARK_BLOCK" "run_effect"
+prd 500
+issue 501 "slice — AFK" true 500; issue 502 "slice — AFK" true 500 "blocked_by: 501"
+issue 503 "slice — AFK" true 500 "blocked_by: 502"; issue 504 "slice — AFK" true 500
+set_issue 500 '.sub_issues = [501, 502, 503, 504]'
+DRUN=$(bash "$RR" run_start coordinate)
+# park <issue> <worker skill>: the worker's open checkpoint on <issue>, parked by the driver.
+park() { local w c f b
+  w=$(bash "$RR" run_start "$2"); c=$(bash "$RR" checkpoint_open "$w" "Which retention period?" "$1")
+  f=$(mktemp); echo "Which retention period?" > "$f"
+  b=${PARK_BLOCK//..\/..\/scripts/$ROOT/scripts}; b=${b//<checkpoint-id>/$c}; b=${b//<issue>/$1}; b=${b//<comment-file>/$f}
+  RUN=$DRUN bash -c "$b" >/dev/null 2>&1; rm -f "$f"
+  printf '%s\n' "$c"; }
+unattended() { STENSWF_UNATTENDED=1 route_next "$@"; }
+P501=$(park 501 plan-light)
+assert_eq "unattended: the parked slice and its direct and transitive dependents wait; an independent slice goes on" \
+  "$(unattended 500)" "DISPATCH plan-light 504"
+assert_eq "unattended: entry on the parked slice routes its PRD's other work" "$(unattended 501)" "DISPATCH plan-light 504"
+assert_eq "unattended: entry on a dependent of the parked slice, the same" "$(unattended 503)" "DISPATCH plan-light 504"
+assert_eq "attended: a park holds back nothing; the slice's worker resumes and asks again" \
+  "$(route_next 500)" "DISPATCH plan-light 501 & plan-light 504"
+set_issue 504 '.state = "closed" | .state_reason = "completed"'
+assert_eq "unattended, nothing independent left: parked, each checkpoint ID and where it is posted" \
+  "$(unattended 500)" "HANDBACK parked $U/500 — waiting on the owner: $P501 posted on $U/501"
+W=$(bash "$RR" run_start plan-light); bash "$RR" checkpoint_open "$W" "Not parked yet" 502 >/dev/null
+D=$(bash "$RR" checkpoint_open "$DRUN" "effect: issue_comment"); W=$(bash "$RR" checkpoint_open "$W" "Post failed" 502)
+bash "$RR" checkpoint_answer "$D" effect "" issue_comment "park-$W" 502 /dev/null >/dev/null
+assert_eq "unattended: a checkpoint the driver has not parked, or whose post failed, holds back nothing" \
+  "$(unattended 500)" "HANDBACK parked $U/500 — waiting on the owner: $P501 posted on $U/501"
+bash "$RR" checkpoint_answer "$P501" "90 days" "Human (via coordinator): owner answered" >/dev/null
+assert_eq "unattended: once the parked checkpoint is answered, its slice goes on" "$(unattended 500)" "DISPATCH plan-light 501"
+set_issue 504 '.state = "open" | .state_reason = null'
+P500=$(park 500 prd-to-issues)
+assert_eq "unattended: a park on the PRD itself blocks every slice" "$(unattended 500)" \
+  "HANDBACK parked $U/500 — waiting on the owner: $P500 posted on $U/500"
+assert_eq "unattended: a park on the PRD blocks entry on a ready slice too" "$(unattended 504)" \
+  "HANDBACK parked $U/500 — waiting on the owner: $P500 posted on $U/500"
+raw 510; P510=$(park 510 triage-issue)
+assert_eq "unattended: a park on a raw request hands back" "$(unattended 510)" \
+  "HANDBACK parked $U/510 — waiting on the owner: $P510 posted on $U/510"
+assert_eq "attended: the raw request's triage resumes" "$(route_next 510)" "DISPATCH triage-issue 510"
+issue 520 "slice — AFK" true 107; P520=$(park 520 plan-light)
+assert_eq "unattended: a parked slice its PRD does not list hands back itself" "$(unattended 520)" \
+  "HANDBACK parked $U/520 — waiting on the owner: $P520 posted on $U/520"
+
 # --- a raw request and a bug brief: where triage left them ------------------------
 raw 401; mkdir -p .stenswf/401 && echo handoff > .stenswf/401/triage-handoff.md
 assert_eq "triage left its handoff (a feature request): the PRD interview" "$(route_next 401)" "DISPATCH prd-from-grill-me 401"

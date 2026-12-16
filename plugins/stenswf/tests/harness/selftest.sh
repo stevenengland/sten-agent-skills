@@ -428,6 +428,17 @@ eq "route_next: a red check hands back blocked" "$(route_next 2 "$T/envelope.txt
 setst --arg h "$H" --argjson c "$CK" 'if $c == null then del(.checks_by_sha[$h]) else .checks_by_sha[$h] = $c end'
 eq "route_next: html_url (the issue URL in a hand-back)" "$(printf 'BLOCKED: could not resolve default branch\n' > "$T/envelope.txt"; route_next 2 "$T/envelope.txt")" \
   "HANDBACK blocked https://github.com/test-owner/stenswf-it/issues/2 — could not resolve default branch"
+DR=$(bash $P/run-record.sh run_start coordinate); WR=$(bash $P/run-record.sh run_start plan-light)
+PC=$(bash $P/run-record.sh checkpoint_open "$WR" "Which retention period?" 4); echo "Which retention period?" > "$T/park.md"
+has "run_effect issue_comment: the driver's park is posted on the issue" \
+  "$(bash $P/run-record.sh run_effect "$DR" issue_comment "park-$PC" 4 "$T/park.md" 2>/dev/null)" "/issues/4#issuecomment-"
+has "the park is posted once" "$(bash $P/run-record.sh run_effect "$DR" issue_comment "park-$PC" 4 "$T/park.md" 2>&1)" "present: "
+eq "route.sh: unattended, the posted park holds" "$(STENSWF_UNATTENDED=1 _route_parks 4)" "$PC"
+eq "route.sh: attended, no park holds" "$(_route_parks 4)" ""
+bash $P/heartbeat.sh 2 driver "$DR" coordinate checks
+eq "heartbeat_overdue: a fresh driver beat is not overdue" "$(bash $P/heartbeat.sh heartbeat_overdue 2 30)" ""
+eq "run_restart: one replacement, then refused" \
+  "$(bash $P/run-record.sh run_restart "$DR" "$WR" >/dev/null; bash $P/run-record.sh run_restart "$DR" "$WR" 2>/dev/null; echo $?)" "1"
 
 echo "== push moves the head"
 echo "# two" >> plugins/stenswf/scripts/config.sh; git commit -qam "fix: second"; git push -q origin HEAD 2>/dev/null

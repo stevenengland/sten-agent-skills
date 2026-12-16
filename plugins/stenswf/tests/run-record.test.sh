@@ -488,6 +488,21 @@ mkrun coordinate-20261205T100000Z intake 13
 assert_eq "of two open runs naming the issue, the newer" "$(fr run_find coordinate 13)" "coordinate-20261205T100000Z"
 assert_eq "run_issues on an unknown run fails" "$(fr run_issues nope 1 2>/dev/null; echo $?)" "1"
 
+# --- run_restart: one replacement per dead worker's step ------------------------
+# The driver records each replacement in its own run; the budget is the named
+# constant RR_RESTARTS, read from the script.
+D=coordinate-20261202T100000Z
+assert_eq "the restart budget is the named constant RR_RESTARTS, one" \
+  "$(bash -c ". '$SCRIPT' && echo \$RR_RESTARTS")" "1"
+assert_eq "a first death: the replacement is recorded" "$(fr run_restart "$D" ship-20261202T110000Z)" "restart: ship-20261202T110000Z 1/1"
+OUT=$(fr run_restart "$D" ship-20261202T110000Z 2>&1); RC=$?
+assert_eq "a second death at the same step: refused, exit 1" "$RC" "1"
+assert_eq "refused, it names the step and the budget" "$OUT" "exhausted: ship-20261202T110000Z replaced 1 of 1"
+assert_eq "refused, nothing more is recorded" "$(grep -c '^restart: ' "$F/.stenswf/_runs/$D/state.md")" "1"
+assert_eq "another step has its own budget" "$(fr run_restart "$D" plan-20261202T110000Z)" "restart: plan-20261202T110000Z 1/1"
+assert_eq "the recorded restarts leave the run findable" "$(fr run_find coordinate 13)" "coordinate-20261205T100000Z"
+assert_eq "run_restart needs a step" "$(fr run_restart "$D" 2>/dev/null; echo $?)" "2"
+
 # --- outside a git repository ---------------------------------------------------
 mkdir "$WORK/plain"
 ERR=$( cd "$WORK/plain" && bash "$SCRIPT" run_start plan 2>&1 ); RC=$?
