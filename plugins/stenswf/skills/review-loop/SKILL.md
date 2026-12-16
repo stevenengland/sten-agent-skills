@@ -99,16 +99,25 @@ not a git write.
 
 Then start the pass by fetching the PR's head — the loop wakes on the
 *remote* head moving, so reviewing the local working tree would review the
-commit the last pass already saw:
+commit the last pass already saw. Read the base with it; the one in `$CTX` is
+as old as the loop:
 
 ```bash
-HEAD_SHA=$(fetch_pr_head "$PR") || exit 1   # fetches the branch, prints its SHA
+read -r HEAD_SHA BASE_REF <<<"$(fetch_pr_head "$PR" --with-base)"   # fetches the branch
+[ -n "$BASE_REF" ] || exit 1
 ```
 
-Then review only `<last-reviewed-sha>..$HEAD_SHA` (delta scope; the first
-pass starts at the merge-base, so changes merged into the base stay out:
-`pr_merge_base "$(jq -r .base <<<"$CTX")" "$HEAD_SHA"`). Reading fetched objects
-needs no checkout, so this stays read-only against the working tree.
+Then review only `$BASE_SHA..$HEAD_SHA`, from
+[`review_base`](../../references/pr-conversation-loop.md#re-review-scope--delta):
+
+```bash
+read -r SCOPE BASE_SHA <<<"$(review_base "$PR" "$BASE_REF" "$HEAD_SHA" \
+  "$(jq -r '.last_reviewed_sha // empty' "$STATE" 2>/dev/null)")"
+[ -n "$BASE_SHA" ] || exit 1   # SCOPE: full | delta
+```
+
+Reading fetched objects needs no checkout, so this stays read-only against
+the working tree.
 Run the pass's proofs in one temporary detached worktree at the reviewed
 head, never in the checkout `apply-loop` writes in, and only the targeted
 proof, never the full suite:
@@ -119,10 +128,10 @@ T=$(mktemp -d) && git worktree add --quiet --detach "$T" "$HEAD_SHA"
 git worktree remove --force "$T"
 ```
 
-**Thermo and deepening run on the first pass only.** The first pass — the one whose delta starts at the merge-base, so it covers the whole PR — runs the engine sub-file's thermo and deepening subagent passes as written. Every later pass skips both and writes `Thermo and deepening: skipped (run on the first pass only).` in their place: later deltas are fix-ups, and the first pass already judged the PR's structure.
+**Thermo and deepening run on a full pass only.** A `full` pass runs the engine sub-file's thermo and deepening subagent passes as written. A `delta` pass skips both and writes `Thermo and deepening: skipped (run on a full pass only).` in their place: a full pass already judged the PR's structure.
 
 Run the engine sub-file's critique over that delta, with
-`DIFF_RANGE=<last-reviewed-sha>..$HEAD_SHA` set so the engine's diff inputs — its patch and its deepening trigger — read that range
+`DIFF_RANGE=$BASE_SHA..$HEAD_SHA` set so the engine's diff inputs — its patch and its deepening trigger — read that range
 instead of the index. Start the pass with an empty findings queue:
 
 ```bash

@@ -847,13 +847,20 @@ $needs" "$sha" >/dev/null || return 1
   fi
 }
 
+# SHAs of the convergence markers on the PR: each comment's last line,
+# exactly as signal_convergence writes it, so a quoted marker never counts.
+#   _convergence_shas <pr>
+_convergence_shas() {
+  local bodies
+  bodies=$(_read_or_fail gh pr view "$1" --json comments \
+    -q '.comments[].body | sub("\\s+$"; "") | split("\n") | last // ""') || return 1
+  printf '%s\n' "$bodies" | sed -n 's/^<!-- stenswf-converged: \([0-9a-f]\{40\}\) -->$/\1/p'
+}
+
 # Does the PR carry the convergence marker for <sha>? The marker rides on
 # both routes (see signal_convergence), so this is the one freshness test.
 #   _converged_on <pr> <sha>
-_converged_on() {
-  gh pr view "$1" --json comments -q '.comments[].body' 2>/dev/null \
-    | grep -qF "$(_converged_marker "$2")"
-}
+_converged_on() { _convergence_shas "$1" 2>/dev/null | grep -qxF "$2"; }
 
 # Has the reviewer said "nothing more to say" ABOUT THE CURRENT HEAD?
 # Prints one of:
@@ -901,9 +908,14 @@ read_convergence() {
 # The fetched object is then checked against the PR's own `headRefOid`, so
 # a ref that resolved to something unexpected stops the pass rather than
 # seeding a review of the wrong tree.
+#
+# --with-base prints `<head> <base>`, the base read in the same query, so a
+# pass that runs long after pr_context sees the base as it is now.
+#   fetch_pr_head <pr> [--with-base]
 fetch_pr_head() {
-  local pr="$1" oid got
-  oid=$(gh pr view "$pr" --json headRefOid -q .headRefOid) || return 1
+  local pr="$1" refs base oid got
+  refs=$(gh pr view "$pr" --json baseRefOid,headRefOid -q '.baseRefOid + " " + .headRefOid') || return 1
+  read -r base oid <<<"$refs"
   [ -n "$oid" ] || { printf 'PR_HEAD: PR %s reports no head\n' "$pr" >&2; return 1; }
   git fetch --quiet origin "refs/pull/$pr/head" || return 1
   got=$(git rev-parse FETCH_HEAD 2>/dev/null)
@@ -911,7 +923,7 @@ fetch_pr_head() {
     printf 'PR_HEAD: fetched %s but PR %s reports head %s\n' "$got" "$pr" "$oid" >&2
     return 1
   fi
-  printf '%s\n' "$oid"
+  if [ "${2:-}" = --with-base ]; then printf '%s %s\n' "$oid" "$base"; else printf '%s\n' "$oid"; fi
 }
 
 # Refuse to act when the working tree is behind the PR's head. The
@@ -1089,6 +1101,25 @@ final_checks() {
 pr_merge_base() {
   git cat-file -e "$1^{commit}" 2>/dev/null || git fetch -q origin "$1" || return 1
   git merge-base "$1" "$2"
+}
+
+# Where the next review pass starts: `delta <sha>` or `full <sha>`. The rule
+# is in references/pr-conversation-loop.md § Re-review scope — delta.
+#   review_base <pr> <base-sha> <head-sha> [cached-sha]
+review_base() {
+  local pr="$1" base="$2" head="$3" shas="" tips="" sha mb
+  mb=$(pr_merge_base "$base" "$head") || return 1
+  shas=$(_convergence_shas "$pr") \
+    || echo "review_base: could not read the comments of PR $pr; ignoring its convergence markers" >&2
+  for sha in $shas ${4:-}; do
+    git merge-base --is-ancestor "$sha" "$head" 2>/dev/null && tips="$tips $sha"
+  done
+  # shellcheck disable=SC2086 # $tips is a list of SHAs
+  tips=$(git merge-base --independent "$mb" $tips)
+  case "$tips" in
+    "$mb"|*[!0-9a-f]*) printf 'full %s\n' "$mb" ;;  # nothing later, or forked tips
+    *) printf 'delta %s\n' "$tips" ;;
+  esac
 }
 
 # Increment the loop's cycle counter and enforce the cap. Prints the new

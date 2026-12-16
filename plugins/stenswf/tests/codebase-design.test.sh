@@ -79,8 +79,8 @@ assert_match "slice review dispatches it in slice mode" "$SLT" "\`<MODE>=slice\`
 assert_match "slice review dispatches the thermo contract" "$SLT" "(../../references/thermo-subagent.md)"
 assert_match "PRD review dispatches the deepening contract" "$PRT" "(../../references/deepening-subagent.md)"
 assert_match "PRD review dispatches it in prd mode" "$PRT" "\`<MODE>=prd\`"
-assert_match "review-loop names its commit range for the engine" "$RLT" "DIFF_RANGE=<last-reviewed-sha>..\$HEAD_SHA"
-assert_match "review-loop runs the specialists on its first pass only" "$RLT" "**Thermo and deepening run on the first pass only.**"
+assert_match "review-loop names its commit range for the engine" "$RLT" "DIFF_RANGE=\$BASE_SHA..\$HEAD_SHA"
+assert_match "review-loop runs the specialists on a full pass only" "$RLT" "**Thermo and deepening run on a full pass only.**"
 assert_match "each review dispatches deepening at most once" "$(read_file "$DS")" "Each review dispatches it at most once."
 assert_match "each review dispatches thermo at most once" "$(read_file "$TC")" "Each review dispatches it at most once."
 assert_match "thermo hands module structure away" "$(read_file "$TS")" "**Module structure is out of scope.**"
@@ -109,7 +109,7 @@ assert_match "slice: the Summary schema" "$SLT" "Close with: \`Summary: N high |
 assert_match "slice: the Priority schema" "$SLT" "\`**Priority:** <level>\`"
 assert_match "PRD: the finding schema" "$PRT" "<finding id=\"F<n>\" severity=\"high|medium\" class=\"maintainability\">"
 assert_match "PRD: the follow-up element" "$PRT" "<follow-up module=\"<module>\">"
-assert_match "review-loop: the specialists' skip line" "$RLT" "\`Thermo and deepening: skipped (run on the first pass only).\`"
+assert_match "review-loop: the specialists' skip line" "$RLT" "\`Thermo and deepening: skipped (run on a full pass only).\`"
 # codebase-design's glossary is the vocabulary the deepening dispatch requires.
 CDT=$(read_file "$CD/SKILL.md")
 for entry in '**Module**:' '**Interface**:' '**Implementation**:' '**Depth**:' \

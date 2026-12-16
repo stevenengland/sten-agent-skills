@@ -326,7 +326,7 @@ follows from its demonstrated consequence.
 - **Trigger.** Slice review runs a read-only deepening subagent whenever the
   diff (staged, or review-loop's commit range) changes production code (`DEEPEN_HIT`: any file outside docs,
   data files and test paths). PRD review runs it in Axis 3 every time. Each
-  review dispatches it once; `review-loop` only on its first pass.
+  review dispatches it once; `review-loop` only on a full pass.
 - **Ownership.** Deepening owns module structure — abstractions earning their
   keep, interface leaks, coupling, where logic lives. Thermo keeps code-level
   quality and hands module structure over.

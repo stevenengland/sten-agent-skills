@@ -49,10 +49,10 @@ LOCALSHA="$WORK/local-sha"        # the working tree's HEAD
 ISSUES="$WORK/issues.json"        # issue number -> {body, state, state_reason, subs}
 
 printf 'REVIEW_REQUIRED' > "$STATE"
-printf 'sha-base\n'      > "$HEADOID"
+printf '5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n'      > "$HEADOID"
 printf 'feature-branch\n' > "$HEADREF"
 printf 'feature-branch\n' > "$BRANCH"
-printf 'sha-base\n'      > "$LOCALSHA"
+printf '5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n'      > "$LOCALSHA"
 printf '121\n'           > "$CLOSES"
 printf '0\n'             > "$PAGE0"
 printf 'pr-author\n'     > "$AUTHOR"
@@ -165,7 +165,8 @@ case "\$1 \$2" in
     if printf '%s' "\$args" | grep -q 'reviewDecision'; then
       cat "\$STATE"
     elif printf '%s' "\$args" | grep -q 'baseRefOid'; then
-      printf 'sha-merge-base %s\n' "\$(cat "\$HEADOID")"
+      [ -f "\$WORK/head-read-fails" ] && { echo "HTTP 502" >&2; exit 1; }
+      printf '5aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa %s\n' "\$(cat "\$HEADOID")"
     elif printf '%s' "\$args" | grep -q 'headRefName,headRefOid\|headRefOid,headRefName'; then
       printf '%s %s\n' "\$(cat "\$HEADREF")" "\$(cat "\$HEADOID")"
     elif printf '%s' "\$args" | grep -q 'headRefOid'; then
@@ -357,7 +358,7 @@ assert_match "and says how to recover" "$(cat "$WORK/err")" "Submit or discard t
 clear_unverified 77 "0badf00d0009" 2>/dev/null && fail "the draft does not clear the claim" \
   || ok "the draft does not clear the claim"
 assert_eq "the claim stays live" "$(list_unverified 77 | cut -f1)" "0badf00d0009"
-converge_or_hold 77 "sha-base" >/dev/null 2>&1; RC=$?
+converge_or_hold 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" >/dev/null 2>&1; RC=$?
 assert_eq "the reviewer does not converge over the draft" "$RC" "1"
 cp "$WORK/threads.before-review" "$THREADS"; : > "$WORK/review-requests"; : > "$PRCOMMENTS"; : > "$WORK/review-calls"
 
@@ -454,7 +455,7 @@ printf 'pr-author\n' > "$ME"          # reviewer IS the author
 assert_can_approve 77 && fail "assert_can_approve refuses the PR author" || ok "assert_can_approve refuses the PR author"
 signal_convergence 77 "reviewer loop: nothing more to say"
 assert_eq "a formal approval is not attempted" "$(read_review_decision 77)" "REVIEW_REQUIRED"
-assert_match "convergence falls back to a marker comment" "$(cat "$PRCOMMENTS")" "<!-- stenswf-converged: sha-base -->"
+assert_match "convergence falls back to a marker comment" "$(cat "$PRCOMMENTS")" "<!-- stenswf-converged: 5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->"
 # A marker is not an approval. Reporting it as one would tell the user the
 # PR is reviewed while branch protection and every human still see it isn't.
 assert_eq "a marker reads as converged, not approved" "$(read_convergence 77)" "converged"
@@ -462,11 +463,14 @@ assert_eq "a marker reads as converged, not approved" "$(read_convergence 77)" "
 # Convergence is a statement about a REVISION. Once the implementer pushes,
 # an older signal must stop counting — or a fix no reviewer has seen reads
 # as approval of itself.
-printf 'sha-next' > "$HEADOID"
+printf '5ccccccccccccccccccccccccccccccccccccccc' > "$HEADOID"
 assert_eq "a signal from an earlier head reads as pending" "$(read_convergence 77)" "pending"
+# Only the marker line signal_convergence writes counts, not a quote of it.
+printf 'Example: `<!-- stenswf-converged: %s -->`\n\n' "$(cat "$HEADOID")" >> "$PRCOMMENTS"
+assert_eq "a quoted head marker leaves read_convergence pending" "$(read_convergence 77)" "pending"
 signal_convergence 77 "reviewer loop: nothing more to say"
 assert_eq "re-signalling covers the new head" "$(read_convergence 77)" "converged"
-printf 'sha-base' > "$HEADOID"
+printf '5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' > "$HEADOID"
 
 printf 'reviewer-bot\n' > "$ME"; : > "$PRCOMMENTS"; printf 'REVIEW_REQUIRED' > "$STATE"
 assert_can_approve 77 && ok "assert_can_approve allows a distinct identity" || fail "assert_can_approve allows a distinct identity"
@@ -479,18 +483,18 @@ assert_eq "a formal approval reads as approved" "$(read_convergence 77)" "approv
 # happens to dismiss stale reviews, and the protocol must not depend on
 # that setting.
 assert_match "the approval is pinned to the head it approved" \
-  "$(cat "$PRCOMMENTS")" "<!-- stenswf-converged: sha-base -->"
-printf 'sha-next' > "$HEADOID"
+  "$(cat "$PRCOMMENTS")" "<!-- stenswf-converged: 5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->"
+printf '5ccccccccccccccccccccccccccccccccccccccc' > "$HEADOID"
 assert_eq "an approval does not carry to a newer head" "$(read_convergence 77)" "pending"
 
 # The reviewer signals about the commit it READ, which is not necessarily
 # the head by the time it finishes — the implementer may have pushed mid-pass.
 : > "$PRCOMMENTS"
-signal_convergence 77 "reviewer loop: nothing more to say" "sha-reviewed"
+signal_convergence 77 "reviewer loop: nothing more to say" "5ddddddddddddddddddddddddddddddddddddddd"
 assert_match "the marker names the reviewed commit, not the current head" \
-  "$(cat "$PRCOMMENTS")" "<!-- stenswf-converged: sha-reviewed -->"
+  "$(cat "$PRCOMMENTS")" "<!-- stenswf-converged: 5ddddddddddddddddddddddddddddddddddddddd -->"
 assert_eq "and a head the reviewer never read stays pending" "$(read_convergence 77)" "pending"
-printf 'sha-base' > "$HEADOID"
+printf '5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' > "$HEADOID"
 
 # --- convergence without approval: claims that still need a human ---------
 # A claim the reviewer could not prove (references/review-proof.md) is not a
@@ -508,11 +512,11 @@ assert_eq "list_unverified prints the fingerprint and the claim" "$(list_unverif
 signal_convergence --no-approve 77 "reviewer loop: nothing more to say, but not approved.
 
 ## Needs a human
-- Unverified (environment): stale read under failover — needs a replica set" "sha-base"
+- Unverified (environment): stale read under failover — needs a replica set" "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 assert_eq "--no-approve submits no approval, even for an identity that may approve" \
   "$(read_review_decision 77)" "REVIEW_REQUIRED"
 assert_match "--no-approve still posts the marker for the reviewed head" \
-  "$(cat "$PRCOMMENTS")" "<!-- stenswf-converged: sha-base -->"
+  "$(cat "$PRCOMMENTS")" "<!-- stenswf-converged: 5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->"
 assert_match "the marker comment lists the claims under Needs a human" \
   "$(cat "$PRCOMMENTS")" "## Needs a human"
 assert_eq "the implementer reads converged, not approved" "$(read_convergence 77)" "converged"
@@ -573,7 +577,7 @@ reset_converge() { : > "$PRCOMMENTS"; : > "$WORK/review-calls"; printf 'REVIEW_R
 reset_converge
 note_unverified 77 "abc123def456" "$CLAIM"
 touch "$WORK/comments-fail"
-OUT=$(converge_or_hold 77 "sha-base" 2>"$WORK/err"); RC=$?
+OUT=$(converge_or_hold 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" 2>"$WORK/err"); RC=$?
 rm -f "$WORK/comments-fail"
 assert_eq "a failed comments read returns non-zero" "$RC" "1"
 assert_match "and says the read failed" "$(cat "$WORK/err")" "could not read the unverified claims"
@@ -583,24 +587,24 @@ assert_nomatch "a failed comments read posts no convergence marker" \
 assert_eq "the PR stays un-approved" "$(read_review_decision 77)" "REVIEW_REQUIRED"
 
 reset_converge
-OUT=$(converge_or_hold 77 "sha-base"); RC=$?
+OUT=$(converge_or_hold 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"); RC=$?
 assert_eq "with no claims it converges" "$RC" "0"
 assert_eq "with no claims it takes the approval route" "$OUT" "approved-route"
 assert_match "with no claims a distinct identity approves" "$(cat "$WORK/review-calls")" "--approve"
-assert_match "and pins the marker to the reviewed head" "$(cat "$PRCOMMENTS")" "<!-- stenswf-converged: sha-base -->"
+assert_match "and pins the marker to the reviewed head" "$(cat "$PRCOMMENTS")" "<!-- stenswf-converged: 5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->"
 
 reset_converge
 note_unverified 77 "abc123def456" "$CLAIM"
-OUT=$(converge_or_hold 77 "sha-base"); RC=$?
+OUT=$(converge_or_hold 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"); RC=$?
 assert_eq "with a live claim it still converges" "$RC" "0"
 assert_eq "with a live claim it reports the hold" "$OUT" "needs-human 1"
 assert_nomatch "with a live claim it submits no approval" "$(cat "$WORK/review-calls")" "--approve"
 assert_match "the marker lists the claim under Needs a human" "$(cat "$PRCOMMENTS")" "## Needs a human
 - $CLAIM"
-assert_match "the --no-approve marker names the reviewed head" "$(cat "$PRCOMMENTS")" "<!-- stenswf-converged: sha-base -->"
+assert_match "the --no-approve marker names the reviewed head" "$(cat "$PRCOMMENTS")" "<!-- stenswf-converged: 5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->"
 
 clear_unverified 77 "abc123def456"; : > "$WORK/review-calls"
-OUT=$(converge_or_hold 77 "sha-base"); RC=$?
+OUT=$(converge_or_hold 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"); RC=$?
 assert_eq "once the only claim is cleared it approves" "$OUT/$RC" "approved-route/0"
 assert_match "the approval is submitted" "$(cat "$WORK/review-calls")" "--approve"
 
@@ -620,7 +624,7 @@ for mode in review-rejects review-null; do
   clear_unverified 77 "0badf00d0001"
   assert_eq "$mode: a clear without a thread leaves the claim live" \
     "$(list_unverified 77 | cut -f1)" "0badf00d0001"
-  OUT=$(converge_or_hold 77 "sha-base"); RC=$?
+  OUT=$(converge_or_hold 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"); RC=$?
   assert_eq "$mode: the next zero-finding pass holds for a human" "$OUT/$RC" "needs-human 1/0"
   assert_nomatch "$mode: and submits no approval" "$(cat "$WORK/review-calls")" "--approve"
 done
@@ -639,18 +643,18 @@ clear_unverified 77 "0badf00d0002"
 assert_eq "the next pass's retried clear releases the claim" "$(list_unverified 77)" ""
 jq 'map(.isResolved = true)' "$THREADS" > "$THREADS.t" && mv "$THREADS.t" "$THREADS"   # implementer fixed it
 : > "$WORK/review-calls"
-OUT=$(converge_or_hold 77 "sha-base"); RC=$?
+OUT=$(converge_or_hold 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"); RC=$?
 assert_eq "then the loop converges on the approval route" "$OUT/$RC" "approved-route/0"
 
 reset_converge
 cp "$WORK/threads.saved" "$THREADS"
-OUT=$(converge_or_hold 77 "sha-base"); RC=$?
+OUT=$(converge_or_hold 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"); RC=$?
 assert_eq "unhandled threads hold convergence" "$RC/$OUT" "2/unhandled 3"
 assert_eq "and nothing is posted" "$(cat "$PRCOMMENTS")$(cat "$WORK/review-calls")" ""
 
 jq 'map(.isResolved = true)' "$WORK/threads.saved" > "$THREADS"
 touch "$WORK/threads-fail"
-OUT=$(converge_or_hold 77 "sha-base" 2>/dev/null); RC=$?
+OUT=$(converge_or_hold 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" 2>/dev/null); RC=$?
 rm -f "$WORK/threads-fail"
 assert_eq "a failed thread read returns non-zero" "$RC" "1"
 assert_eq "and posts nothing" "$(cat "$PRCOMMENTS")$(cat "$WORK/review-calls")" ""
@@ -664,11 +668,11 @@ cp "$WORK/threads.saved" "$THREADS"; reset_converge
 # --- remote head synchronisation ------------------------------------------
 # The loops wake on the REMOTE head moving; a pass that then reads a stale
 # working tree reviews the very commit it already reviewed.
-assert_eq "fetch_pr_head reports the PR's remote head" "$(fetch_pr_head 77)" "sha-base"
+assert_eq "fetch_pr_head reports the PR's remote head" "$(fetch_pr_head 77)" "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 assert_pr_synced 77 2>/dev/null && ok "assert_pr_synced passes when local matches the PR head" || fail "assert_pr_synced passes when local matches the PR head"
 printf 'sha-newer\n' > "$HEADOID"
 assert_pr_synced 77 2>/dev/null && fail "assert_pr_synced refuses a stale working tree" || ok "assert_pr_synced refuses a stale working tree"
-printf 'sha-base\n' > "$HEADOID"
+printf '5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n' > "$HEADOID"
 
 # A PR opened from a fork has its branch on the fork, not on origin — and a
 # same-named branch on origin fetches cleanly while pointing at a different
@@ -683,7 +687,7 @@ rm -f "$WORK/fetched"
 # --- sync_to_pr_head: re-established every pass ---------------------------
 # The implementer waits between passes precisely because someone else may
 # push. Checking once at startup proves only that the tree was current then.
-printf 'sha-base\n' > "$LOCALSHA"; printf 'sha-base\n' > "$HEADOID"
+printf '5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n' > "$LOCALSHA"; printf '5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n' > "$HEADOID"
 sync_to_pr_head 77 >/dev/null 2>&1 \
   && ok "sync_to_pr_head is a no-op when already current" \
   || fail "sync_to_pr_head is a no-op when already current"
@@ -712,7 +716,7 @@ sync_to_pr_head 77 >/dev/null 2>&1 \
   || ok "sync_to_pr_head refuses to reconcile a diverged branch"
 assert_eq "and leaves the tree exactly where it was" "$(git rev-parse HEAD)" "sha-pushed-by-a-human"
 rm -f "$WORK/diverged"
-printf 'sha-base\n' > "$LOCALSHA"; printf 'sha-base\n' > "$HEADOID"
+printf '5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n' > "$LOCALSHA"; printf '5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n' > "$HEADOID"
 
 # --- resolve_pr: explicit arg vs current-branch default -------------------
 assert_eq "resolve_pr passes an explicit PR number through" "$(resolve_pr 55)" "55"
@@ -725,7 +729,7 @@ assert_eq "resolve_pr defaults to the current branch's PR" "$(resolve_pr "")" "7
 assert_eq "resolve_pr normalises a PR URL to its number" \
   "$(resolve_pr https://github.com/octo-org/octo-repo/pull/77)" "77"
 assert_eq "a normalised URL is usable where an Int is required" \
-  "$(fetch_pr_head "$(resolve_pr https://github.com/octo-org/octo-repo/pull/77)")" "sha-base"
+  "$(fetch_pr_head "$(resolve_pr https://github.com/octo-org/octo-repo/pull/77)")" "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
 : > "$WORK/no-such-pr"
 resolve_pr https://github.com/octo-org/octo-repo/pull/9999 >/dev/null 2>&1 \
@@ -760,7 +764,7 @@ ctx() { pr_context 77 2>"$WORK/ctx.err"; }
 printf '54\n55\n' > "$CLOSES"
 assert_eq "pr_context resolves the shared PRD parent, SHAs and scope" \
   "$(ctx | jq -c '[.base, .head, .parent, .mode, .target, .in_scope]')" \
-  '["sha-merge-base","sha-base",53,"prd",53,[54,55]]'
+  '["5aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",53,"prd",53,[54,55]]'
 assert_eq "pr_context reports every slice's delivery status" \
   "$(ctx | jq -c '[.slices[] | "\(.number):\(.status)"]')" \
   '["54:proposed","55:proposed","56:delivered","57:abandoned","58:not-in-pr"]'
@@ -1076,24 +1080,24 @@ assert_eq "each role counts only its own cycles"                  "$(jq -r .cycl
 # --- wake-up: waits on a condition, and says which one fired --------------
 # timeout 0 keeps the suite fast: each case resolves on its first poll.
 assert_eq "wait_for_change reports an advanced HEAD" \
-  "$(wait_for_change 77 "sha-stale" 0 1)" "head-advanced sha-base"
+  "$(wait_for_change 77 "5eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" 0 1)" "head-advanced 5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 assert_eq "wait_for_change times out when nothing moved" \
-  "$(wait_for_change 77 "sha-base" 0 1)" "timeout"
+  "$(wait_for_change 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" 0 1)" "timeout"
 printf '0\n' > "$PAGE0"; touch "$WORK/mutate-on-next-sweep"
 assert_eq "wait_for_change notices a new thread" \
-  "$(wait_for_change 77 "sha-base" 0 1)" "threads-changed"
+  "$(wait_for_change 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" 0 1)" "threads-changed"
 rm -f "$WORK/mutate-on-next-sweep"
 # The reviewer converges with a plain PR comment, not a thread. An implementer
 # that waits only on the head and the threads idles to its timeout after every
 # converged review (#86 K1).
 : > "$PRCOMMENTS"
-signal_convergence 77 "reviewer loop: nothing more to say" "sha-base" >/dev/null
+signal_convergence 77 "reviewer loop: nothing more to say" "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" >/dev/null
 assert_eq "wait_for_change wakes on the convergence marker for the head" \
-  "$(wait_for_change 77 "sha-base" 0 1)" "converged sha-base"
+  "$(wait_for_change 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" 0 1)" "converged 5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 : > "$PRCOMMENTS"
 signal_convergence 77 "reviewer loop: nothing more to say" "sha-older" >/dev/null
 assert_eq "a marker for another head does not wake it" \
-  "$(wait_for_change 77 "sha-base" 0 1)" "timeout"
+  "$(wait_for_change 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" 0 1)" "timeout"
 : > "$PRCOMMENTS"
 # A failed head read proves nothing about the head: a marker for the SHA the
 # caller last saw must not be read as convergence on the current head.
@@ -1106,15 +1110,15 @@ rm -f "$WORK/head-read-fails"
 # The reviewer's own wait never ends on a marker: a convergence left by an
 # earlier review of the same head (a restart at that SHA) must not end a
 # pass that found something. It wakes on the head or the threads only.
-signal_convergence 77 "reviewer loop: nothing more to say" "sha-base" >/dev/null
+signal_convergence 77 "reviewer loop: nothing more to say" "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" >/dev/null
 assert_eq "wait_for_implementer ignores a convergence marker for the head" \
-  "$(wait_for_implementer 77 "sha-base" 0 1)" "timeout"
+  "$(wait_for_implementer 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" 0 1)" "timeout"
 printf '0\n' > "$PAGE0"; touch "$WORK/mutate-on-next-sweep"
 assert_eq "wait_for_implementer reports a new thread on a converged head (same-head restart)" \
-  "$(wait_for_implementer 77 "sha-base" 0 1)" "threads-changed"
+  "$(wait_for_implementer 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" 0 1)" "threads-changed"
 rm -f "$WORK/mutate-on-next-sweep"
 assert_eq "wait_for_implementer reports an advanced HEAD" \
-  "$(wait_for_implementer 77 "sha-stale" 0 1)" "head-advanced sha-base"
+  "$(wait_for_implementer 77 "5eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" 0 1)" "head-advanced 5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 : > "$PRCOMMENTS"
 
 # --- add_reply posts a reply body (e.g. the fixing commit SHA) ------------
@@ -1210,6 +1214,83 @@ assert_match "its fingerprint survives in the dedup set" "$(list_fingerprints 77
   git log --format=%s "$MB..$HEAD_SHA" | tr '\n' ' '
 ) > "$WORK/mb.out" 2>&1
 assert_eq "the first-pass range holds the PR's commits, not D and E merged since" "$(cat "$WORK/mb.out")" "G F "
+
+# --- review_base: where each pass starts (#103) ----------------------------
+# Real git for the ancestry, the fake gh for the PR's comments. The PR
+# branched at B; G was reviewed and converged on, then H and I landed. X is a
+# head that a force-push rewrote away: on the remote, never an ancestor.
+mkdir -p "$WORK/ghonly" && ln -sf "$WORK/gh" "$WORK/ghonly/gh"
+(
+  PATH="$WORK/ghonly:${PATH#"$WORK:"}"; G="$WORK/rb"; mkdir -p "$G"; cd "$G" || exit 1
+  c() { git commit -q --allow-empty -m "$1"; git rev-parse HEAD; }
+  git init -q dev && cd dev
+  c A >/dev/null; B=$(c B); git branch -q main
+  git checkout -q -b gone; X=$(c X); git checkout -q main
+  git checkout -q -b feat; F=$(c F); Gs=$(c G); H=$(c H); I=$(c I)
+  mark() { : > "$PRCOMMENTS"; for s in "$@"; do
+    printf 'reviewer loop: nothing more to say\n\n<!-- stenswf-converged: %s -->\n\n' "$s" >> "$PRCOMMENTS"; done; }
+  name() { sed "s/$B/B/; s/$F/F/; s/$Gs/G/; s/$H/H/; s/$I/I/; s/$X/X/"; }
+  rb() { review_base 77 main "$I" "$@" | name; }
+  mark;              echo "none: $(rb)"
+  mark "$Gs";        echo "marker: $(rb)"
+                     echo "marker, empty cache: $(rb "")"
+  mark "$Gs";        echo "cache later: $(rb "$H")"
+  mark "$H";         echo "marker later: $(rb "$F")"
+  mark "$Gs" "$H";   echo "several: $(rb)"
+  mark "$H" "$Gs";   echo "several, older last: $(rb)"
+  mark "$Gs" "$X";   echo "newest rewritten: $(rb)"
+  mark "$X";         echo "rewritten: $(rb)"
+  mark;              echo "cache rewritten: $(rb "$X")"
+  mark "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"; echo "unknown sha: $(rb)"
+  mark "$Gs"; touch "$WORK/comments-fail"; echo "unreadable: $(rb "$F" 2>/dev/null)"
+  rm -f "$WORK/comments-fail"
+  mark "$Gs";        echo "cache equals marker: $(rb "$Gs")"
+  # Only the line signal_convergence writes counts: the whole line, a full SHA.
+  printf 'see <!-- stenswf-converged: %s --> above\n\n' "$I" > "$PRCOMMENTS"
+                     echo "quoted in text: $(rb)"
+  mark "$(git rev-parse --short=7 "$I")"; echo "abbreviated: $(rb)"
+  : > "$PRCOMMENTS"; signal_convergence --no-approve 77 "nothing more" "$I" >/dev/null
+                     echo "genuine: $(rb)"
+  # Forked tips: R→A→C and R→Y, head M merges C and Y. A tie is a full pass,
+  # whatever the order of the comments.
+  git checkout -q -b fork "$B"; R=$(c R); Am=$(c Am); C=$(c C)
+  git checkout -q -b side "$R"; Y=$(c Y); git checkout -q fork
+  git merge -q --no-edit side; M=$(git rev-parse HEAD)
+  rf() { review_base 77 main "$M" "$@" | sed "s/$B/B/; s/$C/C/; s/$Y/Y/; s/$M/M/"; }
+  mark "$Am" "$Y";   echo "forked: $(rf)"
+  mark "$Am" "$Y";   echo "forked, cache past one: $(rf "$C")"
+  mark "$Y" "$Am";   echo "forked reversed, cache past one: $(rf "$C")"
+  mark "$Am" "$Y";   echo "forked, cache past both: $(rf "$M")"
+  # Base merged in after convergence (GitHub's Update branch): main B→D→E,
+  # the PR converged on G, then merged main. <marker>..<head> is main's work.
+  git checkout -q -b upstream "$B"; c D >/dev/null; E=$(c E)
+  git checkout -q -b updated "$Gs"; git merge -q --no-edit upstream; U=$(git rev-parse HEAD)
+  mark "$Gs";        echo "base merged in: $(review_base 77 upstream "$U" | sed "s/$E/E/; s/$Gs/G/")"
+) > "$WORK/rb.out" 2>&1
+: > "$PRCOMMENTS"
+rbl() { grep "^$1: " "$WORK/rb.out" | sed "s/^$1: //"; }
+assert_eq "no marker, no cache: a full pass from the merge-base" "$(rbl none)" "full B"
+assert_eq "a converged ancestor makes a delta pass" "$(rbl marker)" "delta G"
+assert_eq "an empty cached SHA counts as no cache" "$(rbl 'marker, empty cache')" "delta G"
+assert_eq "a cache later than the marker wins" "$(rbl 'cache later')" "delta H"
+assert_eq "a marker later than the cache wins" "$(rbl 'marker later')" "delta H"
+assert_eq "of several markers, the newest ancestor wins" "$(rbl several)" "delta H"
+assert_eq "comment order does not decide which marker is newest" "$(rbl 'several, older last')" "delta H"
+assert_eq "a newer marker for a rewritten head is skipped" "$(rbl 'newest rewritten')" "delta G"
+assert_eq "rewritten history makes a full pass" "$(rbl rewritten)" "full B"
+assert_eq "a rewritten cache makes a full pass" "$(rbl 'cache rewritten')" "full B"
+assert_eq "a marker for a commit this clone lacks is skipped" "$(rbl 'unknown sha')" "full B"
+assert_eq "unreadable comments fall back to the cache" "$(rbl unreadable)" "delta F"
+assert_eq "a cache equal to the marker is one tip" "$(rbl 'cache equals marker')" "delta G"
+assert_eq "a marker quoted inside text is not a marker" "$(rbl 'quoted in text')" "full B"
+assert_eq "a marker with an abbreviated SHA is not a marker" "$(rbl abbreviated)" "full B"
+assert_eq "the marker line signal_convergence writes counts" "$(rbl genuine)" "delta I"
+assert_eq "two forked markers make a full pass" "$(rbl forked)" "full B"
+assert_eq "a cache past only one forked marker makes a full pass" "$(rbl 'forked, cache past one')" "full B"
+assert_eq "marker order does not change a tie" "$(rbl 'forked reversed, cache past one')" "full B"
+assert_eq "a cache past every forked marker is the one tip" "$(rbl 'forked, cache past both')" "delta M"
+assert_eq "a base merged in after the marker makes a full pass" "$(rbl 'base merged in')" "full E"
+assert_match "review-loop takes its base from review_base" "$RL" 'review_base "$PR"'
 
 # --- summary ---------------------------------------------------------------
 # macOS ships bash 3.2: no associative arrays in the scripts.
