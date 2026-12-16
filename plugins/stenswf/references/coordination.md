@@ -120,7 +120,7 @@ issue's decisions.
 ## NEXT_STEP
 
 A coordinated skill never chains into the next skill. When a next skill
-exists, the skill's result envelope (`PR_OPENED`, `CI_BLOCKER`, …), if it has
+exists, the skill's result envelope (`PR_OPENED`, `BATCH_DONE`, …), if it has
 one, is the line before exactly one final line:
 
 ```
@@ -134,7 +134,10 @@ A failing tool or environment ends `BLOCKED: <reason>`, and an unmet blocker
 [coordination-route.md](coordination-route.md).
 A shipper (ship, ship-light) that opens or pushes to a PR and does not wait
 for its merge ends `PR_OPENED <pr-url>`, then
-`NEXT_STEP: /stenswf:review-loop <pr-url>`. The PR loops end with the one
+`NEXT_STEP: /stenswf:review-loop <pr-url>`. A coordinated `ship` that ends a
+[batch](../skills/ship/dispatch.md#batches) with tasks left ends
+`BATCH_DONE <next-task-id>`, then `NEXT_STEP: /stenswf:ship <N>`.
+The PR loops end with the one
 terminal line [pr-conversation-loop.md](pr-conversation-loop.md) defines,
 with no `NEXT_STEP`: merge is human.
 

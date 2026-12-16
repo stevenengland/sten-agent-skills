@@ -55,6 +55,19 @@ assert_eq "global config applies outside a clone" \
 assert_eq "sourcing defines stenswf_config" \
   "$( cd "$WORK/clone" && . "$SCRIPT" && stenswf_config prScope )" "slice"
 
+# --- batchSize: a positive whole number, default 10 (#111) -------------------
+assert_eq "batchSize defaults to 10" "$(cfg batchSize)" "10"
+assert_eq "batchSize maps to STENSWF_BATCH_SIZE" "$(STENSWF_BATCH_SIZE=5 cfg batchSize)" "5"
+git -C "$WORK/clone" config stenswf.batchSize 7
+assert_eq "batchSize from the clone's git config" "$(cfg batchSize)" "7"
+assert_eq "the env override beats git config for batchSize" "$(STENSWF_BATCH_SIZE=3 cfg batchSize)" "3"
+for v in 0 -1 abc 2x 010 " 5" 1.5; do
+  ERR=$(STENSWF_BATCH_SIZE="$v" cfg batchSize 2>&1); RC=$?
+  assert_eq "batchSize '$v' exits non-zero" "$RC" "1"
+  assert_match "batchSize '$v' is named as invalid" "$ERR" "invalid batchSize '$v'"
+done
+git -C "$WORK/clone" config --unset stenswf.batchSize
+
 # --- Invalid input -------------------------------------------------------------
 ERR=$(cfg noSuchKey 2>&1); RC=$?
 assert_eq "an unknown key exits non-zero" "$RC" "1"

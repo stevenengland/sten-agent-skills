@@ -39,6 +39,7 @@ Easy decisions are made in-line.
 **Coordinated:** follow [coordination](../../references/coordination.md). Work every task inline per [Inline execution](dispatch.md#inline-execution),
 with no per-task worker, so the run keeps one git writer; only read-only passes go via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
 Heartbeat as `shipper` (waits: a task subagent, the suite, `gh pr checks --watch`).
+Work the tasks in [batches](dispatch.md#batches).
 It never waits for the merge
 ([merge wait](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only)).
 Once it opens or pushes a PR it runs
@@ -48,6 +49,16 @@ Once it opens or pushes a PR it runs
 ---
 
 ## Prerequisites
+
+- [ ] **Batch size** ([coordinated](../../references/coordination.md) only;
+  an attended run ignores it). Read the setting `batchSize` before any work,
+  and again in a replacement worker; it prints the size this worker uses, or
+  `BLOCKED: <reason>` to end the turn with:
+
+  ```bash
+  BATCH=$(bash ../../scripts/config.sh batchSize 2>&1) || { echo "BLOCKED: $BATCH"; exit 1; }
+  echo "batch size $BATCH"
+  ```
 
 - [ ] Capture feedback-session baseline per
   [../../references/feedback-session.md](../../references/feedback-session.md).
@@ -127,6 +138,7 @@ Once it opens or pushes a PR it runs
 
 - [ ] **Resume detection** — find first `manifest.tasks[].status != "done"`.
   All done → go straight to [post-dispatch.md](post-dispatch.md).
+  A later [batch](dispatch.md#batches) starts there.
 
 ---
 
@@ -176,7 +188,8 @@ sets for it.
 Full dispatch loop, subagent prompt, verify steps, manifest update,
 and Task Blocker template: [dispatch.md](dispatch.md).
 
-Walk pending tasks in order (`T10`, `T20`, …). When all report `done`,
+Walk pending tasks in order (`T10`, `T20`, …); coordinated, per
+[Batches](dispatch.md#batches). When all report `done`,
 proceed to [post-dispatch.md](post-dispatch.md) for Phases 2–5
 (refactor pass, review step, PR + CI + merge, archive).
 
@@ -186,7 +199,7 @@ verified its own fragment in isolation; nobody verified the seams
 between fragments. Pause and step back: are there contracts or
 assumptions spanning two tasks that no single task owned? If yes,
 file a follow-up task fragment and resume the orchestrator loop
-instead of advancing.
+instead of advancing (coordinated: at the [batch step](dispatch.md#batches)).
 
 ---
 
