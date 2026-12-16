@@ -1241,22 +1241,48 @@ mkdir -p "$WORK/ghonly" && ln -sf "$WORK/gh" "$WORK/ghonly/gh"
   mark "$Gs"; touch "$WORK/comments-fail"; echo "unreadable: $(rb "$F" 2>/dev/null)"
   rm -f "$WORK/comments-fail"
   mark "$Gs";        echo "cache equals marker: $(rb "$Gs")"
+  # Only the line signal_convergence writes counts: the whole line, a full SHA.
+  printf 'Example: `<!-- stenswf-converged: %s -->`\n\n' "$I" > "$PRCOMMENTS"
+                     echo "quoted in backticks: $(rb)"
+  printf 'see <!-- stenswf-converged: %s --> above\n\n' "$I" > "$PRCOMMENTS"
+                     echo "quoted in text: $(rb)"
+  mark "$(git rev-parse --short=7 "$I")"; echo "abbreviated: $(rb)"
+  : > "$PRCOMMENTS"; signal_convergence --no-approve 77 "nothing more" "$I" >/dev/null
+                     echo "genuine: $(rb)"
+  # Forked tips: R→A→C and R→Y, head M merges C and Y. A tie is a full pass,
+  # whatever the order of the comments.
+  git checkout -q -b fork "$B"; R=$(c R); Am=$(c Am); C=$(c C)
+  git checkout -q -b side "$R"; Y=$(c Y); git checkout -q fork
+  git merge -q --no-edit side; M=$(git rev-parse HEAD)
+  rf() { review_base 77 main "$M" "$@" | sed "s/$B/B/; s/$C/C/; s/$Y/Y/; s/$M/M/"; }
+  mark "$Am" "$Y";   echo "forked: $(rf)"
+  mark "$Am" "$Y";   echo "forked, cache past one: $(rf "$C")"
+  mark "$Y" "$Am";   echo "forked reversed, cache past one: $(rf "$C")"
+  mark "$Am" "$Y";   echo "forked, cache past both: $(rf "$M")"
 ) > "$WORK/rb.out" 2>&1
 : > "$PRCOMMENTS"
 rbl() { grep "^$1: " "$WORK/rb.out" | sed "s/^$1: //"; }
-assert_eq "no marker, no cache: the first pass starts at the merge-base" "$(rbl none)" "merge-base B"
-assert_eq "a converged ancestor makes an addendum pass" "$(rbl marker)" "converged G"
-assert_eq "an empty cached SHA counts as no cache" "$(rbl 'marker, empty cache')" "converged G"
-assert_eq "a cache later than the marker wins" "$(rbl 'cache later')" "cache H"
-assert_eq "a marker later than the cache wins" "$(rbl 'marker later')" "converged H"
-assert_eq "of several markers, the newest ancestor wins" "$(rbl several)" "converged H"
-assert_eq "comment order does not decide which marker is newest" "$(rbl 'several, older last')" "converged H"
-assert_eq "a newer marker for a rewritten head is skipped" "$(rbl 'newest rewritten')" "converged G"
-assert_eq "rewritten history falls back to the merge-base" "$(rbl rewritten)" "merge-base B"
-assert_eq "a rewritten cache falls back to the merge-base" "$(rbl 'cache rewritten')" "merge-base B"
-assert_eq "a marker for a commit this clone lacks is skipped" "$(rbl 'unknown sha')" "merge-base B"
-assert_eq "unreadable comments fall back to the cache" "$(rbl unreadable)" "cache F"
-assert_eq "a cache equal to the marker reads as converged" "$(rbl 'cache equals marker')" "converged G"
+assert_eq "no marker, no cache: a full pass from the merge-base" "$(rbl none)" "full B"
+assert_eq "a converged ancestor makes a delta pass" "$(rbl marker)" "delta G"
+assert_eq "an empty cached SHA counts as no cache" "$(rbl 'marker, empty cache')" "delta G"
+assert_eq "a cache later than the marker wins" "$(rbl 'cache later')" "delta H"
+assert_eq "a marker later than the cache wins" "$(rbl 'marker later')" "delta H"
+assert_eq "of several markers, the newest ancestor wins" "$(rbl several)" "delta H"
+assert_eq "comment order does not decide which marker is newest" "$(rbl 'several, older last')" "delta H"
+assert_eq "a newer marker for a rewritten head is skipped" "$(rbl 'newest rewritten')" "delta G"
+assert_eq "rewritten history makes a full pass" "$(rbl rewritten)" "full B"
+assert_eq "a rewritten cache makes a full pass" "$(rbl 'cache rewritten')" "full B"
+assert_eq "a marker for a commit this clone lacks is skipped" "$(rbl 'unknown sha')" "full B"
+assert_eq "unreadable comments fall back to the cache" "$(rbl unreadable)" "delta F"
+assert_eq "a cache equal to the marker is one tip" "$(rbl 'cache equals marker')" "delta G"
+assert_eq "a marker quoted in backticks is not a marker" "$(rbl 'quoted in backticks')" "full B"
+assert_eq "a marker quoted inside text is not a marker" "$(rbl 'quoted in text')" "full B"
+assert_eq "a marker with an abbreviated SHA is not a marker" "$(rbl abbreviated)" "full B"
+assert_eq "the marker line signal_convergence writes counts" "$(rbl genuine)" "delta I"
+assert_eq "two forked markers make a full pass" "$(rbl forked)" "full B"
+assert_eq "a cache past only one forked marker makes a full pass" "$(rbl 'forked, cache past one')" "full B"
+assert_eq "marker order does not change a tie" "$(rbl 'forked reversed, cache past one')" "full B"
+assert_eq "a cache past every forked marker is the one tip" "$(rbl 'forked, cache past both')" "delta M"
 assert_match "review-loop takes its base from review_base" "$RL" 'review_base "$PR"'
 
 # --- summary ---------------------------------------------------------------

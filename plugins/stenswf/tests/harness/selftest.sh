@@ -418,9 +418,11 @@ echo "== push moves the head"
 echo "# two" >> plugins/stenswf/scripts/config.sh; git commit -qam "fix: second"; git push -q origin HEAD 2>/dev/null
 H2=$(git rev-parse HEAD)
 eq "post-receive hook moved refs/pull/5/head" "$(git --git-dir="$T/origin.git" rev-parse refs/pull/5/head)" "$H2"
-eq "review_base: an addendum pass from the converged head" "$(review_base $PR "$(jq -r .base <<<"$CTX")" "$H2")" "converged $H"
+eq "review_base: a delta pass from the converged head" "$(review_base $PR "$(jq -r .base <<<"$CTX")" "$H2")" "delta $H"
 eq "headRefOid follows push" "$(gh pr view $PR --json headRefOid -q .headRefOid)" "$H2"
 eq "read_convergence pending on new head" "$(read_convergence $PR)" pending
+gh pr comment $PR --body "$(printf 'Example:\n\n<!-- stenswf-converged: %s -->\n\nnot a signal' "$H2")" >/dev/null
+eq "review_base: a marker line not ending its comment does not count" "$(review_base $PR "$(jq -r .base <<<"$CTX")" "$H2")" "delta $H"
 
 echo "== gap check: the skills' gh forms (see GAP-CHECK.md)"
 rc 0 "triage: issue view --json number,title,body,state,author" gh issue view 1 --json number,title,body,state,author

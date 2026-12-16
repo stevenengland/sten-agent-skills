@@ -1091,37 +1091,23 @@ pr_merge_base() {
   git merge-base "$1" "$2"
 }
 
-# Where the next review pass starts. Prints `<from> <sha>`:
-#
-#   converged <sha>  — the newest convergence marker on the PR whose SHA is an
-#                      ancestor of the head: an addendum pass over the commits
-#                      that landed after convergence
-#   cache <sha>      — the cached `last_reviewed_sha`, when it is later still
-#   merge-base <sha> — neither is an ancestor of the head (none yet, or history
-#                      was rewritten): the first pass, over the whole PR
-#
-# The PR is the record, so a fresh clone with no cache still starts where the
-# last convergence left off. A SHA counts only while it is an ancestor of the
-# head; of two, the later one wins. Unreadable comments only widen the pass.
+# Where the next review pass starts: `delta <sha>` or `full <sha>`. The rule
+# is in references/pr-conversation-loop.md § Re-review scope — delta.
 #   review_base <pr> <base-sha> <head-sha> [cached-sha]
 review_base() {
-  local pr="$1" head="$3" cache="${4:-}" bodies="" best="" sha from=converged
-  bodies=$(_read_or_fail gh pr view "$pr" --json comments -q '.comments[].body') \
+  local pr="$1" base="$2" head="$3" bodies="" tips="" sha
+  bodies=$(_read_or_fail gh pr view "$pr" --json comments \
+      -q '.comments[].body | sub("\\s+$"; "") | split("\n") | last // ""') \
     || echo "review_base: could not read the comments of PR $pr; ignoring its convergence markers" >&2
-  while read -r sha; do
-    [ -n "$sha" ] && git merge-base --is-ancestor "$sha" "$head" 2>/dev/null || continue
-    [ -z "$best" ] || git merge-base --is-ancestor "$best" "$sha" 2>/dev/null && best=$sha
-  done <<EOF
-$(printf '%s\n' "$bodies" | sed -n 's/.*<!-- stenswf-converged: \([0-9a-f]*\) -->.*/\1/p')
-EOF
-  # The cache wins only when it is strictly later than every counted marker.
-  if [ -n "$cache" ] && [ "$cache" != "$best" ] \
-     && git merge-base --is-ancestor "$cache" "$head" 2>/dev/null \
-     && { [ -z "$best" ] || git merge-base --is-ancestor "$best" "$cache" 2>/dev/null; }; then
-    best=$cache; from=cache
-  fi
-  if [ -z "$best" ]; then best=$(pr_merge_base "$2" "$head") || return 1; from=merge-base; fi
-  printf '%s %s\n' "$from" "$best"
+  for sha in $(printf '%s\n' "$bodies" | sed -n 's/^<!-- stenswf-converged: \([0-9a-f]\{40\}\) -->$/\1/p') ${4:-}; do
+    git merge-base --is-ancestor "$sha" "$head" 2>/dev/null && tips="$tips $sha"
+  done
+  # shellcheck disable=SC2086 # $tips is a list of SHAs
+  [ -z "$tips" ] || tips=$(git merge-base --independent $tips)
+  case "$tips" in
+    ""|*[!0-9a-f]*) sha=$(pr_merge_base "$base" "$head") || return 1; printf 'full %s\n' "$sha" ;;
+    *) printf 'delta %s\n' "$tips" ;;
+  esac
 }
 
 # Increment the loop's cycle counter and enforce the cap. Prints the new

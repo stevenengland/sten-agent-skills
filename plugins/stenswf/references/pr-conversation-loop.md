@@ -182,22 +182,24 @@ threads stay open); new findings are posted only when their fingerprint
 is absent from the set of fingerprints already on the PR.
 
 **`<last-reviewed-sha>` comes from the PR first.**
-`review_base <pr> <base-sha> <head-sha> [cached-sha]` prints where the pass
-starts, as `<from> <sha>`. Its candidates are the SHA of each convergence
-marker on the PR and the cached `last_reviewed_sha`. One counts only while
-it is an ancestor of the head; of two, the later one wins.
+`review_base <pr> <base-sha> <head-sha> [cached-sha]` prints `delta <sha>` or
+`full <sha>`. The candidates are the SHA of each convergence marker on the PR
+and the cached `last_reviewed_sha`. A marker counts only as the line
+`signal_convergence` writes: the comment's last line, exactly
+`<!-- stenswf-converged: <40-hex SHA> -->`, so a quoted or abbreviated marker
+never counts. Candidates that are not ancestors of the head are dropped, and
+`git merge-base --independent` reduces the rest to their tips:
 
-- `converged <sha>` — an **addendum pass**: a commit landed after the loop
-  converged, so the pass reviews only what came since. This holds in a fresh
-  clone with no cache, because the marker is on the PR.
-- `cache <sha>` — the cache is strictly later than every counted marker:
-  the loop is mid-run.
-- `merge-base <sha>` — no candidate is an ancestor of the head: nothing was
-  reviewed yet, or a force-push or rebase rewrote history. This is the
-  **first pass**, over the whole PR. The merge-base keeps changes merged
-  into the base out.
+- **one tip** — `delta <tip>`: the pass reviews only what came after it. This
+  holds in a fresh clone with no cache, because the marker is on the PR.
+- **no tip, or several on forked lines** — `full <merge-base>`: nothing was
+  reviewed yet, a force-push or rebase rewrote history, or no candidate is
+  later than every other. The pass covers the whole PR; the merge-base keeps
+  changes merged into the base out.
 
-A failed comment read leaves the markers out, which only widens the pass.
+The order of the comments never changes the result. A failed comment read
+leaves the markers out, which only widens the pass. A push after convergence
+is reviewed only once someone restarts the loop.
 
 **`<pr-head>` is the remote head, fetched.** Both loops wake on the PR's
 remote `headRefOid` moving, so a pass that then reads the local working
