@@ -9,10 +9,10 @@
 #    slices no run archived anything (#86 K3).
 # 3. A replay of K3 against the final code: the plan trees stay live after
 #    the PRD's final merge until another shipper starts and sweeps.
-# 4. scripts/clean-tree-gate.sh, the delivery checkpoint's final gate. The
-#    full suite ran on the staged candidate before the commit, with nothing
-#    requiring a clean tree, and a test that rewrote a tracked file went
-#    unseen into the next commit (#104).
+# 4. scripts/clean-tree-gate.sh, the delivery checkpoint's final gate (#104).
+#    In #46 (items 8-9) a full run rewrote tracked Playwright screenshots, a
+#    provenance e2e failed because the build stamped a dirty checkout, and
+#    full runs took over an hour each.
 #
 # Run: bash plugins/stenswf/tests/delivery.test.sh
 set -uo pipefail
@@ -135,84 +135,151 @@ assert_match "the last-slice check runs last_slice_hint" "$LAST" 'last_slice_hin
 assert_nomatch "and no inline issue search" "$LAST" "gh issue list"
 
 # --- 4. clean-tree-gate.sh ------------------------------------------------------
+# The delivery checkpoint's final gate (#104). The real incident (#46 items
+# 8-9): a full run rewrote tracked Playwright screenshots, a provenance e2e
+# failed because the build stamped a dirty checkout, and full runs took over
+# an hour. The gate runs the checks once, in a disposable checkout of the
+# committed candidate, and never moves or restores the user's files. The cases
+# below are the PR #106 review's: a concurrent edit, `git mv`, an index-only
+# change, a held lock, a formatting-then-check chain and a binary change.
 GATE="$HERE/../scripts/clean-tree-gate.sh"
-R="$WORK/gate"; git init -q "$R"; mkdir -p "$R/sub"
+R="$WORK/gate"; git init -q "$R"; mkdir -p "$R/sub" "$WORK/tmp"
 git -C "$R" config user.email t@example.com; git -C "$R" config user.name t
-printf 'a\n' > "$R/a.txt"; printf 'b\n' > "$R/b.txt"; printf 'c\n' > "$R/c d.txt"; printf 's\n' > "$R/sub/s.txt"
+printf 'original\n' > "$R/a"; printf 'c\n' > "$R/c d.txt"; printf 's\n' > "$R/sub/s.txt"
+printf '\211PNG\000old\377' > "$R/shot.png"; printf 'deps/\n' > "$R/.gitignore"
 git -C "$R" add -A; git -C "$R" commit -qm init
-gate() { OUT=$(cd "$R/sub" && bash "$GATE" "$@" 2>&1); RC=$?; }
+mkdir -p "$R/deps"; : > "$R/deps/lib"
+SHA=$(git -C "$R" rev-parse HEAD)
+gate() { OUT=$(cd "$R/sub" && TMPDIR="$WORK/tmp" bash "$GATE" "$@" 2>&1); RC=$?; }
+last() { tail -1 <<<"$OUT"; }
+kept() { sed -n 's/^gate: kept //p' <<<"$OUT"; }
+main_clean() { [ -z "$(git -C "$R" status --porcelain)" ] && [ "$(git -C "$R" worktree list | wc -l)" -eq 1 ]; }
+reset_main() { git -C "$R" worktree prune; git -C "$R" reset -q --hard "$SHA"; git -C "$R" clean -qfd -e deps; rm -rf "$WORK/tmp"/*; }
 
-gate sh -c 'echo suite ran in "$PWD"'
-assert_eq "a clean tree and a passing run pass the gate" "$RC" "0"
-assert_match "the run's output passes through" "$OUT" "suite ran in $R"
-assert_eq "the gate's last line says pass" "$(tail -1 <<<"$OUT")" "gate: pass"
+gate 'echo "ran in $PWD"; git rev-parse HEAD'
+assert_eq "a clean tree and a passing run pass the gate, naming the commit" "$RC:$(last)" "0:gate: pass $SHA"
+assert_match "the run checks the committed candidate" "$OUT" "$SHA"
+assert_nomatch "in a disposable checkout, not the user's" "$OUT" "ran in $R"$'\n'
+main_clean && ok "the checkout is gone and the tree untouched" || fail "the checkout is gone and the tree untouched"
+assert_eq "a run with no outputs keeps nothing" "$(ls "$WORK/tmp")" ""
+gate 'test ! -e deps/lib'
+assert_eq "ignored dependencies are not in the checkout; the phases set them up" "$RC" "0"
 
-gate sh -c 'exit 3'
-assert_eq "a failing run fails the gate with its exit code" "$RC:$(tail -1 <<<"$OUT")" "3:gate: fail 3"
+gate 'exit 3'
+assert_eq "a failing run fails the gate with its exit code" "$RC:$(last)" "3:gate: fail 3"
+main_clean && ok "and the checkout is still disposed of" || fail "and the checkout is still disposed of"
 
-printf 'x\n' > "$R/scratch.log"; printf 'edit\n' >> "$R/a.txt"
-gate sh -c 'touch ran'
-assert_eq "a dirty tree is refused" "$RC:$(tail -1 <<<"$OUT")" "1:gate: refused dirty tree"
+printf 'x\n' > "$R/scratch.log"; printf 'edit\n' >> "$R/a"
+gate "touch '$WORK/ran'"
+assert_eq "a dirty tree is refused" "$RC:$(last)" "1:gate: refused dirty tree"
 assert_match "naming each entry" "$OUT" "gate: dirty ?? scratch.log"
-assert_match "tracked edits included" "$OUT" "gate: dirty  M a.txt"
-[ ! -e "$R/sub/ran" ] && [ ! -e "$R/ran" ] && ok "and nothing runs" || fail "and nothing runs"
-assert_eq "the refusal changes nothing" "$(cat "$R/scratch.log"; tail -1 "$R/a.txt")" "$(printf 'x\nedit')"
-rm "$R/scratch.log"; git -C "$R" checkout -q -- a.txt
+assert_match "tracked edits included" "$OUT" "gate: dirty  M a"
+[ ! -e "$WORK/ran" ] && ok "and nothing runs" || fail "and nothing runs"
+assert_eq "the refusal moves and restores nothing" "$(cat "$R/scratch.log"; tail -1 "$R/a")" "$(printf 'x\nedit')"
+reset_main
 
-gate sh -c 'printf "new\n" > a.txt; rm b.txt; printf "z\n" > "c d.txt"; git add "c d.txt"; printf "o\n" > out.json; mkdir -p gen; printf "g\n" > gen/g.txt; printf "n\n" > staged.txt; git add staged.txt'
-assert_eq "rewrites alone do not fail a passing run" "$RC:$(tail -1 <<<"$OUT")" "0:gate: pass"
-for f in a.txt b.txt "c d.txt"; do
-  assert_match "a tracked file the run rewrote is named: $f" "$OUT" "gate: restored $f"
-done
-assert_eq "and restored to the commit, index included" "$(git -C "$R" status --porcelain --untracked-files=no)" ""
-assert_eq "restored contents match the commit" "$(cat "$R/a.txt" "$R/b.txt" "$R/c d.txt")" "$(printf 'a\nb\nc')"
-for f in out.json gen/g.txt staged.txt; do
-  assert_match "an untracked file the run created is named: $f" "$OUT" "gate: created $f"
-done
-assert_eq "and left in place, never deleted" "$(cat "$R/out.json" "$R/gen/g.txt" "$R/staged.txt")" "$(printf 'o\ng\nn')"
-assert_nomatch "a file the run staged but the commit lacks is not restored away" "$OUT" "gate: restored staged.txt"
+gate "printf 'theirs\n' >> '$R/a'"
+assert_eq "a concurrent edit to the user's tree does not fail the gate" "$RC:$(last)" "0:gate: pass $SHA"
+assert_eq "and is never erased" "$(tail -1 "$R/a")" "theirs"
+reset_main
+gate --in-place "printf 'theirs\n' >> '$R/a'"
+assert_eq "in place, a run that leaves the tree changed stops" "$RC:$(last)" "1:gate: fail tree changed, left in place"
+assert_match "naming the change" "$OUT" "gate: unstaged M a"
+assert_eq "and leaves it as it is" "$(tail -1 "$R/a")" "theirs"
+reset_main
+gate --in-place 'true'
+assert_eq "in place, a clean run passes" "$RC:$(last)" "0:gate: pass $SHA"
 
-gate sh -c 'true'
-assert_eq "files left by an earlier run block the next gate" "$RC:$(tail -1 <<<"$OUT")" "1:gate: refused dirty tree"
-rm -rf "$R/out.json" "$R/gen" "$R/staged.txt"
+gate 'git mv a b'
+assert_eq "an output of the last phase does not fail a passing run" "$RC:$(last)" "0:gate: pass $SHA"
+assert_match "git mv is named as its deletion" "$OUT" "gate: staged D a"
+assert_match "and its addition, with no rename folding" "$OUT" "gate: staged A b"
+assert_eq "the new file is kept outside the tree" "$(cat "$(kept)/index/b")" "original"
+main_clean && ok "and the user's tree is untouched" || fail "and the user's tree is untouched"
+reset_main
+gate 'git mv a b' "touch '$WORK/ran'"
+assert_eq "a phase that changes the checkout stops the later checks" "$RC:$(last)" "1:gate: fail phase 1 changed the checkout"
+[ ! -e "$WORK/ran" ] && ok "which never run on different bytes" || fail "which never run on different bytes"
+reset_main
 
-gate sh -c 'printf "m\n" > a.txt; git -c user.email=t@example.com -c user.name=t commit -qam moved'
-assert_eq "a run that moves HEAD fails and restores nothing" "$RC:$(tail -1 <<<"$OUT")" "1:gate: fail head moved"
-assert_eq "the moved commit is left for the caller" "$(git -C "$R" log -1 --format=%s)" "moved"
-git -C "$R" reset -q --hard HEAD~1
+gate 'echo changed >a && git add a && git show HEAD:a >a' 'true'
+assert_match "an index-only change is seen in the index" "$OUT" "gate: staged M a"
+assert_match "and in the worktree, separately" "$OUT" "gate: unstaged M a"
+assert_eq "and stops the gate" "$RC:$(last)" "1:gate: fail phase 1 changed the checkout"
+reset_main
+gate 'echo changed >a && git add a && git show HEAD:a >a'
+assert_eq "an index-only output is kept from the index" "$(cat "$(kept)/index/a")" "changed"
+reset_main
 
+gate 'echo formatted > a' 'grep -q formatted a'
+assert_eq "a formatter before a check fails the chain" "$RC:$(last)" "1:gate: fail phase 1 changed the checkout"
+reset_main
+gate 'grep -q original a' 'echo formatted > a'
+assert_eq "read-only checks first, the writing suite last, pass" "$RC:$(last)" "0:gate: pass $SHA"
+assert_eq "and the rewrite is kept and named" "$(cat "$(kept)/worktree/a")" "formatted"
+reset_main
+
+printf '\211PNG\000new\377\001' > "$WORK/new.png"
+gate "cp '$WORK/new.png' shot.png; mkdir gen; echo g > gen/g.txt"
+assert_eq "a binary rewrite alone does not fail a passing suite" "$RC:$(last)" "0:gate: pass $SHA"
+assert_match "it is named" "$OUT" "gate: unstaged M shot.png"
+cmp -s "$(kept)/worktree/shot.png" "$WORK/new.png" && ok "and kept byte for byte" || fail "and kept byte for byte"
+assert_match "a created file is named" "$OUT" "gate: untracked gen/g.txt"
+assert_eq "and kept" "$(cat "$(kept)/worktree/gen/g.txt")" "g"
+reset_main
+gate --in-place "cp '$WORK/new.png' shot.png"
+assert_eq "in place, a binary rewrite stops the gate" "$RC:$(last)" "1:gate: fail tree changed, left in place"
+cmp -s "$R/shot.png" "$WORK/new.png" && ok "and stays byte for byte, never restored" || fail "and stays byte for byte, never restored"
+reset_main
+
+gate 'echo x > a; git worktree lock "$PWD"'
+assert_match "a disposal git refuses is reported" "$OUT" "gate: fail dispose"
+assert_nomatch "and never passes" "$OUT" "gate: pass"
+[ "$RC" -ne 0 ] && ok "with a failing exit code" || fail "with a failing exit code"
+CO=$(sed -n 's/^gate: checkout left at //p' <<<"$OUT")
+assert_eq "the checkout is left and named" "$(cat "$CO/a" 2>/dev/null)" "x"
+git -C "$R" worktree unlock "$CO"; git -C "$R" worktree remove --force "$CO"; reset_main
+gate --in-place 'echo x > a; touch "$(git rev-parse --git-dir)/index.lock"'
+assert_eq "in place, a held index lock still stops the gate" "$RC:$(last)" "1:gate: fail tree changed, left in place"
+assert_eq "and nothing is restored" "$(cat "$R/a")" "x"
+rm -f "$R/.git/index.lock"; reset_main
+
+gate 'rm .git'
+assert_match "a git error while inspecting the checkout fails the gate" "$OUT" "gate: fail git"
+assert_nomatch "and never passes" "$OUT" "gate: pass"
+CO=$(sed -n 's/^gate: checkout left at //p' <<<"$OUT"); rm -rf "$CO"; reset_main
+
+gate 'git -c user.email=t@example.com -c user.name=t commit -q --allow-empty -m moved'
+assert_eq "a run that moves the checkout's HEAD fails" "$RC:$(last)" "1:gate: fail head moved"
+CO=$(sed -n 's/^gate: checkout left at //p' <<<"$OUT")
+assert_eq "leaving the checkout with its commit" "$(git -C "$CO" log -1 --format=%s 2>/dev/null)" "moved"
+git -C "$R" worktree remove --force "$CO"; reset_main
+
+OUT=$(cd "$R" && TMPDIR="$WORK/missing" bash "$GATE" "touch '$WORK/ran'" 2>&1); RC=$?
+assert_eq "no disposable checkout: refused" "$RC:$(tail -1 <<<"$OUT")" "1:gate: refused no isolation"
+assert_match "pointing at --in-place" "$OUT" "--in-place"
+[ ! -e "$WORK/ran" ] && ok "and nothing runs" || fail "and nothing runs"
 gate
-assert_eq "no command is refused" "$RC:$(tail -1 <<<"$OUT")" "1:gate: refused no command"
+assert_eq "no command is refused" "$RC:$(last)" "1:gate: refused no command"
 OUT=$(cd "$WORK" && mkdir -p nogit && cd nogit && GIT_CEILING_DIRECTORIES="$WORK" bash "$GATE" true 2>&1); RC=$?
 assert_eq "outside a git repository the gate fails" "$RC" "1"
 assert_match "and says why" "$OUT" "not inside a git repository"
 
-# The gate's rule lives once, in the delivery checkpoint; every shipper and the
-# commit and completion rules link it, and task work runs targeted tests only.
+# The rules: the timing in the checkpoint table, the mechanics in one gate
+# section. Unrelated dirt stops the checkpoint; nothing sets it aside.
 PCM="$HERE/../references/pr-ci-merge.md"
+BCS="$HERE/../references/behavior-change-signal.md"
 CHK=$(between '^## Delivery checkpoint' "$PCM" '^## PRD scope')
 GATE_DOC=$(between '^### Clean-tree gate' "$PCM" '^## ')
-assert_match "the delivery checkpoint has a clean-tree gate" "$CHK" "### Clean-tree gate"
-assert_match "the gate runs the script" "$GATE_DOC" "bash ../../scripts/clean-tree-gate.sh"
-assert_match "the gate requires a clean tree" "$GATE_DOC" 'git status --porcelain'
-assert_match "the gate never deletes a created file" "$GATE_DOC" "never deletes"
+assert_match "the gate section runs the script" "$GATE_DOC" "bash ../../scripts/clean-tree-gate.sh"
+assert_nomatch "nothing sets the user's files aside" "$CHK" "aside"
+assert_match "unrelated dirt stops the checkpoint" "$CHK" "stop and name"
 STEPS=$(between '^1[.] Establish the base' "$PCM" '^### Clean-tree gate')
 commit_at=$(grep -n -m1 '^[0-9][.] Commit' <<<"$STEPS" | cut -d: -f1)
 gate_at=$(grep -n -m1 '^[0-9][.] Pass the \[clean-tree gate\]' <<<"$STEPS" | cut -d: -f1)
 [ -n "$commit_at" ] && [ -n "$gate_at" ] && [ "$commit_at" -lt "$gate_at" ] \
   && ok "the checkpoint commits before the gate runs the suite" \
   || fail "the checkpoint commits before the gate runs the suite (commit=$commit_at gate=$gate_at)"
-assert_nomatch "no step runs the full suite on the staged candidate" "$STEPS" "Run the full suite"
-for f in skills/ship/post-dispatch.md skills/ship-light/SKILL.md references/behavior-change-signal.md \
-         references/plan-task-template.md skills/ship/dispatch.md; do
-  assert_match "$f links the clean-tree gate" "$(cat "$HERE/../$f")" "pr-ci-merge.md#clean-tree-gate"
-done
-SC=$(between '^## Structural completion' "$HERE/../references/behavior-change-signal.md" '^## Coverage')
-assert_match "structural completion, pasted to task workers, defers the full suite to the gate" "$SC" "#clean-tree-gate"
-assert_nomatch "no plan task verifies with the full suite" \
-  "$(cat "$HERE/../references/plan-task-template.md")" '`<suite command>`'
-TAIL=$(between '^## 1a[.]' "$HERE/../skills/ship/dispatch.md" '^## Inline execution')
-assert_match "the dispatch tail tells task workers to run targeted tests only" "$TAIL" "TEST SCOPE:"
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

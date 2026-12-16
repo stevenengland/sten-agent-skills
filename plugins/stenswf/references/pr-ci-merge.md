@@ -62,8 +62,9 @@ that will actually ship:
 3. Make the working tree the candidate, so checks test what ships:
    `git diff --quiet` passes (no unstaged edits) and
    `git ls-files --others --exclude-standard` names nothing. Otherwise
-   stage what is intended, [set the rest aside](#clean-tree-gate), and
-   repeat from step 2.
+   stage what is intended and repeat from step 2. For anything left,
+   stop and name each entry in the report. Never stash, move, restore
+   or delete it: it may be someone else's work.
 4. **Semantic backstop.** Review the whole candidate,
    `git diff --cached "$BASE_SHA"`, against the
    [classifier](behavior-change-signal.md#classifier). A change that
@@ -84,42 +85,41 @@ that will actually ship:
    full suite, lint and every applicable check, structural validators
    included
    ([Structural completion](behavior-change-signal.md#structural-completion)).
-7. After any fix, repeat from step 2.
+7. Once per candidate: after any fix, run again from step 2 on the new
+   commit.
 
 ### Clean-tree gate
 
-The full suite runs here, once, on the commit that ships. Task work
-runs only the tests that cover its change, per the before-commit row of
-the [verification checkpoints](behavior-change-signal.md#verification-checkpoints).
-Run every check through the gate, as one command:
-
 ```bash
-bash ../../scripts/clean-tree-gate.sh sh -c '<suite> && <lint> && <each applicable check>'
+bash ../../scripts/clean-tree-gate.sh '<lint>' '<each validator>' '<suite>' | tee "/tmp/gate-$ARGUMENTS.log"
 ```
 
-`scripts/clean-tree-gate.sh`:
+Each quoted argument is a phase: one shell command, run in order at the
+top level of a disposable checkout of `HEAD` (`git worktree add
+--detach`, outside the tree). Read-only checks come first and the suite
+last; formatters run in check mode. A phase that changes the checkout
+before the last one fails the gate, since later checks would see other
+bytes.
 
-- refuses, and runs nothing, unless `git status --porcelain` is empty
-  (`gate: refused dirty tree`, each entry named as `gate: dirty <entry>`);
-- runs the command at the repo's top level;
-- restores every tracked file the run rewrote, deleted or staged to
-  the commit, each named as `gate: restored <path>`;
-- leaves every untracked file the run created in place, each named as
-  `gate: created <path>`;
-- ends `gate: pass`, `gate: fail <rc>`, or `gate: fail head moved` when
-  the run moved `HEAD` (then it restores nothing).
+- The checkout has none of the tree's ignored files. When the checks
+  need dependencies, local config or a build, the first phase sets them
+  up (`npm ci`, copying an ignored config file in).
+- Where the repo setup permits no such checkout (the build needs the
+  tree's path, or the ignored setup cannot be reproduced), pass
+  `--in-place`: the phases run in the tree, and any change they leave
+  stops the gate and stays where it is.
+- A dirty tree is refused, each entry named, and nothing runs. The
+  gate never moves, restores or deletes a file of the tree.
+- Each change the run made is named, index and worktree apart, and
+  kept outside the tree (`gate: kept <dir>`) before the checkout is
+  removed. A git error, a moved `HEAD` or a failed removal fails the
+  gate and leaves the checkout, named.
 
-Only `gate: pass` passes. Name each restored and created file in the
-run's report: a test that writes into the tree is a finding, even on a
-pass. Never commit a restored rewrite to quiet the gate; an intended
-update is a change like any other, made before step 2.
-
-The gate never deletes a file. It cannot tell the run's own files from
-anyone else's, so a created file stays, and the next gate refuses
-until it is set aside. Setting aside never deletes or discards either:
-move an untracked file out of the working tree, save an unintended
-tracked edit as a patch outside it (`git diff -- <path>`) before
-restoring that path, and name in the report where each went.
+Only `gate: pass <sha>` passes, and only that commit is
+[pushed](#push-and-open-pr). Name each change and the kept directory in
+the run's report: a test that writes into the tree is a finding, even
+on a pass. Never commit an output to quiet the gate; an intended update
+is a change like any other, made before step 2.
 
 ## PRD scope
 
@@ -169,7 +169,18 @@ decisions reach its issue comment instead.
 
 ## Push and open PR
 
-Pass the [delivery checkpoint](#delivery-checkpoint) first. In
+Pass the [delivery checkpoint](#delivery-checkpoint) first, and push only
+the commit its gate passed:
+
+```bash
+GATED_SHA=$(sed -n 's/^gate: pass //p' "/tmp/gate-$ARGUMENTS.log" 2>/dev/null)
+[ -n "$GATED_SHA" ] && [ "$GATED_SHA" = "$(git rev-parse HEAD)" ] || {
+  echo "stop: HEAD is not the commit the clean-tree gate passed; pass the delivery checkpoint again"
+  exit 1
+}
+```
+
+In
 [PRD scope](#prd-scope), re-run the `T=` line above first (it is
 idempotent); with an open PR, `prd_push` pushes, runs `prd_pr_close` and
 prints the PR's URL. The push, the PR and the body edits are the run's
