@@ -401,6 +401,27 @@ assert_pr_branch() {
   return 1
 }
 
+# What an interrupted applier may have left in the working tree: one
+# `<kind>\t<path>` line per change, kind `staged`, `modified` or
+# `untracked`. A path both staged and changed again gets one line per kind.
+# The git-excluded `.stenswf/` cache never shows. Prints nothing when the
+# tree is clean; non-zero only when git cannot read the tree.
+#   leftover_changes
+leftover_changes() {
+  local out entry xy path src
+  out=$(git status --porcelain=v1 -z --untracked-files=all | tr '\0' '\n') || return 1
+  while IFS= read -r entry; do
+    [ -n "$entry" ] || continue
+    xy=${entry:0:2}; path=${entry:3}
+    case "$xy" in
+      '??') printf 'untracked\t%s\n' "$path"; continue ;;
+      R*|C*) IFS= read -r src ;;   # -z puts a rename's source on its own line
+    esac
+    [ "${xy:0:1}" = ' ' ] || printf 'staged\t%s\n' "$path"
+    [ "${xy:1:1}" = ' ' ] || printf 'modified\t%s\n' "$path"
+  done <<<"$out"
+}
+
 # Repository owner and name, space-separated. Internal helper.
 _owner_repo() {
   gh repo view --json owner,name -q '.owner.login + " " + .name'
@@ -887,12 +908,21 @@ assert_pr_synced() {
 # someone else have both committed, and choosing how those reconcile is a
 # merge decision — not something a sync step should make silently on the
 # way to editing code.
+#
+# Ahead is not diverged: commits the PR head lacks, on top of it, are the
+# applier's own between a pass's commits and its end-of-pass push — still
+# there after an interruption or a failed push. They are kept, and the next
+# push carries them.
 #   sync_to_pr_head <pr>
 sync_to_pr_head() {
   local pr="$1" remote local_sha
   remote=$(fetch_pr_head "$pr") || return 1
   local_sha=$(git rev-parse HEAD)
   [ "$remote" = "$local_sha" ] && return 0
+  if git merge-base --is-ancestor "$remote" "$local_sha" 2>/dev/null; then
+    printf 'ahead of PR head %s: keeping unpushed commits up to %s\n' "$remote" "$local_sha"
+    return 0
+  fi
   if git merge-base --is-ancestor "$local_sha" "$remote" 2>/dev/null \
      && git merge --ff-only "$remote" >/dev/null 2>&1; then
     printf 'synced %s -> %s\n' "$local_sha" "$remote"

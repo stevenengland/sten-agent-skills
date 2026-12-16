@@ -109,8 +109,13 @@ case "\$*" in
       *) echo "fake git: no such ref: \$ref" >&2; exit 1 ;;
     esac ;;
   "merge-base --is-ancestor "*)
-    # Fast-forwardable exactly when the suite says so.
-    [ -f "$WORK/diverged" ] && exit 1 || exit 0 ;;
+    # <a> <b>: is a an ancestor of b? Order matters. By default the local
+    # HEAD is behind the PR head; \$WORK/ahead puts it ahead, and
+    # \$WORK/diverged makes neither contain the other.
+    a=\$3; b=\$4
+    [ "\$a" = "\$b" ] && exit 0
+    [ -f "$WORK/diverged" ] && exit 1
+    if [ -f "$WORK/ahead" ]; then [ "\$a" = "\$(cat "$HEADOID")" ]; else [ "\$a" = "\$(cat "$LOCALSHA")" ]; fi ;;
   "push -u origin "*)
     [ -f "$WORK/push-fails" ] && exit 1; printf '%s\n' "\$*" >> "$WORK/pushed"
     echo "branch '\${!#}' set up to track 'origin/\${!#}'." ;;   # git prints this to stdout
@@ -609,6 +614,15 @@ sync_to_pr_head 77 >/dev/null 2>&1 \
   || fail "sync_to_pr_head fast-forwards onto a head someone else pushed"
 assert_eq "the working tree is now the PR head" "$(git rev-parse HEAD)" "sha-pushed-by-a-human"
 
+# Ahead is the applier's normal state between its commits and the single
+# end-of-pass push. A pass restarted after an interruption keeps them.
+: > "$WORK/ahead"; printf 'sha-unpushed-fix\n' > "$LOCALSHA"
+OUT=$(sync_to_pr_head 77 2>&1); RC=$?
+assert_eq "sync_to_pr_head keeps local commits ahead of the PR head" "$RC" "0"
+assert_match "and says so" "$OUT" "ahead of PR head sha-pushed-by-a-human"
+assert_eq "the working tree keeps its unpushed commits" "$(git rev-parse HEAD)" "sha-unpushed-fix"
+rm -f "$WORK/ahead"; printf 'sha-pushed-by-a-human\n' > "$LOCALSHA"
+
 # Diverged means this harness and someone else have both committed. How
 # those reconcile is a merge decision, not something a sync step makes on
 # its way into an edit.
@@ -936,6 +950,25 @@ assert_pr_branch 77 >/dev/null 2>&1 && ok "assert_pr_branch passes on the PR's b
 printf 'some-other-branch\n' > "$HEADREF"
 assert_pr_branch 77 >/dev/null 2>&1 && fail "assert_pr_branch refuses a mismatched branch" || ok "assert_pr_branch refuses a mismatched branch"
 printf 'feature-branch\n' > "$HEADREF"
+
+# --- leftover_changes: what an interrupted applier left in the tree -------
+# Real git: staged, modified and untracked files are reported by kind, a
+# path that is both staged and modified once per kind, and the git-excluded
+# .stenswf/ cache not at all.
+(
+  PATH=${PATH#"$WORK:"}; G="$WORK/lo"; mkdir -p "$G"; cd "$G" || exit 1
+  git init -q . && git config user.email t@t && git config user.name t
+  printf 'a\n' > kept.sh; printf 'b\n' > both.sh; git add . && git commit -q -m base
+  echo "clean: [$(leftover_changes)] rc=$?"
+  printf '.stenswf/\n' >> .git/info/exclude; mkdir -p .stenswf/7 && : > .stenswf/7/cache.json
+  printf 'x\n' > "new test.sh"; git add "new test.sh"
+  printf 'b2\n' > both.sh; git add both.sh; printf 'b3\n' > both.sh
+  printf 'a2\n' > kept.sh; : > untracked.txt
+  leftover_changes | sort
+) > "$WORK/lo.out" 2>&1
+assert_eq "leftover_changes reports staged, modified and untracked files, not .stenswf/" \
+  "$(cat "$WORK/lo.out")" \
+  "$(printf 'clean: [] rc=0\nmodified\tboth.sh\nmodified\tkept.sh\nstaged\tboth.sh\nstaged\tnew test.sh\nuntracked\tuntracked.txt')"
 
 # --- linked-issue mode drives slice-vs-PRD dispatch -----------------------
 prd_body="$WORK/issue-prd.md"
