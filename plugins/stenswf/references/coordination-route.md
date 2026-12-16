@@ -41,6 +41,7 @@ and so does an issue the route leads back to.
 | A wayfinder map or ticket | `HANDBACK stopped` |
 | A PRD or bug brief | [Its slices](#a-prds-slices) |
 | A slice with both a lite and a heavy plan (`plan-light.md` and `manifest.json`) | `HANDBACK stopped`; after a [re-route](#re-route) applied in a driver run, the heavy plan counts |
+| A slice whose PRD's slicing is unfinished | As the PRD: [no slices](#a-prds-slices) |
 | A slice that has pushed, or whose blocker has not | [Its PRD's slices](#a-prds-slices); with no PRD, as `BLOCKED: blocked by #<n>` below |
 | An unresolved HITL slice without a plan | `HANDBACK blocked`: only the owner can resolve it |
 | Any other slice | Its next step: `plan-light` or `plan` by `lite_eligible`, then the shipper its plan names (`ship-light` or `ship`). A plan whose planner's run is still open (`run_find`) is a draft, its plan review maybe not run: that planner resumes. In slice scope, a slice with its own open PR has pushed: that PR's loop pair, or its checks once converged |

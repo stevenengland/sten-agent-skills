@@ -406,6 +406,12 @@ prd 490; issue 491 "slice — AFK" true 490; set_issue 490 '.sub_issues = [491]'
 mkdir -p .stenswf/_runs/prd-to-issues-20261204T000000Z   # a slicing run whose record is gone
 assert_eq "one slice visible, a slicing run that cannot be read: blocked, nothing planned" "$(route_next 490 2>/dev/null)" \
   "HANDBACK blocked $U/490 — cannot read the slicing runs of #490"
+assert_eq "the same on entry through the slice" "$(route_next 491 2>/dev/null)" \
+  "HANDBACK blocked $U/490 — cannot read the slicing runs of #490"
+printf '# Run x\n\nphase: step-6\nissue: 490\n' > .stenswf/_runs/prd-to-issues-20261204T000000Z/state.md
+assert_eq "slicing still open, one slice visible: entry on the PRD resumes slicing" "$(route_next 490)" "DISPATCH prd-to-issues 490"
+assert_eq "entry on the slice resumes slicing too, never plans early" "$(route_next 491)" "DISPATCH prd-to-issues 490"
+rm .stenswf/_runs/prd-to-issues-20261204T000000Z/state.md
 rmdir .stenswf/_runs/prd-to-issues-20261204T000000Z
 assert_eq "PR scope set to slice by the owner: a PRD with several slices stops" "$(STENSWF_PR_SCOPE=slice route_next 300)" \
   "HANDBACK stopped $U/300 — #300 has several slices and STENSWF_PR_SCOPE is slice; the driver ships a PRD in one PR"
@@ -468,8 +474,8 @@ assert_eq "the same in a PRD's route" "$(route_next 480 2>/dev/null)" \
   "HANDBACK blocked $U/481 — cannot read the planner runs of #481"
 rmdir .stenswf/_runs/plan-light-20261203T000000Z
 mv .stenswf/_runs "$WORK/runs.saved" && : > .stenswf/_runs   # a run listing that cannot be read
-assert_eq "planner runs that cannot be listed: blocked, never shipped" "$(route_next 162 2>/dev/null)" \
-  "HANDBACK blocked $U/162 — cannot read the planner runs of #162"
+assert_eq "runs that cannot be listed: blocked at the first run read (its PRD's slicing), never shipped" "$(route_next 162 2>/dev/null)" \
+  "HANDBACK blocked $U/107 — cannot read the slicing runs of #107"
 rm .stenswf/_runs && mv "$WORK/runs.saved" .stenswf/_runs
 
 # A failed read never lets review start early: the hold cannot be checked.
@@ -505,6 +511,13 @@ mkdir -p .stenswf/_runs/coordinate-20991231T000000Z   # a driver run whose recor
 assert_eq "route_run: a driver run that cannot be read fails, never starts a second run" \
   "$(route_run 502 2>/dev/null; echo "rc=$?")" "rc=1"
 rmdir .stenswf/_runs/coordinate-20991231T000000Z
+# One newest-first scan for the issue or its PRD: every entry finds the same run.
+mkdir -p .stenswf/_runs/coordinate-20990101T000000Z .stenswf/_runs/coordinate-20990102T000000Z
+printf '# Run x\n\nphase: intake\nissue: 490\nissues: 491\n' > .stenswf/_runs/coordinate-20990101T000000Z/state.md
+printf '# Run x\n\nphase: intake\nissue: 490\n' > .stenswf/_runs/coordinate-20990102T000000Z/state.md
+assert_eq "route_run on the PRD: the newest run naming it" "$(route_run 490)" "coordinate-20990102T000000Z"
+assert_eq "route_run on its slice, named by an older run only: the same newest run" "$(route_run 491)" "coordinate-20990102T000000Z"
+rm -rf .stenswf/_runs/coordinate-2099010[12]T000000Z
 BEFORE=$(ls .stenswf/_runs | grep -c '^coordinate-')
 assert_eq "route_run: an issue gh cannot read fails, naming it" "$(route_run 999 2>&1; echo "rc=$?")" \
   "route: cannot read issue #999 to find its PRD"$'\n'"rc=1"

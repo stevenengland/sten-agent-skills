@@ -27,8 +27,8 @@ directory from `run_dispatch <run>` and the read SHA from the run record.
 
 A driver run (`/stenswf:coordinate <issue>`) interrupted half-way resumes
 with the same command. `route_run <issue>` ([scripts/route.sh](../scripts/route.sh))
-prints the newest open `coordinate` run that names the issue or its PRD, and
-the driver reuses it. The driver records, with `run_issues`, each issue it
+prints the newest open `coordinate` run that names the issue or its PRD, in
+one scan, so every entry finds the same run; the driver reuses it. The driver records, with `run_issues`, each issue it
 enters or dispatches, its PRD and the PRD's slices (`route_issues`), so a
 restart on any of them, or on a slice created since, finds the run.
 
