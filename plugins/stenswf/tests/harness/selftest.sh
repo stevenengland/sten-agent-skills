@@ -416,7 +416,7 @@ eq "pr edit applied" "$(gh pr view $PR --json body -q .body)" "$(printf 'Selftes
 
 echo "== route.sh (the driver's routing)"
 . $P/route.sh
-eq "route_next: the issue body (an unplanned lite slice enters at plan-light)" "$(route_next 2)" "DISPATCH plan-light 2"
+eq "route_next: the issue body (a slice on the PRD's PR routes its PRD's next slice)" "$(route_next 2)" "DISPATCH plan-light 3"
 printf 'LOOP_CONVERGED %s %s\n' "$PR_URL" "$H" > "$T/envelope.txt"
 CK=$(jq -c --arg h "$H" '.checks_by_sha[$h]' "$S")
 setst --arg h "$H" '.checks_by_sha[$h] = [{name: "test", required: true, state: "IN_PROGRESS"}]'

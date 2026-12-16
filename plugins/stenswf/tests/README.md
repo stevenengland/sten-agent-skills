@@ -28,7 +28,7 @@ Dev-only. Not packaged for end users.
   `review-loop` does neither; and the publishing and `idLabels` keys.
 - [`config.test.sh`](config.test.sh) — the policy reader: precedence, defaults, refusals.
 - [`ci-mode.test.sh`](ci-mode.test.sh) — `final_checks` outcomes and `ciMode` wiring.
-- [`run-record.test.sh`](run-record.test.sh) — run record: IDs, resume, answer once, default-deny replay of external actions.
+- [`run-record.test.sh`](run-record.test.sh) — run record: IDs, resume, answer once, default-deny replay of external actions, and finding a skill's open run by issue (`run_find`).
 - [`base-ref.test.sh`](base-ref.test.sh) — pinned reads: read ref, snapshot, integration base.
 - [`heartbeat.test.sh`](heartbeat.test.sh) — the per-role heartbeat line.
 - [`repo-root.test.sh`](repo-root.test.sh) — scripts called from anywhere in the repo, or outside git.
@@ -42,7 +42,7 @@ Dev-only. Not packaged for end users.
   plan review: gated on the driver's `Plan review: required` brief line, run
   before each planner's handoff, a failure ending `BLOCKED: plan review
   failed`, owner questions before any edit, and a changed slice set re-quizzed.
-- [`route.test.sh`](route.test.sh) — the driver's routing (`scripts/route.sh`) on real git with a fake `gh`, plus replays of real worker output to the hand-back, every terminal line also under `bash -e`.
+- [`route.test.sh`](route.test.sh) — the driver's routing (`scripts/route.sh`) on real git with a fake `gh`, from any entry point and on re-entry, plus replays of real worker output to the hand-back, every terminal line also under `bash -e`.
 - Read-only skills under a coordinator — checked by [`scenarios/coordinated-runs.md`](scenarios/coordinated-runs.md), not a shell test.
 - Full PRD dry runs through every workflow skill, attended and coordinated (#86) — recorded in [`scenarios/full-prd-runs.md`](scenarios/full-prd-runs.md), with the evidence in [`scenarios/full-prd-runs/`](scenarios/full-prd-runs/).
 - [`deliberation.test.sh`](deliberation.test.sh) — behavior tests for the peer

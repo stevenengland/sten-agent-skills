@@ -462,6 +462,83 @@ assert_eq "run_dispatch - clears it" "$(rr run_dispatch "$RUN")" ""
 timeout 5 bash -c "cd '$WORK/repo' && bash '$SCRIPT' run_start a/b" 2>/dev/null; RC=$?
 assert_eq "run_start fails when it cannot create the run" "$RC" "1"
 
+# --- run_find and run_issues: the driver's run on re-entry --------------------
+# run_issues records each issue a run's route names, once; run_find prints the
+# newest open run of a skill that names an issue, in `issue:` or there.
+F="$WORK/find"; git init -q "$F"
+fr() { ( cd "$F" && bash "$SCRIPT" "$@" ); }
+# mkrun <run> <phase> <issue>: a run record as run_start and run_phase leave it.
+mkrun() { mkdir -p "$F/.stenswf/_runs/$1"; printf '# Run %s\n\nphase: %s\nissue: %s\n' "$1" "$2" "$3" > "$F/.stenswf/_runs/$1/state.md"; }
+assert_eq "no runs yet: run_find prints nothing" "$(fr run_find coordinate 7):$?" ":0"
+mkrun coordinate-20261201T100000Z intake 7
+mkrun coordinate-20261202T100000Z intake 8
+mkrun coordinate-20261203T100000Z done 7
+mkrun plan-light-20261204T100000Z intake 7
+assert_eq "the newest open run of the skill that names the issue" "$(fr run_find coordinate 7)" "coordinate-20261201T100000Z"
+assert_eq "a closed run is never found" "$(fr run_find coordinate 9)" ""
+assert_eq "another skill's run is not found, even one whose name the skill prefixes" "$(fr run_find plan 7)" ""
+assert_eq "plan-light finds its own" "$(fr run_find plan-light 7)" "plan-light-20261204T100000Z"
+fr run_issues coordinate-20261202T100000Z 12 13
+fr run_issues coordinate-20261202T100000Z 13 14
+assert_eq "run_issues prints the route's issues, each once" \
+  "$(fr run_issues coordinate-20261202T100000Z | paste -sd' ' -)" "8 12 13 14"
+assert_eq "an issue the route recorded finds the run" "$(fr run_find coordinate 13)" "coordinate-20261202T100000Z"
+assert_eq "an issue number is matched whole, not as a prefix" "$(fr run_find coordinate 1)" ""
+mkrun coordinate-20261205T100000Z intake 13
+assert_eq "of two open runs naming the issue, the newer" "$(fr run_find coordinate 13)" "coordinate-20261205T100000Z"
+assert_eq "several issues: the newest open run naming any of them" "$(fr run_find coordinate 8 13)" "coordinate-20261205T100000Z"
+assert_eq "several issues, one named by an older run only: that run" "$(fr run_find coordinate 99 8)" "coordinate-20261202T100000Z"
+assert_eq "run_issues on an unknown run fails" "$(fr run_issues nope 1 2>/dev/null; echo $?)" "1"
+
+# run_applied: the applied checkpoints of a skill's open runs, with their
+# question's first line and action, so the route never reads the record's files.
+RA=$(fr run_start coordinate)
+C1=$(fr checkpoint_open "$RA" "Re-route #5 to plan and ship
+scope >6 tasks")
+fr checkpoint_answer "$C1" "plan and ship" "a full re-plan fits" >/dev/null
+fr checkpoint_applied "$C1" >/dev/null
+C2=$(fr checkpoint_open "$RA" "effect: issue_comment park-x 5")
+fr checkpoint_answer "$C2" effect "" issue_comment park-x 5 /tmp/park.md >/dev/null
+fr checkpoint_applied "$C2" >/dev/null
+fr checkpoint_open "$RA" "still pending" >/dev/null
+TAB=$'\t'
+assert_eq "run_applied: each applied checkpoint, its question's first line and its action" "$(fr run_applied coordinate)" \
+  "$C1${TAB}Re-route #5 to plan and ship"$'\n'"$C2${TAB}effect: issue_comment park-x 5${TAB}issue_comment${TAB}$RA/park-x${TAB}5${TAB}/tmp/park.md"
+assert_eq "run_applied: another skill's runs have none" "$(fr run_applied plan)" ""
+fr run_phase "$RA" done >/dev/null
+assert_eq "run_applied: a closed run is not read" "$(fr run_applied coordinate)" ""
+mkdir -p "$F/.stenswf/_runs/coordinate-20991231T000000Z"
+assert_eq "run_applied: a record that cannot be read fails" "$(fr run_applied coordinate 2>/dev/null; echo "rc=$?")" "rc=1"
+rmdir "$F/.stenswf/_runs/coordinate-20991231T000000Z"
+
+# A checkout path with a space still finds its run.
+SP="$WORK/with space"; mkdir -p "$SP"; git init -q "$SP/repo"
+mkdir -p "$SP/repo/.stenswf/_runs/coordinate-20261201T100000Z"
+printf '# Run x\n\nphase: intake\nissue: 7\n' > "$SP/repo/.stenswf/_runs/coordinate-20261201T100000Z/state.md"
+assert_eq "run_find in a checkout whose path has a space" \
+  "$( cd "$SP/repo" && bash "$SCRIPT" run_find coordinate 7 )" "coordinate-20261201T100000Z"
+
+# "No open run" must be a confirmed answer: a run directory whose record
+# cannot be read fails run_find, naming it, rather than being skipped.
+mkdir -p "$F/.stenswf/_runs/coordinate-20261206T100000Z"
+ERR=$(fr run_find coordinate 99 2>&1 >/dev/null); RC=$?
+assert_eq "a run whose record cannot be read: run_find fails" "$RC" "1"
+assert_match "and names it" "$ERR" "coordinate-20261206T100000Z"
+rmdir "$F/.stenswf/_runs/coordinate-20261206T100000Z"
+
+# The run listing itself must be read: no _runs yet is a confirmed nothing,
+# a _runs that cannot be listed is an error, not "no match".
+N="$WORK/noruns"; git init -q "$N"
+assert_eq "no _runs directory yet: nothing, exit 0" "$( cd "$N" && bash "$SCRIPT" run_find coordinate 7; echo "rc=$?")" "rc=0"
+mkdir -p "$N/.stenswf" && : > "$N/.stenswf/_runs"
+ERR=$( cd "$N" && bash "$SCRIPT" run_find coordinate 7 2>&1 >/dev/null ); RC=$?
+assert_eq "a _runs that is not a directory: run_find fails" "$RC" "1"
+assert_match "and says the runs cannot be listed" "$ERR" "cannot list the runs"
+rm "$N/.stenswf/_runs"; mkdir "$N/.stenswf/_runs"
+mkdir "$WORK/badfind"; printf '#!/bin/sh\necho "find: boom" >&2\nexit 1\n' > "$WORK/badfind/find"; chmod +x "$WORK/badfind/find"
+RC=$( cd "$N" && PATH="$WORK/badfind:$PATH" bash "$SCRIPT" run_find coordinate 7 >/dev/null 2>&1; echo $? )
+assert_eq "a find that exits non-zero: run_find fails" "$RC" "1"
+
 # --- outside a git repository ---------------------------------------------------
 mkdir "$WORK/plain"
 ERR=$( cd "$WORK/plain" && bash "$SCRIPT" run_start plan 2>&1 ); RC=$?

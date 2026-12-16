@@ -230,11 +230,46 @@ has "coordinate brief" "$(between '^## Brief' "$CO" '^## ')" "You are running co
 has "coordinate envelopes" "$(between '^## Envelopes' "$CO" '^## ')" "**\`DECISION_NEEDED\`**" \
   "**\`SUBAGENT_REQUEST\`**" "**\`NEXT_STEP\`** — dispatch that skill next, or stop." "**Dead worker**"
 in_file "$ROUTE" "(coordination.md" "route_next <issue> [<envelope-file>]" "DISPATCH review-loop+apply-loop <pr-url>" \
-  "WAIT checks <pr-url>" "ci_snapshot" "Kind: confirm" "Tier: coordinator"
+  "WAIT checks <pr-url>" "held in PRD scope while a slice of the PRD has not pushed" "ci_snapshot" "Kind: confirm" "Tier: coordinator"
+assert_eq "one hold rule: no goal variable beside the PRD route" "$(grep -rln 'STENSWF_ROUTE_GOAL' "$ROOT" --exclude=coordination.test.sh)" ""
 assert_nomatch "the hand-back line is defined once, in coordinate" "$(read_file "$ROUTE")" "<merge|parked|blocked|capped|stopped>"
 has "NEXT_STEP section" "$(between '^## NEXT_STEP' "$COORD" '^## ')" \
   "\`ROUTE_HEAVY: <reason>\` only ever means \"re-plan with the full planner\"" \
   "A failing tool or environment ends \`BLOCKED: <reason>\`" "(coordination-route.md)"
+# A whole PRD from any entry point, and re-entry (#110).
+ENVS=$(between '^## Envelopes' "$CO" '^## ')
+assert_nomatch "coordinate no longer runs a PRD's planners all in parallel" "$(flat "$ENVS")" "run their planners in parallel"
+has "coordinate links the scheduling rules, never restates them" "$ENVS" \
+  "(../../references/coordination-route.md#a-prds-slices)"
+assert_nomatch "the scheduling rules live in coordination-route.md alone" "$(flat "$ENVS")" "just in time"
+has "coordinate driver re-entry" "$DRIVER" 'RUN=$(route_run <issue>) || exit 1' 'run_issues "$RUN" $(route_issues <issue>)' \
+  "(../../references/coordination-recovery.md#re-entry)" \
+  "DISPATCH <skill> <args> & <skill> <args>" "skip a step whose issue already has a worker running"
+assert_nomatch "the run lookup lives in coordination-recovery.md alone" "$(flat "$DRIVER")" "run_find"
+assert_eq "STENSWF_PR_SCOPE=prd is defined in coordinate's brief alone" \
+  "$(grep -c 'STENSWF_PR_SCOPE=prd' "$CO"):$(between '^## Brief' "$CO" '^## ' | grep -c 'STENSWF_PR_SCOPE=prd')" "3:3"
+in_file "$ROUTE" "## A PRD's slices" "just in time" "one at a time" "blocker order" "never routed" \
+  "DISPATCH <skill> <args> & <skill> <args>" "STENSWF_PR_SCOPE" "| A wayfinder map or ticket |" "both a lite and a heavy plan"
+in_file "$ROOT/references/coordination-recovery.md" "## Re-entry" "route_run <issue>" "route_issues" \
+  "run_find <skill> <issue>" "\`Run ID:\`" "hands back \`blocked\` at a dispatch"
+in_file "$ROUTE" "whose planner's run is still open" "own open PR"
+has "triage's feature exits name the interview" "$(read_file "$SK/triage-issue/SKILL.md")" \
+  "If confirmed, exit; coordinated, the exit first writes the [triage handoff]" \
+  "NEXT_STEP: /stenswf:prd-from-grill-me \$ARGUMENTS"
+assert_eq "both feature exits of triage end with the interview's NEXT_STEP" \
+  "$(grep -c 'NEXT_STEP: /stenswf:prd-from-grill-me' "$SK/triage-issue/SKILL.md")" "2"
+
+in_file "$ROUTE" "a re-run after \`capped\` starts a fresh pair" "until a new head lands"
+has "coordinate defines the routed issues where the summary uses them" "$DRIVER" "The routed issues are those"
+# The route links a request to its PRD or bug brief by the `Triaged →` line
+# the skills print: each template, its variables filled, matches its regex.
+TRX=$(grep -oE "'Triaged → [^']*'" "$ROOT/scripts/route.sh" | head -1 | tr -d "'")
+assert_match "route.sh's Triaged regex is found" "$TRX" "Triaged →"
+for f in prd-from-grill-me prd-to-issues triage-issue; do
+  t=$(grep -m1 -oE '"Triaged → [^"]*' "$SK/$f/SKILL.md" | sed -E 's/^"//; s/\$\{?[A-Za-z_]+\}?/123/g')
+  assert_eq "$f's Triaged line matches the route's regex" "$(grep -cE "$TRX" <<<"${t:-none}")" "1"
+done
+
 DADR="$REPO/docs/stenswf/decisions/2026-12-16-coordinate-driver.md"
 assert_file "the driver's decision record exists" "$DADR"
 has "driver decision record" "$(read_file "$DADR")" "## Decision" "derived" "NEXT_STEP" "workflow engine" \

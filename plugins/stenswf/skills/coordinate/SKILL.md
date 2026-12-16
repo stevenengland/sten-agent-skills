@@ -27,6 +27,7 @@ Scripts: <PLUGIN>/scripts
 READ AND FOLLOW: <PLUGIN>/skills/<skill>/SKILL.md with $ARGUMENTS=<args>
 SKILLS TO LOAD: <PLUGIN>/skills/tdd/SKILL.md, <PLUGIN>/skills/brevity/SKILL.md
 Model policy: <owner entries>
+Environment: STENSWF_PR_SCOPE=prd (export it in every shell you run)
 ```
 
 `Model policy:` is optional: the owner's tier choices, resolved into entries
@@ -36,6 +37,14 @@ your own. Dispatch each worker at its role's resolved tier and announce it.
 `Plan review: required` is optional too. Only the driver (`coordinate
 <issue>`) adds it, to every `plan`, `plan-light` and `prd-to-issues` brief;
 the planner then requests a [plan review](../../references/plan-review.md).
+
+`Environment:` is the driver's only ([Driver](#driver)): one PR per PRD. It
+names `STENSWF_PR_SCOPE=prd` unless the owner's environment already sets
+`STENSWF_PR_SCOPE`; this prints the line, or nothing:
+
+```bash
+[ -n "${STENSWF_PR_SCOPE:-}" ] || echo "Environment: STENSWF_PR_SCOPE=prd (export it in every shell you run)"
+```
 
 `SKILLS TO LOAD` adds to the skills the workflow SKILL.md tells the worker to
 load (ship-light's `clean-code` and `lint-escape`), never replaces them: list
@@ -64,10 +73,8 @@ worker's brief adds `Run ID: <run>`.
   write its output ([agent type](../../references/coordination.md#subagent_request)),
   then answer; write `<name>.failed` for one that errors or returns nothing.
 - **`NEXT_STEP`** — dispatch that skill next, or stop. Several slices
-  shipping into one open PRD PR: run their planners in parallel, then their
-  shippers one at a time in blocker order; hold the `review-loop` each names
-  for that PR until the last has pushed, then run one review-loop and
-  apply-loop pair on it.
+  shipping into one PRD PR follow
+  [A PRD's slices](../../references/coordination-route.md#a-prds-slices).
 - **Dead worker** — read its heartbeat and the harness's agent status before
   declaring it dead, then dispatch a replacement with the same run ID; caps,
   replacement and reconciling a parked recovery:
@@ -84,38 +91,54 @@ worker's handle.
 
 ## Driver
 
-With an issue argument, `$ARGUMENTS` names one lite slice you drive to a PR
-ready to merge. Without one, skip this section. You stay the coordinator
+With an issue argument, `$ARGUMENTS` names the issue you drive to a PR ready
+to merge: a request, a PRD, a bug brief, a slice, or an issue whose PRD's PR
+is open. Without one, skip this section. You stay the coordinator
 above. The actions and what each terminal line routes to:
 [coordination-route.md](../../references/coordination-route.md).
 
-1. Start your run and route the slice:
+1. Find your run, or start one, record the route's issues and route it
+   ([re-entry](../../references/coordination-recovery.md#re-entry)):
 
    ```bash
-   RUN=$(bash ../../scripts/run-record.sh run_start coordinate)
    source ../../scripts/route.sh
+   RUN=$(route_run <issue>) || exit 1
+   [ -n "$RUN" ] || RUN=$(bash ../../scripts/run-record.sh run_start coordinate)
+   bash ../../scripts/run-record.sh run_issues "$RUN" $(route_issues <issue>)
    route_next <issue>
    ```
 
 2. Act on the line it prints, then route again with
    `route_next <the worker's issue> .stenswf/_runs/$RUN/envelope.txt`:
-   - `DISPATCH <skill> <args>` — brief a worker per [Brief](#brief), for
-     `plan`, `plan-light` and `prd-to-issues` with
-     [`Plan review: required`](#brief), and answer
+   - `DISPATCH <skill> <args>` — brief a worker per [Brief](#brief), with
+     its `Environment:` line when one prints, for `plan`, `plan-light` and
+     `prd-to-issues` with [`Plan review: required`](#brief), and answer
      its envelopes per [Envelopes](#envelopes); a human-tier checkpoint goes to
-     the owner in chat, and you wait. Write its final output to the envelope
-     file. Record a `DISPATCH plan` after `ROUTE_HEAVY` first
-     ([re-route](../../references/coordination-route.md#re-route)).
+     the owner in chat, and you wait. First record its route's issues with
+     `run_issues "$RUN" $(route_issues <issue>)`, and resume its worker's
+     open run ([re-entry](../../references/coordination-recovery.md#re-entry)).
+     Write its final output to the envelope file. Record a `DISPATCH plan`
+     after `ROUTE_HEAVY` first ([re-route](../../references/coordination-route.md#re-route)).
+   - `DISPATCH <skill> <args> & <skill> <args>` — steps that can start
+     together: dispatch each, and route each envelope as it comes back.
+
+     For any `DISPATCH`, skip a step whose issue already has a worker
+     running; its envelope comes back to you. A shipper (`ship`, `ship-light`)
+     that [Single git writer](#single-git-writer) does not let start yet is
+     dropped: the route gives it again once the running writer ends.
    - `DISPATCH review-loop+apply-loop <pr-url>` — dispatch both loops; write
      `apply-loop`'s final output, then `review-loop`'s, to the envelope file.
    - `WAIT checks <pr-url>` — run `gh pr checks <pr-url> --watch`, then route
      the same envelope again.
-   - `HANDBACK <kind> <url>` — run
-     `bash ../../scripts/run-record.sh run_close "$RUN"` and hand back.
+   - `HANDBACK <kind> <url>` — stop routing and hand back. For `merge`, run
+     `bash ../../scripts/run-record.sh run_close "$RUN"` first; any other
+     kind leaves the run open, so the re-run after the owner acts reuses it.
 
 3. Hand back. The first line is
    `HANDBACK <merge|parked|blocked|capped|stopped> <issue-or-pr-url>`: the
-   `HANDBACK` line without its reason. For `merge`, the summary gives:
+   `HANDBACK` line without its reason. The routed issues are those
+   `bash ../../scripts/run-record.sh run_issues "$RUN"` prints: each issue the
+   run entered or dispatched, with its PRD. For `merge`, the summary gives:
    - the PR and head: its URL and the converged SHA;
    - the loop outcome: approved or converged, with each `Needs a human` claim
      and each thread left open, from `review-loop`'s final output;
