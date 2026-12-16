@@ -125,14 +125,12 @@ into an edit. Unpushed commits from an interrupted pass stay; a thread
 they already fixed gets that commit's SHA in its reply
 ([resuming](../../references/pr-conversation-loop.md#resuming-an-interrupted-applier)).
 
-`list_open_threads $PR` yields every open thread as
-`<node-id>\t<isResolved>\t<author>\t<disposition>\t<fingerprint>\t<body>`.
-**Skip any row whose `disposition` is not `none`** — it is already
-handled, and the PR says so, so a restarted harness never double-replies
-even with `$STATE` deleted:
+Process only open threads with disposition `none`. The PR records prior
+replies, so restarting without `$STATE` won't repeat them. Escalate disputes
+below.
 
 ```bash
-list_open_threads "$PR" | awk -F'\t' '$4=="none"'
+list_unmarked_threads "$PR"
 ```
 
 For each remaining thread — **regardless of author** (the paired reviewer

@@ -28,12 +28,13 @@ post PR review threads, re-raise a left-open one, and submit a PR approval.
 It gains **no** other write power — it MUST NOT edit source/test files,
 `git add/commit/push`, or resolve threads. The implementer (`apply-loop`) is
 the **sole git writer** (D4). Restate before loading the engine sub-file:
-**reviewer is read-only against git; the only new writes are `add_thread`,
+**reviewer is read-only against git; the only new writes are `post_findings`,
 `reraise_thread`, `note_unverified`, `clear_unverified` and
 `converge_or_hold` via
 [../../scripts/pr-threads.sh](../../scripts/pr-threads.sh), B's moves in a
 deliberation `apply-loop` opened, the disposable
-`.stenswf/<issue>/pr-<pr>/loop-state.reviewer.json` cache, the proof files
+`.stenswf/<issue>/pr-<pr>/loop-state.reviewer.json` cache, the pass's
+findings queue `.stenswf/<issue>/pr-<pr>/findings.jsonl`, the proof files
 under `.stenswf/<issue>/pr-<pr>/proofs/`, and one temporary detached
 worktree per pass in which the proofs run.**
 
@@ -117,14 +118,20 @@ T=$(mktemp -d) && git worktree add --quiet --detach "$T" "$HEAD_SHA"
 ( cd "$T" && <the proof's command> )   # one per finding, same copy
 git worktree remove --force "$T"
 ```
-Cache `last_reviewed_sha` in `$STATE` — a cache, not the record: the PR is
-the authority, and this pass must be correct with `$STATE` deleted.
 
 **Thermo and deepening run on the first pass only.** The first pass — the one whose delta starts at the merge-base, so it covers the whole PR — runs the engine sub-file's thermo and deepening subagent passes as written. Every later pass skips both and writes `Thermo and deepening: skipped (run on the first pass only).` in their place: later deltas are fix-ups, and the first pass already judged the PR's structure.
 
 Run the engine sub-file's critique over that delta, with
 `DIFF_RANGE=<last-reviewed-sha>..$HEAD_SHA` set so the engine's diff inputs — its patch and its deepening trigger — read that range
-instead of the index. For each finding it produces:
+instead of the index. Start the pass with an empty findings queue:
+
+```bash
+FINDINGS=".stenswf/$ISSUE/pr-$PR/findings.jsonl"
+{ mkdir -p "$(dirname "$FINDINGS")" && : > "$FINDINGS"; } \
+  || <stop: the findings queue could not be created; report it, no terminal line>
+```
+
+For each finding it produces:
 
 1. Compute `fp=$(fingerprint <path> <anchor> <message>)` — `<anchor>` is
    a stable symbol/snippet, **never a line number** (D6). A finding that
@@ -139,29 +146,50 @@ instead of the index. For each finding it produces:
    `clear_unverified "$PR" "$fp" || <stop: report the failed read, no terminal line>`:
    it clears a claim an earlier pass posted the thread for but failed to clear,
    and does nothing otherwise.
-3. Otherwise post it with its class and proof. An executed proof stays in
+3. Otherwise queue it with its class and proof. An executed proof stays in
    `.stenswf/$ISSUE/pr-$PR/proofs/$fp.<ext>`; the thread carries only a
    short reproduction, never the file:
 
    ```bash
-   add_thread "$PR" <path> <line> "$fp" "<message>
+   queue_finding "$FINDINGS" <path> <line> "$fp" "<message>
 
    Class: <class>
    Proof: <actor> → <entry point>
    $ <command>
-   <the few lines of observed output>" >/dev/null \
-     || <stop: the thread was not posted, so its claim stays live; report it, no terminal line>
-   clear_unverified "$PR" "$fp" \
-     || <stop: report the failed read, no terminal line; the next pass retries the clearing>
+   <the few lines of observed output>" \
+     || <stop: the finding could not be queued; report it, no terminal line>
    ```
-
-   `add_thread` fails when GitHub rejects the thread or returns no thread id.
-   `clear_unverified` clears only a live claim whose fingerprint a thread on
-   the PR carries, so nothing but a posted finding releases the hold on
-   approval.
 
    A finding without an executed proof puts its citations in `Proof:`. The
    fingerprint covers the message only, never the proof.
+
+Once every finding is queued, post them all as one submitted review, then
+clear the claims they prove:
+
+```bash
+POSTED=$(post_findings "$PR" "$FINDINGS") \
+  || <stop: the review was not posted, so its claims stay live; report it, no terminal line>
+for fp in $POSTED; do
+  clear_unverified "$PR" "$fp" \
+    || <stop: report the failed read, no terminal line; the next pass retries the clearing>
+done
+```
+
+`post_findings` posts each fingerprint once and prints the ones it posted,
+or nothing for an empty queue; see
+[thread schema](../../references/pr-conversation-loop.md#thread-schema).
+`clear_unverified` clears only a live claim whose fingerprint a thread on
+the PR carries, so nothing but a posted finding releases the hold on
+approval.
+
+Only now cache `last_reviewed_sha=$HEAD_SHA` in `$STATE`. A pass that
+stopped earlier leaves it unchanged, so the retry reviews the same delta.
+`$STATE` is a cache, not the record: the PR is the authority, and this pass
+must be correct with `$STATE` deleted.
+
+A thread read that reports `PENDING_REVIEW` means this account has an
+unsubmitted review on the PR, which nobody else can see. Stop and report
+it, no terminal line: the owner submits or discards it, then reruns.
 
 A claim the environment still blocks after the
 [ladder](../../references/review-proof.md#when-the-environment-blocks-a-proof)
@@ -173,7 +201,7 @@ note_unverified "$PR" "$fp" "Unverified (environment): <claim> — needs <X>" \
   || <stop: report the failed read, no terminal line>
 ```
 
-A later pass that proves it posts the finding and clears the note (step 3);
+A later pass that proves it posts the finding and clears the note (above);
 a human dismisses it by deleting the comment.
 
 **Carry forward.** Unresolved prior threads stay open — do not repost,
@@ -185,8 +213,7 @@ do not resolve (resolving is the implementer's job).
 left open — `disposition` `left-open`, with a fingerprint:
 
 ```bash
-THREADS=$(list_threads "$PR") || <stop: report the failed read, no terminal line>
-printf '%s\n' "$THREADS" | awk -F'\t' '$4=="left-open" && $5!=""'
+list_left_open_threads "$PR" || <stop: report the failed read, no terminal line>
 ```
 
 Verify its `<!-- stenswf-left-open: <reason> -->` against your finding per

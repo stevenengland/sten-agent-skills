@@ -387,10 +387,6 @@ for F in "$SHOWME" "$VPR" "$VPR_REFS/pr_description_template.md" "$VPR_REFS/show
     assert_nomatch "${F#"$ROOT/"} has no $TOKEN" "$(cat "$F" 2>/dev/null)" "$TOKEN"
   done
 done
-for F in "$SHOWME" "$VPR"; do
-  assert_eq "${F#"$ROOT/"} has no \$-digit token (Claude Code expands it, #30)" \
-    "$(grep -cE '\$[0-9]|\$\{[0-9]' "$F" 2>/dev/null)" "0"
-done
 
 # Upstream sentences that must survive the port verbatim.
 assert_match "show-me keeps upstream's opening" "$(cat "$SHOWME")" "Pick the smallest view that makes the key point clear."

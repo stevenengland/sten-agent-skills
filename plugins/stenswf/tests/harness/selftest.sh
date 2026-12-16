@@ -366,10 +366,17 @@ setst '.checks_by_sha = {}'
 echo "== review threads (graphql)"
 eq "no threads yet" "$(list_threads $PR | wc -l)" 0
 FP=$(fingerprint plugins/stenswf/scripts/config.sh stenswf_config "origin helper missing")
-TID=$(add_thread $PR plugins/stenswf/scripts/config.sh 10 "$FP" "Add the origin helper.")
-has "add_thread id" "$TID" "PRRT_fake"
-out=$(gh api graphql -f query='mutation($prId:ID!,$body:String!,$path:String!,$line:Int!){addPullRequestReviewThread(input:{pullRequestId:$prId,body:$body,path:$path,line:$line,subjectType:LINE}){thread{id}}}' -f prId=PR_fake5 -f body=x -f path=no/such/file -F line=1 2>&1); r=$?
-eq "thread on unknown path refused" "$r" 1
+Q="$T/findings.jsonl"; : > "$Q"
+queue_finding "$Q" plugins/stenswf/scripts/config.sh 10 "$FP" "Add the origin helper."
+eq "post_findings prints the posted fingerprint" "$(post_findings $PR "$Q")" "$FP"
+TID=$(list_threads $PR | cut -f1)
+has "post_findings thread id" "$TID" "PRRT_fake"
+eq "post_findings submits one COMMENT review" "$(gh api "repos/{owner}/{repo}/pulls/5/reviews" -q 'map(.state) | join(",")')" COMMENTED
+: > "$Q"; queue_finding "$Q" plugins/stenswf/scripts/config.sh 12 deadbeef0002 "valid"
+queue_finding "$Q" no/such/file 1 deadbeef0001 "x"
+rc 1 "a review with one unplaceable thread is refused whole" post_findings $PR "$Q"
+eq "and publishes none of its threads" "$(list_threads $PR | wc -l)" 1
+eq "nor a review" "$(gh api "repos/{owner}/{repo}/pulls/5/reviews" -q length)" 1
 eq "list_fingerprints" "$(list_fingerprints $PR)" "$FP"
 eq "list_open_threads disposition none" "$(list_open_threads $PR | cut -f4)" none
 RID2=$(add_reply "$TID" "Left open: out of scope.
@@ -384,7 +391,9 @@ eq "resolve_thread" "$(resolve_thread "$TID")" true
 eq "resolved thread not open" "$(list_open_threads $PR | wc -l)" 0
 eq "resolved fingerprint still listed" "$(list_fingerprints $PR)" "$FP"
 eq "REST pull review comments" "$(gh api "repos/{owner}/{repo}/pulls/5/comments" -q '[.[].in_reply_to_id == null] | join(",")')" "true,false,false"
-TID2=$(add_thread $PR plugins/stenswf/scripts/config.sh 20 deadbeef0000 "Deep thread.")
+: > "$Q"; queue_finding "$Q" plugins/stenswf/scripts/config.sh 20 deadbeef0000 "Deep thread."
+post_findings $PR "$Q" >/dev/null
+TID2=$(list_threads $PR | awk -F'\t' '$5 == "deadbeef0000" { print $1 }')
 add_reply "$TID2" "marker <!-- stenswf-left-open: deep -->" >/dev/null
 setst --arg id "$TID2" '.pulls["5"].threads |= map(if .id == $id then .comments += [range(0; 120) | {id: (5000 + .), author: "x", body: "noise", created_at: "2026-01-01T00:00:00Z"}] else . end)'
 eq "deep thread marker found via pagination" "$(list_threads $PR | awk -F'\t' '$5 == "deadbeef0000" { print $4 }')" left-open
@@ -400,7 +409,7 @@ eq "reviewDecision REVIEW_REQUIRED" "$(read_review_decision $PR)" REVIEW_REQUIRE
 rc 0 "approve as another identity" env GH_FAKE_USER=reviewer-bot gh pr review $PR --approve --body ok
 eq "reviewDecision APPROVED" "$(read_review_decision $PR)" APPROVED
 eq "read_convergence approved" "$(read_convergence $PR)" approved
-eq "REST reviews" "$(gh api "repos/{owner}/{repo}/pulls/5/reviews" -q '.[0].state')" APPROVED
+eq "REST reviews" "$(gh api "repos/{owner}/{repo}/pulls/5/reviews" -q '.[-1].state')" APPROVED
 url=$(gh pr comment $PR --body "plain comment"); has "pr comment url" "$url" "/pull/5#issuecomment-"
 rc 0 "pr edit --body-file" gh pr edit $PR --body-file "$T/body.md"
 eq "pr edit applied" "$(gh pr view $PR --json body -q .body)" "$(printf 'Selftest PR.\n\nCloses #2')"

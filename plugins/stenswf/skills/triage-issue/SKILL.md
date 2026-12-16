@@ -515,7 +515,7 @@ Mirrors `prd-from-grill-me` step 5 verbatim, with `kind: "bug-brief"`.
 ```bash
 mkdir -p ".stenswf/$BB_NUM"
 gh issue view "$BB_NUM" --json body -q .body > ".stenswf/$BB_NUM/concept.md"
-CONCEPT_SHA=$(sha256sum ".stenswf/$BB_NUM/concept.md" | awk '{print $1}')
+CONCEPT_SHA=$(sha256sum ".stenswf/$BB_NUM/concept.md" | cut -d' ' -f1)
 CLAUDE_SHA=$(git log -1 --format=%H -- CLAUDE.md AGENTS.md 2>/dev/null | head -1)
 cat > ".stenswf/$BB_NUM/manifest.json" <<EOF
 {
