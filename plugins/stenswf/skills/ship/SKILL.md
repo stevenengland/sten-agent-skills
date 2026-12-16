@@ -40,7 +40,9 @@ Easy decisions are made in-line.
 with no per-task worker, so the run keeps one git writer; only read-only passes go via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
 Heartbeat as `shipper` (waits: a task subagent, the suite, `gh pr checks --watch`).
 Work the tasks in [batches](dispatch.md#batches).
-A run that opens or pushes a PR and does not wait for merge runs
+It never waits for the merge
+([merge wait](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only)).
+Once it opens or pushes a PR it runs
 `run_close "$RUN"` and ends `PR_OPENED <pr-url>`, then `NEXT_STEP: /stenswf:review-loop <pr-url>`, per the
 [envelope](../../references/pr-ci-merge.md#envelope-when-dispatched-as-a-subagent).
 

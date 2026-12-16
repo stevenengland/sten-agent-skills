@@ -148,7 +148,8 @@ jq --arg sha "$(git rev-parse HEAD)" --arg r "${REPORT:-}" \
 ## Phase 4 — PR, CI Loop, Merge Wait
 
 Run the shared PR+CI+merge procedure with `CI_MAX_CYCLES=3` and
-`WAIT_FOR_MERGE=yes`; name the files its
+`WAIT_FOR_MERGE=yes` (no wait in a
+[coordinated](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only) run); name the files its
 [clean-tree gate](../../references/pr-ci-merge.md#clean-tree-gate) restored
 or moved in the final report. The CI loop runs per
 [CI mode](../../references/pr-ci-merge.md#ci-mode). Full recipe:

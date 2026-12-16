@@ -7,7 +7,7 @@
 #                          print the one action that comes next for <issue>:
 #                          DISPATCH <skill> <args>, WAIT <what> or
 #                          HANDBACK <kind> <url> [— <reason>]
-#   route_edges            print the edge table, one `<from> <to> <via>` per line
+#   route_edges            print the edge table, one `<from> <to>` per line
 #
 # Route state is derived, never stored: every call reads GitHub (through `gh`)
 # and the issue's .stenswf/ files again.
@@ -16,30 +16,24 @@
 . "$(dirname -- "${BASH_SOURCE[0]}")/extractors.sh" || return 1
 . "$(dirname -- "${BASH_SOURCE[0]}")/pr-threads.sh" || return 1   # ci_snapshot, stenswf_config
 
-# The route's edges. `via` says which line takes the edge:
-#   NEXT_STEP    the skill names it; route_next dispatches it as it is
-#   ROUTE_HEAVY  route_next re-routes to it
-#   pair         route_next dispatches both skills together
-# Every NEXT_STEP line in the skills must be a NEXT_STEP edge here
-# (tests/coordination.test.sh checks it). An edge no skill names is added here.
+# The route's edges: every skill a skill's NEXT_STEP names, as `<from> <to>`.
+# route_next dispatches a NEXT_STEP as it is; tests/coordination.test.sh checks
+# this table against every NEXT_STEP line in the skills, both ways.
 ROUTE_EDGES='
-triage-issue       prd-to-issues  NEXT_STEP
-triage-issue       plan-light     NEXT_STEP
-triage-issue       plan           NEXT_STEP
-prd-from-grill-me  prd-to-issues  NEXT_STEP
-prd-to-issues      plan-light     NEXT_STEP
-prd-to-issues      plan           NEXT_STEP
-plan-light         ship-light     NEXT_STEP
-plan               ship           NEXT_STEP
-ship-light         review-loop    NEXT_STEP
-ship               review-loop    NEXT_STEP
-ship               ship           NEXT_STEP
-plan-light         plan           ROUTE_HEAVY
-ship-light         plan           ROUTE_HEAVY
-review-loop        apply-loop     pair
+triage-issue       prd-to-issues
+triage-issue       plan-light
+triage-issue       plan
+prd-from-grill-me  prd-to-issues
+prd-to-issues      plan-light
+prd-to-issues      plan
+plan-light         ship-light
+plan               ship
+ship-light         review-loop
+ship               review-loop
+ship               ship
 '
 
-route_edges() { awk 'NF { print $1, $2, $3 }' <<<"$ROUTE_EDGES"; }
+route_edges() { awk 'NF { print $1, $2 }' <<<"$ROUTE_EDGES"; }
 
 # <issue> is the issue the envelope's worker ran on; at entry, the issue the
 # owner named. The envelope is the worker's final output; its last non-empty
@@ -87,15 +81,14 @@ _route_terminal() {
   case $last in
     "NEXT_STEP: /stenswf:"*)
       read -r skill args <<<"${last#NEXT_STEP: /stenswf:}"
-      if _route_hold "$n" "$skill"; then _route_entry "$STENSWF_ROUTE_GOAL"
-      else _route_dispatch "$skill" "$args"; fi ;;
+      _route_dispatch "$skill" "$args" ;;
     "LOOP_CONVERGED "*)
       read -r _ url sha _ <<<"$last"
       _route_checks "$url" "$sha" "$2" ;;
     "LOOP_CAPPED "*) read -r _ url _ <<<"$last"; printf 'HANDBACK capped %s\n' "$url" ;;
     "CI_BLOCKER "*)  read -r _ url _ <<<"$last"; printf 'HANDBACK blocked %s\n' "$url" ;;
     "ROUTE_HEAVY:"*) _route_heavy "$n" ;;
-    "BLOCKED: blocked by #"*) _route_blocker "$n" "${last#BLOCKED: }" ;;
+    "BLOCKED: blocked by #"*) _route_blocker "$n" "${last#BLOCKED: blocked by #}" ;;
     "BLOCKED: "*)    _route_handback blocked "$n" "${last#BLOCKED: }" ;;
     "PARKED: "*)     _route_handback parked "$n" "${last#PARKED: }" ;;
     "ABORT_NOT_SLICE: "*) _route_handback stopped "$n" "$last" ;;
@@ -112,7 +105,7 @@ _route_heavy() {
   rm -f "${f:-}"
   case $hitl in
     open) _route_hitl_open "$n" ;;
-    not-hitl|cleared) printf 'DISPATCH %s %s\n' "$(route_edges | awk '$3 == "ROUTE_HEAVY" { print $2; exit }')" "$n" ;;
+    not-hitl|cleared) printf 'DISPATCH plan %s\n' "$n" ;;
     *) _route_handback blocked "$n" "cannot read or validate the HITL status of #$n" ;;
   esac
 }
@@ -121,36 +114,11 @@ _route_hitl_open() {
   _route_handback blocked "$1" "HITL slice #$1 unresolved: resolve its judgment calls with /stenswf:plan-light $1"
 }
 
-# BLOCKED: blocked by #<b>: the blocker's entry action when it is on this
-# run's route and can start, else back to the owner.
+# BLOCKED: blocked by #<b>: back to the owner, naming the blocker and what
+# must happen before the slice is retried (pr-threads.sh blockers_unmet).
 _route_blocker() {
-  local n=$1 reason=$2 b action=""
-  b=${reason#blocked by #}; b=${b%%[!0-9]*}
-  [ -n "$b" ] && _route_on_route "$n" "$b" && action=$(_route_entry "$b")
-  case $action in
-    "DISPATCH "*) printf '%s\n' "$action" ;;
-    *) _route_handback blocked "$n" "$reason" ;;
-  esac
-}
-
-# Hold review while the driven slice has not pushed: a review-loop named by a
-# worker on another issue (a blocker the driver routed first) returns to the
-# goal, STENSWF_ROUTE_GOAL, which the driver sets to the issue it drives.
-_route_hold() {
-  [ "$2" = review-loop ] && [ -n "${STENSWF_ROUTE_GOAL:-}" ] && [ "$1" != "$STENSWF_ROUTE_GOAL" ]
-}
-
-# Whether <other> is on the route of <issue>: both are slices of one PRD.
-_route_on_route() {
-  local a b
-  a=$(_route_prd "$1") && b=$(_route_prd "$2") && [ -n "$a" ] && [ "$a" = "$b" ]
-}
-
-_route_prd() {
-  local f p
-  f=$(_route_body "$1") || return 1
-  p=$(get_fm prd_ref "$f"); rm -f "$f"
-  printf '%s\n' "${p//\"/}"
+  local n=$1 b=${2%%[!0-9]*}
+  _route_handback blocked "$n" "blocked by #$b: retry /stenswf:coordinate $n once #$b is closed as completed (or, with prScope=prd, closed by the PRD's open PR)"
 }
 
 # The issue's body in a temporary file, printed as its path.
@@ -205,11 +173,11 @@ _route_checks() {
   printf 'HANDBACK merge %s\n' "$url"
 }
 
-# DISPATCH <skill> <args>, or both skills of a pair as <skill>+<partner>.
+# DISPATCH <skill> <args>; review-loop runs paired with apply-loop.
 _route_dispatch() {
-  local partner
-  partner=$(route_edges | awk -v s="$1" '$1 == s && $3 == "pair" { print $2; exit }')
-  printf 'DISPATCH %s%s%s\n' "$1" "${partner:++$partner}" "${2:+ $2}"
+  local skill=$1
+  [ "$skill" != review-loop ] || skill=review-loop+apply-loop
+  printf 'DISPATCH %s%s\n' "$skill" "${2:+ $2}"
 }
 
 # HANDBACK <kind> <issue-url> [— <reason>]. Falls back to #<n> when the

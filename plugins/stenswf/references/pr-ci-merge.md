@@ -318,11 +318,14 @@ before exit.
 
 ## Merge wait (`WAIT_FOR_MERGE=yes` only)
 
-In [PRD scope](#prd-scope), only the slice whose PR closes the PRD or now
+A [coordinated](coordination.md) run never waits, in either PR scope: the
+coordinator owns the hand-back, so the run returns `PR_OPENED`. In
+[PRD scope](#prd-scope), only the slice whose PR closes the PRD or now
 closes ten issues waits; any other slice returns `PR_OPENED` and leaves its
 plan tree to the [archive sweep](#archive). Re-run the `T=` line first, then:
 
 ```bash
+[ -z "${RUN:-}" ] || WAIT_FOR_MERGE=no
 [ -z "${T:-}" ] || prd_waits "$T" || WAIT_FOR_MERGE=no
 ```
 

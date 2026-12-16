@@ -95,7 +95,6 @@ above. The actions and what each terminal line routes to:
 
    ```bash
    RUN=$(bash ../../scripts/run-record.sh run_start coordinate)
-   export STENSWF_ROUTE_GOAL=<issue>
    source ../../scripts/route.sh
    route_next <issue>
    ```
