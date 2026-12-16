@@ -95,7 +95,7 @@ def closing($S): if .base_ref == $S.repo.default_branch then
     | map(. as $n | $S.issues[tostring] | {id: "I_fake\($n)", number: $n, title, state: (.state | U),
         url: issue_url($n), repository: {name: "stenswf-it", owner: {login: "test-owner"}}})
   else [] end;
-def decision($S): ([.reviews[] | select(.state != "COMMENTED")] | group_by(.author) | map(last.state)) as $l
+def decision($S): ([.reviews[] | select(.state != "COMMENTED" and .state != "PENDING")] | group_by(.author) | map(last.state)) as $l
   | if any($l[]; . == "CHANGES_REQUESTED") then "CHANGES_REQUESTED"
     elif any($l[]; . == "APPROVED") then "APPROVED"
     elif $S.repo.review_required then "REVIEW_REQUIRED" else "" end;
@@ -568,9 +568,17 @@ api_404() { echo '{"message":"Not Found","documentation_url":"https://docs.githu
 api_422() { echo "{\"message\":\"$1\",\"status\":\"422\"}"; die 1 "gh: $1 (HTTP 422)"; }
 
 cmd_api() {
-  parse_args "-X|--method=method:v -f|--raw-field=raw:m -F|--field=typed:m -q|--jq=jq:v --paginate=paginate:b -H|--header=header:m --slurp=slurp:b" "$@"
+  parse_args "-X|--method=method:v -f|--raw-field=raw:m -F|--field=typed:m -q|--jq=jq:v --paginate=paginate:b -H|--header=header:m --slurp=slurp:b --input=input:v" "$@"
   [ ${#POS[@]} -eq 1 ] || die 1 "accepts 1 arg(s), received ${#POS[@]}"
   local path=${POS[0]} params='{}' kv k v method
+  # --input: the whole request body. Only GraphQL takes it here; its
+  # variables become the params, as -f/-F fields would.
+  if has input; then
+    [ "${POS[0]}" = graphql ] || unsupported
+    if [ "${OPT[input]}" = - ]; then v=$(cat); else [ -f "${OPT[input]}" ] || die 1 "open ${OPT[input]}: no such file or directory"; v=$(cat -- "${OPT[input]}"); fi
+    params=$(jq -c '(.variables // {}) + {query: (.query // "")}' <<<"$v") || die 1 "invalid --input JSON"
+    api_graphql "$params"; return
+  fi
   # Fields: -f raw strings; -F typed (true/false/null/integers, @file, @- stdin).
   while IFS= read -r -d $'\x1f' kv; do
     [ -n "$kv" ] || continue
@@ -753,8 +761,8 @@ cmd_api() {
 }
 
 # GraphQL: exactly the review-thread query, thread-comments query and the
-# three mutations pr-threads.sh issues (list threads, add thread, reply,
-# resolve), backed by .pulls[n].threads. Any other GraphQL is refused.
+# mutations pr-threads.sh issues (a review with its threads, a lone thread,
+# reply, resolve), backed by .pulls[n].threads and .pulls[n].reviews. Any other GraphQL is refused.
 gql_err() { jq -nc --arg m "$1" '{data: null, errors: [{type: "NOT_FOUND", message: $m}]}'; die 1 "gh: $1"; }
 thread_loc() {  # thread node id -> "<pr> <index>" or empty
   q -r --arg id "$1" 'first(.pulls[] | . as $p | (.threads // []) | to_entries[]
@@ -809,6 +817,37 @@ api_graphql() {
         --arg n "$pr" --arg tid "$tid" --arg path "$path" --arg line "$line" --argjson cid "$cid" \
         --arg me "$me" --argjson p "$params" --arg t "$t"
       api_out "$(jq -nc --arg id "$tid" '{data: {addPullRequestReviewThread: {thread: {id: $id}}}}')" ;;
+    mutation*addPullRequestReview\(*)
+      # One review with all its threads, validated before anything is
+      # written: GitHub rejects the whole review when one line fails. It is
+      # submitted only with an event; without one it stays PENDING.
+      local prid ev st hs n rid i th tids='[]'
+      prid=$(jq -r '.prId // ""' <<<"$params"); pr=${prid#PR_fake}
+      [ "$(kind_of "$pr")" = pulls ] || gql_err "Could not resolve to a node with the global id of '$prid'"
+      ev=$(jq -r '.event // ""' <<<"$params")
+      case $ev in COMMENT) st=COMMENTED ;; '') st=PENDING ;; *) unsupported ;; esac
+      hs=$(q -r --arg n "$pr" '.pulls[$n].head_sha')
+      n=$(jq '.threads // [] | length' <<<"$params")
+      for ((i = 0; i < n; i++)); do
+        th=$(jq -c --argjson i "$i" '.threads[$i]' <<<"$params")
+        case $(jq -r '.line // ""' <<<"$th") in ''|*[!0-9]*) gql_err "line must be an Int" ;; esac
+        [ -n "$(jq -r '.body // ""' <<<"$th")" ] || gql_err "body cannot be blank"
+        git --git-dir="$ORIGIN" cat-file -e "$hs:$(jq -r '.path // ""' <<<"$th")" 2>/dev/null \
+          || gql_err "Path could not be resolved: $(jq -r '.path' <<<"$th") is not in the pull request's head ($hs)"
+      done
+      rid=$(alloc next_id) || exit $?
+      for ((i = 0; i < n; i++)); do tids=$(jq -c --argjson c "$(alloc next_id)" '. + [$c]' <<<"$tids") || exit $?; done
+      mut '.pulls[$n].reviews += [{id: $rid, author: $me, state: $st, body: ($p.body // ""),
+             submitted_at: (if $st == "PENDING" then null else $t end), commit_id: .pulls[$n].head_sha}]
+           | .pulls[$n].threads = ((.pulls[$n].threads // []) + [($p.threads // []) | to_entries[]
+             | {id: "PRRT_fake\($c[.key])", path: .value.path, line: .value.line, review_id: $rid,
+                commit_id: $hs, is_resolved: false, resolved_by: null,
+                comments: [{id: $c[.key], author: $me, body: .value.body, created_at: $t}]}])
+           | .pulls[$n].updated_at = $t' \
+        --arg n "$pr" --argjson rid "$rid" --argjson c "$tids" --arg st "$st" --arg hs "$hs" \
+        --arg me "$me" --argjson p "$params" --arg t "$t"
+      api_out "$(jq -nc --arg id "PRR_fake$rid" --arg st "$st" --argjson n "$n" \
+        '{data: {addPullRequestReview: {pullRequestReview: {id: $id, state: $st, comments: {totalCount: $n}}}}}')" ;;
     mutation*addPullRequestReviewThreadReply\(*)
       id=$(jq -r '.threadId // ""' <<<"$params"); loc=$(thread_loc "$id")
       [ -n "$loc" ] || gql_err "Could not resolve to a node with the global id of '$id'"
@@ -817,7 +856,7 @@ api_graphql() {
       local rid; rid=$(alloc next_id) || exit $?
       mut '.pulls[$n].threads[$ix].comments += [{id: $rid, author: $me, body: $p.body, created_at: $t}] | .pulls[$n].updated_at = $t' \
         --arg n "$pn" --argjson ix "$ix" --argjson rid "$rid" --arg me "$me" --argjson p "$params" --arg t "$t"
-      api_out "$(jq -nc --arg id "PRRC_fake$rid" '{data: {addPullRequestReviewThreadReply: {comment: {id: $id}}}}')" ;;
+      api_out "$(jq -nc --arg id "PRRC_fake$rid" '{data: {addPullRequestReviewThreadReply: {comment: {id: $id, pullRequestReview: {state: "COMMENTED"}}}}}')" ;;
     mutation*resolveReviewThread\(*)
       id=$(jq -r '.threadId // ""' <<<"$params"); loc=$(thread_loc "$id")
       [ -n "$loc" ] || gql_err "Could not resolve to a node with the global id of '$id'"

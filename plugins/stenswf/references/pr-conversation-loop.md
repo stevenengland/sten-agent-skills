@@ -120,6 +120,14 @@ anyone, so the implementer reads it as evidence and never runs it. A
 citation proof replaces the last three lines with `Proof: <citations>`. The
 fingerprint covers the finding text only, never the proof.
 
+A pass posts all of its new threads together, as **one review submitted
+with event `COMMENT`**; a pass with no new finding posts no review. A
+thread created on its own would join the poster's *pending* review, a
+draft no other account sees: with a separate reviewer identity the
+implementer would never see the finding (#43). One review is also atomic,
+so an interrupted pass leaves no draft behind, and GitHub rejects the
+whole review when it cannot place one thread.
+
 The implementer may append a reply and (when it acts as sole writer)
 resolve the thread, or leave it open with a disposition marker. Three
 markers can follow in replies, and **the latest one decides** the thread's
@@ -426,18 +434,23 @@ mode on each child the PR closes, `slice` runs slice mode.
 fails when they differ. The implementer calls it before any write, so a
 mis-targeted session stops there instead of committing to another branch.
 
-**Add a fingerprinted thread** — `add_thread <pr> <path> <line> <fp> <body>`:
+**Post a pass's findings** — `queue_finding <queue> <path> <line> <fp> <body>`
+appends one finding to a JSON-lines file, with the
+`<!-- stenswf-fp: <hash> -->` marker appended to `$body`.
+`post_findings <pr> <queue> [review-body]` then posts the whole queue as
+one review ([thread schema](#thread-schema)) and prints
+`<fp>\t<thread-id>` per finding. It fails unless the review comes back
+`COMMENTED` with every thread and each fingerprint reads back from the PR:
 
 ```graphql
-mutation($prId:ID!,$body:String!,$path:String!,$line:Int!){
-  addPullRequestReviewThread(input:{
-    pullRequestId:$prId, body:$body, path:$path, line:$line, subjectType:LINE
-  }){ thread{ id } }
+mutation($prId:ID!,$event:PullRequestReviewEvent!,$body:String!,
+         $threads:[DraftPullRequestReviewThread!]!){
+  addPullRequestReview(input:{
+    pullRequestId:$prId, event:$event, body:$body, threads:$threads
+  }){ pullRequestReview{ id state comments(first:1){ totalCount } } }
 }
+# variables: event COMMENT, threads [{path, line, side: RIGHT, body}]
 ```
-
-The `<!-- stenswf-fp: <hash> -->` marker is appended to `$body` before
-the mutation runs.
 
 **Signal / read convergence** — `signal_convergence [--no-approve] <pr> [body] [reviewed-sha]` and
 `read_convergence <pr>` (`approved` | `converged` | `pending`, gated on
@@ -477,9 +490,13 @@ marker when a dispute is taken into a deliberation:
 mutation($threadId:ID!,$body:String!){
   addPullRequestReviewThreadReply(input:{
     pullRequestReviewThreadId:$threadId, body:$body
-  }){ comment{ id } }
+  }){ comment{ id pullRequestReview{ state } } }
 }
 ```
+
+Without a review id the reply posts at once, unless this account has a
+pending review on the PR; GitHub then files the reply in that draft, so
+`add_reply` fails when the reply comes back `PENDING`.
 
 **Resolve a thread** — `resolve_thread <thread-id>` (after the pass's
 fixes are committed and pushed **once**; the fixed threads are then

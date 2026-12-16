@@ -28,12 +28,13 @@ post PR review threads, re-raise a left-open one, and submit a PR approval.
 It gains **no** other write power — it MUST NOT edit source/test files,
 `git add/commit/push`, or resolve threads. The implementer (`apply-loop`) is
 the **sole git writer** (D4). Restate before loading the engine sub-file:
-**reviewer is read-only against git; the only new writes are `add_thread`,
+**reviewer is read-only against git; the only new writes are `post_findings`,
 `reraise_thread`, `note_unverified`, `clear_unverified` and
 `converge_or_hold` via
 [../../scripts/pr-threads.sh](../../scripts/pr-threads.sh), B's moves in a
 deliberation `apply-loop` opened, the disposable
-`.stenswf/<issue>/pr-<pr>/loop-state.reviewer.json` cache, the proof files
+`.stenswf/<issue>/pr-<pr>/loop-state.reviewer.json` cache, the pass's
+findings queue `.stenswf/<issue>/pr-<pr>/findings.jsonl`, the proof files
 under `.stenswf/<issue>/pr-<pr>/proofs/`, and one temporary detached
 worktree per pass in which the proofs run.**
 
@@ -124,7 +125,14 @@ the authority, and this pass must be correct with `$STATE` deleted.
 
 Run the engine sub-file's critique over that delta, with
 `DIFF_RANGE=<last-reviewed-sha>..$HEAD_SHA` set so the engine's diff inputs — its patch and its deepening trigger — read that range
-instead of the index. For each finding it produces:
+instead of the index. Start the pass with an empty findings queue:
+
+```bash
+FINDINGS=".stenswf/$ISSUE/pr-$PR/findings.jsonl"
+mkdir -p "$(dirname "$FINDINGS")" && : > "$FINDINGS"
+```
+
+For each finding it produces:
 
 1. Compute `fp=$(fingerprint <path> <anchor> <message>)` — `<anchor>` is
    a stable symbol/snippet, **never a line number** (D6). A finding that
@@ -139,29 +147,41 @@ instead of the index. For each finding it produces:
    `clear_unverified "$PR" "$fp" || <stop: report the failed read, no terminal line>`:
    it clears a claim an earlier pass posted the thread for but failed to clear,
    and does nothing otherwise.
-3. Otherwise post it with its class and proof. An executed proof stays in
+3. Otherwise queue it with its class and proof. An executed proof stays in
    `.stenswf/$ISSUE/pr-$PR/proofs/$fp.<ext>`; the thread carries only a
    short reproduction, never the file:
 
    ```bash
-   add_thread "$PR" <path> <line> "$fp" "<message>
+   queue_finding "$FINDINGS" <path> <line> "$fp" "<message>
 
    Class: <class>
    Proof: <actor> → <entry point>
    $ <command>
-   <the few lines of observed output>" >/dev/null \
-     || <stop: the thread was not posted, so its claim stays live; report it, no terminal line>
-   clear_unverified "$PR" "$fp" \
-     || <stop: report the failed read, no terminal line; the next pass retries the clearing>
+   <the few lines of observed output>"
    ```
-
-   `add_thread` fails when GitHub rejects the thread or returns no thread id.
-   `clear_unverified` clears only a live claim whose fingerprint a thread on
-   the PR carries, so nothing but a posted finding releases the hold on
-   approval.
 
    A finding without an executed proof puts its citations in `Proof:`. The
    fingerprint covers the message only, never the proof.
+
+Once every finding is queued, post them all as one submitted review, then
+clear the claims they prove:
+
+```bash
+POSTED=$(post_findings "$PR" "$FINDINGS") \
+  || <stop: the review was not posted, so its claims stay live; report it, no terminal line>
+for fp in $(cut -f1 <<<"$POSTED"); do
+  clear_unverified "$PR" "$fp" \
+    || <stop: report the failed read, no terminal line; the next pass retries the clearing>
+done
+```
+
+`post_findings` posts nothing for an empty queue. It fails when GitHub
+rejects the review (one unresolvable line rejects them all), leaves it
+unsubmitted, or a posted fingerprint cannot be read back; see
+[thread schema](../../references/pr-conversation-loop.md#thread-schema).
+`clear_unverified` clears only a live claim whose fingerprint a thread on
+the PR carries, so nothing but a posted finding releases the hold on
+approval.
 
 A claim the environment still blocks after the
 [ladder](../../references/review-proof.md#when-the-environment-blocks-a-proof)
@@ -173,7 +193,7 @@ note_unverified "$PR" "$fp" "Unverified (environment): <claim> — needs <X>" \
   || <stop: report the failed read, no terminal line>
 ```
 
-A later pass that proves it posts the finding and clears the note (step 3);
+A later pass that proves it posts the finding and clears the note (above);
 a human dismisses it by deleting the comment.
 
 **Carry forward.** Unresolved prior threads stay open — do not repost,

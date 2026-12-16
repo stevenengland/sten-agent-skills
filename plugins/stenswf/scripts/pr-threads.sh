@@ -578,26 +578,51 @@ list_reraised() {
   printf '%s\n' "$j" | jq -r 'select(.resolved == false and .marker == "reraise") | .id'
 }
 
-# Post a resolvable review thread on a PR line. The fingerprint marker is
-# appended to the body so a later pass can dedup by fingerprint. Prints the
-# new thread's id. Non-zero when GitHub rejects the mutation (a line it
-# cannot resolve, say) or answers without a thread id: a caller must never
-# treat a finding as posted when no thread exists.
-#   add_thread <pr> <path> <line> <fingerprint> <body>
-add_thread() {
-  local pr="$1" path="$2" line="$3" fp="$4" body="$5" pr_id out id
-  pr_id=$(_pr_node_id "$pr") && [ -n "$pr_id" ] \
-    || { echo "add_thread: no node id for PR $pr" >&2; return 1; }
-  local full="$body
+# Queue one finding for the pass's review. Appends a JSON line to <queue>;
+# the fingerprint marker is appended to the body so a later pass can dedup
+# by fingerprint. Posts nothing: `post_findings` sends the whole queue.
+#   queue_finding <queue> <path> <line> <fingerprint> <body>
+queue_finding() {
+  local queue="$1" path="$2" line="$3" fp="$4" body="$5"
+  jq -nc --arg path "$path" --argjson line "$line" --arg fp "$fp" --arg body "$body
 
-<!-- stenswf-fp: $fp -->"
-  out=$(gh api graphql \
-    -f query='mutation($prId:ID!,$body:String!,$path:String!,$line:Int!){addPullRequestReviewThread(input:{pullRequestId:$prId,body:$body,path:$path,line:$line,subjectType:LINE}){thread{id}}}' \
-    -f prId="$pr_id" -f body="$full" -f path="$path" -F line="$line") \
-    || { echo "add_thread: GitHub rejected the thread on $path:$line" >&2; return 1; }
-  id=$(printf '%s' "$out" | jq -r '.data.addPullRequestReviewThread.thread.id // empty' 2>/dev/null)
-  [ -n "$id" ] || { echo "add_thread: no thread id returned for $path:$line" >&2; return 1; }
-  printf '%s\n' "$id"
+<!-- stenswf-fp: $fp -->" '{path: $path, line: $line, fp: $fp, body: $body}' >> "$queue"
+}
+
+# Post every queued finding as resolvable threads on ONE review, submitted
+# with event COMMENT, so all of them are visible at once (#43). A thread
+# created on its own joins the poster's pending review, which no other
+# account sees; a review is atomic, so an interrupted pass leaves no draft.
+# An empty or missing queue posts nothing.
+#
+# Prints `<fingerprint>\t<thread-id>` per finding. Non-zero when GitHub
+# rejects the review (a line it cannot resolve rejects them all), when the
+# review is not submitted with every thread, or when a posted fingerprint
+# cannot be read back: a caller must never treat a finding as posted when
+# no visible thread carries it.
+#   post_findings <pr> <queue> [review-body]
+post_findings() {
+  local pr="$1" queue="$2" n pr_id out st count j
+  local body="${3:-review-loop: new findings on this pass.}"
+  [ -s "$queue" ] || return 0
+  n=$(jq -s length "$queue") || return 1
+  pr_id=$(_pr_node_id "$pr") && [ -n "$pr_id" ] \
+    || { echo "post_findings: no node id for PR $pr" >&2; return 1; }
+  out=$(jq -sc --arg prId "$pr_id" --arg body "$body" '{
+      query: "mutation($prId:ID!,$event:PullRequestReviewEvent!,$body:String!,$threads:[DraftPullRequestReviewThread!]!){addPullRequestReview(input:{pullRequestId:$prId,event:$event,body:$body,threads:$threads}){pullRequestReview{id state comments(first:1){totalCount}}}}",
+      variables: {prId: $prId, event: "COMMENT", body: $body,
+                  threads: map({path, line, side: "RIGHT", body})}}' "$queue" \
+    | gh api graphql --input -) \
+    || { echo "post_findings: GitHub rejected the review; none of its $n threads were posted" >&2; return 1; }
+  st=$(printf '%s' "$out" | jq -r '.data.addPullRequestReview.pullRequestReview.state // empty' 2>/dev/null)
+  count=$(printf '%s' "$out" | jq -r '.data.addPullRequestReview.pullRequestReview.comments.totalCount // 0' 2>/dev/null)
+  [ "$st" = COMMENTED ] && [ "$count" = "$n" ] || {
+    echo "post_findings: review not submitted (state ${st:-none}, $count of $n threads); only its author may see it" >&2
+    return 1; }
+  j=$(_threads_json "$pr") || { echo "post_findings: posted, but could not read the threads back" >&2; return 1; }
+  printf '%s\n' "$j" | jq -rs --slurpfile q "$queue" '. as $rows
+    | $q[] | .fp as $fp | ([$rows[] | select(.fp == $fp)] | last) as $t
+    | if $t then "\($fp)\t\($t.id)" else error("post_findings: fingerprint \($fp) not on the PR") end'
 }
 
 # Dispute a left-open disposition: reply with the evidence the implementer's
@@ -1058,11 +1083,16 @@ loop_cycle_bump() {
 # comment's id.
 #   add_reply <thread-id> <body>
 add_reply() {
-  local thread_id="$1" body="$2"
-  gh api graphql \
-    -f query='mutation($threadId:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$threadId,body:$body}){comment{id}}}' \
-    -f threadId="$thread_id" -f body="$body" \
-    | jq -r '.data.addPullRequestReviewThreadReply.comment.id'
+  local thread_id="$1" body="$2" out
+  out=$(gh api graphql \
+    -f query='mutation($threadId:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$threadId,body:$body}){comment{id pullRequestReview{state}}}}' \
+    -f threadId="$thread_id" -f body="$body") || return 1
+  # With no review id the reply is posted at once, unless this account has
+  # a pending review on the PR: then GitHub files it there, unseen (#43).
+  [ "$(printf '%s' "$out" | jq -r '.data.addPullRequestReviewThreadReply.comment.pullRequestReview.state // empty')" != PENDING ] || {
+    echo "add_reply: the reply on $thread_id joined this account's pending review; submit or discard that review on the PR" >&2
+    return 1; }
+  printf '%s' "$out" | jq -r '.data.addPullRequestReviewThreadReply.comment.id'
 }
 
 # Mark a review thread resolved, once its finding is fixed and pushed.
