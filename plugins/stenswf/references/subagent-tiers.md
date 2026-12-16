@@ -83,6 +83,7 @@ question through the caller or another path that has an eligible pair.
 | `strategy-lens` | Strategy lens | `strong/medium` |
 | `thermo-reviewer` | Thermo reviewer | `strong/medium` |
 | `deepening-reviewer` | Deepening reviewer | `strong/medium` |
+| `plan-review` | Plan reviewer | `strong/medium` |
 | `design-it-twice` | Design-it-twice sub-agents | `strong/medium` |
 | `task-implementer` | Ship per-task implementers | `standard/medium` |
 | `slice-e2e-worker` | `slice-e2e` workers (`plan-light`, `ship-light`) | `standard/medium` |

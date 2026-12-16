@@ -30,6 +30,14 @@ Model policy: <owner entries>
 Environment: STENSWF_PR_SCOPE=prd (export it in every shell you run)
 ```
 
+`Model policy:` is optional: the owner's tier choices, resolved into entries
+per [Overrides](../../references/subagent-tiers.md#overrides); add none of
+your own. Dispatch each worker at its role's resolved tier and announce it.
+
+`Plan review: required` is optional too. Only the driver (`coordinate
+<issue>`) adds it, to every `plan`, `plan-light` and `prd-to-issues` brief;
+the planner then requests a [plan review](../../references/plan-review.md).
+
 `Environment:` is the driver's only ([Driver](#driver)): one PR per PRD. It
 names `STENSWF_PR_SCOPE=prd` unless the owner's environment already sets
 `STENSWF_PR_SCOPE`; this prints the line, or nothing:
@@ -37,10 +45,6 @@ names `STENSWF_PR_SCOPE=prd` unless the owner's environment already sets
 ```bash
 [ -n "${STENSWF_PR_SCOPE:-}" ] || echo "Environment: STENSWF_PR_SCOPE=prd (export it in every shell you run)"
 ```
-
-`Model policy:` is optional: the owner's tier choices, resolved into entries
-per [Overrides](../../references/subagent-tiers.md#overrides); add none of
-your own. Dispatch each worker at its role's resolved tier and announce it.
 
 `SKILLS TO LOAD` adds to the skills the workflow SKILL.md tells the worker to
 load (ship-light's `clean-code` and `lint-escape`), never replaces them: list
@@ -87,8 +91,9 @@ writer runs.
 ## Driver
 
 With an issue argument, `$ARGUMENTS` names the issue you drive to a PR ready
-to merge. Without one, skip this section. You stay the coordinator above: you
-brief every worker and answer its envelopes as before. What each action means:
+to merge: a request, a PRD, a bug brief, a slice, or an issue whose PRD's PR
+is open. Without one, skip this section. You stay the coordinator
+above. The actions and what each terminal line routes to:
 [coordination-route.md](../../references/coordination-route.md).
 
 1. Find your run, or start one, record the issue and route it. A re-run
@@ -103,18 +108,17 @@ brief every worker and answer its envelopes as before. What each action means:
    route_next <issue>
    ```
 
-2. Act on the one line it prints, then route again:
-   - `DISPATCH <skill> <args>` — dispatch a worker for it per [Brief](#brief),
-     with the `Environment:` line when it prints one, and answer its envelopes per
-     [Envelopes](#envelopes): human-tier checkpoints go to the owner in chat,
-     and you wait. Before you dispatch, record its issue with
+2. Act on the line it prints, then route again with
+   `route_next <the worker's issue> .stenswf/_runs/$RUN/envelope.txt`:
+   - `DISPATCH <skill> <args>` — brief a worker per [Brief](#brief), with
+     its `Environment:` line when one prints, for `plan`, `plan-light` and
+     `prd-to-issues` with [`Plan review: required`](#brief), and answer
+     its envelopes per [Envelopes](#envelopes); a human-tier checkpoint goes to
+     the owner in chat, and you wait. First record its issue with
      `run_issues "$RUN" <issue>`, and run `run_find <skill> <issue>`: an open
-     run there is resumed, its run ID as the brief's `Run ID:`. When it ends
-     on a terminal line, write its final output to
-     `.stenswf/_runs/$RUN/envelope.txt` and run
-     `route_next <its issue> .stenswf/_runs/$RUN/envelope.txt`. A `DISPATCH
-     plan` after `ROUTE_HEAVY` is recorded first
-     ([re-route](../../references/coordination-route.md#re-route)).
+     run there is resumed, its ID as the brief's `Run ID:`. Write its final
+     output to the envelope file. Record a `DISPATCH plan` after
+     `ROUTE_HEAVY` first ([re-route](../../references/coordination-route.md#re-route)).
    - `DISPATCH <skill> <args> & <skill> <args>` — steps that can start
      together: dispatch each, and route each envelope as it comes back.
 
@@ -123,21 +127,21 @@ brief every worker and answer its envelopes as before. What each action means:
      waits while another git writer runs
      ([Single git writer](#single-git-writer)): drop it, and the route gives
      it again once that writer ends.
-   - `DISPATCH review-loop+apply-loop <pr-url>` — dispatch both loops on that
-     PR; route on `review-loop`'s final output.
+   - `DISPATCH review-loop+apply-loop <pr-url>` — dispatch both loops; write
+     `apply-loop`'s final output, then `review-loop`'s, to the envelope file.
    - `WAIT checks <pr-url>` — run `gh pr checks <pr-url> --watch`, then route
-     again with the same envelope.
+     the same envelope again.
    - `HANDBACK <kind> <url>` — stop routing and hand back. For `merge`, run
      `bash ../../scripts/run-record.sh run_close "$RUN"` first; any other
      kind leaves the run open, so the re-run after the owner acts reuses it.
 
-3. Hand back. The first line is the `HANDBACK <kind> <url>` line without its
-   reason ([hand-back line](../../references/coordination-route.md#hand-back-line)).
-   For `merge`, the summary gives:
+3. Hand back. The first line is
+   `HANDBACK <merge|parked|blocked|capped|stopped> <issue-or-pr-url>`: the
+   `HANDBACK` line without its reason. For `merge`, the summary gives:
    - the PR and head: its URL and the converged SHA;
    - the loop outcome: approved or converged, with each `Needs a human` claim
      and each thread left open, from `review-loop`'s final output;
-   - CI at that head;
+   - CI at that head, with the reason when it was not checked;
    - parked items: each pending `parked` anchor in the routed issues'
      `decisions.md`, or none;
    - the `Decided by coordinator` digest: the lines of that section in each

@@ -95,5 +95,12 @@ assert_match "plan-light Context keeps its 3–5 sentences" "$CONTEXT" "3–5 se
 assert_match "plan-light Context carries the clause" "$CONTEXT" "$CLAUSE"
 assert_match "plan-light Context allows deferring to the PRD" "$CONTEXT" '("as PRD #N" when slice planning changed nothing)'
 
+# --- 3. The review rubric links the question, never restates it (#109) ------
+RUBRIC=$(section '## Review rubric' "$ROOT/references/review-proof.md" '^## ' | tr '\n' ' ')
+assert_match "the rubric links the strategic subsection" "$RUBRIC" "(decision-weighting.md#strategic-over-tactical)"
+assert_nomatch "the rubric does not restate the strategic question" "$RUBRIC" "architectural and business-logic point of view"
+assert_nomatch "the rubric does not restate the rejection phrase" "$RUBRIC" "No, but quicker"
+assert_nomatch "the rubric does not restate the urgency exception" "$RUBRIC" "business urgency"
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

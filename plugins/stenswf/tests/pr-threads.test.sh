@@ -792,7 +792,7 @@ assert_eq "a logging STENSWF_ISSUE is not a loop target" "$(STENSWF_ISSUE=58 ctx
 printf '54\n61\n' > "$CLOSES"
 ctx >/dev/null && fail "different parents fail" || ok "different parents fail"
 assert_match "with ROUTE_HEAVY naming issues and parents" "$(cat "$WORK/ctx.err")" \
-  "ROUTE_HEAVY: PR #77 closes issues of different parents (issue→parent: #54→53 #61→60)"
+  "BLOCKED: PR #77 closes issues of different parents (issue→parent: #54→53 #61→60)"
 
 printf '121\n' > "$CLOSES"
 assert_eq "a single closed issue resolves as today" \
@@ -829,7 +829,7 @@ assert_eq "a slice already in the PR adds nothing" "$(tgt 55 | jq -c .closes)" '
 
 openpr 94 impl/53-one-pr-per-prd-2 main 56
 tgt 55 >/dev/null && fail "two open PRs of one PRD are refused" || ok "two open PRs of one PRD are refused"
-assert_match "as ambiguous, naming both" "$(cat "$WORK/tgt.err")" "ROUTE_HEAVY: PRD #53 has several open PRs (#90 #94)"
+assert_match "as ambiguous, naming both" "$(cat "$WORK/tgt.err")" "BLOCKED: PRD #53 has several open PRs (#90 #94)"
 touch "$WORK/prlist-fail"
 tgt 55 >/dev/null && fail "a failed PR lookup is an error, not no PR" || ok "a failed PR lookup is an error, not no PR"
 rm "$WORK/prlist-fail"
@@ -837,7 +837,7 @@ echo '[]' > "$WORK/open-prs.json"; openpr 95 impl/53-mixed main 54 61
 tgt 55 >/dev/null && fail "a PRD PR that also closes another parent's issue is refused" \
   || ok "a PRD PR that also closes another parent's issue is refused"
 assert_match "with the same message as pr_context, plus the incoming slice" "$(cat "$WORK/tgt.err")" \
-  "ROUTE_HEAVY: PR #95 closes issues of different parents (issue→parent: #54→53 #61→60 #55→53)"
+  "BLOCKED: PR #95 closes issues of different parents (issue→parent: #54→53 #61→60 #55→53)"
 
 # The incoming slice joins the PR only when it shares the closed issues' parent.
 cp "$ISSUES" "$ISSUES.saved"
@@ -852,7 +852,7 @@ echo '[]' > "$WORK/open-prs.json"; openpr 90 impl/53-one-pr-per-prd main 54
 tgt 55 >/dev/null && fail "a slice whose sub-issue parent differs from its prd_ref is refused" \
   || ok "a slice whose sub-issue parent differs from its prd_ref is refused"
 assert_match "naming both parents" "$(cat "$WORK/tgt.err")" \
-  "ROUTE_HEAVY: issue #55 is a sub-issue of #60, but its prd_ref names #53"
+  "BLOCKED: issue #55 is a sub-issue of #60, but its prd_ref names #53"
 echo '[]' > "$WORK/open-prs.json"
 tgt 55 >/dev/null && fail "and refused for the first slice too" || ok "and refused for the first slice too"
 printf '54\n55\n' > "$CLOSES"

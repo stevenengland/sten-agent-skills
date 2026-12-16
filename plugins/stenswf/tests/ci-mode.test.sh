@@ -25,6 +25,7 @@ case "\$*" in
     [ -f "$WORK/push-during-watch" ] && echo sha-new > "$WORK/head"; exit 0 ;;
   "pr checks 7 --required --json "*)
     [ -f "$WORK/read-err" ] && { cat "$WORK/read-err" >&2; exit 1; }
+    [ -f "$WORK/raw" ] && { cat "$WORK/raw"; exit 0; }
     jq -c 'map(select(.required) | del(.required))' "$WORK/checks.json" ;;
   "pr checks 7 --json "*) jq -c 'map(del(.required))' "$WORK/checks.json" ;;
   "pr view 7 --json headRefOid -q .headRefOid") cat "$WORK/head" ;;
@@ -75,6 +76,10 @@ rm "$WORK/push-during-watch"; echo sha-conv > "$WORK/head"
 echo "HTTP 502: Bad Gateway" > "$WORK/read-err"
 run
 assert_eq "an unreadable check list is unknown, not a failure" "$RC:$OUT" "3:ci-unknown sha-conv HTTP 502: Bad Gateway"
+rm "$WORK/read-err"; echo "<html>502</html>" > "$WORK/raw"
+run
+assert_eq "malformed check output with exit 0 is unknown, never green" "$RC:$OUT" "3:ci-unknown sha-conv malformed check list"
+rm "$WORK/raw"
 echo "no required checks reported on the 'impl/7-x' branch" > "$WORK/read-err"
 run
 assert_eq "no required and no deferred check is never green" "$RC:$OUT" "5:ci-no-checks sha-conv"

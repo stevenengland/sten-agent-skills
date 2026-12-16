@@ -373,7 +373,7 @@ cap summary comment once `loop_cycle_bump` fails; `<head-sha>` is the PR
 head at that moment. `<pr-url>` is `gh pr view "$PR" --json url -q .url`.
 No `NEXT_STEP` follows either line: merging is a human's call. A
 [coordinated](coordination.md) loop runs `run_close "$RUN"` before either. An
-exit on `ROUTE_HEAVY` ends without a terminal line.
+exit on `BLOCKED:` ends without a terminal line.
 
 ### The wake-up
 
@@ -481,7 +481,7 @@ one JSON object both loops read:
 - `in_scope` is the issues the PR closes. A slice's parent is its
   `prd_ref`; a PRD or bug-brief is its own parent. Several closed issues
   must share one parent, which is the target; different parents fail with
-  `ROUTE_HEAVY` naming each `#issue→parent`. One closed issue is the
+  `BLOCKED:` naming each `#issue→parent`. One closed issue is the
   target, as with `resolve_issue`.
 - `STENSWF_LOOP_TARGET` (not the logging `STENSWF_ISSUE`) overrides the
   target when it names a closed issue or their parent; any other value fails

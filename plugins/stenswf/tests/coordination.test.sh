@@ -27,7 +27,7 @@ in_file "$COORD" "DECISION_NEEDED <run>/C<n>" "Kind: decision | confirm | approv
   "NEXT_STEP: /stenswf:<skill> <args>" ".stenswf/_runs/<run>/state.md" \
   "stenswf_config publishIssueComment" "stenswf_config baseRef" "Human (via coordinator):" "## Decided by coordinator" "run_effect <run> <type> <key> <arg>..." \
   'REF=$(prd_read_ref <N>) && READ_SHA=$(base_ref "$RUN" "$REF")' "read the PR head they fetch, not \`base_ref\`" \
-  "is the line before exactly one final line" "\`ROUTE_HEAVY\`, \`PARKED\` and \`BLOCKED: <reason>\` end the turn without one"
+  "is the line before exactly one final line" "\`ROUTE_HEAVY\`, \`PARKED\`, \`CI_BLOCKER\` and \`BLOCKED: <reason>\` end the turn without one"
 assert_eq "only coordination.md defines the envelope tokens" "$(grep -rlE --include='*.md' "$ROOT" \
   -e 'decision \| confirm \| approval|coordinator \| human|NEXT_STEP: /stenswf:<skill>|read_only: true \| false' \
   -e 'DECISION_NEEDED <run>/C<n>|^(SUBAGENT_REQUEST$|Kind: |Tier: +(coordinator|human))' | grep -vxF "$COORD")" ""
@@ -197,8 +197,10 @@ skill_edges() { grep -rHoE --include='*.md' 'NEXT_STEP: /stenswf:[a-z-]+' "$1" \
 edge_contradictions() { comm -23 <(skill_edges "$1") <(route_edges | awk '$3 == "NEXT_STEP" { print $1, $2 }' | sort -u); }
 assert_match "the skills' NEXT_STEP edges are read" "$(skill_edges "$SK")" "plan-light ship-light"
 assert_eq "route.sh's edge table agrees with every NEXT_STEP line in the skills" "$(edge_contradictions "$SK")" ""
-SEED=$(mktemp -d); cp -R "$SK" "$SEED/skills"
-sed -i 's#NEXT_STEP: /stenswf:ship-light#NEXT_STEP: /stenswf:ship#' "$SEED/skills/plan-light/SKILL.md"
+assert_eq "every NEXT_STEP edge of route.sh's table is named by its skill" \
+  "$(comm -13 <(skill_edges "$SK") <(route_edges | awk '$3 == "NEXT_STEP" { print $1, $2 }' | sort -u))" ""
+SEED=$(mktemp -d); mkdir -p "$SEED/skills/plan-light"
+echo 'End with `NEXT_STEP: /stenswf:ship $ARGUMENTS`.' > "$SEED/skills/plan-light/SKILL.md"
 assert_eq "a seeded contradiction fails the check" "$(edge_contradictions "$SEED/skills")" "plan-light ship"
 rm -rf "$SEED"
 
@@ -207,7 +209,14 @@ DRIVER=$(between '^## Driver' "$CO" '^## [^D]')
 assert_file "the route reference exists" "$ROUTE"
 has "coordinate driver" "$DRIVER" "(../../references/coordination-route.md)" "With an issue argument" \
   "Without one" "source ../../scripts/route.sh" "route_next" "DISPATCH <skill> <args>" "WAIT checks <pr-url>" \
-  "HANDBACK <kind> <url>" "run_close" "PR and head" "loop outcome" "CI" "parked" "Decided by coordinator"
+  "HANDBACK <kind> <url>" "HANDBACK <merge|parked|blocked|capped|stopped> <issue-or-pr-url>" \
+  "run_close" "PR and head" "loop outcome" "CI" "parked" "Decided by coordinator"
+# The driver's planner briefs carry the plan-review line, by link to the Brief
+# paragraph that defines it (#109), never by restating its rule.
+has "coordinate Brief defines the plan-review line" "$(between '^## Brief' "$CO" '^## ')" \
+  "\`Plan review: required\` is optional too. Only the driver" "\`plan\`, \`plan-light\` and \`prd-to-issues\` brief"
+has "the driver's DISPATCH step carries the plan-review line" "$(between '^   - `DISPATCH <skill> <args>`' "$CO" '^   - `DISPATCH review-loop')" \
+  "for \`plan\`, \`plan-light\` and \`prd-to-issues\` with [\`Plan review: required\`](#brief)"
 assert_eq "the driver path holds no merge command" "$(grep -nE 'gh pr merge|git merge|merge[.]sh' "$CO" "$ROUTE")" ""
 # Without an argument the brief-and-answer role is as before.
 has "coordinate brief" "$(between '^## Brief' "$CO" '^## ')" "You are running coordinated per <PLUGIN>/references/coordination.md." \
@@ -215,7 +224,9 @@ has "coordinate brief" "$(between '^## Brief' "$CO" '^## ')" "You are running co
 has "coordinate envelopes" "$(between '^## Envelopes' "$CO" '^## ')" "**\`DECISION_NEEDED\`**" \
   "**\`SUBAGENT_REQUEST\`**" "**\`NEXT_STEP\`** — dispatch that skill next, or stop." "**Dead worker**"
 in_file "$ROUTE" "(coordination.md" "route_next <issue> [<envelope-file>]" "DISPATCH review-loop+apply-loop <pr-url>" \
-  "WAIT checks <pr-url>" "HANDBACK <merge|parked|blocked|capped|stopped> <issue-or-pr-url>" "Kind: confirm" "Tier: coordinator"
+  "WAIT checks <pr-url>" "held in PRD scope while a slice of the PRD has not pushed" "ci_snapshot" "Kind: confirm" "Tier: coordinator"
+assert_eq "one hold rule: no goal variable beside the PRD route" "$(grep -rln 'STENSWF_ROUTE_GOAL' "$ROOT" --exclude=coordination.test.sh)" ""
+assert_nomatch "the hand-back line is defined once, in coordinate" "$(read_file "$ROUTE")" "<merge|parked|blocked|capped|stopped>"
 has "NEXT_STEP section" "$(between '^## NEXT_STEP' "$COORD" '^## ')" \
   "\`ROUTE_HEAVY: <reason>\` only ever means \"re-plan with the full planner\"" \
   "A failing tool or environment ends \`BLOCKED: <reason>\`" "(coordination-route.md)"
@@ -248,6 +259,58 @@ has "driver decision record" "$(read_file "$DADR")" "## Decision" "derived" "NEX
 has "plan-light no-placeholder check" "$(between '^- [[] []] [*][*]No placeholders' "$SK/plan-light/SKILL.md" '^- [[] []] [*][*]Task count')" \
   "usage argument inside a code span or fence is literal" "\`stenswf_config <key>\`" \
   "every \`<...>\` from the [artifacts.md](artifacts.md) template stays a placeholder" "\`<type>(<scope>)\`"
+
+# --- plan review (#109): driver runs only, gated on the brief line the driver
+# adds; a failed review blocks the handoff; owner questions come before any
+# edit; a reviewer-changed slice set goes back for approval.
+PR_REF="$ROOT/references/plan-review.md"
+assert_file "the plan-review prompt exists" "$PR_REF"
+in_file "$PR_REF" "\`name: plan-review\`" "\`read_only: true\`" "\`role: plan-review\`" "\`tier: strong/medium\`" \
+  "(coordination-dispatch.md)" "(../skills/coordinate/SKILL.md#brief)" "\`Plan review: required\`"
+has "only the driver's brief carries the gate line" "$(between '^## Brief' "$SK/coordinate/SKILL.md" '^## ')" \
+  "\`Plan review: required\`" "(../../references/plan-review.md)"
+assert_eq "no other skill adds the gate line to a brief" \
+  "$(grep -rlF 'Plan review: required' "$SK" | grep -vE '/(coordinate|plan|plan-light|prd-to-issues)/SKILL[.]md$')" ""
+# line <file> <fixed string>: the first line number holding it, else 0.
+line() { local n; n=$(grep -nF -- "$2" "$1" | head -1 | cut -d: -f1); echo "${n:-0}"; }
+before() { [ "$2" -gt 0 ] && [ "$3" -gt 0 ] && [ "$2" -lt "$3" ] && ok "$1" || fail "$1 ($2 < $3)"; }
+while IFS='|' read -r f handoff; do
+  F="$SK/$f/SKILL.md"
+  site=$(awk -v RS= 'index($0, "(../../references/plan-review.md)")' "$F")
+  assert_eq "$f: one plan-review site" "$(grep -cF 'plan-review.md' "$F")" "1"
+  assert_match "$f: the site is gated on the brief line" "$site" "\`Plan review: required\`"
+  assert_nomatch "$f: the site is not gated on the coordinated mode" "$site" "[Coordinated]"
+  before "$f: the review runs before the handoff ($handoff)" "$(line "$F" plan-review.md)" "$(line "$F" "$handoff")"
+done <<'EOF'
+plan|NEXT_STEP: /stenswf:ship $ARGUMENTS
+plan-light|NEXT_STEP: /stenswf:ship-light $ARGUMENTS
+prd-to-issues|### 6. Create the issues
+EOF
+P2I="$SK/prd-to-issues/SKILL.md"
+before "prd-to-issues: a reviewer-changed slice set is re-quizzed" \
+  "$(line "$P2I" plan-review.md)" "$(line "$P2I" "re-quiz the user")"
+# A failed or unusable review ends the turn BLOCKED, with no NEXT_STEP.
+FAIL_STEP=$(awk -v RS= 'index($0, "dispatch_output")' "$PR_REF")
+has "a failed review blocks" "$FAIL_STEP" 'dispatch_output "$DIR" plan-review' "BLOCKED: plan review failed"
+assert_nomatch "a failed review names no next step" "$FAIL_STEP" "NEXT_STEP:"
+assert_nomatch "a failed review is not retried by the planner" "$(flat "$FAIL_STEP")" "retry the"
+# Owner questions are asked before the one revision is applied.
+before "a reversal or fork reaches the owner before any edit" "$(line "$PR_REF" "makes human-tier")" "$(line "$PR_REF" "one revision round")"
+in_file "$PR_REF" "(decision-escalation.md#checkpoint-tiers-coordinated-runs)"
+# A clean plan does not block: the reviewer says so, and only output that is
+# neither findings nor that line fails.
+has "a clean plan has its own answer" "$(between '^```$' "$PR_REF" '^```$')" "write \`No changes.\`"
+has "a clean plan does not block" "$FAIL_STEP" "neither findings nor \`No changes.\`"
+# The prompt allows exactly the output write; nothing consumes a count line.
+PROMPT=$(between '^```$' "$PR_REF" '^```$')
+assert_nomatch "the prompt does not forbid its own output write" "$PROMPT" "MUST NOT edit any file"
+assert_match "the prompt allows the output write" "$PROMPT" "output file"
+# A revised decision is re-published at once, with the effect the planners use (PR #115).
+before "a revised decision is re-published after the revision" "$(line "$PR_REF" "one revision round")" \
+  "$(line "$PR_REF" 'run_effect "${RUN:--}" publish_issue')"
+assert_nomatch "no trailing finding count" "$(read_file "$PR_REF")" "PLAN_REVIEW:"
+assert_match "subagent-tiers has the plan-review row" \
+  "$(read_file "$ROOT/references/subagent-tiers.md")" "| \`plan-review\` | Plan reviewer | \`strong/medium\` |"
 
 # --- links --------------------------------------------------------------------
 # A close that follows a comment runs only once the comment is on the issue

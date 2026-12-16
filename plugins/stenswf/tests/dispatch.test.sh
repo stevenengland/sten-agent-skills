@@ -57,5 +57,33 @@ assert_eq "a missing directory is not clean" "$rc" "2"
 pending "$D2" 2>/dev/null; rc=$?
 assert_eq "a directory without prompts is not clean" "$rc" "2"
 
+# --- dispatch_output: one item's usable result, or nothing ----------------------
+# A planner's plan review (#109) blocks the handoff unless its one item gave a
+# usable result: a timed-out or erroring reviewer (the coordinator writes
+# <name>.failed), an empty or unpublished output, all end BLOCKED.
+D3=$(bash "$SCRIPT" dispatch_dir 109)
+output() { bash "$SCRIPT" dispatch_output "$D3" plan-review; }
+: > "$D3/plan-review.prompt.md"
+OUT=$(output); rc=$?
+assert_eq "no result yet: no output" "$OUT/$rc" "/1"
+printf 'what: x\n' > "$D3/plan-review.out.md.tmp"
+OUT=$(output); rc=$?
+assert_eq "an unpublished temporary file is no result" "$OUT/$rc" "/1"
+rm "$D3/plan-review.out.md.tmp"; : > "$D3/plan-review.failed"
+OUT=$(output); rc=$?
+assert_eq "a timed-out reviewer (.failed) gives no output" "$OUT/$rc" "/1"
+rm "$D3/plan-review.failed"; : > "$D3/plan-review.out.md"
+OUT=$(output); rc=$?
+assert_eq "an empty output is unusable" "$OUT/$rc" "/1"
+printf 'No changes.\n' > "$D3/plan-review.out.md"
+OUT=$(output); rc=$?
+assert_eq "a clean review (No changes.) is a usable result" "$OUT/$rc" "$D3/plan-review.out.md/0"
+printf 'what: change the root cause\n' > "$D3/plan-review.out.md"
+OUT=$(output); rc=$?
+assert_eq "a published, non-empty output prints its path" "$OUT/$rc" "$D3/plan-review.out.md/0"
+: > "$D3/plan-review.failed"
+OUT=$(output); rc=$?
+assert_eq "a failure marker wins over an output" "$OUT/$rc" "/1"
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
