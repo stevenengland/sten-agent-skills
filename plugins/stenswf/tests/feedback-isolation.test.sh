@@ -31,7 +31,19 @@ before=$(snap)
     && STENSWF_SKILL=suite STENSWF_ISSUE=0 bash "$HERE/hitl-escape-hatch.test.sh" >/dev/null 2>&1 )
 assert_eq "an exported-variable run leaves .stenswf/_feedback untouched" "$(snap)" "$before"
 
-# 3. No local state ships inside the plugin (issue #26: a stray feedback log
+# 3. A run's ambient variables stay out of the suites. A shipper's shell in a
+#    coordinated run exports RUN; route.test.sh replays the shared push block,
+#    which records its effects against "${RUN:--}", and failed with
+#    "git push failed" for a run the sandbox repo lacks.
+probe=$(mktemp -d)
+printf '%s\n' '. "$1/lib/sandbox.sh"' 'env | grep -E "^(RUN|STENSWF_[A-Z_]+)=" | grep -v "^STENSWF_SANDBOXED=" | sort' \
+  > "$probe/probe.test.sh"
+seen=$(unset STENSWF_SANDBOXED; RUN=coordinate-20261216T000000Z STENSWF_TRACE=coordinate-20261216T000000Z \
+  STENSWF_UNATTENDED=1 STENSWF_PR_SCOPE=1 bash "$probe/probe.test.sh" "$HERE" 2>&1)
+rm -rf "$probe"
+assert_eq "a sandboxed suite sees no RUN and no STENSWF_* run variable" "$seen" ""
+
+# 4. No local state ships inside the plugin (issue #26: a stray feedback log
 #    once sat in skills/plan-light/.stenswf/).
 assert_eq "no .stenswf/ directory under plugins/" "$(find "$REPO/plugins" -name .stenswf)" ""
 
