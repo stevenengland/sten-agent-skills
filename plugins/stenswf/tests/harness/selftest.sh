@@ -766,8 +766,19 @@ if [ ! -d "$KIT" ]; then bad "run kit present in the source repo" "$KIT"; else
   rc 2 "render: usage error without a template" bash "$KIT/render.sh"
   for t in attended-worker coordinated-worker; do
     rc 0 "render: $t.md has only documented keys" bash "$KIT/render.sh" "$KIT/$t.md" \
-      IT=/it PRIV=/priv RUN=run-x STEP=01 SKILL=triage-issue ARGS=1 RUN_ID_LINE= EXTRA=
+      IT=/it PRIV=/priv RUN=run-x STEP=01 SKILL=triage-issue ARGS=1 RUN_ID_LINE= EXTRA= EXTRA_SKILLS=
   done
+  cw() { bash "$KIT/render.sh" "$KIT/coordinated-worker.md" IT=/it RUN=run-x STEP=05 SKILL=ship-light ARGS=3 \
+           RUN_ID_LINE= EXTRA= "$@" 2>&1 | grep -E '^(SKILLS TO LOAD|render):'; }
+  has "render: coordinated-worker.md needs EXTRA_SKILLS" "$(cw)" "{{EXTRA_SKILLS}}"
+  eq "render: an empty EXTRA_SKILLS keeps the base skills" "$(cw EXTRA_SKILLS=)" \
+    "SKILLS TO LOAD: /it/plugin/skills/tdd/SKILL.md, /it/plugin/skills/brevity/SKILL.md"
+  eq "render: EXTRA_SKILLS adds ship-light's skills" \
+    "$(cw EXTRA_SKILLS=", /it/plugin/skills/clean-code/SKILL.md, /it/plugin/skills/lint-escape/SKILL.md")" \
+    "SKILLS TO LOAD: /it/plugin/skills/tdd/SKILL.md, /it/plugin/skills/brevity/SKILL.md, /it/plugin/skills/clean-code/SKILL.md, /it/plugin/skills/lint-escape/SKILL.md"
+  has "render: coord-relay.md lets an item read the code snapshot its prompt names" \
+    "$(bash "$KIT/render.sh" "$KIT/coord-relay.md" IT=/it PROMPT=/it/p.md RO=)" \
+    "the dispatch directory your prompt names, plus any code snapshot your prompt names"
   rc 0 "render: relay.md has only documented keys" bash "$KIT/render.sh" "$KIT/relay.md" \
     IT=/it PROMPT=/it/p.prompt.md OUT=/it/p.out.md FAILED=/it/p.failed
   rc 0 "render: coord-relay.md has only documented keys" bash "$KIT/render.sh" "$KIT/coord-relay.md" \
