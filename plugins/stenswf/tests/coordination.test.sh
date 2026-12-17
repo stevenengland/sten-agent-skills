@@ -360,6 +360,11 @@ DADR="$REPO/docs/stenswf/decisions/2026-12-16-coordinate-driver.md"
 assert_file "the driver's decision record exists" "$DADR"
 has "driver decision record" "$(read_file "$DADR")" "## Decision" "derived" "NEXT_STEP" "workflow engine" \
   "## Owner answers" "with no alias" "## Rejected alternatives"
+SADR="$REPO/docs/stenswf/decisions/2026-12-17-slice-scope-driver.md"
+assert_file "the slice-scope driver's decision record exists" "$SADR"
+has "slice-scope decision record" "$(read_file "$SADR")" "## Decision" "## Owner answers" "## Rejected alternatives" \
+  "Stacked branches" "worst kind wins" "\`done\`"
+has "the README links it" "$(between '^## Coordinated runs' "$ROOT/README.md" '^## ')" "2026-12-17-slice-scope-driver.md"
 
 # --- the one-shot lite runner is removed (#114, D17). The pattern is written
 # so that this file does not name the skill either.
@@ -370,8 +375,9 @@ DE=$(flat "$(read_file "$ROOT/references/decision-escalation.md")")
 assert_nomatch "no full skill dispatched in unattended mode" "$DE" "dispatched in unattended mode"
 assert_nomatch "no subagent unattended by its prompt" "$DE" "whose prompt says it is unattended"
 has "GAP-CHECK notes the dropped runner" "$(read_file "$HERE/harness/GAP-CHECK.md")" "removed lite runner (#114)"
-# One slice needs slice scope: the driver defaults to PRD scope and would ship
-# sibling slices before review. The checks pin the command and the settings.
+# One slice, unattended: slice scope, the default, drives that slice alone;
+# STENSWF_PR_SCOPE=slice overrides a git config of prd. The checks pin the
+# command and the settings.
 UNATTENDED_SLICE=("\`/stenswf:coordinate <slice>\`" "STENSWF_UNATTENDED" "STENSWF_PR_SCOPE=slice")
 has "availability names the driver as the unattended entry" \
   "$(between '^## Availability' "$ROOT/references/decision-escalation.md" '^### ')" "${UNATTENDED_SLICE[@]}"
@@ -463,7 +469,7 @@ while IFS= read -r f; do
     p=${link%%#*}; a=${link#"$p"}; a=${a#\#}; t=$(dirname "$f")/$p; [ -n "$p" ] || t=$f
     [ -e "$t" ] && { [ -z "$a" ] || [ -d "$t" ] || anchors "$t" | grep -qxF -- "$a"; } || bad="$bad ${f#"$REPO"/}:$link"
   done < <(grep -oE '\]\([^) :{}]*[.#][^) :{}]*\)' "$f" | sed 's/^](//; s/)$//' | sort -u)
-done < <(find "$ROOT" -name '*.md'; echo "$ADR"; echo "$REPO/docs/stenswf/decisions/2026-12-16-coordinate-driver.md")
+done < <(find "$ROOT" -name '*.md'; echo "$ADR"; echo "$REPO/docs/stenswf/decisions/2026-12-16-coordinate-driver.md"; echo "$SADR")
 assert_eq "every relative link and anchor resolves" "$bad" ""
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"

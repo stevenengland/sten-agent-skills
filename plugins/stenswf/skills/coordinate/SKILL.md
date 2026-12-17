@@ -90,9 +90,10 @@ worker's brief adds `Run ID: <run>`.
 - **`SUBAGENT_REQUEST`** — run every item at its `tier:` on an agent that can
   write its output ([agent type](../../references/coordination.md#subagent_request)),
   then answer; write `<name>.failed` for one that errors or returns nothing.
-- **`NEXT_STEP`** — dispatch that skill next, or stop. Several slices
-  shipping into one PRD PR follow
-  [A PRD's slices](../../references/coordination-route.md#a-prds-slices).
+- **`NEXT_STEP`** — dispatch that skill next, or stop. A PRD's slices follow
+  [A PRD's slices](../../references/coordination-route.md#a-prds-slices):
+  one PR per slice in slice scope, the default; one PR per PRD with
+  `prScope=prd`.
 - **Overdue or dead worker** —
   [overdue and dead workers](../../references/coordination-monitor.md#overdue-and-dead-workers).
 
@@ -115,7 +116,8 @@ Log your own friction per
 With an issue argument, `$ARGUMENTS` names the issue you drive to a merge
 hand-back: a request, a PRD, a bug brief, a slice, or an issue whose PRD's PR
 is open. Without one, skip this section. You stay the coordinator
-above. The actions and what each terminal line routes to:
+above. In slice scope, the default, a PRD takes several invocations: each
+ships what can start and hands back; the owner merges and re-runs you. The actions and what each terminal line routes to:
 [coordination-route.md](../../references/coordination-route.md).
 
 1. Find your run, or start one, record the route's issues and route it

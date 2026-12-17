@@ -187,8 +187,9 @@ environment, not parsed out of the arguments.
 
 - **Direct top-level invocation**, env var unset → available.
 - **`STENSWF_UNATTENDED` set** → unavailable.
-- **`/stenswf:coordinate <slice>`, started with `STENSWF_UNATTENDED=1` and
-  `STENSWF_PR_SCOPE=slice`,** is the unattended entry starting from a slice
+- **`/stenswf:coordinate <slice>`, started with `STENSWF_UNATTENDED=1`** (in
+  slice scope, the default; `STENSWF_PR_SCOPE=slice` overrides a git config
+  of `prd`), is the unattended entry starting from a slice
   ([why](../README.md#coordinated-runs)). Its workers stay coordinated, and
   the driver parks for them ([unattended](coordination-route.md#unattended)).
 
