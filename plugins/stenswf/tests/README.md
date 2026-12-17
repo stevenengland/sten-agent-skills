@@ -29,6 +29,14 @@ Dev-only. Not packaged for end users.
   suppressing this one's, silently) — plus wiring checks that the publishing
   skills call the script, that every commit site records, and that
   `review-loop` does neither; and the publishing and `idLabels` keys.
+- [`capstone-summary.test.sh`](capstone-summary.test.sh) — the capstone
+  review comment `apply` posts on a PRD cleanup PR
+  (`scripts/capstone-summary.sh`): a fixture renders to the expected rows
+  (counts line, one row per finding and coverage gap, `path:line`, the
+  disposition from `apply-state.json`, no proofs, no XML); sixty findings at
+  every field's maximum stay under the comment cap in `pr-body.sh`; an
+  oversize comment is refused before any `gh` call; and `apply/prd.md` posts
+  through the script, not the raw XML.
 - [`config.test.sh`](config.test.sh) — the policy reader: precedence, defaults, refusals.
 - [`ci-mode.test.sh`](ci-mode.test.sh) — `final_checks` outcomes and `ciMode` wiring.
 - [`run-record.test.sh`](run-record.test.sh) — run record: IDs, resume, answer once, default-deny replay of external actions, and finding a skill's open run by issue (`run_find`).
@@ -224,6 +232,7 @@ bash plugins/stenswf/tests/review-proof.test.sh
 bash plugins/stenswf/tests/code-drift.test.sh
 bash plugins/stenswf/tests/hitl-escape-hatch.test.sh
 bash plugins/stenswf/tests/publish-decisions.test.sh
+bash plugins/stenswf/tests/capstone-summary.test.sh
 bash plugins/stenswf/tests/config.test.sh
 bash plugins/stenswf/tests/ci-mode.test.sh
 bash plugins/stenswf/tests/run-record.test.sh

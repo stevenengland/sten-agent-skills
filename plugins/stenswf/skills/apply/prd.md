@@ -243,11 +243,20 @@ With these substitutions:
   PR_BODY_FILE=".stenswf/$ARGUMENTS/pr-description.md"
   bash ../../scripts/publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
   ```
-- **After PR opened, mirror `<prd-review>` XML onto the PR:**
+- **After PR opened, post the capstone summary on the PR:**
 
   ```bash
-  gh pr comment <pr-num> --body-file .stenswf/$ARGUMENTS/review/prd-review.xml
+  bash ../../scripts/capstone-summary.sh post "$ARGUMENTS" <pr-num>
   ```
+
+  The comment is for people on the PR; no step reads it back. It holds a
+  counts line, one row per finding and coverage gap (ID, severity, title,
+  `path:line`, disposition from `apply-state.json`) and a pointer to the
+  local `prd-review.xml`, which stays the source of truth. Proofs stay
+  local. Each field has a fixed budget, and the script checks the whole
+  comment against the comment cap in `pr-body.sh` before it calls `gh`.
+  Over the cap it posts nothing and the run goes on: name the refusal in
+  the closing message. A review that large needs a human look anyway.
 
 - **On merge:** archive the PRD tree, same as `ship` Phase 5. Post
   wrap-up comment listing themed commits and findings addressed. No

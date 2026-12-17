@@ -13,7 +13,7 @@
 #                      [--closing <line>] [--evidence <file>]
 #   pr-body.sh file <body> <region>                  # merged body on stdout
 #   pr-body.sh pr <pr> <region> <description-path>   # refresh a PR in place
-#   pr-body.sh check <region|evidence> <file>        # exit 1 when over its cap
+#   pr-body.sh check <region|evidence|comment> <file> # exit 1 when over its cap
 #
 # compose  header, closing line, region block and evidence, one blank line
 #          apart; absent parts are omitted. The evidence is appended byte for
@@ -29,7 +29,9 @@
 #          Nothing is written when the merge fails.
 #
 # check    exit 0 when the file is within its section's cap, 1 when it is
-#          over (or unreadable), 2 for an unknown section.
+#          over (or unreadable), 2 for an unknown section. `comment` is the
+#          capstone review comment (scripts/capstone-summary.sh), which this
+#          script never writes: its cap sits here so every cap is in one place.
 #
 # Every mode refuses a region that contains a marker line, and writes nothing.
 # Every mode refuses a region or evidence over its cap the same way, before
@@ -44,9 +46,10 @@ MARK_START='<!-- stenswf:visual-pr:start -->'
 MARK_END='<!-- stenswf:visual-pr:end -->'
 REGION_CAP=5000
 EVIDENCE_CAP=2500
+COMMENT_CAP=20000
 
 usage() {
-  echo "usage: pr-body.sh compose --out <path> --region <file> [--header <file>] [--closing <line>] [--evidence <file>] | file <body> <region> | pr <pr> <region> <description-path> | check <region|evidence> <file>" >&2
+  echo "usage: pr-body.sh compose --out <path> --region <file> [--header <file>] [--closing <line>] [--evidence <file>] | file <body> <region> | pr <pr> <region> <description-path> | check <region|evidence|comment> <file>" >&2
   exit 2
 }
 
@@ -80,6 +83,7 @@ within_cap() {
   case "$1" in
     region)   _cap=$REGION_CAP ;;
     evidence) _cap=$EVIDENCE_CAP ;;
+    comment)  _cap=$COMMENT_CAP ;;
     *) usage ;;
   esac
   readable "$2"

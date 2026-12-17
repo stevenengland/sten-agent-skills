@@ -137,7 +137,7 @@ idea already fits one PRD interview.
 /stenswf:review <target>       → plan-only review; slice-mode writes
                                  `.stenswf/<issue>/review/slice.md`;
                                  PRD-mode writes `prd-review.xml` (and
-                                 `apply` later mirrors it onto the PR)
+                                 `apply` later summarises it on the PR)
 /stenswf:apply <target>        → slice-mode: interactive apply + close;
                                  PRD-mode: themed cleanup PR; both verify a
                                  finding before fixing it, and a rollback
@@ -479,6 +479,7 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   ├── inherit-decisions.sh
 │       │   ├── extractors.sh
 │       │   ├── pr-threads.sh
+│       │   ├── capstone-summary.sh
 │       │   ├── route.sh
 │       │   ├── deliberation.sh
 │       │   ├── ensure-stenswf-dir.sh
@@ -641,8 +642,8 @@ Claude Code discovers and loads it automatically. Reload if already running:
 5. **When all slices are shipped (or closed as abandoned):**
    1. `/stenswf:review <PRD-N>` → PRD-mode 5-axis capstone review,
       written to `.stenswf/<PRD-N>/review/prd-review.xml`.
-   2. `/stenswf:apply <PRD-N>` → PRD-mode themed cleanup PR; mirrors the
-      `<prd-review>` XML onto the PR as a comment for team visibility;
+   2. `/stenswf:apply <PRD-N>` → PRD-mode themed cleanup PR; posts a
+      short `<prd-review>` summary on the PR as a comment for team visibility;
       archives local tree on merge.
 
 ### Local plumbing overview
