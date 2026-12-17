@@ -166,6 +166,17 @@ git -C "$R" -c user.name=t -c user.email=t@t commit -q -m "revert it"
 OUT=$(accept "$DELIVERED" "$BASE")
 assert_match "a non-test change reverted later still rejects the report" "$OUT" "FAIL — parser.ts changed since dispatch but is no recovery test"
 git -C "$R" reset -q --hard "$OWN"
+# A merge commit that adds a non-test file on its own still counts.
+git -C "$R" checkout -q -b side "$OWN"
+git -C "$R" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "side"
+git -C "$R" checkout -q master
+git -C "$R" -c user.name=t -c user.email=t@t merge -q --no-ff --no-commit side >/dev/null 2>&1
+echo "code" > "$R/parser.ts"
+git -C "$R" add parser.ts
+git -C "$R" -c user.name=t -c user.email=t@t commit -q -m "merge side"
+OUT=$(accept "$DELIVERED" "$BASE")
+assert_match "a non-test change inside a merge commit rejects the report" "$OUT" "FAIL — parser.ts changed since dispatch but is no recovery test"
+git -C "$R" reset -q --hard "$OWN"
 git -C "$R" checkout -q elsewhere
 OUT=$(accept "$DELIVERED" "$BASE")
 assert_match "an ancestor SHA is rejected once HEAD left the base" "$OUT" "FAIL"
