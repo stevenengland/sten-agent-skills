@@ -9,7 +9,8 @@ unset GIT_DIR GIT_WORK_TREE
 IT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$IT/lib.sh"
 SRC=$(cat "$IT/.src")
-BASE=$(cat "$IT/.base-sha")
+BASE=$(cat "$IT/.base-sha")              # origin master: the source commit without run evidence
+SRC_SHA=$(cat "$IT/.src-sha")            # the source commit setup.sh was given
 T="$IT/.selftest"
 rm -rf "$T"; mkdir -p "$T/state"
 cp "$IT/gh-seed/state.json" "$T/state/state.json"
@@ -618,24 +619,37 @@ eq "no stenswf.* key globally" "$(git config --global --get-regexp '^stenswf\.' 
 eq "no stenswf.* key system-wide" "$(git config --system --get-regexp '^stenswf\.' 2>/dev/null || true)" ""
 eq "live repo/: no stenswf.* key from outside the clone" \
   "$(git -C "$IT/repo" config --show-scope --get-regexp '^stenswf\.' | grep -v '^local' || true)" ""
-eq "live master and plugin at the base" "$(git -C "$IT/origin.git" rev-parse master | cut -c1-12)/$(cut -c1-12 "$IT/plugin/.frozen-sha")" "$(cut -c1-12 <<<"$BASE")/$(cut -c1-12 <<<"$BASE")"
+eq "live master at the base, plugin at its source commit" "$(git -C "$IT/origin.git" rev-parse master | cut -c1-12)/$(cut -c1-12 "$IT/plugin/.frozen-sha")" "$(cut -c1-12 <<<"$BASE")/$(cut -c1-12 <<<"$SRC_SHA")"
+
+echo "== no earlier run's evidence in the repo under test"
+SC=plugins/stenswf/tests/scenarios
+eq "origin.git master holds no owner-intent.md" \
+  "$(git --git-dir="$IT/origin.git" ls-tree -r --name-only master | grep -E '(^|/)owner-intent\.md$')" ""
+eq "origin.git master holds no $SC/*/ directory" "$(git --git-dir="$IT/origin.git" ls-tree -d --name-only master "$SC/")" ""
+eq "repo/ holds no owner-intent.md" "$(find "$IT/repo" -path "$IT/repo/.git" -prune -o -name owner-intent.md -print)" ""
+eq "repo/ holds no $SC/*/ directory" "$(find "$IT/repo/$SC" -mindepth 1 -maxdepth 1 -type d 2>/dev/null)" ""
+eq "the scenario .md files stay" "$(git --git-dir="$IT/origin.git" ls-tree --name-only master "$SC/" | grep -c '\.md$')" \
+  "$(git -C "$SRC" ls-tree --name-only "$(cat "$IT/plugin/.frozen-sha")" "$SC/" | grep -c '\.md$')"
 
 echo "== setup.sh, capture.sh and reset.sh (nested harness)"
 H="$T/h"
 mkdir -p "$H"; touch "$H/x"
-rc 1 "setup.sh refuses a non-empty dir" bash "$IT/setup.sh" "$H" "$BASE"
+rc 1 "setup.sh refuses a non-empty dir" bash "$IT/setup.sh" "$H" "$SRC_SHA"
 rm -f "$H/x"
-out=$(PATH="$OLDGIT:$PATH" STENSWF_IT_SRC="$SRC" bash "$IT/setup.sh" "$H" "$BASE" 2>&1); r=$?
+out=$(PATH="$OLDGIT:$PATH" STENSWF_IT_SRC="$SRC" bash "$IT/setup.sh" "$H" "$SRC_SHA" 2>&1); r=$?
 eq "setup.sh refuses a Git without merge-tree --write-tree" "$r" 1
 has "and names the minimum Git" "$out" "needs Git 2.38 or later"
 eq "and builds nothing" "$(ls -A "$H")" ""
 gh_before=$(env PATH="$ORIG_PATH" bash -c 'type -ap gh')
-rc 0 "setup.sh into a fresh dir" env STENSWF_IT_SRC="$SRC" bash "$IT/setup.sh" "$H" "$BASE"
+rc 0 "setup.sh into a fresh dir" env STENSWF_IT_SRC="$SRC" bash "$IT/setup.sh" "$H" "$SRC_SHA"
 eq "setup installs no gh outside the harness" "$(env PATH="$ORIG_PATH" bash -c 'type -ap gh')" "$gh_before"
 eq "nested: env.sh routes gh to the nested fake" "$(env PATH="$ORIG_PATH" bash -c ". '$H/env.sh' && command -v gh")" "$H/bin/gh"
 rc 0 "nested: preflight passes with its env" env PATH="$ORIG_PATH" bash -c ". '$H/env.sh' && '$H/preflight.sh'"
 rc 1 "nested: this harness's env does not pass the nested preflight" "$H/preflight.sh"
-eq "nested: master, frozen sha" "$(git -C "$H/repo" rev-parse master)/$(cat "$H/plugin/.frozen-sha")" "$BASE/$BASE"
+eq "nested: master, frozen sha (the stripped commit is the same for the same source)" \
+  "$(git -C "$H/repo" rev-parse master)/$(cat "$H/plugin/.frozen-sha")" "$BASE/$SRC_SHA"
+eq "nested: refresh to the same source commit changes nothing" \
+  "$(STENSWF_IT_SRC="$SRC" bash "$H/refresh.sh" "$SRC_SHA" >/dev/null 2>&1; cat "$H/.base-sha" "$H/.src-sha" | tr '\n' /)" "$BASE/$SRC_SHA/"
 eq "nested: plugin is the plugin tree" "$(ls "$H/plugin" | tr '\n' ' ')" "README.md plugin.json references scripts skills tests "
 (
   unset GH_FAKE_STATE GH_FAKE_ORIGIN GH_FAKE_LOG GH_FAKE_CLONE
