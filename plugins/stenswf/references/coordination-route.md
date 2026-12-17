@@ -150,3 +150,24 @@ C=$(bash ../../scripts/run-record.sh checkpoint_open "$RUN" "Re-route #<N> to pl
 bash ../../scripts/run-record.sh checkpoint_answer "$C" "plan and ship" "Coordinator: <why a full re-plan fits>"
 bash ../../scripts/run-record.sh checkpoint_applied "$C"
 ```
+
+## Friction report
+
+Only the `HANDBACK merge` and `HANDBACK capped` summaries end with this
+report; after any other hand-back the entries wait in the log, under the
+trace.
+
+```bash
+if E=$(bash ../../scripts/log-issue.sh --trace "$RUN"); then OK=true; else OK=false; fi
+printf '%s\n' "$E" | jq -Rrn --argjson ok "$OK" '[inputs | fromjson? | objects] |
+  (if $ok then empty else "INCOMPLETE: a day log could not be read; this report is partial." end),
+  (if length == 0 then (if $ok then "No friction logged." else empty end) else
+    (group_by(.category)[] | "\(.[0].category): \(length)"),
+    (group_by([.category, .skill, .issue, .summary])[]
+      | .[0] as $e | ([.[].evidence // "" | select(. != "")][0] // "") as $ev
+      | "- \($e.category) — \($e.skill)\(if $e.issue then " #\($e.issue)" else "" end): \($e.summary)"
+        + (if $ev != "" then " (\($ev))" else "" end)
+        + (if length > 1 then " ×\(length)" else "" end))
+  end)'
+echo "Log: .stenswf/_feedback/ (log-issue.sh --trace $RUN)"
+```

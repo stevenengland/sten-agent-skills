@@ -5,15 +5,22 @@
 # Usage:
 #   log-issue.sh <category> <summary> [evidence]
 #   log-issue.sh --ping <since>
+#   log-issue.sh --trace <id>
 #
 # --ping prints the boundary ping of references/feedback-session.md: the
 # entries of this skill and issue logged at or after <since> (UTC,
 # %Y-%m-%dT%H:%M:%SZ), in any day log; nothing when there are none.
 #
+# --trace prints the entries logged under that trace, as they are, from every
+# day log in order: one coordinated run's friction, issue number or not. It
+# exits 1, after printing what it could read, when a day log cannot be read.
+#
 # Env (optional, set by the caller):
 #   STENSWF_SKILL        — current skill name (e.g. ship-light). Default: "unknown".
 #   STENSWF_PHASE        — current phase (e.g. preflight). Default: "".
 #   STENSWF_ISSUE        — current issue number. Default: "".
+#   STENSWF_TRACE        — the run-wide trace (a driver's `Trace:`). Recorded as
+#                          `trace` when set; no field otherwise.
 #
 # Fixed categories: contract_violation | ambiguous_instruction |
 #                   missing_artifact  | tool_failure | user_override |
@@ -21,7 +28,8 @@
 
 set -eu
 
-. "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" && cd "$STENSWF_TOP" || exit 1
+HOME_DIR=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+. "$HOME_DIR/repo-root.sh" && cd "$STENSWF_TOP" || exit 1
 DIR=".stenswf/_feedback"
 
 # Entries of this session: same skill and issue, logged since <since>. The
@@ -35,6 +43,29 @@ ping() {
   [ "${n:-0}" -eq 0 ] ||
     echo "stenswf: $n workflow issues reported this session — see $DIR/"
 }
+
+# One trace's lines, day log by day log. No log folder yet is an empty run;
+# one that cannot be read is a failure, never an empty run.
+trace() {
+  local f lines rc=0
+  [ -e "$DIR" ] || [ -L "$DIR" ] || return 0
+  [ -d "$DIR" ] && [ -r "$DIR" ] && [ -x "$DIR" ] \
+    || { echo "log-issue: cannot read $DIR" >&2; return 1; }
+  shopt -s nullglob
+  for f in "$DIR"/*.jsonl; do
+    lines=$(cat -- "$f" 2>/dev/null) || { echo "log-issue: cannot read $f" >&2; rc=1; continue; }
+    printf '%s\n' "$lines" \
+      | jq -Rr --arg t "$1" '. as $l | fromjson? | select(type == "object" and .trace == $t) | $l' \
+      || rc=1
+  done
+  return "$rc"
+}
+
+if [ "${1:-}" = "--trace" ]; then
+  [ -n "${2:-}" ] || { echo "usage: log-issue.sh --trace <id>" >&2; exit 2; }
+  trace "$2"
+  exit
+fi
 
 if [ "${1:-}" = "--ping" ]; then
   [ -n "${2:-}" ] || { echo "usage: log-issue.sh --ping <since>" >&2; exit 2; }
@@ -64,41 +95,15 @@ TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 mkdir -p "$DIR"
 LOG="$DIR/$DATE_UTC.jsonl"
 
-# Portable JSON field escaper (\ -> \\, " -> \", drop control chars).
-# Multi-line input is joined with a literal \n separator BETWEEN lines
-# (no trailing \n on the last line).
-esc() {
-  printf '%s' "$1" | awk '
-    BEGIN { ORS="" }
-    {
-      s = $0
-      gsub(/\\/, "\\\\", s)
-      gsub(/"/, "\\\"", s)
-      gsub(/\t/, "\\t", s)
-      gsub(/\r/, "", s)
-      if (NR > 1) printf "\\n"
-      print s
-    }
-  '
-}
-
-SKILL_ESC=$(esc "${STENSWF_SKILL:-unknown}")
-PHASE_ESC=$(esc "${STENSWF_PHASE:-}")
-SUM_ESC=$(esc "$SUMMARY")
-EV_ESC=$(esc "$EVIDENCE")
-ISSUE="${STENSWF_ISSUE:-}"
-
-# Emit one JSON line.
-{
-  printf '{"ts":"%s",' "$TS"
-  printf '"skill":"%s",' "$SKILL_ESC"
-  printf '"phase":"%s",' "$PHASE_ESC"
-  if [ -n "$ISSUE" ]; then
-    printf '"issue":%s,' "$ISSUE"
-  else
-    printf '"issue":null,'
-  fi
-  printf '"category":"%s",' "$CATEGORY"
-  printf '"summary":"%s",' "$SUM_ESC"
-  printf '"evidence":"%s"}\n' "$EV_ESC"
-} >> "$LOG"
+# The whole record first, then one append under the day log's lock, so
+# parallel workers never split or interleave a line. jq escapes every field.
+REC=$(jq -cn --arg ts "$TS" --arg skill "${STENSWF_SKILL:-unknown}" --arg phase "${STENSWF_PHASE:-}" \
+  --arg issue "${STENSWF_ISSUE:-}" --arg category "$CATEGORY" --arg summary "$SUMMARY" \
+  --arg evidence "$EVIDENCE" --arg trace "${STENSWF_TRACE:-}" '
+  {ts: $ts, skill: $skill, phase: $phase,
+   issue: (if $issue == "" then null else ($issue | tonumber? // $issue) end),
+   category: $category, summary: $summary, evidence: $evidence}
+  + (if $trace == "" then {} else {trace: $trace} end)') || exit 1
+append() { printf '%s\n' "$REC" >> "$LOG"; }
+. "$HOME_DIR/run-record.sh"
+_rr_locked "$LOG" append || { echo "log-issue: cannot append to $LOG" >&2; exit 1; }

@@ -17,6 +17,7 @@ date -u +%FT%TZ   # keep the printed value as FB_SINCE
 ```bash
 export STENSWF_SKILL=<skill-name>
 export STENSWF_ISSUE=$ARGUMENTS
+export STENSWF_TRACE=<the brief's Trace: value>   # only when the brief has one
 bash ../../scripts/log-issue.sh <category> "<summary>" [evidence]
 ```
 

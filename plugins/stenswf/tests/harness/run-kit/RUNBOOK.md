@@ -89,7 +89,7 @@ keep their own `gh`.
 ```bash
 bash "$KIT/render.sh" "$KIT/attended-worker.md" IT=$IT RUN=run-a STEP=04 SKILL=plan ARGS=4 > "$PRIV/run-a/04-plan.md"
 bash "$KIT/render.sh" "$KIT/coordinated-worker.md" IT=$IT RUN=run-b STEP=05 SKILL=ship ARGS=3 \
-  RUN_ID_LINE= EXTRA="Model policy: <owner entries>" > "$PRIV/run-b/05-ship.md"
+  RUN_ID_LINE= EXTRA_SKILLS= EXTRA="Model policy: <owner entries>" > "$PRIV/run-b/05-ship.md"
 bash "$KIT/render.sh" "$KIT/relay.md" IT=$IT PROMPT=<x.prompt.md> OUT=<x.out.md> FAILED=<x.failed>
 bash "$KIT/render.sh" "$KIT/coord-relay.md" IT=$IT PROMPT=<item prompt> RO="<read-only line or empty>"
 ```
@@ -97,7 +97,15 @@ bash "$KIT/render.sh" "$KIT/coord-relay.md" IT=$IT PROMPT=<item prompt> RO="<rea
 A replacement worker gets `RUN_ID_LINE="Run ID: <run>"`. For a
 `read_only` request item, `RO="This item is read-only: write nothing except
 the output your prompt says to publish."` `render.sh` fails when a
-placeholder is left without a value.
+placeholder is left without a value; an empty value is allowed.
+
+`EXTRA_SKILLS` adds to the coordinated worker's `SKILLS TO LOAD` line
+(`tdd`, `brevity`) the skills its workflow SKILL.md loads, as the
+[coordinate](../../../skills/coordinate/SKILL.md) skill's Brief says. Write
+it with a leading comma, in the same path form. For ship-light pass
+`EXTRA_SKILLS=", $IT/plugin/skills/clean-code/SKILL.md, $IT/plugin/skills/lint-escape/SKILL.md"`;
+for a skill that loads nothing beyond those two, pass `EXTRA_SKILLS=`
+(empty).
 
 ## Attended run (A)
 

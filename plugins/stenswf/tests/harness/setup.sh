@@ -7,7 +7,11 @@
 # <sha> (default HEAD) is a commit of the source repo: $STENSWF_IT_SRC, else
 # the repo this script was recorded from (.src next to an installed copy),
 # else the git top level that contains this script. The repo under test
-# (origin.git master, repo/) and the frozen plugin copy both come from <sha>.
+# (origin.git master, repo/) and the frozen plugin copy both come from <sha>;
+# master is one harness commit on top of <sha> that drops the directories
+# under plugins/stenswf/tests/scenarios/, earlier runs' evidence (see
+# it_strip_evidence in lib.sh), and plugin/ is taken from it. .base-sha
+# records that commit; .src-sha and plugin/.frozen-sha record <sha>.
 set -euo pipefail
 unset GIT_DIR GIT_WORK_TREE
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -39,12 +43,15 @@ for f in lib.sh setup.sh refresh.sh reset.sh selftest.sh preflight.sh uninstall-
 done
 chmod +x "$IT"/*.sh "$IT/bin/gh" "$IT/seed/build-seed.sh"
 printf '%s\n' "$SRC" > "$IT/.src"
-printf '%s\n' "$sha" > "$IT/.base-sha"
+printf '%s\n' "$sha" > "$IT/.src-sha"
 
-# The bare "remote": master = <sha>. Its own identity, unsigned, for merge.sh.
+# The bare "remote": master = <sha> without earlier runs' evidence. Its own
+# identity, unsigned, for merge.sh.
 git init -q --bare -b master "$IT/origin.git"
 git -C "$IT/origin.git" fetch -q --update-shallow "$SRC" "$sha"
-git -C "$IT/origin.git" update-ref refs/heads/master "$sha"
+base=$(it_strip_evidence "$IT/origin.git" "$sha")
+git -C "$IT/origin.git" update-ref refs/heads/master "$base"
+printf '%s\n' "$base" > "$IT/.base-sha"
 git -C "$IT/origin.git" config user.name "$IT_NAME"
 git -C "$IT/origin.git" config user.email "$IT_EMAIL"
 git -C "$IT/origin.git" config commit.gpgsign false
@@ -56,9 +63,10 @@ it_post_receive "$IT/origin.git" "$IT/bin/gh"
 git clone -q --no-local "$IT/origin.git" "$IT/repo"
 it_configure_clone "$IT/repo" "$IT/origin.git"
 
-# The frozen plugin copy the workers read their skills from.
+# The frozen plugin copy the workers read their skills from: plugins/stenswf
+# at <sha>, taken from master so it holds no earlier run's evidence either.
 mkdir -p "$IT/plugin"
-git -C "$SRC" archive "$sha" plugins/stenswf | tar -x -C "$IT/plugin" --strip-components=2
+git -C "$IT/origin.git" archive "$base" plugins/stenswf | tar -x -C "$IT/plugin" --strip-components=2
 printf '%s\n' "$sha" > "$IT/plugin/.frozen-sha"
 
 # Seeded fake GitHub, empty log.
@@ -68,7 +76,7 @@ cp "$IT/gh-seed/state.json" "$IT/gh-state/state.json"
 : > "$IT/results/gh.log"
 
 it_write_env "$IT"
-echo "stenswf-it harness at $IT (sha $sha); route gh with: . $IT/env.sh && $IT/preflight.sh"
+echo "stenswf-it harness at $IT (sha $sha, master $base); route gh with: . $IT/env.sh && $IT/preflight.sh"
 if [ -f "$IT_SHIM" ] && grep -q "$IT_SHIM_MARKER" "$IT_SHIM"; then
   echo "note: an older harness's global gh shim is still at $IT_SHIM; remove it with $IT/uninstall-shim.sh" >&2
 fi

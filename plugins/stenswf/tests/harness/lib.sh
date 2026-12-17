@@ -43,6 +43,40 @@ EOF
   chmod +x "$1/hooks/post-receive"
 }
 
+# Earlier runs' evidence (an owner-intent sheet, acceptance reports, audits,
+# journals) lives in the subdirectories of this path. The repo under test
+# must not hold it: workers read it and cite it as precedent.
+IT_EVIDENCE=plugins/stenswf/tests/scenarios
+
+# it_strip_evidence <bare-repo> <sha> [<parent>...]: print a commit whose tree
+# is <sha>'s without the directories under $IT_EVIDENCE/ (its top-level files
+# stay), or <sha> itself when it has none and no parent is given. Parents:
+# the given ones, then <sha>. Test identity, dated as <sha>, so the same input gives the same commit.
+it_strip_evidence() {
+  local g=$1 sha=$2 dirs tmp tree when msg p rc=0; shift 2
+  dirs=$(git --git-dir="$g" ls-tree -d --name-only "$sha" "$IT_EVIDENCE/") || return 1
+  [ -n "$dirs" ] || [ $# -gt 0 ] || { printf '%s\n' "$sha"; return 0; }
+  tmp=$(mktemp -d) || return 1
+  mkdir "$tmp/wt"
+  # update-index needs a work tree; the empty one is never written.
+  { GIT_INDEX_FILE="$tmp/index" git --git-dir="$g" read-tree "$sha" \
+    && printf '%s\n' "$dirs" | while IFS= read -r p; do
+         [ -z "$p" ] || GIT_INDEX_FILE="$tmp/index" git --git-dir="$g" --work-tree="$tmp/wt" ls-files -z -- "$p/"
+       done | GIT_INDEX_FILE="$tmp/index" git --git-dir="$g" --work-tree="$tmp/wt" update-index -z --force-remove --stdin \
+    && tree=$(GIT_INDEX_FILE="$tmp/index" git --git-dir="$g" write-tree); } || rc=1
+  rm -rf "$tmp"
+  [ "$rc" = 0 ] || return 1
+  when=$(git --git-dir="$g" log -1 --format=%cI "$sha") || return 1
+  msg=${dirs//$'\n'/, }
+  set -- "$@" "$sha"
+  for p in "$@"; do set -- "$@" -p "$p"; shift; done
+  GIT_AUTHOR_NAME=$IT_NAME GIT_AUTHOR_EMAIL=$IT_EMAIL GIT_AUTHOR_DATE=$when \
+  GIT_COMMITTER_NAME=$IT_NAME GIT_COMMITTER_EMAIL=$IT_EMAIL GIT_COMMITTER_DATE=$when \
+    git --git-dir="$g" commit-tree --no-gpg-sign "$tree" "$@" \
+      -m "stenswf-it: drop earlier runs' evidence from the repo under test" \
+      -m "Removed: ${msg:-nothing}"
+}
+
 # it_write_env <harness-dir>: write <harness-dir>/env.sh, the harness-local
 # routing every worker and relay command sources first. It puts the fake gh
 # first on PATH and fails (status 1) unless gh then resolves to it. Nothing

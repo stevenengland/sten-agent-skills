@@ -15,9 +15,14 @@ slice plan or plan-light → ship or ship-light → review-loop ↔ apply-loop �
 merge — and records what happened.
 
 - **Frozen plugin.** The skills run from a copy of `plugins/stenswf` at one
-  SHA, so the result describes that commit.
+  SHA, so the result describes that commit. The copy leaves out earlier
+  runs' evidence, as the repo under test does (below).
 - **Throwaway world.** The repo is a disposable clone pushed to a local bare
-  remote, and `gh` is a fake GitHub. Workers and relays get a harness-local
+  remote, and `gh` is a fake GitHub. Setup drops earlier runs' evidence
+  from that repo and from the frozen plugin copy (every directory under `tests/scenarios/`, such as
+  `full-prd-runs/` with a past owner-intent sheet and acceptance reports),
+  so workers cannot take a past run's answers as precedent; see the
+  README's [Setup](README.md#setup). Workers and relays get a harness-local
   `PATH` that puts the fake `gh` first, and a preflight aborts a dispatch if
   `gh` would resolve anywhere else (exact commands in the README and
   runbook). Nothing reaches the real repo or real GitHub; merges are done

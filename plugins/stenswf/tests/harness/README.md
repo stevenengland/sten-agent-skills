@@ -20,6 +20,18 @@ scripts into `<dir>`, so from then on use them there (`$IT` below); the copy
 of `setup.sh` remembers the source repo. Setup installs nothing outside
 `<dir>`.
 
+The repo under test holds no earlier run's evidence. Every directory under
+`plugins/stenswf/tests/scenarios/` (such as `full-prd-runs/`, with a past
+run's owner-intent sheet, acceptance reports, audits and journals) is a
+run's evidence; workers that found it read it and cited it as precedent.
+So `origin.git` `master` is one harness commit on top of `<sha>` that drops
+those directories and keeps the scenario `.md` files beside them. The same
+`<sha>` always gives the same commit. The frozen copy in `plugin/` is
+`plugins/stenswf` from that commit, so it lacks the same directories;
+`plugin/.frozen-sha` still records `<sha>`. The history under `master`
+still reaches `<sha>`, so the evidence is gone from the tree, not from
+`git log`.
+
 It needs Git 2.38 or later: `merge.sh` merges a PR that is not a
 fast-forward with `git merge-tree --write-tree --name-only`, which older Git
 lacks. `setup.sh` and `preflight.sh` probe for it and refuse an older Git
@@ -29,9 +41,9 @@ with a message naming the minimum, so a long run never starts on one.
 
 | Path | What |
 |---|---|
-| `origin.git` | bare remote; `master` = `<sha>`. Its `post-receive` hook keeps fake PR heads and `refs/pull/<n>/head` current after each push |
+| `origin.git` | bare remote; `master` = `<sha>` without earlier runs' evidence (see [Setup](#setup)). Its `post-receive` hook keeps fake PR heads and `refs/pull/<n>/head` current after each push |
 | `repo/` | the clone the skills run in. Local config pins the test identity and turns commit and tag signing off; `origin` is `origin.git` for fetch and push; `.stenswf/` is excluded in `.git/info/exclude`, as `bootstrap` does |
-| `plugin/` | frozen copy of `plugins/stenswf` at `<sha>` (`git archive`); `plugin/.frozen-sha` records it. Workers read their skills here |
+| `plugin/` | frozen copy of `plugins/stenswf` at `<sha>` (`git archive`), without earlier runs' evidence (see [Setup](#setup)); `plugin/.frozen-sha` records `<sha>`. Workers read their skills here |
 | `env.sh` | the harness-local routing: source it to put `bin/` first on PATH (see [Routing](#routing-harness-local-path-checked-before-dispatch)) |
 | `preflight.sh` | fails loudly unless `gh` in the calling environment is `bin/gh` and `git` is 2.38 or later |
 | `bin/gh` | the fake GitHub CLI (bash + jq), repo `test-owner/stenswf-it`, viewer `stenswf-it-bot` |
@@ -39,7 +51,7 @@ with a message naming the minimum, so a long run never starts on one.
 | `gh-seed/state.json` | the seed, built by `seed/build-seed.sh` from `seed/issue-1.title` (one line) and `seed/issue-1.md` |
 | `results/gh.log` | one JSON line per call: `time` (UTC), `cwd`, `argv`, `exit`, `injected` when a fail rule fired, and `outside: true` when the cwd is outside the harness (the host app polling from the source repo, for example). `merge.sh` adds lines whose `argv` starts with `merge.sh`; the push hook adds `__sync` lines |
 | `results/<run>/` | snapshots from `capture.sh` |
-| `.base-sha`, `.src` | the commit `reset.sh` returns to; the source repo |
+| `.base-sha`, `.src-sha`, `.src` | the commit `reset.sh` returns to (`master` as setup built it); the source commit it was built from; the source repo |
 
 ## Seed
 
@@ -163,7 +175,9 @@ $IT/reset.sh --clear-log       # back to the clean seed
   `results/<run>/`. `--fake-only` resets only the fake GitHub; `--reseed`
   rebuilds the seed first.
 - `refresh.sh [<sha>]` fast-forwards `origin.git` and `repo/` to a newer
-  source commit and makes it the reset base. `plugin/` stays frozen.
+  source commit and makes it the reset base. Like setup, it drops earlier
+  runs' evidence: the new `master` merges the old base and `<sha>`, with
+  `<sha>`'s tree minus those directories. `plugin/` stays frozen.
 
 ## Acceptance fixtures
 

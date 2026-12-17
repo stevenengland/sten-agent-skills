@@ -50,8 +50,11 @@ It prints `<phase> <age-min>` when that beat is older than the cap, and
 nothing otherwise. Then the harness's agent status decides:
 
 - **Alive:** when the beat is overdue, report it to the owner with its
-  overdue line and log it as `tool_failure`. Never kill it; keep waiting.
+  overdue line. Never kill it; keep waiting.
 - **Dead:** the steps below, in order.
+
+Log each overdue beat and each replacement per
+[Coordinator friction](feedback-log.md#coordinator-friction).
 
 First record the replacement in the driver's run. It allows `RR_RESTARTS`
 (one) replacement per worker run:

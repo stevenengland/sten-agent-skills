@@ -21,9 +21,14 @@ Excluded per-clone by the `.stenswf/` rule in `.git/info/exclude` (see `bootstra
   "issue": 123,
   "category": "tool_failure",
   "summary": "CI cap reached after 2 cycles on flaky lint",
-  "evidence": "/tmp/ci-fail-123-cycle2.log:42"
+  "evidence": "/tmp/ci-fail-123-cycle2.log:42",
+  "trace": "coordinate-20260424T101500Z"
 }
 ```
+
+`trace` is there only when `STENSWF_TRACE` is set: in a driver run, the
+driver's run ID ([feedback-session.md](feedback-session.md#during-the-session-logging)).
+`log-issue.sh --trace <id>` prints that run's entries.
 
 ## Categories (fixed)
 
@@ -53,10 +58,35 @@ At workflow-skill exit, one line with the count of this session's entries:
 
 ## Who must log
 
-The 8 workflow skills: `prd-from-grill-me`, `prd-to-issues`, `plan`,
-`plan-light`, `ship`, `ship-light`, `review`, `apply`. Craft skills
+Every skill that logs per [feedback-session.md](feedback-session.md):
+`triage-issue`, `prd-from-grill-me`, `prd-to-issues`, `plan`, `plan-light`,
+`ship`, `ship-light`, `review`, `apply`, `review-loop`, `apply-loop`,
+`coordinate`, `deliberate`, `deliberate-peer`, `wayfinder`,
+`improve-codebase-architecture`.
+
+Craft skills
 (`brevity`, `tdd`, `clean-code`, `lint-escape`, `architecture`,
 `bootstrap`) do not log — their friction surfaces in the caller.
+
+## Coordinator friction
+
+`coordinate` logs these events on the worker's issue; as the driver, under
+its run's trace:
+
+```bash
+STENSWF_SKILL=coordinate STENSWF_ISSUE=<issue> STENSWF_TRACE="${RUN:-}" \
+  bash ../../scripts/log-issue.sh <category> "<summary>" "<evidence>"
+```
+
+| Event | Category | Evidence |
+|---|---|---|
+| A worker replaced | `tool_failure` | its heartbeat file |
+| A subagent-request item written as `<name>.failed` | `tool_failure` | that file |
+| A worker over its cap | `tool_failure` | its heartbeat file |
+| A malformed envelope | `contract_violation` | its last line, quoted |
+| A final output without a terminal line or `NEXT_STEP` | `contract_violation` | its last line, quoted |
+| A worker tier below human-tier content | `contract_violation` | the checkpoint ID |
+| The owner overriding a relayed recommendation | `user_override` | the checkpoint ID |
 
 ## What qualifies as "notable"
 
