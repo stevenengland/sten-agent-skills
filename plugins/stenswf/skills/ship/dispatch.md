@@ -308,10 +308,17 @@ It prints one of:
   for AC in $(jq -r '.tasks[] | select(.id=="T<id>") | .acs[] | select(.behavior_change) | .id' "$D/manifest.json"); do
     grep -q "^recovered: $AC " <<<"$REPORT" || { echo "FAIL — no recovery evidence for $AC"; TASK_SHA=; }
   done
+  while IFS= read -r F; do
+    [ -n "$F" ] || continue
+    awk -v f="$F" '$1 == "recovered:" && ($3 == f || index($3, f "::") == 1) { hit = 1 } END { exit !hit }' <<<"$REPORT" \
+      || { echo "FAIL — $F changed since dispatch but is no recovery test"; TASK_SHA=; }
+  done < <(git diff --name-only "$BASE_SHA" HEAD 2>/dev/null)
   ```
 
-  Check that each `recovered:` line names a real test and the reported
-  SHA. A worker that stops before 1c leaves the task pending; the next
+  `<test>` in a `recovered:` line is the test file's path, optionally
+  with `::<name>`. Every file changed since dispatch must be one of
+  them, so only recovery tests move HEAD. Check that each `recovered:`
+  line names a real test and the reported SHA. A worker that stops before 1c leaves the task pending; the next
   one reaches the same result.
 - [ ] Collect the report's `adapted:` lines, joined with `; `, into
   `ADAPTED` (empty when none).

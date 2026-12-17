@@ -139,12 +139,24 @@ OUT=$(accept "$DELIVERED" "$BASE" "")
 assert_match "a report without per-AC recovery evidence is rejected" "$OUT" "FAIL — no recovery evidence for AC1"
 assert_eq "…and sets no task SHA" "${OUT##*$'\n'}" "TASK_SHA="
 # The worker commits a Missed-RED recovery test on top of the base.
-git -C "$R" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "test: recovery test"
+echo "test" > "$R/parser.test.ts"
+git -C "$R" add parser.test.ts
+git -C "$R" -c user.name=t -c user.email=t@t commit -q -m "test: recovery test"
 OWN=$(git -C "$R" rev-parse HEAD)
 OUT=$(accept "$DELIVERED" "$BASE")
 assert_eq "an ancestor SHA is accepted after the worker's own recovery-test commit" "$OUT" "TASK_SHA=$DELIVERED"
+OUT=$(accept "$DELIVERED" "$BASE" "recovered: AC1 parser.test.ts::parses fails at $DELIVERED^, passes at HEAD")
+assert_eq "…also when the recovered line names the test inside the file" "$OUT" "TASK_SHA=$DELIVERED"
 OUT=$(accept "$OWN" "$BASE")
 assert_match "the worker's own commit is not a delivery on the base" "$OUT" "FAIL"
+# Any other change since dispatch rejects the report: only recovery tests may move HEAD.
+echo "code" > "$R/parser.ts"
+git -C "$R" add parser.ts
+git -C "$R" -c user.name=t -c user.email=t@t commit -q -m "feat: redo part of it"
+OUT=$(accept "$DELIVERED" "$BASE")
+assert_match "a change that is no recovery test rejects the report" "$OUT" "FAIL — parser.ts changed since dispatch but is no recovery test"
+assert_eq "…and sets no task SHA" "${OUT##*$'\n'}" "TASK_SHA="
+git -C "$R" reset -q --hard "$OWN"
 git -C "$R" checkout -q elsewhere
 OUT=$(accept "$DELIVERED" "$BASE")
 assert_match "an ancestor SHA is rejected once HEAD left the base" "$OUT" "FAIL"
