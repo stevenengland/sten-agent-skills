@@ -1,6 +1,6 @@
 ---
 name: coordinate
-description: Teach a coordinator session how to brief stenswf workers by SKILL.md path and answer their coordinated envelopes, or drive one issue to a PR ready to merge.
+description: Teach a coordinator session how to brief stenswf workers by SKILL.md path and answer their coordinated envelopes, or drive one issue to a reviewed PR with no merge conflicts.
 ---
 
 You coordinate stenswf workers: you dispatch each skill as a subagent and
@@ -110,8 +110,8 @@ Log your own friction per
 
 ## Driver
 
-With an issue argument, `$ARGUMENTS` names the issue you drive to a PR ready
-to merge: a request, a PRD, a bug brief, a slice, or an issue whose PRD's PR
+With an issue argument, `$ARGUMENTS` names the issue you drive to a merge
+hand-back: a request, a PRD, a bug brief, a slice, or an issue whose PRD's PR
 is open. Without one, skip this section. You stay the coordinator
 above. The actions and what each terminal line routes to:
 [coordination-route.md](../../references/coordination-route.md).
@@ -168,6 +168,9 @@ above. The actions and what each terminal line routes to:
    - the loop outcome: approved or converged, with each `Needs a human` claim
      and each thread left open, from `review-loop`'s final output;
    - CI at that head, with the reason when it was not checked;
+   - mergeability: conflict-free at the reviewed SHA, and no more. Branch
+     protection (required reviews, an up-to-date rule) is the owner's to
+     check;
    - parked items: each pending `parked` anchor in the routed issues'
      `decisions.md`, or none;
    - the `Decided by coordinator` digest: the lines of that section in each

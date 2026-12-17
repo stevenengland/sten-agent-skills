@@ -240,7 +240,7 @@ assert_eq "mergeability not computed yet (UNKNOWN): read again, then the merge h
 assert_eq "the reads again used the UNKNOWN answers up" "$(cat "$WORK/mergeable-unknown")" "0"
 echo 3 > "$WORK/mergeable-unknown"
 assert_eq "mergeability still UNKNOWN after the last read: blocked, never merge" "$(route_next 108 "$CONV")" \
-  "HANDBACK blocked $PR — GitHub has not said whether the PR can merge (mergeable: UNKNOWN); re-run the driver"
+  "HANDBACK blocked $PR — GitHub has not said whether the PR conflicts with its base (mergeable: UNKNOWN); re-run the driver"
 rm "$WORK/mergeable-unknown"; set_pr 'del(.mergeable, .baseRefName, .headRefName)'
 pr 5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb lint:SUCCESS:req
 assert_eq "the head moved past the converged SHA: run the pair again" "$(route_next 108 "$CONV")" \

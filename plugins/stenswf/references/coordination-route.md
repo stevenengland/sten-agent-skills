@@ -151,7 +151,9 @@ GitHub runs no `pull_request` CI on a PR that conflicts with its base and
 cannot merge it, so no checks and green checks prove nothing there.
 
 - A head past `<sha>`: the pair runs again.
-- `MERGEABLE`: `HANDBACK merge <pr-url>`.
+- `MERGEABLE`: `HANDBACK merge <pr-url>`. It says the PR is conflict-free
+  at the reviewed SHA, nothing more. Branch protection (required reviews,
+  a rule that the branch be up to date) is still the owner's to check.
 - `CONFLICTING`: `HANDBACK blocked`, naming the fix: merge `origin/<base>`
   into the PR's branch and push. The pushed head was never reviewed, so the
   re-run starts the pair. A PRD branch only fast-forwards to its own origin

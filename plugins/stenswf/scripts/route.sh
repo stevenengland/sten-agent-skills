@@ -570,8 +570,9 @@ _route_checks() {
   _route_merge "$url" "$sha" "$none"
 }
 
-# HANDBACK merge <pr-url> [— <reason>], once GitHub says the PR can merge at
-# <sha>. A conflicting PR cannot merge and runs no pull_request CI, so it goes
+# HANDBACK merge <pr-url> [— <reason>], once GitHub says the PR is conflict-free
+# at <sha>. That is all it claims: branch protection stays the owner's to
+# check. A conflicting PR cannot merge and runs no pull_request CI, so it goes
 # back blocked, naming the fix. Mergeability GitHub has not computed yet
 # (UNKNOWN) is read again, STENSWF_MERGEABLE_TRIES times (default 3),
 # STENSWF_MERGEABLE_WAIT seconds apart (default 5). A head past <sha> was
@@ -592,7 +593,7 @@ _route_merge() {
     MERGEABLE)   printf 'HANDBACK merge %s%s\n' "$url" "${why:+ — $why}" ;;
     CONFLICTING) printf 'HANDBACK blocked %s — the PR conflicts with %s: merge origin/%s into %s, push, then re-run the driver\n' \
                    "$url" "$base" "$base" "$br" ;;
-    *)           printf 'HANDBACK blocked %s — GitHub has not said whether the PR can merge (mergeable: %s); re-run the driver\n' \
+    *)           printf 'HANDBACK blocked %s — GitHub has not said whether the PR conflicts with its base (mergeable: %s); re-run the driver\n' \
                    "$url" "${state:-none}" ;;
   esac
 }
