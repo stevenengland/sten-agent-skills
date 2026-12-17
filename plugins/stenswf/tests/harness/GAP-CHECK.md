@@ -17,11 +17,14 @@ record no longer names every skill that SHA had.
 
 Added since: the driver (#107). `scripts/route.sh` reads an issue with
 `gh api repos/{owner}/{repo}/issues/<n> -q .body` and `-q .html_url`, a PR with
-`gh pr view <url> --json headRefOid -q .headRefOid` and, through
-`ci_snapshot`, `gh pr checks <url> [--required] --json name,state`;
+`gh pr view <url> --json headRefOid -q .headRefOid`, before a merge
+hand-back `gh pr view <url> --json headRefOid,mergeable,baseRefName,headRefName -q ...`
+and, through `ci_snapshot`, `gh pr checks <url> [--required] --json name,state`;
 `coordinate` waits with
-`gh pr checks <url> --watch`. The fake served each as it was; `selftest.sh`
-runs them (section "route.sh").
+`gh pr checks <url> --watch`. The fake served each as it was, except
+`mergeable`: it was always `MERGEABLE` and now reads the PR's `mergeable` in
+the state (`MERGEABLE`, `CONFLICTING` or `UNKNOWN`), `MERGEABLE` when unset.
+`selftest.sh` runs them (section "route.sh").
 
 ## Gaps found and fixed
 

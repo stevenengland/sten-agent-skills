@@ -736,7 +736,8 @@ demand; tiers:
 rationale: [decision record](../../docs/stenswf/decisions/2026-12-13-coordinated-runs.md).
 
 With an issue argument, `/stenswf:coordinate N` drives N, attended, to a PR
-ready to merge; it never merges. N may be a raw request, a PRD, a bug brief
+ready to merge; it never merges, and a PR GitHub reports as conflicting
+comes back blocked, not ready. N may be a raw request, a PRD, a bug brief
 or a slice at any step: a PRD's slices ship into one PR. After an
 interruption, the same command on any issue of the run resumes it. Started
 with `STENSWF_UNATTENDED`, it parks the owner's questions on their issues

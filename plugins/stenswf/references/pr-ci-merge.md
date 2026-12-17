@@ -178,7 +178,10 @@ with a `BLOCKED:` message before any checkout or push.
 Establish the branch in place of the caller's slice-scope one. `prd_scope`
 prints the target in PRD scope and nothing otherwise; `prd_checkout`
 fast-forwards the branch to origin, reuses a local one or branches from
-`origin/$DEFAULT`:
+`origin/$DEFAULT`. It never takes in `origin/$DEFAULT` later, so a long PRD
+run can end in a PR that conflicts with it. The driver then hands back
+`blocked`, never `merge`
+([merge check](coordination-route.md#merge-check)):
 
 ```bash
 source ../../scripts/pr-threads.sh

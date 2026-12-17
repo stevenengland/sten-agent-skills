@@ -116,7 +116,7 @@ def pr_json($S): . as $p | {number, title, body, state: pr_state, closed: (.stat
   comments: [.comments[] | cmt(pull_url($p.number))],
   reviews: [.reviews[] | {id: "PRR_fake\(.id)", author: {login: .author}, state, body,
     submittedAt: .submitted_at, commit: {oid: .commit_id}}],
-  reviewDecision: decision($S), closingIssuesReferences: closing($S), mergeable: "MERGEABLE",
+  reviewDecision: decision($S), closingIssuesReferences: closing($S), mergeable: (.mergeable // "MERGEABLE"),
   statusCheckRollup: [checks_for($S)[] | {__typename: "CheckRun", name,
     status: (if bucket == "pending" then "IN_PROGRESS" else "COMPLETED" end),
     conclusion: (if bucket == "pending" then "" else .state end), workflowName: (.workflow // "ci")}]};

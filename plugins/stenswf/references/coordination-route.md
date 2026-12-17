@@ -135,7 +135,31 @@ After `LOOP_CONVERGED <pr-url> <sha>`, by
   line for `<sha>`, `ci-green` or `ci-no-checks`; any other, or none, gives
   `HANDBACK blocked`, quoting it. Re-entry has no envelope, so the reason
   says a re-run gives the same hand-back until a new head lands.
-- Otherwise, also with no checks at all: `HANDBACK merge <pr-url>`.
+- Otherwise, the [merge check](#merge-check) decides. With no checks at
+  all, its `HANDBACK merge` says `no checks reported at <sha>`.
+
+## Merge check
+
+Before any `HANDBACK merge`, also with `skip`, the route reads the PR's
+`mergeable` and head once (`gh pr view --json headRefOid,mergeable,...`).
+GitHub runs no `pull_request` CI on a PR that conflicts with its base and
+cannot merge it, so no checks and green checks prove nothing there.
+
+- A head past `<sha>`: the pair runs again.
+- `MERGEABLE`: `HANDBACK merge <pr-url>`.
+- `CONFLICTING`: `HANDBACK blocked`, naming the fix: merge `origin/<base>`
+  into the PR's branch and push. The pushed head was never reviewed, so the
+  re-run starts the pair. A PRD branch only fast-forwards to its own origin
+  ([PRD scope](pr-ci-merge.md#prd-scope)), so a long PRD run can drift into
+  a conflict this way.
+- `UNKNOWN`: GitHub has not computed it yet. Read again, up to
+  `STENSWF_MERGEABLE_TRIES` reads (default 3), `STENSWF_MERGEABLE_WAIT`
+  seconds apart (default 5); still unknown, or unreadable: `HANDBACK blocked`.
+
+The route never merges the base in itself: reconciling two lines of history
+is a merge decision, and it belongs to the owner, as `sync_to_pr_head`
+refuses to rebase
+([apply-loop](../skills/apply-loop/SKILL.md)).
 
 ## Re-route
 
