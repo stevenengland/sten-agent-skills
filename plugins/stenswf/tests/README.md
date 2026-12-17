@@ -20,7 +20,10 @@ Dev-only. Not packaged for end users.
   inherited stubs publishing as dangling `#<PRD>/D<n>` pointers with no
   rationale, a non-idempotent upsert growing a second `## Decisions` block on
   every `apply-loop` pass, and superseded entries leaking into a surface that
-  then contradicts the shipped code. Also covers the commit-trailer tier
+  then contradicts the shipped code. Also covers the compact PR form (one
+  line per own decision, the PRD's as a count, under 5,000 bytes at the
+  schema's maximum lengths), the `pr` mode's scope check (a PR closing
+  several issues is left alone), and the commit-trailer tier
   against a real throwaway git repo — re-emission (a ten-commit slice
   repeating D1 ten times) and under-emission (a sibling issue's `D1`
   suppressing this one's, silently) — plus wiring checks that the publishing
@@ -114,7 +117,8 @@ Dev-only. Not packaged for end users.
 - [`visual-pr.test.sh`](visual-pr.test.sh) —
   `skills/visual-pr/scripts/pr-body.sh` (compose with byte-exact evidence,
   in-place refresh with the saved body published, legacy migration, refusal
-  on malformed markers, idempotence, coexistence with `## Decisions`), that
+  on malformed markers, idempotence, coexistence with `## Decisions`, the
+  region and evidence caps), the PR body budget docs, that
   standalone mode accepts any branch, and all show-me / visual-pr wiring.
 - [`strategic-programming.test.sh`](strategic-programming.test.sh) — presence
   tests for the strategic-over-tactical rule
