@@ -10,7 +10,8 @@
 # (origin.git master, repo/) and the frozen plugin copy both come from <sha>;
 # master is one harness commit on top of <sha> that drops the directories
 # under plugins/stenswf/tests/scenarios/, earlier runs' evidence (see
-# it_strip_evidence in lib.sh). .base-sha records that commit, .src-sha <sha>.
+# it_strip_evidence in lib.sh), and plugin/ is taken from it. .base-sha
+# records that commit; .src-sha and plugin/.frozen-sha record <sha>.
 set -euo pipefail
 unset GIT_DIR GIT_WORK_TREE
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -62,9 +63,10 @@ it_post_receive "$IT/origin.git" "$IT/bin/gh"
 git clone -q --no-local "$IT/origin.git" "$IT/repo"
 it_configure_clone "$IT/repo" "$IT/origin.git"
 
-# The frozen plugin copy the workers read their skills from.
+# The frozen plugin copy the workers read their skills from: plugins/stenswf
+# at <sha>, taken from master so it holds no earlier run's evidence either.
 mkdir -p "$IT/plugin"
-git -C "$SRC" archive "$sha" plugins/stenswf | tar -x -C "$IT/plugin" --strip-components=2
+git -C "$IT/origin.git" archive "$base" plugins/stenswf | tar -x -C "$IT/plugin" --strip-components=2
 printf '%s\n' "$sha" > "$IT/plugin/.frozen-sha"
 
 # Seeded fake GitHub, empty log.

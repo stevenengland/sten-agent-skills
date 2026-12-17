@@ -628,6 +628,10 @@ eq "origin.git master holds no owner-intent.md" \
 eq "origin.git master holds no $SC/*/ directory" "$(git --git-dir="$IT/origin.git" ls-tree -d --name-only master "$SC/")" ""
 eq "repo/ holds no owner-intent.md" "$(find "$IT/repo" -path "$IT/repo/.git" -prune -o -name owner-intent.md -print)" ""
 eq "repo/ holds no $SC/*/ directory" "$(find "$IT/repo/$SC" -mindepth 1 -maxdepth 1 -type d 2>/dev/null)" ""
+eq "plugin/ holds no owner-intent.md" "$(find "$IT/plugin" -name owner-intent.md)" ""
+eq "plugin/ holds no tests/scenarios/*/ directory" "$(find "$IT/plugin/tests/scenarios" -mindepth 1 -maxdepth 1 -type d 2>/dev/null)" ""
+eq "plugin/ keeps the scenario .md files" "$(ls "$IT/plugin/tests/scenarios" | tr '\n' ' ')" \
+  "$(git --git-dir="$IT/origin.git" ls-tree --name-only master "$SC/" | sed 's|.*/||' | tr '\n' ' ')"
 eq "the scenario .md files stay" "$(git --git-dir="$IT/origin.git" ls-tree --name-only master "$SC/" | grep -c '\.md$')" \
   "$(git -C "$SRC" ls-tree --name-only "$(cat "$IT/plugin/.frozen-sha")" "$SC/" | grep -c '\.md$')"
 

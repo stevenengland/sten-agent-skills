@@ -26,8 +26,9 @@ run's owner-intent sheet, acceptance reports, audits and journals) is a
 run's evidence; workers that found it read it and cited it as precedent.
 So `origin.git` `master` is one harness commit on top of `<sha>` that drops
 those directories and keeps the scenario `.md` files beside them. The same
-`<sha>` always gives the same commit. The plugin copy in `plugin/` is
-still the whole `plugins/stenswf` at `<sha>`. The history under `master`
+`<sha>` always gives the same commit. The frozen copy in `plugin/` is
+`plugins/stenswf` from that commit, so it lacks the same directories;
+`plugin/.frozen-sha` still records `<sha>`. The history under `master`
 still reaches `<sha>`, so the evidence is gone from the tree, not from
 `git log`.
 
@@ -42,7 +43,7 @@ with a message naming the minimum, so a long run never starts on one.
 |---|---|
 | `origin.git` | bare remote; `master` = `<sha>` without earlier runs' evidence (see [Setup](#setup)). Its `post-receive` hook keeps fake PR heads and `refs/pull/<n>/head` current after each push |
 | `repo/` | the clone the skills run in. Local config pins the test identity and turns commit and tag signing off; `origin` is `origin.git` for fetch and push; `.stenswf/` is excluded in `.git/info/exclude`, as `bootstrap` does |
-| `plugin/` | frozen copy of `plugins/stenswf` at `<sha>` (`git archive`); `plugin/.frozen-sha` records it. Workers read their skills here |
+| `plugin/` | frozen copy of `plugins/stenswf` at `<sha>` (`git archive`), without earlier runs' evidence (see [Setup](#setup)); `plugin/.frozen-sha` records `<sha>`. Workers read their skills here |
 | `env.sh` | the harness-local routing: source it to put `bin/` first on PATH (see [Routing](#routing-harness-local-path-checked-before-dispatch)) |
 | `preflight.sh` | fails loudly unless `gh` in the calling environment is `bin/gh` and `git` is 2.38 or later |
 | `bin/gh` | the fake GitHub CLI (bash + jq), repo `test-owner/stenswf-it`, viewer `stenswf-it-bot` |
