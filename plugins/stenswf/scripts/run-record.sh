@@ -66,12 +66,18 @@
 #                                        nothing, for an unregistered type
 #   run_dispatch <run> [<dir>|-]         print, record or clear the dispatch directory
 #   run_read_sha <run> [<sha>]           print or record the pinned read SHA
+#   run_settled <run> [<pr-url> <sha> <kind> [— <reason>]|-]
+#                                        print the driver's settled PR verdicts, one
+#                                        `<pr-url> <sha> <kind>[ — <reason>]` per line,
+#                                        record one (replacing that PR's), or clear
+#                                        them all
 #
 # The record is .stenswf/_runs/<run>/state.md at the repo root of the working
 # directory: `phase:`, `issue:`, `issues:` once a route names more, `restart: <step>`
 # per replacement, one `pending: <id>`, `answered: <id> <answer>`
 # or `applied: <id> <answer>` line per checkpoint, `dispatch: <dir>` while set,
-# and `read_sha: <sha>` once reads are pinned; a `parked: <id> <answer>` line
+# `read_sha: <sha>` once reads are pinned, and a `settled: <pr-url> <sha> <kind>`
+# line per PR a driver settled (coordination-route.md#settled); a `parked: <id> <answer>` line
 # replaces `answered:` when recovery refuses to replay. C<n>.md beside it holds
 # a checkpoint's question, C<n>.why its rationale, C<n>.action its external
 # action: type, key and arguments, one per line; C<n>.anchor `<issue> D<n>`, its
@@ -524,9 +530,24 @@ _rr_kv() {
 run_dispatch() { _rr_kv dispatch "${1:?usage: run_dispatch <run> [<dir>|-]}" "${@:2}"; }
 run_read_sha() { _rr_kv read_sha "${1:?usage: run_read_sha <run> [<sha>]}" "${@:2}"; }
 
+# What only an envelope can tell about a PR at one head (LOOP_CAPPED,
+# CI_BLOCKER, a final-only writer's checks), kept for one driver invocation.
+run_settled() {
+  local f u="usage: run_settled <run> [<pr-url> <sha> <kind> [— <reason>]|-]"
+  f=$(_rr_file "${1:?$u}") || return 1
+  case $# in
+    1) sed -n 's/^settled: //p' "$f" ;;
+    2) [ "$2" = - ] || { echo "$u" >&2; return 2; }
+       _rr_locked "$f" _rr_edit "$f" '!/^settled: / { print }' "" "" ;;
+    3) echo "$u" >&2; return 2 ;;
+    *) _rr_locked "$f" _rr_edit "$f" 'index($0, "settled: " ENVIRON["V2"] " ") != 1 { print }
+         END { print "settled: " ENVIRON["V1"] }' "${*:2}" "$2" ;;
+  esac
+}
+
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    run_start|run_phase|run_issues|run_find|run_applied|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha) "$@" ;;
-    *) echo "usage: run-record.sh run_start|run_phase|run_issues|run_find|run_applied|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha <args>" >&2; exit 2 ;;
+    run_start|run_phase|run_issues|run_find|run_applied|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled) "$@" ;;
+    *) echo "usage: run-record.sh run_start|run_phase|run_issues|run_find|run_applied|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled <args>" >&2; exit 2 ;;
   esac
 fi

@@ -127,14 +127,19 @@ above. The actions and what each terminal line routes to:
    export STENSWF_PR_SCOPE=$SCOPE
    RUN=$(route_run <issue>) || exit 1
    [ -n "$RUN" ] || RUN=$(bash ../../scripts/run-record.sh run_start coordinate)
+   bash ../../scripts/run-record.sh run_settled "$RUN" -   # settled verdicts hold for one invocation
+   export STENSWF_ROUTE_ENTRY=<issue>
    bash ../../scripts/run-record.sh run_issues "$RUN" $(route_issues <issue>)
    route_next <issue>
    ```
 
+   Every later shell that routes sources `route.sh` and sets `RUN`,
+   `STENSWF_PR_SCOPE` and `STENSWF_ROUTE_ENTRY` to the same values again.
+
 2. Act on the line it prints, then route again with
    `route_next <the worker's issue> .stenswf/_runs/$RUN/envelope.txt`:
    - `DISPATCH <skill> <args>` — brief a worker per [Brief](#brief), with
-     `Trace: $RUN`, its `Environment:` line when one prints, for `plan`,
+     `Trace: $RUN`, its `Environment:` line, for `plan`,
      `plan-light` and `prd-to-issues` with [`Plan review: required`](#brief),
      and answer its envelopes per [Envelopes](#envelopes). First record its route's issues with
      `run_issues "$RUN" $(route_issues <issue>)`, and resume its worker's
@@ -152,6 +157,10 @@ above. The actions and what each terminal line routes to:
      `apply-loop`'s final output, then `review-loop`'s, to the envelope file.
    - `WAIT checks <pr-url>` — run `gh pr checks <pr-url> --watch`, then route
      the same envelope again.
+   - `SETTLE <pr-url> <sha> <kind>[ — <reason>]` — record it with
+     `bash ../../scripts/run-record.sh run_settled "$RUN" <pr-url> <sha> <kind> [— <reason>]`,
+     then `route_next <issue>` again, with no envelope
+     ([settled](../../references/coordination-route.md#settled)).
    - `HANDBACK <kind> <url>` — stop routing and hand back. For `merge`, run
      `bash ../../scripts/run-record.sh run_close "$RUN"` first; any other
      kind leaves the run open, so the re-run after the owner acts reuses it.
@@ -167,7 +176,8 @@ above. The actions and what each terminal line routes to:
    `HANDBACK <merge|parked|blocked|capped|stopped> <issue-or-pr-url>`: the
    `HANDBACK` line without its reason. The routed issues are those
    `bash ../../scripts/run-record.sh run_issues "$RUN"` prints: each issue the
-   run entered or dispatched, with its PRD. For `merge`, the summary gives:
+   run entered or dispatched, with its PRD. For `merge`, the summary gives,
+   per PR (for a PRD driven in slice scope, one block per slice PR):
    - the PR and head: its URL and the converged SHA;
    - the loop outcome: approved or converged, with each `Needs a human` claim
      and each thread left open, from `review-loop`'s final output;
@@ -175,11 +185,20 @@ above. The actions and what each terminal line routes to:
    - mergeability: conflict-free at the reviewed SHA, and no more. Branch
      protection (required reviews, an up-to-date rule) is the owner's to
      check;
+   - its verdict, for a slice PR: ready, blocked or capped, with the reason;
+
+   then, once for the run:
+   - what waits: each slice not started and what it waits for;
    - parked items: each pending `parked` anchor in the routed issues'
      `decisions.md`, or none;
    - the `Decided by coordinator` digest: the lines of that section in each
      routed issue's `decisions.md`;
    - the [friction report](../../references/coordination-route.md#friction-report).
+
+   For a PRD or bug brief driven in slice scope, take each slice PR's verdict
+   and what waits from `route_report <issue>`
+   ([hand-back](../../references/coordination-route.md#hand-back)), with the
+   same blocks for `blocked` and `capped`.
 
    For any other kind, the summary gives the reason and what waits, and where;
    for `capped` it also ends with the friction report.

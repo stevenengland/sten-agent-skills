@@ -456,8 +456,6 @@ assert_eq "slicing still open, one slice visible: entry on the PRD resumes slici
 assert_eq "entry on the slice resumes slicing too, never plans early" "$(route_next 491)" "DISPATCH prd-to-issues 490"
 rm .stenswf/_runs/prd-to-issues-20261204T000000Z/state.md
 rmdir .stenswf/_runs/prd-to-issues-20261204T000000Z
-assert_eq "PR scope set to slice by the owner: a PRD with several slices stops" "$(STENSWF_PR_SCOPE=slice route_next 300)" \
-  "HANDBACK stopped $U/300 — #300 has several slices and STENSWF_PR_SCOPE is slice; the driver ships a PRD in one PR"
 assert_eq "PR scope slice: the shipper's loop pair is not held" \
   "$(STENSWF_PR_SCOPE=slice route_next 301 "$(env_file "NEXT_STEP: /stenswf:review-loop $PR3")")" "DISPATCH review-loop+apply-loop $PR3"
 
@@ -704,6 +702,145 @@ assert_eq "the driver's first step stops on an invalid scope, starting no run" \
   "$(ls .stenswf/_runs | grep -c '^coordinate-')" "$BEFORE"
 # From here on nothing sets the scope: slice, the default.
 unset STENSWF_PR_SCOPE
+
+# --- slice scope: one PR per slice, each with its own loop pair (#126) ----------
+# PRD 600: 601 and 602 are independent; 603 waits for 601. The driver is
+# started on the PRD (STENSWF_ROUTE_ENTRY), so every slice is driven; each
+# slice ships on its own PR, which closes only that slice.
+prd 600
+issue 601 "slice — AFK" true 600; issue 602 "slice — AFK" true 600; issue 603 "slice — AFK" true 600 "blocked_by: 601"
+set_issue 600 '.sub_issues = [601, 602, 603]'
+drive() { STENSWF_ROUTE_ENTRY=600 route_next "$@"; }
+report() { STENSWF_ROUTE_ENTRY=600 route_report 600; }
+HA=5a01aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; HB=5b02bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+PA=https://github.com/o/r/pull/611; PB=https://github.com/o/r/pull/612
+# slicepr <pr> <slice> <head>: the slice's own open PR, closing that slice only.
+slicepr() { jq --arg n "$1" --argjson s "$2" --arg h "$3" '.pulls[$n] = {number: ($n | tonumber),
+  url: ("https://github.com/o/r/pull/" + $n), state: "OPEN", headRefName: "impl/\($s)-x", baseRefName: "master",
+  headRefOid: $h, closingIssuesReferences: [{number: $s}], comments: [], checks: []}' "$GH" > "$GH.t" && mv "$GH.t" "$GH"; }
+# converged <pr> <head> [<check>:<STATE>...]: the pair converged on <head>, with those checks.
+converged() { local n=$1 h=$2 c; shift 2
+  c=$(for x in "$@"; do jq -nc --arg n "${x%%:*}" --arg s "${x#*:}" '{name: $n, state: $s, required: true}'; done | jq -sc .)
+  jq --arg n "$n" --arg m "reviewer loop: nothing more to say
+
+<!-- stenswf-converged: $h -->" --argjson c "$c" '.pulls[$n].comments = [{body: $m}] | .pulls[$n].checks = $c' \
+  "$GH" > "$GH.t" && mv "$GH.t" "$GH"; }
+dropr() { jq --arg n "$1" 'del(.pulls[$n])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"; }
+
+assert_eq "slice scope, nothing set: a multi-slice PRD is routed, not refused: the ready slices' planners" \
+  "$(drive 600)" "DISPATCH plan-light 601 & plan-light 602"
+plan_lite 601; plan_lite 602
+assert_eq "slice scope: one shipper at a time, the lowest ready slice first" "$(drive 600)" "DISPATCH ship-light 601"
+slicepr 611 601 "$HA"
+assert_eq "depth first: the first slice's PR gets its loop pair before the next slice ships" \
+  "$(drive 600)" "DISPATCH review-loop+apply-loop $PA"
+assert_eq "the shipper's NEXT_STEP: the pair on its own PR" \
+  "$(drive 601 "$(env_file "PR_OPENED $PA" "NEXT_STEP: /stenswf:review-loop $PA")")" "DISPATCH review-loop+apply-loop $PA"
+assert_eq "re-entry on a slice of the driven PRD routes the PRD" "$(drive 602)" "DISPATCH review-loop+apply-loop $PA"
+converged 611 "$HA" test:IN_PROGRESS
+assert_eq "converged, its checks running: wait for them before shipping on" "$(drive 600)" "WAIT checks $PA"
+converged 611 "$HA" test:SUCCESS
+assert_eq "the first PR ready: the next independent slice ships" "$(drive 600)" "DISPATCH ship-light 602"
+assert_eq "LOOP_CONVERGED of a driven slice: the PRD's route, not a hand-back" \
+  "$(drive 601 "$(env_file "LOOP_CONVERGED $PA $HA")")" "DISPATCH ship-light 602"
+slicepr 612 602 "$HB"; converged 612 "$HB" test:SUCCESS
+assert_eq "nothing else can start: one merge hand-back for the PRD, with counts" "$(drive 600)" \
+  "HANDBACK merge $U/600 — 2 PRs ready, 1 slice waits"
+assert_eq "under bash -e, the PRD's hand-back prints the same line" "$(STENSWF_ROUTE_ENTRY=600 under_e 600 "")" \
+  "HANDBACK merge $U/600 — 2 PRs ready, 1 slice waits"
+assert_eq "the report: a block per slice PR, then what waits" "$(report)" \
+"#601 $PA at $HA: ready
+#602 $PB at $HB: ready
+#603 blocked by #601 → merge $PA, then re-run /stenswf:coordinate 600"
+assert_eq "an entry on the request that became the PRD drives it the same" \
+  "$(raw 690 "Triaged → PRD #600"; STENSWF_ROUTE_ENTRY=690 route_next 690)" "HANDBACK merge $U/600 — 2 PRs ready, 1 slice waits"
+# Mixed results: the worst kind wins; each PR keeps its own verdict.
+converged 612 "$HB" test:FAILURE
+assert_eq "worst kind wins: one PR ready, one red: blocked" "$(drive 600)" \
+  "HANDBACK blocked $U/600 — 1 PR ready, 1 PR blocked, 1 slice waits"
+assert_eq "the report gives each PR its own verdict" "$(report | sed -n 2p)" \
+  "#602 $PB at $HB: blocked — CI red at $HB: test"
+jq '.pulls["612"].mergeable = "CONFLICTING"' "$GH" > "$GH.t" && mv "$GH.t" "$GH"; converged 612 "$HB" test:SUCCESS
+assert_eq "a conflicting slice PR: blocked too" "$(report | sed -n 2p)" \
+  "#602 $PB at $HB: blocked — the PR conflicts with master: merge origin/master into impl/602-x, push, then re-run the driver"
+jq '.pulls["612"].mergeable = "MERGEABLE"' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+# Settled verdicts: a capped loop or a spent CI budget is known from the
+# envelope alone. In a driven PRD the route asks the driver to record it in
+# its run (SETTLE), then routes the PRD again; the record holds for that
+# head, in this invocation only.
+assert_eq "LOOP_CAPPED of a driven slice: settle it, capped" "$(drive 602 "$(env_file "LOOP_CAPPED $PB $HB")")" "SETTLE $PB $HB capped"
+assert_eq "CI_BLOCKER of a driven slice: settle it at its head, blocked" "$(drive 602 "$(env_file "CI_BLOCKER $PB")")" \
+  "SETTLE $PB $HB blocked — CI_BLOCKER: the CI budget is spent"
+assert_eq "final-only: the writer's green checks are settled with the convergence" \
+  "$(STENSWF_CI_MODE=final-only drive 602 "$(env_file "ci-green $HB" "LOOP_CONVERGED $PB $HB")")" "SETTLE $PB $HB green"
+assert_eq "final-only: anything else from the writer settles it blocked, quoting it" \
+  "$(STENSWF_CI_MODE=final-only drive 602 "$(env_file "LOOP_CONVERGED $PB $HB")")" \
+  "SETTLE $PB $HB blocked — the writer's final checks: none reported"
+assert_eq "a slice driven alone: LOOP_CAPPED still hands back at once" \
+  "$(STENSWF_ROUTE_ENTRY=602 route_next 602 "$(env_file "LOOP_CAPPED $PB $HB")")" "HANDBACK capped $PB"
+SRUN=$(driver_entry 600)
+settle() { bash "$RR" run_settled "$SRUN" "$@" >/dev/null; }
+settle "$PB" "$HB" capped
+assert_eq "a settled capped PR, the rest ready: capped" "$(drive 600)" \
+  "HANDBACK capped $U/600 — 1 PR ready, 1 PR capped, 1 slice waits"
+assert_eq "the report says capped" "$(report | sed -n 2p)" "#602 $PB at $HB: capped"
+assert_eq "final-only, no writer's line on re-entry: blocked" "$(STENSWF_CI_MODE=final-only report | sed -n 1p)" \
+  "#601 $PA at $HA: blocked — the writer's final checks: none on re-entry; a re-run gives this hand-back until a new head lands"
+settle "$PA" "$HA" green
+assert_eq "final-only: re-entry reads the writer's settled green" "$(STENSWF_CI_MODE=final-only drive 600)" \
+  "HANDBACK capped $U/600 — 1 PR ready, 1 PR capped, 1 slice waits"
+converged 611 "$HA" test:FAILURE
+assert_eq "capped and blocked: blocked wins" "$(drive 600)" \
+  "HANDBACK blocked $U/600 — 1 PR blocked, 1 PR capped, 1 slice waits"
+converged 611 "$HA" test:SUCCESS
+settle "$PB" 5b0fffffffffffffffffffffffffffffffffffff capped
+assert_eq "a settled record for an older head is ignored" "$(report | sed -n 2p)" "#602 $PB at $HB: ready"
+settle "$PB" "$HB" blocked — "CI_BLOCKER: the CI budget is spent"
+assert_eq "a settled blocked PR keeps its reason" "$(report | sed -n 2p)" "#602 $PB at $HB: blocked — CI_BLOCKER: the CI budget is spent"
+jq '.pulls["612"].headRefOid = "5b03cccccccccccccccccccccccccccccccccccc"' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+assert_eq "the owner pushed a new head: the settled record no longer holds, the pair runs" "$(drive 600)" \
+  "DISPATCH review-loop+apply-loop $PB"
+jq --arg h "$HB" '.pulls["612"].headRefOid = $h' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+assert_eq "the driver's next invocation clears its settled records" "$(driver_entry 600 >/dev/null; bash "$RR" run_settled "$SRUN")" ""
+assert_eq "cleared: the verdict is derived again" "$(report | sed -n 2p)" "#602 $PB at $HB: ready"
+# A blocker on the route, in a driven PRD: the PRD's route decides.
+assert_eq "BLOCKED by a slice in a driven PRD: the PRD's route" \
+  "$(drive 603 "$(env_file "BLOCKED: blocked by #601")")" "HANDBACK merge $U/600 — 2 PRs ready, 1 slice waits"
+# The owner merges PR-A: its slice closes as completed, and 603 can start.
+dropr 611; set_issue 601 '.state = "closed" | .state_reason = "completed"'
+assert_eq "after the merge, the re-run plans the slice that waited" "$(drive 600)" "DISPATCH plan-light 603"
+P603=$(park 603 plan-light)
+assert_eq "unattended: a parked slice beside a ready PR: parked wins" "$(STENSWF_UNATTENDED=1 drive 600)" \
+  "HANDBACK parked $U/600 — waiting on the owner: $P603 posted on $U/603"
+assert_eq "attended: the parked worker resumes" "$(drive 600)" "DISPATCH plan-light 603"
+bash "$RR" checkpoint_answer "$P603" "yes" "Human (via coordinator): owner answered" >/dev/null
+assert_eq "no report outside slice scope" "$(STENSWF_PR_SCOPE=prd report)" ""
+assert_eq "no report for a slice driven alone" "$(STENSWF_ROUTE_ENTRY=602 route_report 602)" ""
+# Slice entry drives that slice only.
+assert_eq "slice entry, its own PR ready: that PR's merge hand-back, nothing else" \
+  "$(STENSWF_ROUTE_ENTRY=602 route_next 602)" "HANDBACK merge $PB"
+assert_eq "slice entry, a planned slice: its own step only" "$(STENSWF_ROUTE_ENTRY=603 route_next 603)" "DISPATCH plan-light 603"
+set_issue 601 '.state = "open" | .state_reason = null'
+assert_eq "slice entry, its blocker not merged: blocked, naming it" "$(STENSWF_ROUTE_ENTRY=603 route_next 603)" \
+  "HANDBACK blocked $U/603 — blocked by #601: retry /stenswf:coordinate 603 once #601 is closed as completed (or, with prScope=prd, closed by the PRD's open PR)"
+set_issue 602 '.state = "closed" | .state_reason = "completed"'; dropr 612
+assert_eq "slice entry on a merged slice: done" "$(STENSWF_ROUTE_ENTRY=602 route_next 602)" "HANDBACK done $U/602 — slice #602 has shipped"
+# A PRD that still has an open PRD-scope PR: finish it in that scope.
+jq '.pulls["680"] = {number: 680, url: "https://github.com/o/r/pull/680", state: "OPEN", headRefName: "impl/600-dark-mode",
+  baseRefName: "master", headRefOid: "5c00000000000000000000000000000000000000", closingIssuesReferences: [{number: 601}], comments: [], checks: []}' \
+  "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+assert_eq "slice scope, an open PRD-scope PR: stopped, naming it" "$(drive 600)" \
+  "HANDBACK stopped $U/600 — #600 has an open PRD-scope PR (https://github.com/o/r/pull/680): finish it with prScope=prd, or close it"
+dropr 680
+# Slices that cannot start, in slice scope.
+prd 640; issue 641 "slice — AFK" true 640 "blocked_by: 210"; set_issue 640 '.sub_issues = [641]'
+assert_eq "slice scope, a blocker no slice ships: blocked, naming it" "$(STENSWF_ROUTE_ENTRY=640 route_next 640)" \
+  "HANDBACK blocked $U/640 — slice #641 is blocked by #210, which no ready slice of #640 ships"
+issue 642 "slice — AFK" true 640; plan_lite 642; set_issue 640 '.sub_issues = [641, 642]'
+slicepr 643 642 "$HA"; converged 643 "$HA" test:SUCCESS
+assert_eq "slice scope, a PR ready and a slice no slice ships: blocked" "$(STENSWF_ROUTE_ENTRY=640 route_next 640)" \
+  "HANDBACK blocked $U/640 — 1 PR ready, 1 slice blocked"
+dropr 643
 
 # --- the lite workers end tool failures BLOCKED, never ROUTE_HEAVY -----------------
 # Each block runs as the skill runs it, from the repo root, with the scripts

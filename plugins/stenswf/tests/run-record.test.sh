@@ -458,6 +458,22 @@ assert_eq "run_dispatch records the dispatch directory" "$(rr run_dispatch "$RUN
 rr run_dispatch "$RUN" -
 assert_eq "run_dispatch - clears it" "$(rr run_dispatch "$RUN")" ""
 
+# A driver's settled verdicts (#126): one record per PR, kept for the
+# invocation, cleared by the next one.
+P=https://github.com/o/r/pull/9; S1=5aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; S2=5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+assert_eq "run_settled: none recorded" "$(rr run_settled "$RUN")" ""
+rr run_settled "$RUN" "$P" "$S1" capped
+rr run_settled "$RUN" https://github.com/o/r/pull/10 "$S2" blocked — "CI_BLOCKER: the CI budget is spent"
+assert_eq "run_settled records each PR's verdict at its head, reason and all" "$(rr run_settled "$RUN")" \
+  "$P $S1 capped"$'\n'"https://github.com/o/r/pull/10 $S2 blocked — CI_BLOCKER: the CI budget is spent"
+rr run_settled "$RUN" "$P" "$S2" green
+assert_eq "a new record for a PR replaces its old one" "$(rr run_settled "$RUN" | grep -c "^$P ")" "1"
+assert_eq "and holds the new head" "$(rr run_settled "$RUN" | grep "^$P ")" "$P $S2 green"
+assert_eq "run_settled needs a PR, a head and a kind" "$(rr run_settled "$RUN" "$P" "$S1" 2>/dev/null; echo "rc=$?")" "rc=2"
+rr run_settled "$RUN" -
+assert_eq "run_settled - clears them all" "$(rr run_settled "$RUN")" ""
+assert_eq "the rest of the record stays" "$(rr run_phase "$RUN")" "$(sed -n 's/^phase: //p' "$WORK/repo/.stenswf/_runs/$RUN/state.md")"
+
 # A run directory that cannot be created fails instead of retrying for ever.
 timeout 5 bash -c "cd '$WORK/repo' && bash '$SCRIPT' run_start a/b" 2>/dev/null; RC=$?
 assert_eq "run_start fails when it cannot create the run" "$RC" "1"
