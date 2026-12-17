@@ -45,6 +45,8 @@ plan               ship
 ship-light         review-loop
 ship               review-loop
 ship               ship
+review             apply
+apply              review-loop
 '
 
 # The driver records these issues; a slice never recorded finds the run
@@ -422,8 +424,36 @@ _route_each() {
   line=${line#" & "}
   if [ -n "$line" ]; then printf 'DISPATCH %s\n' "$line"
   elif ! awk -F '\t' '$1 != "closed"' <<<"$survey" | grep -q .; then
-    _route_handback stopped "$p" "every slice of #$p is closed"
+    _route_finish "$p" "$prs"
   else _route_each_handback "$p" "$survey"; fi
+}
+
+# Every slice of <prd> is closed. A PRD gets its capstone: an open PR that
+# closes it (the cleanup PR) gets the pair and the checks; else an open
+# review or apply run resumes; else review, until its prd-review.xml is on
+# disk, then apply. A closed PRD is done: a clean capstone or a merged
+# cleanup PR closed it.
+#   _route_finish <prd> <open-prs-json>
+_route_finish() {
+  local p=$1 u f TYPE MODE SLICE_TYPE st r
+  u=$(jq -r --argjson p "$p" '.[] | select(any(.closingIssuesReferences[]; .number == $p)) | .url' <<<"$2")
+  if [ -n "$u" ]; then
+    [ "$(wc -l <<<"$u")" -eq 1 ] || { _route_handback blocked "$p" "#$p has several open PRs"; return 0; }
+    _route_on_pr "$u"; return 0
+  fi
+  st=$(gh api "repos/{owner}/{repo}/issues/$p" -q .state) || { _route_handback blocked "$p" "cannot read #$p"; return 0; }
+  [ "$st" != closed ] || { _route_handback done "$p" "#$p is closed, and every slice of it"; return 0; }
+  f=$(_route_body "$p") || { _route_handback blocked "$p" "cannot read #$p"; return 0; }
+  TYPE=$(get_fm type "$f"); rm -f "$f"
+  parse_type 2>/dev/null || MODE=""
+  if [ "$MODE" != prd ]; then _route_handback stopped "$p" "every slice of #$p is closed"; return 0; fi
+  for r in review apply; do
+    u=$(bash "$ROUTE_HOME/run-record.sh" run_find "$r" "$p") \
+      || { _route_handback blocked "$p" "cannot read the $r runs of #$p"; return 0; }
+    [ -z "$u" ] || { printf 'DISPATCH %s %s\n' "$r" "$p"; return 0; }
+  done
+  if [ -s "$STENSWF_TOP/.stenswf/$p/review/prd-review.xml" ]; then printf 'DISPATCH apply %s\n' "$p"
+  else printf 'DISPATCH review %s\n' "$p"; fi
 }
 
 # The open PRs, as JSON, read once per route.
@@ -697,6 +727,7 @@ _route_terminal() {
     "BLOCKED: blocked by #"*) _route_blocker "$n" "${last#BLOCKED: blocked by #}" ;;
     "BLOCKED: "*)    _route_handback blocked "$n" "${last#BLOCKED: }" ;;
     "PARKED: "*)     _route_handback parked "$n" "${last#PARKED: }" ;;
+    "DONE: "*)       _route_handback done "$n" "${last#DONE: }" ;;
     "ABORT_NOT_SLICE: "*) _route_handback stopped "$n" "$last" ;;
     *)               _route_handback stopped "$n" "no route for the terminal line: ${last:-(none)}" ;;
   esac

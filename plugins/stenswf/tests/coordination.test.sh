@@ -208,7 +208,7 @@ DRIVER=$(between '^## Driver' "$CO" '^## [^D]')
 assert_file "the route reference exists" "$ROUTE"
 has "coordinate driver" "$DRIVER" "(../../references/coordination-route.md)" "With an issue argument" \
   "Without one" "source ../../scripts/route.sh" "route_next" "DISPATCH <skill> <args>" "WAIT checks <pr-url>" \
-  "HANDBACK <kind> <url>" "HANDBACK <merge|parked|blocked|capped|stopped> <issue-or-pr-url>" \
+  "HANDBACK <kind> <url>" "HANDBACK <merge|parked|blocked|capped|stopped|done> <issue-or-pr-url>" \
   "run_close" "PR and head" "loop outcome" "CI" "parked" "Decided by coordinator"
 # The driver's planner briefs carry the plan-review line, by link to the Brief
 # paragraph that defines it (#109), never by restating its rule.
@@ -231,7 +231,12 @@ has "coordinate envelopes" "$(between '^## Envelopes' "$CO" '^## ')" "**\`DECISI
 in_file "$ROUTE" "(coordination.md" "route_next <issue> [<envelope-file>]" "DISPATCH review-loop+apply-loop <pr-url>" \
   "WAIT checks <pr-url>" "held in PRD scope while a slice of the PRD has not pushed" "ci_snapshot" "Kind: confirm" "Tier: coordinator"
 assert_eq "one hold rule: no goal variable beside the PRD route" "$(grep -rln 'STENSWF_ROUTE_GOAL' "$ROOT" --exclude=coordination.test.sh)" ""
-assert_nomatch "the hand-back line is defined once, in coordinate" "$(read_file "$ROUTE")" "<merge|parked|blocked|capped|stopped>"
+assert_nomatch "the hand-back line is defined once, in coordinate" "$(read_file "$ROUTE")" "<merge|parked|blocked|capped|stopped|done>"
+# The capstone is routed in slice scope only (#126): review, then apply.
+has "the route's capstone section" "$(between '^### Capstone' "$ROUTE" '^##')" "DISPATCH review <PRD>" "DISPATCH apply <PRD>" \
+  "prd-review.xml" "HANDBACK done" "never routed"
+has "NEXT_STEP section names the capstone's edges" "$(between '^## NEXT_STEP' "$COORD" '^## ')" \
+  "\`NEXT_STEP: /stenswf:apply <PRD>\`" "\`DONE: <reason>\`"
 has "NEXT_STEP section" "$(between '^## NEXT_STEP' "$COORD" '^## ')" \
   "\`ROUTE_HEAVY: <reason>\` only ever means \"re-plan with the full planner\"" \
   "A failing tool or environment ends \`BLOCKED: <reason>\`" "(coordination-route.md)"

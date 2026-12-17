@@ -57,6 +57,9 @@ If any rows return, stop:
 
 > PRD-review blocked: slices still open (#A, #B, …). Ship them first.
 
+[Coordinated](../../references/coordination.md), end
+`BLOCKED: PRD-review blocked: slices still open (#A, #B, …)` instead.
+
 Abandoned slices should be manually closed
 (`gh issue close <N> --reason "not planned"`).
 
@@ -299,3 +302,11 @@ When `apply` opens the cleanup PR, it posts a short summary of
 No labels applied anywhere.
 
 Emit the feedback-log boundary ping.
+
+## Coordinated end
+
+[Coordinated](../../references/coordination.md) as its own worker (never
+inside `review-loop`, whose terminal line ends its turn): after
+`run_close "$RUN"`, end with `NEXT_STEP: /stenswf:apply $ARGUMENTS`, with
+findings or none. `apply` opens the cleanup PR, or closes the PRD when there
+is nothing to clean up.

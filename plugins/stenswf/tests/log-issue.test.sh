@@ -178,9 +178,9 @@ assert_match "the driver's DISPATCH step adds Trace:" \
 assert_match "the merge summary links the friction report" \
   "$(between '^3[.] Hand back' "$CO" '^   For any other kind')" "coordination-route.md#friction-report"
 assert_eq "coordinate links the friction report once" "$(grep -c 'coordination-route.md#friction-report' "$CO")" "1"
-# The report shows at the merge and capped hand-backs, never at the others.
+# The report shows at the merge, capped and done hand-backs, never at the others.
 FRS=$(between '^## Friction report' "$ROUTE" '^```bash')
-for k in merge capped; do assert_match "the report shows at HANDBACK $k" "$FRS" "HANDBACK $k"; done
+for k in merge capped done; do assert_match "the report shows at HANDBACK $k" "$FRS" "HANDBACK $k"; done
 for k in parked blocked stopped; do assert_nomatch "the report rule never shows it at $k" "$FRS" "HANDBACK $k"; done
 OTHER=$(between '^   For any other kind' "$CO" '^   You never merge')
 assert_match "the driver's capped summary also ends with the friction report" "$OTHER" "\`capped\`"

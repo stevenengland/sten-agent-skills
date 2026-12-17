@@ -444,8 +444,8 @@ ROUTE_HEAVY: <one-sentence reason>
 BLOCKED: <one-sentence reason>
 ```
 
-**[Coordinated](coordination.md):** after `PR_OPENED`, `ship` and `ship-light`
-run `run_close "$RUN"` and end with `NEXT_STEP: /stenswf:review-loop <pr-url>`;
+**[Coordinated](coordination.md):** after `PR_OPENED`, `ship`, `ship-light` and
+`apply` (PRD mode) run `run_close "$RUN"` and end with `NEXT_STEP: /stenswf:review-loop <pr-url>`;
 after `CI_BLOCKER`, run `run_close "$RUN"` and end with it: the CI budget is spent.
 
 `<pr-url>` MUST be the `$PR_URL` validated above via `gh pr view`

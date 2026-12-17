@@ -842,6 +842,49 @@ assert_eq "slice scope, a PR ready and a slice no slice ships: blocked" "$(STENS
   "HANDBACK blocked $U/640 — 1 PR ready, 1 slice blocked"
 dropr 643
 
+# --- slice scope: the PRD capstone, once every slice is closed (#126) ------------
+# Slice PRs close only their slice, so the PRD stays open: the driver routes
+# the capstone review, then apply. Its cleanup PR gets the pair and the
+# checks like any PR; a capstone that finds nothing closes the PRD: done.
+prd 650; issue 651 "slice — AFK" true 650; issue 652 "slice — AFK" true 650; set_issue 650 '.sub_issues = [651, 652]'
+set_issue 651 '.state = "closed" | .state_reason = "completed"'; set_issue 652 '.state = "closed" | .state_reason = "not_planned"'
+cap() { STENSWF_ROUTE_ENTRY=650 route_next "$@"; }
+assert_eq "every slice closed, the PRD open, no capstone review yet: review it" "$(cap 650)" "DISPATCH review 650"
+assert_eq "the same from a closed slice of the driven PRD" "$(cap 651)" "DISPATCH review 650"
+REVIEWED=$(tr -s '[:space:]' ' ' < "$ROOT/skills/review/prd.md" | grep -oE '`NEXT_STEP: /stenswf:apply [$]ARGUMENTS`' | head -1 | tr -d '`')
+assert_eq "the capstone review's coordinated end is found" "$REVIEWED" 'NEXT_STEP: /stenswf:apply $ARGUMENTS'
+assert_eq "its end, replayed: apply" "$(cap 650 "$(env_file "${REVIEWED//\$ARGUMENTS/650}")")" "DISPATCH apply 650"
+mkdir -p .stenswf/650/review && echo '<prd-review/>' > .stenswf/650/review/prd-review.xml
+assert_eq "a capstone review on disk: apply it" "$(cap 650)" "DISPATCH apply 650"
+mkrun review-20261210T000000Z step-4 650
+assert_eq "a capstone review whose run is still open: resume it" "$(cap 650)" "DISPATCH review 650"
+rm -rf .stenswf/_runs/review-20261210T000000Z; mkrun apply-20261210T000000Z phase-2 650
+assert_eq "an apply whose run is still open: resume it" "$(cap 650)" "DISPATCH apply 650"
+rm -rf .stenswf/_runs/apply-20261210T000000Z
+APPLIED=$(awk '/^## Coordinated end/ { on = 1 } on' "$ROOT/skills/apply/prd.md" | tr -s '[:space:]' ' ')
+assert_match "apply's coordinated end with a cleanup PR: PR_OPENED, then review" "$APPLIED" \
+  '`PR_OPENED <pr-url>`, then `NEXT_STEP: /stenswf:review-loop <pr-url>`'
+PC=https://github.com/o/r/pull/655; HC=5c55555555555555555555555555555555555555
+jq --arg h "$HC" '.pulls["655"] = {number: 655, url: "https://github.com/o/r/pull/655", state: "OPEN", headRefName: "prd/650-cleanup",
+  baseRefName: "master", headRefOid: $h, closingIssuesReferences: [{number: 650}], comments: [], checks: []}' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+assert_eq "apply's end, replayed: the pair on the cleanup PR" \
+  "$(cap 650 "$(env_file "PR_OPENED $PC" "NEXT_STEP: /stenswf:review-loop $PC")")" "DISPATCH review-loop+apply-loop $PC"
+assert_eq "re-entry with the cleanup PR open: its pair" "$(cap 650)" "DISPATCH review-loop+apply-loop $PC"
+converged 655 "$HC" test:IN_PROGRESS
+assert_eq "the cleanup PR converged, its checks running: wait" "$(cap 650)" "WAIT checks $PC"
+converged 655 "$HC" test:SUCCESS
+assert_eq "the cleanup PR converged and green: its merge hand-back" "$(cap 650 "$(env_file "LOOP_CONVERGED $PC $HC")")" "HANDBACK merge $PC"
+assert_eq "LOOP_CAPPED on the cleanup PR: settled like any PR" "$(cap 650 "$(env_file "LOOP_CAPPED $PC $HC")")" "SETTLE $PC $HC capped"
+dropr 655
+DONE_LINE=$(awk '/^## Coordinated end/ { on = 1 } on' "$ROOT/skills/apply/prd.md" | tr -s '[:space:]' ' ' | grep -oE '`DONE: [^`]*`' | tr -d '`')
+assert_match "apply's coordinated zero-findings end is found" "$DONE_LINE" "DONE: #"
+DONE_LINE=${DONE_LINE//\$ARGUMENTS/650}
+assert_eq "its end, replayed: done" "$(cap 650 "$(env_file "$DONE_LINE")")" "HANDBACK done $U/650 — ${DONE_LINE#DONE: }"
+set_issue 650 '.state = "closed" | .state_reason = "completed"'
+assert_eq "re-entry once the PRD is closed (a clean capstone, or a merged cleanup PR): done" "$(cap 650)" \
+  "HANDBACK done $U/650 — #650 is closed, and every slice of it"
+assert_eq "in PRD scope the capstone is still never routed" "$(STENSWF_PR_SCOPE=prd route_next 650 2>/dev/null | grep -cE '^DISPATCH (review|apply) ')" "0"
+
 # --- the lite workers end tool failures BLOCKED, never ROUTE_HEAVY -----------------
 # Each block runs as the skill runs it, from the repo root, with the scripts
 # path made absolute and /tmp moved into the work directory.

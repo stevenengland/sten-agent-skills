@@ -41,6 +41,9 @@ if [ "$(printf '%s' "$OPEN" | jq 'length')" -gt 0 ]; then
 fi
 ```
 
+[Coordinated](../../references/coordination.md), end
+`BLOCKED: PRD-apply blocked: slices still open (#A, #B, …)` instead.
+
 ## Short-circuit: zero findings
 
 Parse `<counts>` from the XML:
@@ -65,7 +68,8 @@ If all zero, finalize without a branch or PR:
    mkdir -p .stenswf/.archive
    mv ".stenswf/$ARGUMENTS" ".stenswf/.archive/$ARGUMENTS-$DATE"
    ```
-3. Tell the user no cleanup PR was opened.
+3. Tell the user no cleanup PR was opened; coordinated, see the
+   [coordinated end](#coordinated-end).
 
 ## Phase 1 — Extract and group findings
 
@@ -272,3 +276,16 @@ Re-running `apply` after a partial cleanup:
 - `apply-state.json` already records `applied` / `skipped` — skip those.
 - Branch may exist; rebase on current default and add commits for new
   findings. Do not amend prior cleanup commits.
+
+## Coordinated end
+
+[Coordinated](../../references/coordination.md), `apply` never waits for the
+merge ([merge wait](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only)):
+the driver hands the cleanup PR back. After `run_close "$RUN"` it ends:
+
+- the cleanup PR open: `PR_OPENED <pr-url>`, then
+  `NEXT_STEP: /stenswf:review-loop <pr-url>`;
+- zero findings, the PRD closed with no PR:
+  `DONE: #$ARGUMENTS closed — the capstone review found nothing`;
+- the CI budget spent: `CI_BLOCKER <pr-url>`, per the
+  [envelope](../../references/pr-ci-merge.md#envelope-when-dispatched-as-a-subagent).

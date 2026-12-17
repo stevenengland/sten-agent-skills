@@ -137,6 +137,11 @@ for its merge ends `PR_OPENED <pr-url>`, then
 `NEXT_STEP: /stenswf:review-loop <pr-url>`. A coordinated `ship` that ends a
 [batch](../skills/ship/dispatch.md#batches) with tasks left ends
 `BATCH_DONE <next-task-id>`, then `NEXT_STEP: /stenswf:ship <N>`.
+The PRD capstone chains the same way: `review` (PRD mode) ends
+`NEXT_STEP: /stenswf:apply <PRD>`; `apply` (PRD mode) that opens the
+cleanup PR ends `PR_OPENED <pr-url>`, then
+`NEXT_STEP: /stenswf:review-loop <pr-url>`, and one that closes the PRD with
+no PR ends `DONE: <reason>`, with no `NEXT_STEP`.
 The PR loops end with the one
 terminal line [pr-conversation-loop.md](pr-conversation-loop.md) defines,
 with no `NEXT_STEP`: merge is human.

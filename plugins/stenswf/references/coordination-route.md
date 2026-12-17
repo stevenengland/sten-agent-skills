@@ -48,7 +48,7 @@ and so does an issue the route leads back to.
 | No front-matter, with a [triage handoff](coordination-triage.md#triage-handoff) | `DISPATCH prd-from-grill-me <N>` |
 | No front-matter | `DISPATCH triage-issue <N>` |
 | A wayfinder map or ticket | `HANDBACK stopped` |
-| A PRD or bug brief | [Its slices](#a-prds-slices) |
+| A PRD or bug brief | [Its slices](#a-prds-slices); in slice scope, once every slice is closed, the [capstone](#capstone) |
 | A slice with both a lite and a heavy plan (`plan-light.md` and `manifest.json`) | `HANDBACK stopped`; after a [re-route](#re-route) applied in a driver run, the heavy plan counts |
 | A slice whose PRD's slicing is unfinished | As the PRD: [no slices](#a-prds-slices) |
 | In slice scope, a slice of the PRD or bug brief the driver drives | [Its PRD's slices](#slice-scope) |
@@ -113,6 +113,27 @@ on another.
 - **An open PRD-scope PR** (an `impl/<PRD>-*` branch) gives
   `HANDBACK stopped`: finish it with `prScope=prd`, or close it. The driver
   never converts one scope into the other.
+
+### Capstone
+
+Slice PRs close only their slice, so the PRD stays open once every slice is
+closed (as completed or not planned). In slice scope the driver then routes
+the PRD-mode capstone; the first that fits decides:
+
+- an open PR that closes the PRD (the cleanup PR, `prd/<PRD>-cleanup`): its
+  loop pair, then its [checks](#checks) and [merge check](#merge-check),
+  then `HANDBACK merge <cleanup-pr-url>`;
+- an open `review` or `apply` run on the PRD (`run_find`): that worker
+  resumes;
+- no `.stenswf/<PRD>/review/prd-review.xml`: `DISPATCH review <PRD>`, whose
+  coordinated end names `apply`;
+- otherwise `DISPATCH apply <PRD>`. With findings it opens the cleanup PR;
+  with none it closes the PRD with no PR and ends `DONE:`, which gives
+  `HANDBACK done`.
+
+A closed PRD whose slices are all closed gives `HANDBACK done`. In PRD
+scope the capstone is never routed: the PR's closing references close the
+PRD.
 
 ### PRD scope
 
@@ -195,6 +216,7 @@ edge table; a test fails when it contradicts a skill's `NEXT_STEP` line.
 | `BLOCKED: blocked by #<n>` | In PRD scope, #n's entry action when #n is a slice of the same PRD and can start; once #n has pushed, its shipper's review is held and the blocked slice retried ([A PRD's slices](#a-prds-slices)). In slice scope, for a PRD the driver drives: [its slices](#slice-scope), where #n's own verdict says what waits. Otherwise (#n is met only once closed as completed), `HANDBACK blocked`, naming #n and what must happen before the slice is retried |
 | `BLOCKED: <reason>` | `HANDBACK blocked`, with the reason |
 | `PARKED: <decision>` | `HANDBACK parked`, with the decision |
+| `DONE: <reason>` | `HANDBACK done`, with the reason: the issue is closed with no PR ([Capstone](#capstone)) |
 | Anything else (`ABORT_NOT_SLICE`, a bare `READY`, no line) | `HANDBACK stopped`, quoting it |
 
 ## Checks
@@ -258,9 +280,9 @@ bash ../../scripts/run-record.sh checkpoint_applied "$C"
 
 ## Friction report
 
-Only the `HANDBACK merge` and `HANDBACK capped` summaries end with this
-report; after any other hand-back the entries wait in the log, under the
-trace.
+Only the `HANDBACK merge`, `HANDBACK capped` and `HANDBACK done` summaries
+end with this report; after any other hand-back the entries wait in the
+log, under the trace.
 
 ```bash
 if E=$(bash ../../scripts/log-issue.sh --trace "$RUN"); then OK=true; else OK=false; fi

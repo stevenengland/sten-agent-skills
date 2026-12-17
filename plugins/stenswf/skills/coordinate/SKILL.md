@@ -161,9 +161,10 @@ above. The actions and what each terminal line routes to:
      `bash ../../scripts/run-record.sh run_settled "$RUN" <pr-url> <sha> <kind> [— <reason>]`,
      then `route_next <issue>` again, with no envelope
      ([settled](../../references/coordination-route.md#settled)).
-   - `HANDBACK <kind> <url>` — stop routing and hand back. For `merge`, run
-     `bash ../../scripts/run-record.sh run_close "$RUN"` first; any other
-     kind leaves the run open, so the re-run after the owner acts reuses it.
+   - `HANDBACK <kind> <url>` — stop routing and hand back. For `merge` and
+     `done`, run `bash ../../scripts/run-record.sh run_close "$RUN"` first;
+     any other kind leaves the run open, so the re-run after the owner acts
+     reuses it. After a close, the next invocation starts a new run.
 
    Before each wait on a worker or on checks, beat as `driver`, naming what
    you wait on (the worker's skill, or `checks`):
@@ -173,7 +174,7 @@ above. The actions and what each terminal line routes to:
    ```
 
 3. Hand back. The first line is
-   `HANDBACK <merge|parked|blocked|capped|stopped> <issue-or-pr-url>`: the
+   `HANDBACK <merge|parked|blocked|capped|stopped|done> <issue-or-pr-url>`: the
    `HANDBACK` line without its reason. The routed issues are those
    `bash ../../scripts/run-record.sh run_issues "$RUN"` prints: each issue the
    run entered or dispatched, with its PRD. For `merge`, the summary gives,
@@ -199,6 +200,10 @@ above. The actions and what each terminal line routes to:
    and what waits from `route_report <issue>`
    ([hand-back](../../references/coordination-route.md#hand-back)), with the
    same blocks for `blocked` and `capped`.
+
+   For `done` (the issue is closed: a clean capstone, a merged cleanup PR,
+   or a bug brief whose slices have all merged), the summary gives the
+   reason and ends with the friction report.
 
    For any other kind, the summary gives the reason and what waits, and where;
    for `capped` it also ends with the friction report.
