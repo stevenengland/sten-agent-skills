@@ -118,20 +118,55 @@ git -C "$R" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "not on 
 OFF=$(git -C "$R" rev-parse HEAD)
 git -C "$R" checkout -q master
 
-# accept <reported-sha> <base-sha>: run the block; print TASK_SHA or the failure.
-accept() { (cd "$R" && REPORTED="$1" BASE_SHA="$2" bash -c "$ACCEPT"'
+# The manifest the block reads: T10 has one (behavior) AC and one structural.
+mkdir -p "$WORK/d"
+jq -n '{tasks: [{id: "T10", acs: [{id: "AC1", behavior_change: true}, {id: "AC2", behavior_change: false}]}]}' \
+  > "$WORK/d/manifest.json"
+EVIDENCE="recovered: AC1 parser.test.ts fails at $DELIVERED^, passes at HEAD"
+# accept <reported-sha> <base-sha> [<report>]: run the block with a stale
+# TASK_SHA from an earlier task; print TASK_SHA or the failure.
+accept() { (cd "$R" && TASK_SHA=stale REPORTED="$1" BASE_SHA="$2" REPORT="${3-$EVIDENCE}" D="$WORK/d" \
+  bash -c "${ACCEPT//T<id>/T10}"'
 printf "TASK_SHA=%s\n" "${TASK_SHA:-}"' 2>&1); }
 OUT=$(accept "$DELIVERED" "$BASE")
 assert_eq "an ancestor SHA is accepted while HEAD has not moved" "$OUT" "TASK_SHA=$DELIVERED"
 OUT=$(accept "$OFF" "$BASE")
 assert_match "a SHA not on the base is rejected" "$OUT" "FAIL"
-assert_eq "…and sets no task SHA" "${OUT##*$'\n'}" "TASK_SHA="
+assert_eq "…and clears a task SHA left from an earlier task" "${OUT##*$'\n'}" "TASK_SHA="
 OUT=$(accept "deadbeef" "$BASE")
 assert_match "an unknown SHA is rejected" "$OUT" "FAIL"
-git -C "$R" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "executor moved HEAD"
-OUT=$(accept "$DELIVERED" "$BASE")
-assert_match "an ancestor SHA is rejected once HEAD moved" "$OUT" "FAIL"
+OUT=$(accept "$DELIVERED" "$BASE" "")
+assert_match "a report without per-AC recovery evidence is rejected" "$OUT" "FAIL — no recovery evidence for AC1"
 assert_eq "…and sets no task SHA" "${OUT##*$'\n'}" "TASK_SHA="
+# The worker commits a Missed-RED recovery test on top of the base.
+git -C "$R" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "test: recovery test"
+OWN=$(git -C "$R" rev-parse HEAD)
+OUT=$(accept "$DELIVERED" "$BASE")
+assert_eq "an ancestor SHA is accepted after the worker's own recovery-test commit" "$OUT" "TASK_SHA=$DELIVERED"
+OUT=$(accept "$OWN" "$BASE")
+assert_match "the worker's own commit is not a delivery on the base" "$OUT" "FAIL"
+git -C "$R" checkout -q elsewhere
+OUT=$(accept "$DELIVERED" "$BASE")
+assert_match "an ancestor SHA is rejected once HEAD left the base" "$OUT" "FAIL"
+assert_eq "…and sets no task SHA" "${OUT##*$'\n'}" "TASK_SHA="
+git -C "$R" checkout -q master
+assert_match "the success report carries per-AC recovery evidence" "$DSP" \
+  "adapted: <one line> recovered: <ac> <test> fails at <sha>^, passes at HEAD"
+assert_match "the DRIFT RULE names the evidence line" "$RULE" "recovered: <ac> <test> fails at <sha>^, passes at HEAD"
+assert_match "the DRIFT RULE says which report follows a recovery test" "$(tr -s '[:space:]' ' ' <<<"$RULE")" \
+  "still send the already-on-base report"
+
+# Nothing to propose: every task on the base, no commit and no shared PR.
+PD=$(flat "$ROOT/skills/ship/post-dispatch.md")
+assert_match "ship opens no PR when there is nothing to propose" "$PD" "open no PR"
+assert_match "…and hands back through BLOCKED" "$PD" "BLOCKED: nothing to propose"
+# The PR evidence finds the note anywhere among the joined adaptations.
+LIST=$(item_bash "- \`## Already on the base\`" "$ROOT/skills/ship/post-dispatch.md")
+mkdir -p "$WORK/a"
+jq -n '{tasks: [{id: "T10", sha: "abc", adapted: "renamed parse to read; already on the base in abc — parser exists"},
+  {id: "T20", sha: "def", adapted: "renamed parse to read"}, {id: "T30", sha: "fed"}]}' > "$WORK/a/manifest.json"
+assert_eq "the PR evidence lists a task whose note is not first" \
+  "$(cd "$WORK/a" && bash -c "${LIST//.stenswf\/\$ARGUMENTS\//}" 2>&1)" "T10 — abc"
 
 # ---------------------------------------------------------------------------
 # 4. 1c records the delivering SHA and the adaptation

@@ -159,6 +159,14 @@ With an open [PRD-scope](../../references/pr-ci-merge.md#prd-scope) PR
 (`.pr` set in `T`), follow its open-PR order instead of the body and
 decision-block steps below.
 
+**Nothing to propose.** Without that PR, when every task is
+already on the base and HEAD has no
+commit over `origin/$DEFAULT`, open no PR. List the delivering commits,
+one `T<id> — <sha>` line each, and end with
+`BLOCKED: nothing to propose — #$ARGUMENTS is already on the base in <shas>; close it as completed`.
+A driver hands that back with its reason
+([terminal lines](../../references/coordination-route.md#terminal-lines)).
+
 **PR body — built by `visual-pr`.** Write the evidence sections to
 `.stenswf/$ARGUMENTS/pr-evidence.md`, omitting any that would be empty
 (create the file even when all are; empty evidence is skipped). Keep it
@@ -171,8 +179,14 @@ one line per item, and nothing that repeats the diff.
   `<test> — <why it is absent>`.
 - `## Validation` — one line per [approved verification decision](../../references/behavior-change-signal.md#no-meaningful-automated-test):
   what was verified, how, and what stays uncertain.
-- `## Already on the base` — one line per task whose manifest `adapted`
-  starts `already on the base`: `T<id> — <sha>`.
+- `## Already on the base` — one line per task with an
+  `already on the base` note among its `adapted` notes, which 1b joined
+  with `; `:
+
+  ```bash
+  jq -r '.tasks[] | select((.adapted // "") | test("(^|; )already on the base"))
+    | "\(.id) — \(.sha)"' .stenswf/$ARGUMENTS/manifest.json
+  ```
 
 Then Load `visual-pr` in body-only mode with these inputs:
 

@@ -109,7 +109,9 @@ do not redo it. Report the commit that delivered it:
 `TASK_REPORT T<id> DONE <delivering-sha>` and
 `adapted: already on the base in <sha> — <why>`. A `(behavior)` AC
 still needs Missed-RED recovery: its test fails at `<sha>^` and passes
-at HEAD. If the base has no such test, write and commit one; that is a
-normal `DONE`. Stop only when the current code contradicts the Goal, an
+at HEAD. Report it per AC as
+`recovered: <ac> <test> fails at <sha>^, passes at HEAD`. If the base
+has no such test, write and commit one, then still send the
+already-on-base report: `<sha>` stays the delivering commit. Stop only when the current code contradicts the Goal, an
 AC, a Convention or a recorded decision: emit `DECISION_NEEDED`. A
 human decides it; an unattended run parks it.

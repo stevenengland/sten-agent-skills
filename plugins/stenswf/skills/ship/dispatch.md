@@ -159,8 +159,8 @@ reword them.
 
 REPORT FORMAT — silent on success, loud on failure.
 
-On success (3 fixed lines + 0..N optional override and adapted lines,
-no other output):
+On success (3 fixed lines + 0..N optional override, adapted and
+recovered lines, no other output):
 
   TASK_REPORT T<id> DONE <sha>
   files: <space-separated list>
@@ -168,14 +168,16 @@ no other output):
   BEHAVIOR_CHANGE_OVERRIDE: <ac> <old>→<new> <one-sentence reason>
   BEHAVIOR_CHANGE_OVERRIDE: <ac> <old>→<new> <one-sentence reason>
   adapted: <one line>
+  recovered: <ac> <test> fails at <sha>^, passes at HEAD
 
 Name an applicable check that runs only in CI as `deferred:` on the
 tests line, never as passed. Emit one `BEHAVIOR_CHANGE_OVERRIDE` line
 per AC where re-evaluation disagreed with the manifest's tag, and one
 `adapted:` line per DRIFT RULE adaptation. Omit both when none fire —
 the 3 fixed lines remain the silent-success default. When the base
-already delivered the task, `<sha>` is that commit and `files:` is
-empty.
+already delivered the task, `<sha>` is that commit, `files:` lists only
+a recovery test you added, and one `recovered:` line per `(behavior)`
+AC shows its Missed-RED recovery.
 
 On failure (BLOCKED) use the verbose form:
 
@@ -288,23 +290,29 @@ It prints one of:
 - [ ] **On `DONE` already on the base** — the report carries an
   `adapted: already on the base in <sha>` line (per the
   [DRIFT RULE](../../references/drift-check.md#code-drift)). Run this
-  block instead of the one above. Accept the report only when HEAD has
-  not moved since dispatch and the reported SHA (`REPORTED`) is on it:
+  block instead of the one above, with the reported SHA in `REPORTED`
+  and the report in `REPORT`. Accept it only when the reported SHA was
+  on the base at dispatch, HEAD moved only by the worker's own commits
+  (a recovery test), and each `(behavior)` AC has a `recovered:` line
+  ([Missed-RED recovery](../../references/behavior-change-signal.md#missed-red-recovery)):
 
   ```bash
+  TASK_SHA=
   HEAD_SHA=$(git rev-parse HEAD)
-  if [ "$HEAD_SHA" = "$BASE_SHA" ] && git merge-base --is-ancestor "$REPORTED" HEAD 2>/dev/null; then
+  if git merge-base --is-ancestor "$REPORTED" "$BASE_SHA" 2>/dev/null \
+     && git merge-base --is-ancestor "$BASE_SHA" HEAD 2>/dev/null; then
     TASK_SHA=$REPORTED
   else
-    echo "FAIL — $REPORTED is not on the unmoved base"
+    echo "FAIL — $REPORTED is not on the base, or HEAD left it"
   fi
+  for AC in $(jq -r '.tasks[] | select(.id=="T<id>") | .acs[] | select(.behavior_change) | .id' "$D/manifest.json"); do
+    grep -q "^recovered: $AC " <<<"$REPORT" || { echo "FAIL — no recovery evidence for $AC"; TASK_SHA=; }
+  done
   ```
 
-  For each `(behavior)` AC the report must still show
-  [Missed-RED recovery](../../references/behavior-change-signal.md#missed-red-recovery):
-  its test fails at `<sha>^` and passes at HEAD. A worker that
-  stops before 1c leaves the task pending; the next one reaches the same
-  result.
+  Check that each `recovered:` line names a real test and the reported
+  SHA. A worker that stops before 1c leaves the task pending; the next
+  one reaches the same result.
 - [ ] Collect the report's `adapted:` lines, joined with `; `, into
   `ADAPTED` (empty when none).
 - [ ] On `BLOCKED`, or with no `TASK_SHA`: post `TASK_BLOCKER` (template
