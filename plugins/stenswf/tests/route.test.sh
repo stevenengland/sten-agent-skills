@@ -28,7 +28,8 @@ GH="$WORK/gh.json"   # {issues: {<n>: <REST issue>}, pulls: {<number>: <PR>}}
 # --- fake gh ------------------------------------------------------------------
 # Answers the forms route.sh and the pr-threads.sh functions it calls use:
 # issues, their comments and sub-issues through the REST API (with -q/--jq),
-# open and merged PRs, a PR by number or URL, its checks, and the default
+# open and merged PRs, a PR by number or URL (mergeable unless it says
+# otherwise), its checks, and the default
 # branch and issue title that ship-light's branch block reads. A query runs
 # on the whole object, as --json would select it. Anything else fails loudly.
 mkdir "$WORK/bin"
@@ -60,7 +61,12 @@ case "\$1" in
       view)
         u=\${3##*/}
         jq -e --arg u "\$u" '.pulls[\$u]' "\$GH" >/dev/null || { echo "no pull requests found" >&2; exit 1; }
-        jq -r --arg u "\$u" ".pulls[\\\$u] | \$(q "\$@")" "\$GH" ;;
+        # Mergeability GitHub has not computed yet: $WORK/mergeable-unknown
+        # holds how many more reads of it say UNKNOWN.
+        k=0; case "\$(q "\$@")" in *mergeable*) k=\$(cat "$WORK/mergeable-unknown" 2>/dev/null || echo 0) ;; esac
+        [ "\$k" -eq 0 ] || echo \$((k - 1)) > "$WORK/mergeable-unknown"
+        jq -r --arg u "\$u" --argjson k "\$k" ".pulls[\\\$u] | .mergeable = (if \\\$k > 0 then \"UNKNOWN\" else .mergeable // \"MERGEABLE\" end)
+          | .baseRefName //= \"master\" | .headRefName //= \"impl/\(.number)-x\" | \$(q "\$@")" "\$GH" ;;
       checks)
         u=\${3##*/}
         # A push lands while the checks are read: the head moves on.
@@ -211,7 +217,31 @@ pr "$H" lint:SUCCESS:req test:SKIPPED:req
 assert_eq "a required check skipped: nothing confirms it, blocked" "$(route_next 108 "$CONV")" \
   "HANDBACK blocked $PR — CI unconfirmed at $H: test: skipped"
 pr "$H"
-assert_eq "no checks at all, nothing to confirm in watch mode: the merge hand-back" "$(route_next 108 "$CONV")" "HANDBACK merge $PR"
+assert_eq "no checks at all, nothing to confirm in watch mode: the merge hand-back, saying so" "$(route_next 108 "$CONV")" \
+  "HANDBACK merge $PR — no checks reported at $H"
+# Mergeability: GitHub runs no pull_request CI on a conflicting PR and cannot
+# merge it, so green or no checks never hand it back for merge.
+pr "$H" lint:SUCCESS:req
+set_pr() { jq --arg u "${PR##*/}" ".pulls[\$u] |= ($1)" "$GH" > "$GH.t" && mv "$GH.t" "$GH"; }
+set_pr '.mergeable = "CONFLICTING" | .baseRefName = "master" | .headRefName = "impl/107-dark-mode"'
+assert_eq "green checks on a PR that conflicts with its base: blocked, naming the fix, never merge" "$(route_next 108 "$CONV")" \
+  "HANDBACK blocked $PR — the PR conflicts with master: merge origin/master into impl/107-dark-mode, push, then re-run the driver"
+pr "$H"
+assert_eq "no checks on a conflicting PR (its CI never ran): blocked, never merge" "$(route_next 108 "$CONV")" \
+  "HANDBACK blocked $PR — the PR conflicts with master: merge origin/master into impl/107-dark-mode, push, then re-run the driver"
+assert_eq "skip: a conflicting PR is blocked too" "$(STENSWF_CI_MODE=skip route_next 108 "$CONV")" \
+  "HANDBACK blocked $PR — the PR conflicts with master: merge origin/master into impl/107-dark-mode, push, then re-run the driver"
+pr "$H" lint:SUCCESS:req
+set_pr '.mergeable = "MERGEABLE"'
+assert_eq "green checks on a mergeable PR: the merge hand-back" "$(route_next 108 "$CONV")" "HANDBACK merge $PR"
+export STENSWF_MERGEABLE_WAIT=0
+echo 2 > "$WORK/mergeable-unknown"
+assert_eq "mergeability not computed yet (UNKNOWN): read again, then the merge hand-back" "$(route_next 108 "$CONV")" "HANDBACK merge $PR"
+assert_eq "the reads again used the UNKNOWN answers up" "$(cat "$WORK/mergeable-unknown")" "0"
+echo 3 > "$WORK/mergeable-unknown"
+assert_eq "mergeability still UNKNOWN after the last read: blocked, never merge" "$(route_next 108 "$CONV")" \
+  "HANDBACK blocked $PR — GitHub has not said whether the PR conflicts with its base (mergeable: UNKNOWN); re-run the driver"
+rm "$WORK/mergeable-unknown"; set_pr 'del(.mergeable, .baseRefName, .headRefName)'
 pr 5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb lint:SUCCESS:req
 assert_eq "the head moved past the converged SHA: run the pair again" "$(route_next 108 "$CONV")" \
   "DISPATCH review-loop+apply-loop $PR"
@@ -455,8 +485,8 @@ DRUN=$(bash "$RR" run_start coordinate)
 # park <issue> <worker skill>: the worker's open checkpoint on <issue>, parked by the driver.
 park() { local w c f b
   w=$(bash "$RR" run_start "$2"); c=$(bash "$RR" checkpoint_open "$w" "Which retention period?" "$1")
-  f=$(mktemp); echo "Which retention period?" > "$f"
-  b=${PARK_BLOCK//..\/..\/scripts/$ROOT/scripts}; b=${b//<checkpoint-id>/$c}; b=${b//<issue>/$1}; b=${b//<comment-file>/$f}
+  f=$(mktemp); printf 'Which retention period?\n\nDECISION_NEEDED\nDecision:       Which retention period?\n' > "$f"
+  b=${PARK_BLOCK//..\/..\/scripts/$ROOT/scripts}; b=${b//..\/visual-pr/$ROOT/skills/visual-pr}; b=${b//<checkpoint-id>/$c}; b=${b//<issue>/$1}; b=${b//<comment-file>/$f}
   RUN=$DRUN bash -c "$b" >/dev/null 2>&1; rm -f "$f"
   printf '%s\n' "$c"; }
 unattended() { STENSWF_UNATTENDED=1 route_next "$@"; }

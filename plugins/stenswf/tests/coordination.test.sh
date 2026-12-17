@@ -272,6 +272,31 @@ has "any coordinator parks a human-tier checkpoint when unattended" "$(between '
   "(../../references/decision-escalation.md#park--heavy-decision-no-answer-obtainable)" \
   "(../../references/coordination-route.md#unattended)"
 assert_nomatch "the Driver section does not restate the unattended rule" "$DRIVER" "STENSWF_UNATTENDED"
+
+# --- business intent on approvals (#122) --------------------------------------
+# Before approving, the coordinator reads the listed intent values and each
+# digest line for unsettled business intent, such as a default kept from code.
+has "the approval check reads the digest for business intent" \
+  "$(between '^- [*][*]`DECISION_NEEDED`' "$CO" '^- [*][*]`SUBAGENT')" \
+  "(../../references/decision-escalation.md#business-intent)" "\`Decided without asking\`"
+# The coordinator checks the design itself, not only what the worker listed:
+# it reads the sketch against the request and relays the gaps together.
+has "the approval check reads the design against the request" \
+  "$(between '^- [*][*]`DECISION_NEEDED`' "$CO" '^- [*][*]`SUBAGENT')" \
+  "module sketch" "original request" "automatic caller" "cite the source" "together"
+
+# --- the merge hand-back's claim -------------------------------------------------
+# GitHub's mergeable says only that the PR does not conflict: the hand-back
+# claims no more, and leaves branch protection to the owner.
+has "the merge check states what MERGEABLE proves" "$(between '^## Merge check' "$ROUTE" '^## ')" \
+  "conflict-free at the reviewed SHA" "Branch protection"
+has "the README states the merge hand-back's claim" "$(read_file "$ROOT/README.md")" \
+  "conflict-free at the reviewed SHA" "Branch protection"
+assert_nomatch "the README no longer promises a PR ready to merge" "$(flat "$(read_file "$ROOT/README.md")")" "a PR ready to merge"
+assert_nomatch "coordinate no longer promises a PR ready to merge" "$(flat "$(read_file "$CO")")" "a PR ready to merge"
+has "the merge summary leaves branch protection to the owner" "$(between '^3[.] Hand back' "$CO" '^## ')" \
+  "conflict-free at the reviewed SHA" "Branch protection"
+
 UNATT=$(between '^## Unattended' "$ROUTE" '^## ')
 has "the route's unattended section" "$UNATT" "HANDBACK parked"   # behavior: tests/route.test.sh
 has "a parked hand-back is answered by an attended re-run" "$UNATT" "re-running the same command without \`STENSWF_UNATTENDED\`"

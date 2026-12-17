@@ -103,8 +103,9 @@ outcome, and recording. Reachability is **not** derived from the slice TYPE.
 - **Contentious finding** → route through `decision-escalation.md`:
   - **available** → ASK: present `what / why / net lines / what it touches`
     as the alternatives plus a recommendation. Apply nothing without sign-off.
-  - **unavailable** (unattended) → PARK: write it to the PR body (or an
-    issue comment) and a pending note in `decisions.md`. Apply nothing.
+  - **unavailable** (unattended) → PARK: post the write-up as its own
+    comment on the PR (or the issue) and add a pending note in
+    `decisions.md`. Apply nothing.
 
 ---
 
@@ -150,8 +151,10 @@ recorded decision.
 
 - Safe cuts → one summary line in the self-critique / refactor commit body
   and the PR body: `ponytail: -<N> lines — <tag> <thing>, …`.
-- Contentious → presented to the user (available) or parked to the PR body /
-  issue (unattended), per [decision-escalation.md](decision-escalation.md).
+- Contentious → presented to the user (available) or parked as a comment on
+  the PR or issue (unattended), per
+  [decision-escalation.md](decision-escalation.md). The PR body gets only the
+  park's one-line link.
 - Nothing to cut → `ponytail: lean already` and move on.
 
 ---

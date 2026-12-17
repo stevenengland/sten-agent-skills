@@ -86,8 +86,13 @@ checkpoint is parked rather than asked. Write
 comment to a file and post it on the checkpoint's issue, keyed by its ID:
 
 ```bash
-bash ../../scripts/run-record.sh run_effect "$RUN" issue_comment "park-<checkpoint-id>" <issue> <comment-file>
+bash ../visual-pr/scripts/pr-body.sh check park <comment-file> \
+  && bash ../../scripts/run-record.sh run_effect "$RUN" issue_comment "park-<checkpoint-id>" <issue> <comment-file>
 ```
+
+The check refuses a comment over the write-up cap, or one without its
+`Decision:` line, before anything is posted
+([PR body budget](pr-ci-merge.md#pr-body-budget)); shorten it and post again.
 
 The worker's pending anchor is step 2; its run stays open for the answer.
 Then route that issue again, with no envelope. While the checkpoint is
@@ -135,7 +140,33 @@ After `LOOP_CONVERGED <pr-url> <sha>`, by
   line for `<sha>`, `ci-green` or `ci-no-checks`; any other, or none, gives
   `HANDBACK blocked`, quoting it. Re-entry has no envelope, so the reason
   says a re-run gives the same hand-back until a new head lands.
-- Otherwise, also with no checks at all: `HANDBACK merge <pr-url>`.
+- Otherwise, the [merge check](#merge-check) decides. With no checks at
+  all, its `HANDBACK merge` says `no checks reported at <sha>`.
+
+## Merge check
+
+Before any `HANDBACK merge`, also with `skip`, the route reads the PR's
+`mergeable` and head once (`gh pr view --json headRefOid,mergeable,...`).
+GitHub runs no `pull_request` CI on a PR that conflicts with its base and
+cannot merge it, so no checks and green checks prove nothing there.
+
+- A head past `<sha>`: the pair runs again.
+- `MERGEABLE`: `HANDBACK merge <pr-url>`. It says the PR is conflict-free
+  at the reviewed SHA, nothing more. Branch protection (required reviews,
+  a rule that the branch be up to date) is still the owner's to check.
+- `CONFLICTING`: `HANDBACK blocked`, naming the fix: merge `origin/<base>`
+  into the PR's branch and push. The pushed head was never reviewed, so the
+  re-run starts the pair. A PRD branch only fast-forwards to its own origin
+  ([PRD scope](pr-ci-merge.md#prd-scope)), so a long PRD run can drift into
+  a conflict this way.
+- `UNKNOWN`: GitHub has not computed it yet. Read again, up to
+  `STENSWF_MERGEABLE_TRIES` reads (default 3), `STENSWF_MERGEABLE_WAIT`
+  seconds apart (default 5); still unknown, or unreadable: `HANDBACK blocked`.
+
+The route never merges the base in itself: reconciling two lines of history
+is a merge decision, and it belongs to the owner, as `sync_to_pr_head`
+refuses to rebase
+([apply-loop](../skills/apply-loop/SKILL.md)).
 
 ## Re-route
 

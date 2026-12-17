@@ -4,8 +4,9 @@
 # Two things here fail silently in production, which is why they are tested
 # rather than eyeballed:
 #
-#   1. The `source_signature` is computed at THREE sites (plan-light's
-#      artifacts.md, ship-light Phase 0.5, ship-light Phase 4). If they list
+#   1. The `source_signature` is computed at FOUR sites (plan-light's
+#      artifacts.md, ship-light Phase 0.5, ship-light Phase 4, and the lite
+#      check in references/drift-check.md that review and apply run). If they list
 #      different sections, every plan-light artifact reads as permanently
 #      stale — and ship-light's response to a stale plan is to shrug and carry
 #      on. No error, just a planning phase that quietly stopped counting.
@@ -116,11 +117,11 @@ assert_eq "a resolved slice no longer carries an open section" \
   "$(extract_section 'Open judgment calls' "$FIX/issue-slice-hitl-resolved.md")" ""
 
 # ---------------------------------------------------------------------------
-# 2. source_signature parity across all three computation sites
+# 2. source_signature parity across all four computation sites
 # ---------------------------------------------------------------------------
 
-# ship-light computes the signature inline from section names.
-sig_shiplight() {
+# ship-light and drift-check.md compute the signature inline from section names.
+sig_inline() {
   awk '
     /SIG=\$\( \{/       { inblock=1; list=""; next }
     inblock && /sha256sum/ { print list; inblock=0; next }
@@ -129,7 +130,7 @@ sig_shiplight() {
       sub(/^extract_section '"'"'/, "", s); sub(/'"'"'$/, "", s); gsub(/\\/, "", s)
       list = (list=="" ? s : list "|" s)
     }
-  ' "$ROOT/skills/ship-light/SKILL.md"
+  ' "$ROOT/$1"
 }
 # plan-light hashes temp files; map each back to the section Phase 0 wrote it from.
 sig_planlight() {
@@ -149,11 +150,14 @@ sig_planlight() {
   printf '%s\n' "$list"
 }
 
-mapfile -t SL < <(sig_shiplight)
+mapfile -t SL < <(sig_inline skills/ship-light/SKILL.md)
+mapfile -t DC < <(sig_inline references/drift-check.md)
 PL=$(sig_planlight)
 assert_eq "ship-light computes the signature at exactly two sites" "${#SL[@]}" "2"
 assert_eq "ship-light's two signature sites list identical sections" "${SL[0]:-A}" "${SL[1]:-B}"
 assert_eq "plan-light hashes the same sections ship-light recomputes" "$PL" "${SL[0]:-}"
+assert_eq "drift-check computes the lite signature at exactly one site" "${#DC[@]}" "1"
+assert_eq "drift-check's lite check hashes the same sections as ship-light" "${DC[0]:-}" "${SL[0]:-}"
 assert_match "the resolved-judgment-calls section is part of the signature" \
   "$PL" "Resolved judgment calls"
 assert_eq "every plan-light temp file maps to a known section" \

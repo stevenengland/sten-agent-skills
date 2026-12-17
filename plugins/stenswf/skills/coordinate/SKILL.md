@@ -1,6 +1,6 @@
 ---
 name: coordinate
-description: Teach a coordinator session how to brief stenswf workers by SKILL.md path and answer their coordinated envelopes, or drive one issue to a PR ready to merge.
+description: Teach a coordinator session how to brief stenswf workers by SKILL.md path and answer their coordinated envelopes, or drive one issue to a reviewed PR with no merge conflicts.
 ---
 
 You coordinate stenswf workers: you dispatch each skill as a subagent and
@@ -75,9 +75,16 @@ worker's brief adds `Run ID: <run>`.
   With `STENSWF_UNATTENDED` set when the owner started you, PARK it instead
   ([decision-escalation](../../references/decision-escalation.md#park--heavy-decision-no-answer-obtainable));
   as the driver, per [unattended](../../references/coordination-route.md#unattended).
-  Before you approve an artifact, check the values it lists as interpreting
-  the owner's intent: one that settles a human-tier item goes to the human
-  first ([human-tier precedence](../../references/decision-escalation.md#checkpoint-tiers-coordinated-runs)).
+  Before you approve an artifact, check it for
+  [business intent](../../references/decision-escalation.md#business-intent)
+  that no source settles, such as a default kept from existing code. Check the
+  values it lists as interpreting the owner's intent and each
+  `Decided without asking` line. Then read its design and module sketch
+  against the original request: for each owner-facing default and automatic
+  caller the change affects, cite the source that settles it. A line the
+  worker logged from precedent is no source. Take every unresolved choice to
+  the human together, before the approval
+  ([human-tier precedence](../../references/decision-escalation.md#checkpoint-tiers-coordinated-runs)).
 - **`SUBAGENT_REQUEST`** — run every item at its `tier:` on an agent that can
   write its output ([agent type](../../references/coordination.md#subagent_request)),
   then answer; write `<name>.failed` for one that errors or returns nothing.
@@ -103,8 +110,8 @@ Log your own friction per
 
 ## Driver
 
-With an issue argument, `$ARGUMENTS` names the issue you drive to a PR ready
-to merge: a request, a PRD, a bug brief, a slice, or an issue whose PRD's PR
+With an issue argument, `$ARGUMENTS` names the issue you drive to a merge
+hand-back: a request, a PRD, a bug brief, a slice, or an issue whose PRD's PR
 is open. Without one, skip this section. You stay the coordinator
 above. The actions and what each terminal line routes to:
 [coordination-route.md](../../references/coordination-route.md).
@@ -161,6 +168,9 @@ above. The actions and what each terminal line routes to:
    - the loop outcome: approved or converged, with each `Needs a human` claim
      and each thread left open, from `review-loop`'s final output;
    - CI at that head, with the reason when it was not checked;
+   - mergeability: conflict-free at the reviewed SHA, and no more. Branch
+     protection (required reviews, an up-to-date rule) is the owner's to
+     check;
    - parked items: each pending `parked` anchor in the routed issues'
      `decisions.md`, or none;
    - the `Decided by coordinator` digest: the lines of that section in each

@@ -280,6 +280,16 @@ assert_match "A hands over with the bootstrap"  "$A_SKILL" 'delib_bootstrap "$DI
 assert_match "A waits by role"                  "$A_SKILL" 'delib_wait "$DIR" A'
 assert_match "A always records an anchor"       "$A_SKILL" "**always**"
 assert_match "issue-rework skips the human gate" "$A_SKILL" "does not pass through this gate"
+# Peers may recommend a remedy that settles business intent, never accept it
+# alone: a previously unspecified default contradicts no record (#122).
+GATE=$(sed -n '/^## The contradiction gate/,/^## Result and recording/p' "$REFS/deliberation-loop.md" | tr -s '[:space:]' ' ')
+assert_match "the gate also stops unsettled business intent" "$GATE" "(decision-escalation.md#business-intent)"
+assert_match "the gate says a new default contradicts no record" "$GATE" "contradicts no record"
+assert_match "A's Phase 2 takes unsettled business intent to a human" \
+  "$(sed -n '/^## Phase 2/,/^## Phase 3/p' "$SKILLS/deliberate/SKILL.md")" \
+  "(../../references/decision-escalation.md#business-intent)"
+assert_match "escalation says business intent still needs a human" \
+  "$(tr -s '[:space:]' ' ' < "$REFS/decision-escalation.md")" "or settling [business intent](#business-intent) that no source settles"
 assert_match "the peer takes the path as its argument" "$B_SKILL" 'DIR="$ARGUMENTS"'
 assert_match "the peer loops on its own wait"   "$B_SKILL" 'delib_wait "$DIR" B'
 assert_match "the peer is read-only"            "$B_SKILL" "read-only"

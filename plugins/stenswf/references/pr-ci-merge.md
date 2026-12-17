@@ -27,16 +27,57 @@ Building the body inline (`--body "$(...)"`) breaks both: the append
 lands nowhere and the PR publishes silently without its decisions.
 
 Every caller appends the rendered decision block to `$PR_BODY_FILE`
-**before** `gh pr create` below, so the PR carries it from the first
-render instead of needing a follow-up edit:
+**before** `gh pr create` below, except in PRD scope, so the PR carries it
+from the first render instead of needing a follow-up edit:
 
 ```bash
 bash ../../scripts/publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
 ```
 
-Empty anchor or `publishPrBody=false` → nothing appended. Refreshes after the PR exists go
-through `publish-decisions.sh pr <issue> <pr>`, which upserts in place.
+The block is short: one line per decision the slice made itself, and one
+count line for the PRD's. The issue's decisions comment holds the full
+entries. Empty anchor or `publishPrBody=false` → nothing appended. Refreshes
+after the PR exists go through `publish-decisions.sh pr <issue> <pr>`, which
+upserts in place, and only on a slice-scope PR that closes exactly `<issue>`.
 Rules: [decision-anchor-link.md](decision-anchor-link.md).
+
+### PR body budget
+
+A PR body is short by design. GitHub refuses a body over 65,536
+characters, and a PRD-scope PR collects up to ten slices in one body.
+`visual-pr`'s `scripts/pr-body.sh` caps each section an agent writes:
+
+| Section | Written by | Cap |
+|---|---|---|
+| visual-pr region (Why, Special things, Change outline) | `visual-pr` | 5,000 bytes |
+| Evidence (`pr-evidence.md`), per slice | the shipper | 2,500 bytes |
+| `## Decisions` | `publish-decisions.sh` | one line per decision, by design |
+| `## Parked` | `scripts/park.sh` | one line per park; its `Decision:` is capped at 200 bytes |
+| A PARK write-up (a comment, not the body) | `scripts/park.sh` | 6,000 bytes |
+
+Over a cap, `compose`, `file`, `pr`, `prd_pr_close` and `park.sh post`
+refuse before they write anything or call `gh`: `pr-body: <section> is N
+bytes; the cap is M — shorten it`. Shorten the file and run the step again.
+No body section spills into comments. A
+[PARK write-up](decision-escalation.md#park--heavy-decision-no-answer-obtainable)
+is a comment by design, so parks never grow the body. Check the evidence
+before composing, and a write-up before parking. The script path is relative
+to the shipper's skill folder; give file paths from the repo root:
+
+```bash
+bash ../visual-pr/scripts/pr-body.sh check evidence "$(git rev-parse --show-toplevel)/.stenswf/$ARGUMENTS/pr-evidence.md"
+bash ../visual-pr/scripts/pr-body.sh check park <write-up-file>
+```
+
+Rules for the evidence:
+
+- One line per item. Keep the section headings (`## Validation`,
+  `## Tests added (red → green)` and so on); only their content is short.
+- Tests: a count per test file, `` `<test file>` — <n> tests ``, not one
+  line per test.
+- Commands: the command name and its result, not the full invocation.
+- No Before/After blocks, and nothing that repeats the diff: the reviewer
+  has it one tab away.
 
 ## Delivery checkpoint
 
@@ -144,7 +185,10 @@ with a `BLOCKED:` message before any checkout or push.
 Establish the branch in place of the caller's slice-scope one. `prd_scope`
 prints the target in PRD scope and nothing otherwise; `prd_checkout`
 fast-forwards the branch to origin, reuses a local one or branches from
-`origin/$DEFAULT`:
+`origin/$DEFAULT`. It never takes in `origin/$DEFAULT` later, so a long PRD
+run can end in a PR that conflicts with it. The driver then hands back
+`blocked`, never `merge`
+([merge check](coordination-route.md#merge-check)):
 
 ```bash
 source ../../scripts/pr-threads.sh
@@ -154,10 +198,16 @@ T=$(prd_scope "$ARGUMENTS") || exit 1
 
 The PR body's closing lines are one `Closes #<n>` per `.closes[]`. With an
 open PR (`.pr`), the push step below appends them with `prd_pr_close` and
-opens no PR; that PR's decision block stays the first slice's, and the slice
-adds its own [evidence](behavior-change-signal.md#no-meaningful-automated-test)
+opens no PR; the slice adds its own
+[evidence](behavior-change-signal.md#no-meaningful-automated-test)
 as a `## Evidence — #<slice>` section in the same guarded edit (replaced on
-retry; a failed or empty body read aborts before any edit).
+retry; a failed or empty body read aborts before any edit; evidence over the
+[budget](#pr-body-budget) is refused first).
+
+A PRD-scope PR carries no decisions block, not even the first slice's. Each
+slice's decisions stay on its issue's decisions comment, and the `Closes`
+lines link each issue. `publish-decisions.sh pr` leaves a PRD-scope PR
+alone, also while it closes only its first slice.
 
 With an open PR the caller's PR step runs in this order, in place of its
 own body build:
@@ -169,7 +219,8 @@ own body build:
    publishes it.
 
 No `PR_BODY_FILE` is built and no decision block is appended; this slice's
-decisions reach its issue comment instead.
+decisions reach its issue comment instead. The first slice, which opens the
+PR, builds `PR_BODY_FILE` but appends no decision block either.
 
 ## Push and open PR
 

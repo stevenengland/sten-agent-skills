@@ -305,16 +305,16 @@ the converged and the cap-reached path:
 
 ```bash
 EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"   # effects: coordination.md#intake
-jq -e '.in_scope == [.target]' <<<"$CTX" >/dev/null && $EFFECT publish_pr "$ISSUE" "$PR"
+$EFFECT publish_pr "$ISSUE" "$PR"
 $EFFECT publish_issue "$ISSUE"
 ```
 
-The PR body is refreshed only when the PR closes `$ISSUE` alone. A PR
-that closes several slices carries the first slice's block
-([PRD scope](../../references/pr-ci-merge.md#prd-scope)) while `$ISSUE` is
-their parent, so rendering from `$ISSUE` would replace the slices'
-decisions with the parent's. There the loop's decisions reach the
-parent's issue comment and the commit trailers instead.
+The PR body is refreshed only when the PR closes `$ISSUE` alone:
+`publish-decisions.sh pr` checks the PR's closing issues and leaves any
+other PR untouched. A PR that closes several slices is a
+[PRD-scope](../../references/pr-ci-merge.md#prd-scope) PR and carries no
+decisions block. There the loop's decisions reach the parent's issue
+comment and the commit trailers instead.
 
 Refreshing only the PR body would leave the issue comment asserting a
 decision this session superseded — correct on the PR, wrong on the

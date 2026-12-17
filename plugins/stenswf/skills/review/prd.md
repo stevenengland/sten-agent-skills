@@ -293,8 +293,8 @@ Minimal `<prd-review>` with `<summary>` and `<counts>` (zeros only):
 > PRD #$ARGUMENTS reviewed. No findings. Run `/stenswf:apply $ARGUMENTS`
 > to finalize (no cleanup PR will be opened).
 
-When `apply` opens the cleanup PR, it mirrors `<prd-review>` onto the
-PR. `review` itself does not touch the PR.
+When `apply` opens the cleanup PR, it posts a short summary of
+`<prd-review>` on the PR. `review` itself does not touch the PR.
 
 No labels applied anywhere.
 

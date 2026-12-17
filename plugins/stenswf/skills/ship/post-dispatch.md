@@ -159,13 +159,34 @@ With an open [PRD-scope](../../references/pr-ci-merge.md#prd-scope) PR
 (`.pr` set in `T`), follow its open-PR order instead of the body and
 decision-block steps below.
 
+**Nothing to propose.** Without that PR, when every task is
+already on the base and HEAD has no
+commit over `origin/$DEFAULT`, open no PR. List the delivering commits,
+one `T<id> — <sha>` line each, and end with
+`BLOCKED: nothing to propose — #$ARGUMENTS is already on the base in <shas>; close it as completed`.
+A driver hands that back with its reason
+([terminal lines](../../references/coordination-route.md#terminal-lines)).
+
 **PR body — built by `visual-pr`.** Write the evidence sections to
 `.stenswf/$ARGUMENTS/pr-evidence.md`, omitting any that would be empty
-(create the file even when both are; empty evidence is skipped):
+(create the file even when all are; empty evidence is skipped). Keep it
+within the [PR body budget](../../references/pr-ci-merge.md#pr-body-budget):
+one line per item, and nothing that repeats the diff.
 
-- `## Lint escapes` — every `lint-escape` action, with its rationale.
-- `## Review-step absences` — each justified Review-Step absence.
-- `## Validation` — each [approved verification decision](../../references/behavior-change-signal.md#no-meaningful-automated-test).
+- `## Lint escapes` — one line per `lint-escape` action:
+  `<rule> at <file>:<line> — <reason>`. No Before/After code.
+- `## Review-step absences` — one line per justified Review-Step absence:
+  `<test> — <why it is absent>`.
+- `## Validation` — one line per [approved verification decision](../../references/behavior-change-signal.md#no-meaningful-automated-test):
+  what was verified, how, and what stays uncertain.
+- `## Already on the base` — one line per task with an
+  `already on the base` note among its `adapted` notes, which 1b joined
+  with `; `:
+
+  ```bash
+  jq -r '.tasks[] | select((.adapted // "") | test("(^|; )already on the base"))
+    | "\(.id) — \(.sha)"' .stenswf/$ARGUMENTS/manifest.json
+  ```
 
 Then Load `visual-pr` in body-only mode with these inputs:
 
@@ -181,16 +202,21 @@ visual-pr writes the one-sentence **Why the change**, **Special things to
 note** and the **Change outline** (the change actually delivered) inside
 its marker region and appends the evidence byte for byte. Point
 `PR_BODY_FILE` at the output and append the rendered decision block
-**before** `gh pr create`, so the PR carries it from its first render:
+**before** `gh pr create`, so the PR carries it from its first render. In
+[PRD scope](../../references/pr-ci-merge.md#prd-scope) (`T` set) nothing is
+appended: a PRD-scope PR carries no decisions block.
 
 ```bash
 PR_BODY_FILE=".stenswf/$ARGUMENTS/pr-description.md"
-bash ../../scripts/publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
+source ../../scripts/pr-threads.sh
+T=$(prd_scope "$ARGUMENTS") || exit 1
+[ -n "$T" ] || bash ../../scripts/publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
 ```
 
-`.stenswf/` is gitignored and Phase 5 archives it, so this block plus
-the wrap-up comment below are the only copies that outlive this
-working copy. Empty anchor → nothing appended. Never hand-write the
+The block is one line per decision this slice made; the PRD's decisions are
+one count line. `.stenswf/` is gitignored and Phase 5 archives it, so the
+full entries live on in the issue's decisions comment below and in the
+commit trailers. Empty anchor → nothing appended. Never hand-write the
 block or edit inside its `<!-- stenswf:decisions:… -->` markers.
 
 ## Phase 5 — Wrap-up + archive

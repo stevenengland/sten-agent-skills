@@ -450,8 +450,10 @@ With an open [PRD-scope](../../references/pr-ci-merge.md#prd-scope) PR
 decision-block steps below.
 
 **Build the PR body with `visual-pr`.** Write this run's evidence to
-`.stenswf/$ARGUMENTS/pr-evidence.md` using [pr-body.md](pr-body.md) —
-verbatim, no brevity compression. Then Load `visual-pr` in body-only mode
+`.stenswf/$ARGUMENTS/pr-evidence.md` using [pr-body.md](pr-body.md),
+within the [PR body budget](../../references/pr-ci-merge.md#pr-body-budget):
+one line per finding, test or check, and nothing that repeats the diff.
+Plain sentences, no brevity compression. Then Load `visual-pr` in body-only mode
 with these inputs:
 
 - issue context: `/tmp/slice-$ARGUMENTS.md`
@@ -471,14 +473,20 @@ GitHub.
 anchor does not survive this working copy. Point `PR_BODY_FILE` at the
 visual-pr output and append the rendered block **before** `gh pr create`,
 so the PR carries the decisions from its first render
-(`scripts/publish-decisions.sh`):
+(`scripts/publish-decisions.sh`). In
+[PRD scope](../../references/pr-ci-merge.md#prd-scope) (`T` set) nothing is
+appended: a PRD-scope PR carries no decisions block.
 
 ```bash
 PR_BODY_FILE=".stenswf/$ARGUMENTS/pr-description.md"
-bash ../../scripts/publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
+source ../../scripts/pr-threads.sh
+T=$(prd_scope "$ARGUMENTS") || exit 1
+[ -n "$T" ] || bash ../../scripts/publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
 ```
 
-Empty anchor or `publishPrBody=false` → nothing appended. See
+The block is one line per decision this slice made; the PRD's decisions are
+one count line. Phase 6 puts the full entries on the issue's decisions
+comment. Empty anchor or `publishPrBody=false` → nothing appended. See
 [../../references/decision-anchor-link.md](../../references/decision-anchor-link.md).
 
 Then run the shared PR+CI procedure with `CI_MAX_CYCLES=2` and
@@ -510,8 +518,9 @@ with `PARENT=$(get_fm prd_ref /tmp/slice-$ARGUMENTS.md)`.
 Unlike `ship`, `ship-light` does not wait for merge, so its plan tree stays
 until a later [archive sweep](../../references/pr-ci-merge.md#archive), and
 without this a rejected alternative lives only in a gitignored file on one
-machine. The PR body block (Phase 4) covers the review
-window; the comment covers the issue after the branch is gone.
+machine. The PR body's one-line list (Phase 4) covers the review window;
+the comment holds the full entries and outlives the branch. A PRD-scope PR
+has no list, so there the comment is the only published copy.
 
 ## Out of scope (deliberate)
 
@@ -547,7 +556,7 @@ A failing tool or environment ends `BLOCKED: <reason>`, never `ROUTE_HEAVY` ([NE
 after `CI_BLOCKER`, run `run_close "$RUN"` and end with it.
 
 `PARKED` — a heavy decision was hit while unattended; the tension is in
-the PR body (or an issue comment if no PR exists) and a pending `parked` anchor
+a comment on the PR (or on the issue if no PR exists) and a pending `parked` anchor
 in `decisions.md` (per
 [../../references/decision-escalation.md](../../references/decision-escalation.md)).
 

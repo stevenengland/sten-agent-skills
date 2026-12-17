@@ -54,9 +54,10 @@ spending `Source:` on the mechanism rather than the host skill.
 
 A heavy decision reached with no answer obtainable (unattended) is
 **parked**: write a pending `decision` anchor carrying a
-`- **Status:** parked` field line, pointing at the PR/issue location where
-the full tension lives. On resume the anchor is answered and the `Status:`
-line is removed (it becomes an ordinary resolved `decision`).
+`- **Status:** parked` field line, pointing at the comment where the full
+tension lives: the URL `scripts/park.sh` printed, on the PR or the issue. On
+resume the anchor is answered and the `Status:` line is removed (it becomes
+an ordinary resolved `decision`).
 
 Field form only — see the [schema](../README.md#schema). A bare
 `status: parked` paragraph is the legacy form: still parsed by

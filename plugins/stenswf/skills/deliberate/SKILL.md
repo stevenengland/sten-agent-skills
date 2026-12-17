@@ -74,6 +74,12 @@ ASK, the proposal as recommendation and the entry it would retire as the named
 alternative. Approved → continue. Declined → revise (`proposal`) or Phase 3.
 Unattended → Phase 3, `parked`.
 
+The same holds when the proposal settles
+[business intent](../../references/decision-escalation.md#business-intent)
+that no source settles, such as a default nobody specified. It contradicts no
+record, so the search will not show it: check for it yourself. B's acceptance
+makes it a recommendation, not a decision.
+
 `Scope impact: issue-rework` **does not pass through this gate** — record it
 and hand it back to the host workflow
 ([../../references/drift-check.md](../../references/drift-check.md)).

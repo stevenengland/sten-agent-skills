@@ -26,7 +26,8 @@ of A's, or the deliberation ends without one and falls back to ASK / PARK.
 autonomous" ones.** Two agents that argued to a written, verifiable agreement
 have done more than a single agent guessing, and more than a human answering a
 question they have less context for. What still requires a human is
-**contradicting the record** — see [The contradiction gate](#the-contradiction-gate).
+**contradicting the record** or settling business intent no source settles —
+see [The contradiction gate](#the-contradiction-gate).
 
 ## State — one directory of numbered moves
 
@@ -214,7 +215,7 @@ acceptance makes possible; nothing else is. A wakes on `capped` and must close.
 | Outcome | Written by | When | Then |
 |---|---|---|---|
 | `agreed` | A | B accepted, the gate cleared | record the anchor, resume |
-| `escalated` | A | cap, stalls, B absent, or a contradiction — and a human is reachable | the existing **ASK**, the transcript as its alternatives block |
+| `escalated` | A | cap, stalls, B absent, a contradiction or unsettled business intent — and a human is reachable | the existing **ASK**, the transcript as its alternatives block |
 | `parked` | A | the same, unattended | the existing **PARK** |
 | `cancelled` | A or B | the other side never arrived or went away, or the question disappeared | ASK / PARK if the question still stands |
 
@@ -265,7 +266,14 @@ alternative. Approved → `agreed`, then supersede per the
 [canonical snippet](../README.md#supersede-snippet-canonical). Declined → revise
 or `escalated`. Unattended → `parked`.
 
-**Only a contradiction triggers this gate.** `Scope impact: issue-rework` does
+**Unsettled business intent takes the same gate.** A proposal may settle
+[business intent](decision-escalation.md#business-intent) that the request,
+the PRD or the record does not, such as a default nobody specified. That
+contradicts no record, so the search finds nothing; A checks for it. The peers
+may recommend it, never accept it alone: ASK with the proposal as
+recommendation, or park when unattended.
+
+**Only these two trigger this gate.** `Scope impact: issue-rework` does
 not: reworking an issue is the host workflow's business — record it, hand it
 back for re-planning, and let the existing `(r)/(c)/(a)` drift prompt handle the
 body change.

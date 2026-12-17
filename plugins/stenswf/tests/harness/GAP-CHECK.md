@@ -17,11 +17,14 @@ record no longer names every skill that SHA had.
 
 Added since: the driver (#107). `scripts/route.sh` reads an issue with
 `gh api repos/{owner}/{repo}/issues/<n> -q .body` and `-q .html_url`, a PR with
-`gh pr view <url> --json headRefOid -q .headRefOid` and, through
-`ci_snapshot`, `gh pr checks <url> [--required] --json name,state`;
+`gh pr view <url> --json headRefOid -q .headRefOid`, before a merge
+hand-back `gh pr view <url> --json headRefOid,mergeable,baseRefName,headRefName -q ...`
+and, through `ci_snapshot`, `gh pr checks <url> [--required] --json name,state`;
 `coordinate` waits with
-`gh pr checks <url> --watch`. The fake served each as it was; `selftest.sh`
-runs them (section "route.sh").
+`gh pr checks <url> --watch`. The fake served each as it was, except
+`mergeable`: it was always `MERGEABLE` and now reads the PR's `mergeable` in
+the state (`MERGEABLE`, `CONFLICTING` or `UNKNOWN`), `MERGEABLE` when unset.
+`selftest.sh` runs them (section "route.sh").
 
 ## Gaps found and fixed
 
@@ -54,7 +57,9 @@ runs them (section "route.sh").
 | `references/pr-ci-merge.md` | `pr view <branch-or-url> --json url -q .url` |
 | `scripts/run-record.sh` | `pr list --head <b> --state all --json url -q ...`; `issue list --state all --limit 200 --json number,body -q ...`; `pr create --head --base --title --body-file`; `issue create --title --body-file` |
 | `scripts/pr-threads.sh` | `pr view [--json number\|headRefOid\|headRefName\|baseRefOid,headRefOid\|body\|url\|id\|author\|comments\|reviewDecision]`; `pr list --state open --limit 200 --json number,headRefName,baseRefName,closingIssuesReferences`; `pr edit --body-file`; `pr comment --body`; `pr review --approve [--body]`; `pr checks --required --json name,state`; `api user`; `api repos/{owner}/{repo}/issues/<n>` (`.body`, `.title`, `.parent_issue_url`, `.state + ":" + .state_reason`); `api --paginate .../issues/<n>/sub_issues`; `repo view --json owner,name`; the review-thread `api graphql` queries and mutations |
-| `scripts/publish-decisions.sh` | `pr view --json body`; `pr edit --body-file`; `api user --jq .login`; `api .../issues/<n>/comments --paginate`; `issue comment --body-file -`; `api .../issues/comments/<id>` GET and `--method PATCH` |
+| `scripts/publish-decisions.sh` | `pr view --json closingIssuesReferences`; `pr view --json body`; `pr edit --body-file`; `api user --jq .login`; `api .../issues/<n>/comments --paginate`; `issue comment --body-file -`; `api .../issues/comments/<id>` GET and `--method PATCH` |
+| `scripts/capstone-summary.sh` | `pr comment <pr> --body-file <f>` |
+| `scripts/park.sh` (#51) | `api user --jq .login`; `api .../issues/<n>/comments --paginate --jq ...`; `issue comment <n> --body-file` on an issue or a PR; `api --method PATCH .../issues/comments/<id> -F body=@<f>`; `pr view <pr> --json body`; `pr edit <pr> --body-file`. `park.test.sh` runs each against this fake |
 | `scripts/extractors.sh` | `issue view <n> --json comments -q ...` (`get_comments`) |
 | `scripts/wayfinder.sh`, `references/wayfinder-map.md` | `issue edit --add-assignee @me` / `--remove-assignee @me` / `--body-file`; `issue comment --body` / `--body-file`; `issue view --json comments -q ...` / `--json body,comments` / `--json state`; `issue list --state all\|open --limit <n> --search 'in:body "Parent map: #<n>"' --json ...`; `api -X DELETE repos/<owner>/<name>/issues/comments/<id>`; `issue close <n>`; `issue create --title --body-file` |
 | (candidate) | `issue list --state closed --json number,title,closedAt` |

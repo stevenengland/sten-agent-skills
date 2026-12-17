@@ -19,7 +19,7 @@ Describe the behavior, finding, or decision in plain language instead — e.g.
 **They MAY appear (resolvable in context, or purely local):**
 
 - commit **trailers** — `Refs: #N`, `Addresses: F1, F2` (the `apply`-PRD
-  review XML is mirrored onto the PR, so finding codes resolve there),
+  review summary on the PR lists each finding code, so they resolve there),
 - PR bodies and issue / PR comments,
 - the committed decisions excerpt headers (`### D<n>` in
   `docs/stenswf/decisions/prd-N.md`),
@@ -27,4 +27,4 @@ Describe the behavior, finding, or decision in plain language instead — e.g.
 
 The distinction is durability + resolvability: a git history reader years
 later cannot resolve `AC12` in a source file, but `Addresses: F1` in a trailer
-sits next to the mirrored review on the PR.
+sits next to the review summary on the PR.

@@ -56,6 +56,8 @@ shape) are easy and need no record.
   this run.
 - **Architectural / cross-module** — touches a chosen pattern or spans module
   boundaries.
+- **Unsettled business intent** — [business intent](#business-intent) that no
+  source settles.
 
 **Default to heavy on any uncertainty.** (Mirrors the behavior-change ladder's
 "default true" and ponytail's "default contentious".)
@@ -80,11 +82,36 @@ At PRD stage, read them this way:
   new module boundary or moves a responsibility to a different owner, not
   because it touches modules that already exist.
 
-The other triggers are unchanged: an irreversible choice, no tiebreaker, a
-business rule that no source states, and a contradiction with a recorded
-decision or invariant all stay heavy. "Default to heavy on any uncertainty"
+The other triggers are unchanged: an irreversible choice, no tiebreaker,
+[business intent](#business-intent) that no source settles, and a
+contradiction with a recorded decision or invariant all stay heavy. "Default to heavy on any uncertainty"
 still covers real doubt (an inconclusive tiebreaker, an open `uncertain`), but
 not the bare fact that a PRD decision changes behavior or spans modules.
+
+### Business intent
+
+Business intent is what the owner gets from the change: the behaviour it must
+have and the business rules it follows. It includes:
+
+- **An owner-facing default:** what a command, script or skill does when
+  called without options, and what it only shows versus what it changes.
+- **Automatic behaviour that the request names or the change rewires:**
+  whether it stays, changes or goes. Keeping it is a choice too.
+
+Only the request, the PRD, a recorded decision or delegation, or an answer the
+owner gave in this run settles business intent, a decision that follows from
+one of them included (the follows-from test under **Easy**). Existing behaviour
+and codebase analogs show how to build it, never what the owner gets: they are
+no tiebreaker for it. A value only code reads (a buffer size, a retry count) is
+not business intent.
+
+Whoever approves a design checks it for business intent on their own, not only
+in the lists its author kept. Read the design and the module sketch against the
+original request. Name each owner-facing default it sets and the automatic
+callers the change affects, and cite the source that settles each. A decision
+the author logged from precedent, such as a `Decided without asking` line,
+cannot authorize itself. A choice with no source is unresolved. Relay all of
+them together; an unattended run parks them.
 
 ---
 
@@ -105,7 +132,7 @@ written, verifiable agreement with a peer
 that reasoned it out on the code have done more than a single agent guessing,
 and more than a human answering a question they hold less context for. What
 still requires a human is contradicting a decision or invariant already on
-record.
+record, or settling [business intent](#business-intent) that no source settles.
 
 ### DELIBERATE — the third way out, by request
 
@@ -179,7 +206,7 @@ checkpoint to the human, never lower it.
 |---|---|
 | Heavy technical fork with a sound winner (cross-module, contract change, no tiebreaker in the repo) | coordinator |
 | Fork with no sound winner after the coordinator's own review | human |
-| Business intent that the issue, the PRD or the recorded decisions do not settle (includes the HITL escape hatch) | human |
+| Business intent ([what counts](#business-intent)) that the issue, the PRD or the recorded decisions do not settle (includes the HITL escape hatch) | human |
 | Contradiction of a recorded decision, invariant or spec (Exempt or Supersede; rolling back delivered behaviour) | human |
 | Tactical compromise (quality traded for urgency) | human |
 | Approving an alternative to an automated test ([no meaningful automated test](behavior-change-signal.md#no-meaningful-automated-test)) | human |
@@ -271,9 +298,9 @@ PARK halts the slice cleanly without guessing. It writes the tension where a
 human will see it and leaves a resumable marker; it creates **no new artifact
 file**.
 
-1. **Tension → the tracker.** Write to the **PR body** if a PR exists, else
-   as an **issue comment**: first a plain write-up of the question for a cold
-   reader, per [owner-questions.md](owner-questions.md#dialogs-parked-decisions-and-relays); then the
+1. **Tension → the tracker.** Write it to a temporary file: first a plain
+   write-up of the question for a cold reader, per
+   [owner-questions.md](owner-questions.md#dialogs-parked-decisions-and-relays); then the
    full `DECISION_NEEDED` block, folded so the write-up leads. Leave a blank
    line after `</summary>` so the block renders:
 
@@ -287,16 +314,34 @@ file**.
    </details>
    ````
 
+   Post it with `park.sh`, on the PR if one exists, else on the issue. The
+   key is the ID step 2's pending anchor takes, `<issue>/D<n>`:
+
+   ```bash
+   bash ../../scripts/park.sh post pr <pr> <issue>/D<n> <write-up-file>    # or: post issue <issue> …
+   ```
+
+   The write-up goes in a comment of its own, never in the PR body. On a PR
+   the body gets one line under `## Parked`, linking that comment. A rerun
+   edits the same comment and line. A write-up over its cap is refused before
+   anything is posted; shorten it and run again. Check it first with
+   `bash ../visual-pr/scripts/pr-body.sh check park <write-up-file>`
+   ([PR body budget](pr-ci-merge.md#pr-body-budget)).
+
 2. **Pending note → `decisions.md`.** Append a pending `decision` anchor
-   (status `parked`) naming the decision and pointing at the tracker location,
-   per [decision-anchor-link.md](decision-anchor-link.md).
+   (status `parked`) naming the decision and pointing at the tracker
+   location: the comment URL `park.sh` printed, per
+   [decision-anchor-link.md](decision-anchor-link.md).
 3. **Halt and exit** with `PARKED: <one-sentence decision>` as the final
    envelope line. Do not apply anything that depended on the parked decision.
 
 **Resume.** Re-invoking the skill (available) detects the pending `parked`
 anchor, ASKs from what the tracker recorded (the write-up, alternatives and
-recommendation), records the
+recommendation, in the comment the anchor points at), records the
 answer as a resolved `decision`, clears the `parked` status, and continues.
+On a PR, it then drops the body's line with
+`bash ../../scripts/park.sh clear <pr> <issue>/D<n>`; the comment stays as
+the record.
 
 **Review.** `review` treats an unresolved `parked` anchor as **High /
 blocking** — a parked decision means the work is not done.
@@ -344,7 +389,7 @@ execute); `DECISION_NEEDED` is a healthy stop at a heavy fork.
 | Easy, rejected an alternative | `decision` anchor (host skill's source) |
 | Easy, no alternative | nothing |
 | Heavy, answered via ASK | `decision` anchor (chosen + rejected) |
-| Heavy, parked | pending `decision` anchor (`status: parked`) + tracker block |
+| Heavy, parked | pending `decision` anchor (`status: parked`) + park comment |
 | Heavy, deliberated to an accepted proposal | `decision` / `arch` anchor + `delib#` ref |
 
 Provenance stays with the host skill (`plan` / `plan-light` / `ship` /

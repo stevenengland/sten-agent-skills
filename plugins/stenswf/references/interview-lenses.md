@@ -102,10 +102,9 @@ Pin only resolved, applicable decisions, and leave them out of the questions:
 Pinned items still go to every lens as `<PINNED>` context — a lens must respect
 them and flag any option that contradicts one.
 
-Tag a question `[business]` (as `Q4 [business] …`) when it asks for required
-behavior or a business rule that the issue, the PRD or a recorded decision does
-not state. Existing behavior is evidence of what the product does, not
-authority for what the change should do.
+Tag a question `[business]` (as `Q4 [business] …`) when it asks for
+[business intent](decision-escalation.md#business-intent) that the issue, the
+PRD or a recorded decision does not settle.
 
 ## 2. Dispatch the lenses
 
@@ -268,9 +267,8 @@ tests, and mark it `confirmed`, `rejected` or `inconclusive`.
   applicable tiebreaker decides the question, the lenses only weighted
   different priorities and the question is settled. Only a conflict
   investigation cannot resolve leaves the question without a tiebreaker.
-- A `[business]` question has no precedent tiebreaker: only the issue, the
-  PRD, a recorded decision or an answer the user gave earlier in this run can
-  settle it.
+- A `[business]` question has no precedent tiebreaker
+  ([business intent](decision-escalation.md#business-intent)).
 - Drop a lens-added question whose answer would not change the plan; keep the
   rest as ordinary questions.
 

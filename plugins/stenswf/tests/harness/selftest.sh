@@ -426,6 +426,9 @@ setst --arg h "$H" '.checks_by_sha[$h] = [{name: "test", required: true, state: 
 eq "route_next: green checks at the converged head hand back for merge" "$(route_next 2 "$T/envelope.txt")" "HANDBACK merge $PR_URL"
 setst --arg h "$H" '.checks_by_sha[$h] = [{name: "test", required: true, state: "FAILURE"}]'
 eq "route_next: a red check hands back blocked" "$(route_next 2 "$T/envelope.txt")" "HANDBACK blocked $PR_URL — CI red at $H: test"
+setst --arg h "$H" '.checks_by_sha[$h] = [{name: "test", required: true, state: "SUCCESS"}] | .pulls["5"].mergeable = "CONFLICTING"'
+has "route_next: green checks on a conflicting PR hand back blocked, never merge" "$(route_next 2 "$T/envelope.txt")" "HANDBACK blocked $PR_URL — the PR conflicts with master"
+setst 'del(.pulls["5"].mergeable)'
 setst --arg h "$H" --argjson c "$CK" 'if $c == null then del(.checks_by_sha[$h]) else .checks_by_sha[$h] = $c end'
 eq "route_next: html_url (the issue URL in a hand-back)" "$(printf 'BLOCKED: could not resolve default branch\n' > "$T/envelope.txt"; route_next 2 "$T/envelope.txt")" \
   "HANDBACK blocked https://github.com/test-owner/stenswf-it/issues/2 — could not resolve default branch"

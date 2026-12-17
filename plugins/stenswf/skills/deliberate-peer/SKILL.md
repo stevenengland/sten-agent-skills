@@ -51,7 +51,10 @@ on A's summary — it is what A did not read. Before your first move:
 - **The issue and its neighbours.** What the issue is _for_ constrains the
   answer more than what it literally asks.
 - **Active anchors:** `grep -hE '^### D[0-9]+ ' .stenswf/*/decisions.md`. A
-  solution contradicting one needs a human's sign-off — say so early.
+  solution contradicting one needs a human's sign-off — say so early. So does
+  one that settles
+  [business intent](../../references/decision-escalation.md#business-intent)
+  no source settles: you may recommend it, not decide it.
 
 Report all of it in `## Read`, with identifiers. **If you could not reach a
 source — no `gh`, no network — say that in `## Read` too.**

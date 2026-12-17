@@ -930,6 +930,33 @@ rm "$WORK/body-read-fails"; : > "$WORK/pr-body"
 prd_pr_close 90 58 "$EV" 58 2>/dev/null && fail "an empty body read is refused" || ok "an empty body read is refused"
 [ ! -e "$WORK/edited" ] && ok "before any edit" || fail "before any edit"
 
+# Evidence is capped (visual-pr's pr-body.sh check), and the check runs
+# before the body is read: an oversize section is refused with nothing sent.
+sized() { { head -c "$(( $2 - 1 ))" /dev/zero | tr '\0' 'x'; echo; } > "$1"; }   # sized <file> <bytes>
+printf 'Why.\n\nCloses #54\n' > "$WORK/pr-body"; before=$(cat "$WORK/pr-body")
+sized "$EV" 2501; rm -f "$WORK/edited"; touch "$WORK/body-read-fails"
+ERR=$(prd_pr_close 90 55 "$EV" 55 2>&1 >/dev/null) && fail "oversize evidence is refused" || ok "oversize evidence is refused"
+assert_match "naming the section and its size" "$ERR" "pr-body: evidence is 2501 bytes; the cap is 2500"
+[ ! -e "$WORK/edited" ] && ok "before the body is read or edited" || fail "before the body is read or edited"
+assert_eq "so the PR body stays unchanged" "$(cat "$WORK/pr-body")" "$before"
+rm "$WORK/body-read-fails"
+
+# Budget: a PRD-scope PR shipping ten slices, every agent-written section at
+# its cap, stays at half of GitHub's 65,536-character limit. A PRD-scope PR
+# carries no decisions block, so these sections are the whole body.
+PRBODY_SH="$SCRIPTS/../skills/visual-pr/scripts/pr-body.sh"
+sized "$WORK/region-cap.md" 5000; sized "$EV" 2500
+bash "$PRBODY_SH" compose --out "$WORK/first-body.md" --region "$WORK/region-cap.md" \
+  --closing "$(for n in $(seq 201 210); do printf 'Closes #%s\n' "$n"; done)" --evidence "$EV"
+cp "$WORK/first-body.md" "$WORK/pr-body"
+for n in $(seq 202 210); do prd_pr_close 90 "$n" "$EV" "$n" >/dev/null; done
+N=$(wc -c < "$WORK/pr-body" | tr -d ' ')
+assert_eq "all nine later slices added their evidence" "$(grep -c '^## Evidence — #2[01][0-9]$' "$WORK/pr-body")" "9"
+[ "$N" -le 32768 ] && ok "a ten-slice PRD-scope body at every cap stays within 32 KiB ($N bytes)" \
+  || fail "a ten-slice PRD-scope body at every cap stays within 32 KiB ($N bytes)"
+printf 'ran it\n' > "$EV"
+
+
 # --- the PRD-scope procedure: scope, checkout, push, merge wait -----------
 # prd_scope is prd_target behind the prScope switch; slice scope prints nothing.
 printf 'main\n' > "$BRANCH"; echo '[]' > "$WORK/open-prs.json"

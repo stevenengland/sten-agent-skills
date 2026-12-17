@@ -51,7 +51,11 @@ EDITS="$WORK/pr-edits"
 cat > "$WORK/gh" <<GHEOF
 #!/usr/bin/env bash
 BODY="$BODY"; EDITS="$EDITS"
+echo "\$*" >> "$WORK/gh-calls"
 flagval() { local want="\$1" prev=""; shift; for a in "\$@"; do [ "\$prev" = "\$want" ] && { printf '%s' "\$a"; return; }; prev="\$a"; done; }
+case "\$*" in   # publish-decisions' scope check: the body's own Closes lines
+  *closingIssuesReferences*) sed -n 's/^Closes #\([0-9][0-9]*\)\$/\1/p' "\$BODY"; exit ;;
+esac
 case "\$1 \$2" in
   "pr view")   # like the real CLI: JSON for --json, and -q/--jq appends a newline
     if printf '%s\n' "\$@" | grep -qxE -- '-q|--jq'; then cat "\$BODY"; echo
@@ -359,6 +363,47 @@ assert_eq "pr mode with a marker in the region exits 1" "$RC" "1"
 assert_eq "pr mode with a marker in the region never calls gh pr edit" "$([ -e "$EDITS" ] && echo edited || echo untouched)" "untouched"
 assert_eq "pr mode with a marker in the region writes no description" "$([ -e "$MARKER_DESC" ] && echo written || echo none)" "none"
 
+# 1k. size caps: the region and the evidence are capped, so a body is short
+#     by design. Over a cap every mode refuses before it writes anything or
+#     calls gh, and says which section and by how much.
+RCAP=$(sed -n 's/^REGION_CAP=\([0-9]*\)$/\1/p' "$PRBODY")
+ECAP=$(sed -n 's/^EVIDENCE_CAP=\([0-9]*\)$/\1/p' "$PRBODY")
+assert_eq "the region cap is 5,000 bytes" "$RCAP" "5000"
+assert_eq "the evidence cap is 2,500 bytes" "$ECAP" "2500"
+sized() { { head -c "$(( $2 - 1 ))" /dev/zero | tr '\0' 'x'; echo; } > "$1"; }   # sized <file> <bytes>
+sized "$WORK/region-cap.md" 5000; sized "$WORK/region-over.md" 5001
+sized "$WORK/ev-cap.md" 2500;     sized "$WORK/ev-over.md" 2501
+rm -f "$WORK/capped.md"
+bash "$PRBODY" compose --out "$WORK/capped.md" --region "$WORK/region-cap.md" --evidence "$WORK/ev-cap.md"; RC=$?
+assert_eq "compose at both caps exits 0" "$RC" "0"
+assert_eq "and writes the body" "$([ -s "$WORK/capped.md" ] && echo written || echo none)" "written"
+for CASE in region evidence; do
+  case $CASE in
+    region)   ARGS=(--region "$WORK/region-over.md" --evidence "$WORK/ev-cap.md"); N=5001; M=5000 ;;
+    evidence) ARGS=(--region "$WORK/region-cap.md" --evidence "$WORK/ev-over.md"); N=2501; M=2500 ;;
+  esac
+  rm -f "$WORK/over.md"
+  bash "$PRBODY" compose --out "$WORK/over.md" "${ARGS[@]}" 2>"$WORK/err"; RC=$?
+  assert_eq "compose with the $CASE one byte over its cap exits 1" "$RC" "1"
+  assert_eq "compose with the $CASE over its cap writes no output" "$([ -e "$WORK/over.md" ] || [ -e "$WORK/over.md.tmp" ] && echo written || echo none)" "none"
+  assert_eq "compose names the $CASE, its size and the cap" "$(cat "$WORK/err")" "pr-body: $CASE is $N bytes; the cap is $M — shorten it"
+done
+OUT=$(bash "$PRBODY" file "$WORK/plain-body.md" "$WORK/region-over.md" 2>"$WORK/err"); RC=$?
+assert_eq "file mode with an oversize region exits 1 and prints nothing" "$RC/$OUT" "1/"
+seed_body; cp "$BODY" "$WORK/body.before"; : > "$WORK/gh-calls"
+OVER_DESC="$WORK/over-region/pr-description.md"
+( cd "$WORK" && bash "$PRBODY" pr 77 "$WORK/region-over.md" "$OVER_DESC" ) >/dev/null 2>"$WORK/err"; RC=$?
+assert_eq "pr mode with an oversize region exits 1" "$RC" "1"
+assert_eq "pr mode with an oversize region makes no gh call" "$(cat "$WORK/gh-calls")" ""
+assert_eq "pr mode with an oversize region leaves the PR body alone" "$(same "$BODY" "$WORK/body.before")" "same"
+assert_eq "pr mode with an oversize region writes no description" "$([ -e "$OVER_DESC" ] && echo written || echo none)" "none"
+assert_match "pr mode says which section is over" "$(cat "$WORK/err")" "pr-body: region is 5001 bytes"
+for C in "region region-cap.md 0" "region region-over.md 1" "evidence ev-cap.md 0" "evidence ev-over.md 1" "evidence no-such.md 1" "outline ev-cap.md 2"; do
+  set -- $C
+  bash "$PRBODY" check "$1" "$WORK/$2" 2>/dev/null; RC=$?
+  assert_eq "check $1 $2 exits $3" "$RC" "$3"
+done
+
 # --- 2. Standalone mode accepts any branch (#45) ---------------------------------
 # The removed ownership script stays out, and SKILL.md neither stops nor
 # redirects a standalone run.
@@ -467,6 +512,56 @@ assert_match "apply PRD-mode hands over addressed findings" "$AP" '## Findings a
 assert_match "apply PRD-mode hands over skipped findings" "$AP" '## Findings skipped'
 assert_match "apply PRD-mode names the decisions excerpt" "$AP" 'docs/stenswf/decisions/prd-$ARGUMENTS.md'
 assert_match "apply PRD-mode keeps its PR title" "$AP" '**PR title:** `fix(PRD): #$ARGUMENTS cleanup — capstone findings`.'
+
+# PR body budget: the rules that keep each capped section short live in one
+# place, which states the script's own numbers, and every shipper links it.
+PCM=$(cat "$ROOT/references/pr-ci-merge.md")
+BUDGET=$(sed -n '/^### PR body budget$/,/^##[^#]/p' "$ROOT/references/pr-ci-merge.md")
+assert_match "pr-ci-merge.md has a PR body budget section" "$PCM" "### PR body budget"
+fmt() { printf '%s,%s' "${1%???}" "${1: -3}"; }   # 5000 -> 5,000
+assert_match "the budget states the region cap pr-body.sh enforces" "$BUDGET" "$(fmt "$RCAP") bytes"
+assert_match "the budget states the evidence cap pr-body.sh enforces" "$BUDGET" "$(fmt "$ECAP") bytes"
+for RULE in "One line per item" "a count per test file" "No Before/After blocks" "nothing that repeats the diff"; do
+  assert_match "the budget rules include: $RULE" "$BUDGET" "$RULE"
+done
+# The evidence check runs from a shipper's skill folder; its evidence path
+# must still find the file at the repo root.
+SB=$(pwd); mkdir -p "$SB/skills/ship" "$SB/.stenswf/7"; ln -s "$ROOT/skills/visual-pr" "$SB/skills/visual-pr"
+printf '## Validation\n- ok\n' > "$SB/.stenswf/7/pr-evidence.md"
+CHK=$(printf '%s\n' "$BUDGET" | grep -m1 'pr-body.sh check evidence')
+OUT=$(cd "$SB/skills/ship" && ARGUMENTS=7 bash -c "$CHK" 2>&1); RC=$?
+assert_eq "the evidence check finds the file from a skill folder" "$RC $OUT" "0 "
+rm -rf "$SB/skills" "$SB/.stenswf/7"
+assert_match "a PRD-scope PR carries no decisions block" "$PCM" "A PRD-scope PR carries no decisions block"
+assert_match "the append rule names its PRD-scope exception" "$PCM" "except in PRD scope"
+assert_nomatch "no PRD-scope PR keeps the first slice's block" "$PCM" "decision block stays the first slice's"
+for F in skills/ship/post-dispatch.md skills/ship-light/SKILL.md skills/apply/prd.md skills/ship-light/pr-body.md; do
+  assert_match "$F links the PR body budget" "$(cat "$ROOT/$F")" "pr-ci-merge.md#pr-body-budget"
+done
+for F in skills/ship/post-dispatch.md skills/ship-light/SKILL.md; do
+  C=$(cat "$ROOT/$F")
+  assert_match "$F skips the decisions block in PRD scope" "$C" '[ -n "$T" ] || bash ../../scripts/publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"'
+  assert_eq "$F re-runs the T= line right before the append" \
+    "$(grep -B1 -F '[ -n "$T" ] || bash ../../scripts/publish-decisions.sh pr-body' "$ROOT/$F" | head -1)" 'T=$(prd_scope "$ARGUMENTS") || exit 1'
+done
+assert_match "ship's lint escapes are one line each" "$SH" '`<rule> at <file>:<line> — <reason>`'
+assert_match "ship's absences are one line each" "$SH" '`<test> — <why it is absent>`'
+assert_match "pr-body.md lists tests as a count per test file" "$PB" '`<test file>` — <n> tests'
+assert_nomatch "pr-body.md no longer lists test names" "$PB" '`<test name 1>`'
+for F in "$VPR" "$VPR_REFS/pr_description_template.md"; do
+  C=$(cat "$F")
+  assert_match "${F#"$ROOT/"} states the region cap" "$C" "$(fmt "$RCAP") bytes"
+  assert_match "${F#"$ROOT/"} forbids old-beside-new listings" "$C" "Never list changes old beside new or file by file"
+  assert_match "${F#"$ROOT/"} gives a PRD-scope PR one outline" "$C" "one outline for the whole PRD"
+done
+RM=$(sed -n '/^### Publication$/,/^### Consuming decisions/p' "$ROOT/README.md")
+assert_match "README: the PR body holds the compact list" "$RM" "one line per decision"
+assert_match "README: the issue comment holds the full record" "$RM" "full entries"
+assert_match "README: a PRD-scope PR holds none" "$RM" "A PRD-scope PR carries no decisions block"
+assert_nomatch "README: current state is not read from the PR body block" "$(cat "$ROOT/README.md")" "read the PR body block or"
+AL=$(cat "$ROOT/skills/apply-loop/SKILL.md")
+assert_nomatch "apply-loop no longer says a PRD-scope PR carries the first slice's block" "$AL" "carries the first slice's block"
+assert_match "apply-loop names where the scope check lives" "$AL" "publish-decisions.sh"
 
 # --- 5. Slice template: optional Change outline + extractors -----------------------
 source "$ROOT/scripts/extractors.sh"

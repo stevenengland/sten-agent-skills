@@ -529,14 +529,12 @@ _route_body() {
 # ci_snapshot (pr-threads.sh) so a newer head's checks never count. A head
 # that moved past it was never reviewed, so the pair runs again. In
 # final-only, the writer's own outcome line in the envelope must be green too.
+# Then _route_merge decides; with no checks at all, its hand-back says so.
 _route_checks() {
-  local url=$1 sha=$2 env=$3 mode snap verdict writer
+  local url=$1 sha=$2 env=$3 mode snap verdict writer none=""
   mode=$(stenswf_config ciMode) || { printf 'HANDBACK blocked %s — cannot read ciMode\n' "$url"; return 0; }
   if [ "$mode" = skip ]; then
-    snap=$(gh pr view "$url" --json headRefOid -q .headRefOid 2>/dev/null) \
-      || { printf "HANDBACK blocked %s — cannot read the PR's head\n" "$url"; return 0; }
-    [ "$snap" = "$sha" ] || { _route_dispatch review-loop "$url"; return 0; }
-    printf 'HANDBACK merge %s — CI not checked: ciMode=skip leaves it to the caller\n' "$url"; return 0
+    _route_merge "$url" "$sha" "CI not checked: ciMode=skip leaves it to the caller"; return 0
   fi
   snap=$(ci_snapshot "$url" "$sha")
   case $? in
@@ -550,12 +548,13 @@ _route_checks() {
       elif any(($s.all + $s.req)[]; pending) then "pending"
       elif any($s.req[]; .state != "SUCCESS") then
         "unconfirmed " + ([$s.req[] | select(.state != "SUCCESS") | "\(.name): \(.state | ascii_downcase)"] | uniq | join(", "))
+      elif $s.all == [] then "none"
       else "green" end') || verdict="unknown"
   case $verdict in
     "red "*)         printf 'HANDBACK blocked %s — CI red at %s: %s\n' "$url" "$sha" "${verdict#red }"; return 0 ;;
     pending)         printf 'WAIT checks %s\n' "$url"; return 0 ;;
     "unconfirmed "*) printf 'HANDBACK blocked %s — CI unconfirmed at %s: %s\n' "$url" "$sha" "${verdict#unconfirmed }"; return 0 ;;
-    green) ;;
+    green|none) ;;
     *)               printf 'HANDBACK blocked %s — CI unknown at %s: malformed check list\n' "$url" "$sha"; return 0 ;;
   esac
   if [ "$mode" = final-only ]; then
@@ -567,7 +566,36 @@ _route_checks() {
          printf "HANDBACK blocked %s — the writer's final checks: %s\n" "$url" "${writer:-none reported}"; return 0 ;;
     esac
   fi
-  printf 'HANDBACK merge %s\n' "$url"
+  [ "$verdict" = green ] || none="no checks reported at $sha"
+  _route_merge "$url" "$sha" "$none"
+}
+
+# HANDBACK merge <pr-url> [— <reason>], once GitHub says the PR is conflict-free
+# at <sha>. That is all it claims: branch protection stays the owner's to
+# check. A conflicting PR cannot merge and runs no pull_request CI, so it goes
+# back blocked, naming the fix. Mergeability GitHub has not computed yet
+# (UNKNOWN) is read again, STENSWF_MERGEABLE_TRIES times (default 3),
+# STENSWF_MERGEABLE_WAIT seconds apart (default 5). A head past <sha> was
+# never reviewed: the pair runs again.
+#   _route_merge <pr-url> <sha> [<reason>]
+_route_merge() {
+  local url=$1 sha=$2 why=${3:-} m head state base br i=1
+  while :; do
+    m=$(gh pr view "$url" --json headRefOid,mergeable,baseRefName,headRefName \
+      -q '[.headRefOid, .mergeable, .baseRefName, .headRefName] | @tsv' 2>/dev/null) \
+      || { printf 'HANDBACK blocked %s — cannot read whether the PR can merge\n' "$url"; return 0; }
+    IFS=$'\t' read -r head state base br <<<"$m"
+    [ "$head" = "$sha" ] || { _route_dispatch review-loop "$url"; return 0; }
+    [ "$state" = UNKNOWN ] && [ "$i" -lt "${STENSWF_MERGEABLE_TRIES:-3}" ] || break
+    i=$((i + 1)); sleep "${STENSWF_MERGEABLE_WAIT:-5}"
+  done
+  case $state in
+    MERGEABLE)   printf 'HANDBACK merge %s%s\n' "$url" "${why:+ — $why}" ;;
+    CONFLICTING) printf 'HANDBACK blocked %s — the PR conflicts with %s: merge origin/%s into %s, push, then re-run the driver\n' \
+                   "$url" "$base" "$base" "$br" ;;
+    *)           printf 'HANDBACK blocked %s — GitHub has not said whether the PR conflicts with its base (mergeable: %s); re-run the driver\n' \
+                   "$url" "${state:-none}" ;;
+  esac
 }
 
 # DISPATCH <skill> <args>; review-loop runs paired with apply-loop.

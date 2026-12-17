@@ -64,6 +64,16 @@ grep -q '^STRUCTURAL COMPLETION' "$D/stable-prefix.md" || SC=$(
   extract_section 'Coverage invariant'    ../../references/behavior-change-signal.md)
 ```
 
+A prefix generated before the [DRIFT RULE](../../references/drift-check.md#code-drift)
+lacks it too, and its house rules still say to pause on any conflict with
+the codebase. Compute it the same way:
+
+```bash
+grep -q '^DRIFT RULE' "$D/stable-prefix.md" || DR=$(
+  source ../../scripts/extractors.sh
+  extract_section 'Code drift' ../../references/drift-check.md)
+```
+
 ```
 $(cat .stenswf/$ARGUMENTS/stable-prefix.md)
 
@@ -88,6 +98,10 @@ TEST SCOPE: Run only the affected tests (those that cover this task's
       runs it once, at the clean-tree gate before the push.
 --- STRUCTURAL COMPLETION ---
 <the $SC block computed above, verbatim; omit this whole section when
+ the prefix already carries it>
+--- DRIFT RULE ---
+It overrides a house rule to pause on any conflict with the codebase.
+<the $DR block computed above, verbatim; omit this whole section when
  the prefix already carries it>
 --- COMMIT TRAILERS ---
 <the $DEC block computed above, verbatim; omit this whole section when empty>
@@ -126,7 +140,8 @@ FETCH YOUR TASK FRAGMENT (do this first):
   cat .stenswf/$ARGUMENTS/tasks/T<id>.md
 
 Execute the extracted task block as written, adapted per the LIVE TAG
-RULE wherever a fragment's steps disagree with the live tag. It is
+RULE and the DRIFT RULE: the live tag where a fragment's steps disagree
+with it, the code at HEAD where the fragment's anchors moved. It is
 fully self-contained: test code, paths, commands, Done-when, commit
 message.
 
@@ -144,19 +159,25 @@ reword them.
 
 REPORT FORMAT — silent on success, loud on failure.
 
-On success (3 fixed lines + 0..N optional override lines, no other
-output):
+On success (3 fixed lines + 0..N optional override, adapted and
+recovered lines, no other output):
 
   TASK_REPORT T<id> DONE <sha>
   files: <space-separated list>
   tests: <N passed>[; deferred: <CI-only check> ...]
   BEHAVIOR_CHANGE_OVERRIDE: <ac> <old>→<new> <one-sentence reason>
   BEHAVIOR_CHANGE_OVERRIDE: <ac> <old>→<new> <one-sentence reason>
+  adapted: <one line>
+  recovered: <ac> <test> fails at <sha>^, passes at HEAD
 
 Name an applicable check that runs only in CI as `deferred:` on the
 tests line, never as passed. Emit one `BEHAVIOR_CHANGE_OVERRIDE` line
-per AC where re-evaluation disagreed with the manifest's tag. Omit entirely when no overrides
-fire — the 3 fixed lines remain the silent-success default.
+per AC where re-evaluation disagreed with the manifest's tag, and one
+`adapted:` line per DRIFT RULE adaptation. Omit both when none fire —
+the 3 fixed lines remain the silent-success default. When the base
+already delivered the task, `<sha>` is that commit, `files:` lists only
+a recovery test you added, and one `recovered:` line per `(behavior)`
+AC shows its Missed-RED recovery.
 
 On failure (BLOCKED) use the verbose form:
 
@@ -199,7 +220,7 @@ above is the only way it should touch the plan.
 
 When the orchestrator works a task in its own session, it takes the tail it
 would have dispatched as its own instructions: the BEHAVIOR FLAGS,
-RE-VALIDATE, the LIVE TAG RULE, the task fragment, and the commit with `Refs:` and the
+RE-VALIDATE, the LIVE TAG RULE, the DRIFT RULE, the task fragment, and the commit with `Refs:` and the
 COMMIT TRAILERS. It writes the same `TASK_REPORT` for itself — including any
 `DECISION_NEEDED` stop — and runs 1b and 1c on it unchanged. After an ASK is
 answered, it resumes inline with the chosen alternative; it re-dispatches only
@@ -261,11 +282,48 @@ It prints one of:
 - [ ] **On `DONE`** — a commit was made and the reported SHA matches `HEAD_SHA`:
 
   ```bash
+  TASK_SHA=
   HEAD_SHA=$(git rev-parse HEAD)
-  [ "$HEAD_SHA" != "$BASE_SHA" ] || { echo "FAIL — no commit"; }
+  [ "$HEAD_SHA" != "$BASE_SHA" ] && TASK_SHA=$HEAD_SHA || { echo "FAIL — no commit"; }
   ```
 
-- [ ] On `BLOCKED` or no new commit: post `TASK_BLOCKER` (template
+- [ ] **On `DONE` already on the base** — the report carries an
+  `adapted: already on the base in <sha>` line (per the
+  [DRIFT RULE](../../references/drift-check.md#code-drift)). Run this
+  block instead of the one above, with the reported SHA in `REPORTED`
+  and the report in `REPORT`. Accept it only when the reported SHA was
+  on the base at dispatch, HEAD moved only by the worker's own commits
+  (a recovery test), and each `(behavior)` AC has a `recovered:` line
+  ([Missed-RED recovery](../../references/behavior-change-signal.md#missed-red-recovery)):
+
+  ```bash
+  TASK_SHA=
+  HEAD_SHA=$(git rev-parse HEAD)
+  if git merge-base --is-ancestor "$REPORTED" "$BASE_SHA" 2>/dev/null \
+     && git merge-base --is-ancestor "$BASE_SHA" HEAD 2>/dev/null; then
+    TASK_SHA=$REPORTED
+  else
+    echo "FAIL — $REPORTED is not on the base, or HEAD left it"
+  fi
+  for AC in $(jq -r '.tasks[] | select(.id=="T<id>") | .acs[] | select(.behavior_change) | .id' "$D/manifest.json"); do
+    grep -q "^recovered: $AC " <<<"$REPORT" || { echo "FAIL — no recovery evidence for $AC"; TASK_SHA=; }
+  done
+  while IFS= read -r F; do
+    [ -n "$F" ] || continue
+    awk -v f="$F" '$1 == "recovered:" && ($3 == f || index($3, f "::") == 1) { hit = 1 } END { exit !hit }' <<<"$REPORT" \
+      || { echo "FAIL — $F changed since dispatch but is no recovery test"; TASK_SHA=; }
+  done < <(git log -m --format= --name-only "$BASE_SHA..HEAD" 2>/dev/null | sort -u)
+  ```
+
+  `<test>` in a `recovered:` line is the test file's path, optionally
+  with `::<name>`. Every file any commit since dispatch touched must be
+  one of them, so only recovery tests move HEAD; a change reverted later
+  still counts, and so does a merge commit's own change. Check that each `recovered:`
+  line names a real test and the reported SHA. A worker that stops before 1c leaves the task pending; the next
+  one reaches the same result.
+- [ ] Collect the report's `adapted:` lines, joined with `; `, into
+  `ADAPTED` (empty when none).
+- [ ] On `BLOCKED`, or with no `TASK_SHA`: post `TASK_BLOCKER` (template
   below) and stop. Log `tool_failure`.
 - [ ] On `DECISION_NEEDED`: the subagent hit a heavy fork (no commit
   expected). Route per
@@ -281,7 +339,7 @@ It prints one of:
   and record the choice as a `decision` anchor (source `ship`). **unattended**
   → PARK per
   [PARK step 1](../../references/decision-escalation.md#park--heavy-decision-no-answer-obtainable)
-  (the PR body, or an issue comment if no PR exists yet) + a pending
+  (a comment on the PR, or on the issue if no PR exists yet) + a pending
   `parked` anchor in `decisions.md`, and stop with `PARKED: <decision>`.
   A Decision that is a `BEHAVIOR_CHANGE_OVERRIDE` downgrade is a tag
   question, not a user question: the orchestrator settles it with the
@@ -306,8 +364,9 @@ It prints one of:
 ## 1c. Update manifest
 
 ```bash
-jq --arg id "T<id>" --arg sha "$HEAD_SHA" \
-  '(.tasks[] | select(.id==$id)) |= (.status="done" | .sha=$sha)' \
+jq --arg id "T<id>" --arg sha "$TASK_SHA" --arg adapted "${ADAPTED:-}" \
+  '(.tasks[] | select(.id==$id)) |= (.status="done" | .sha=$sha
+     | if $adapted != "" then .adapted=$adapted else . end)' \
   "$D/manifest.json" > "$D/manifest.json.tmp" \
   && mv "$D/manifest.json.tmp" "$D/manifest.json"
 ```

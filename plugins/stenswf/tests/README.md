@@ -20,12 +20,23 @@ Dev-only. Not packaged for end users.
   inherited stubs publishing as dangling `#<PRD>/D<n>` pointers with no
   rationale, a non-idempotent upsert growing a second `## Decisions` block on
   every `apply-loop` pass, and superseded entries leaking into a surface that
-  then contradicts the shipped code. Also covers the commit-trailer tier
+  then contradicts the shipped code. Also covers the compact PR form (one
+  line per own decision, the PRD's as a count, under 5,000 bytes at the
+  schema's maximum lengths), the `pr` mode's scope check (a PR closing
+  several issues is left alone), and the commit-trailer tier
   against a real throwaway git repo — re-emission (a ten-commit slice
   repeating D1 ten times) and under-emission (a sibling issue's `D1`
   suppressing this one's, silently) — plus wiring checks that the publishing
   skills call the script, that every commit site records, and that
   `review-loop` does neither; and the publishing and `idLabels` keys.
+- [`capstone-summary.test.sh`](capstone-summary.test.sh) — the capstone
+  review comment `apply` posts on a PRD cleanup PR
+  (`scripts/capstone-summary.sh`): a fixture renders to the expected rows
+  (counts line, one row per finding and coverage gap, `path:line`, the
+  disposition from `apply-state.json`, no proofs, no XML); sixty findings at
+  every field's maximum stay under the comment cap in `pr-body.sh`; an
+  oversize comment is refused before any `gh` call; and `apply/prd.md` posts
+  through the script, not the raw XML.
 - [`config.test.sh`](config.test.sh) — the policy reader: precedence, defaults, refusals.
 - [`ci-mode.test.sh`](ci-mode.test.sh) — `final_checks` outcomes and `ciMode` wiring.
 - [`run-record.test.sh`](run-record.test.sh) — run record: IDs, resume, answer once, default-deny replay of external actions, and finding a skill's open run by issue (`run_find`).
@@ -42,7 +53,7 @@ Dev-only. Not packaged for end users.
   plan review: gated on the driver's `Plan review: required` brief line, run
   before each planner's handoff, a failure ending `BLOCKED: plan review
   failed`, owner questions before any edit, and a changed slice set re-quizzed.
-- [`route.test.sh`](route.test.sh) — the driver's routing (`scripts/route.sh`) on real git with a fake `gh`, from any entry point and on re-entry, plus replays of real worker output to the hand-back, every terminal line also under `bash -e`.
+- [`route.test.sh`](route.test.sh) — the driver's routing (`scripts/route.sh`) on real git with a fake `gh`, from any entry point and on re-entry, plus replays of real worker output to the hand-back, every terminal line also under `bash -e`. A PR GitHub reports as conflicting never gets the merge hand-back, whatever its checks; mergeability not computed yet is read again.
 - Read-only skills under a coordinator — checked by [`scenarios/coordinated-runs.md`](scenarios/coordinated-runs.md), not a shell test.
 - Full PRD dry runs through every workflow skill, attended and coordinated (#86) — recorded in [`scenarios/full-prd-runs.md`](scenarios/full-prd-runs.md), with the evidence in [`scenarios/full-prd-runs/`](scenarios/full-prd-runs/).
 - A coordinated driver run from one request to the merge hand-back (#107, before #119 merged) — recorded in [`scenarios/coordinated-driver-run/report.md`](scenarios/coordinated-driver-run/report.md), with its evidence beside it.
@@ -87,9 +98,16 @@ Dev-only. Not packaged for end users.
   **Not covered — by design:** whether a reviewer's proof is sound or its
   entry point really user-reachable. That is judgment, checked by the
   proof scenarios in [`review-scenarios/`](review-scenarios/README.md).
+- [`code-drift.test.sh`](code-drift.test.sh) — the heavy path adapts to code
+  drift (#51): the DRIFT RULE is one section of `references/drift-check.md`,
+  reaches every executor through the stable-prefix template or `ship`'s
+  legacy fallback, and replaces the house rule's blanket pause. `ship`'s
+  already-on-the-base acceptance, run on real git, takes a SHA only when it
+  is on an unmoved HEAD; 1c records it with the `adapted` note.
 - [`hitl-escape-hatch.test.sh`](hitl-escape-hatch.test.sh) — behavior tests
   for the HITL escape hatch's silent-failure modes: `source_signature`
-  drifting apart across its three computation sites, the Phase-0 gate missing
+  drifting apart across its four computation sites (the lite check in
+  `references/drift-check.md` included), the Phase-0 gate missing
   a dash variant of `type:`, a half-attestation opening the gate, and the gate
   overwriting `LITE` instead of setting `HITL_CLEARED`. Plus wiring checks.
 
@@ -107,8 +125,18 @@ Dev-only. Not packaged for end users.
 - [`visual-pr.test.sh`](visual-pr.test.sh) —
   `skills/visual-pr/scripts/pr-body.sh` (compose with byte-exact evidence,
   in-place refresh with the saved body published, legacy migration, refusal
-  on malformed markers, idempotence, coexistence with `## Decisions`), that
+  on malformed markers, idempotence, coexistence with `## Decisions`, the
+  region, evidence and park caps), the PR body budget docs, that
   standalone mode accepts any branch, and all show-me / visual-pr wiring.
+- [`park.test.sh`](park.test.sh) — parked write-ups (`scripts/park.sh`,
+  #51), against the harness's fake `gh`: a write-up over its cap, or without
+  a short `Decision:` line, is refused before any `gh` call; each write-up is
+  its own comment and the PR body gets one line per park, so 20 max-size
+  parks add 20 short lines; a rerun edits the same comment and line, never a
+  human's comment quoting the marker; a failed listing posts nothing;
+  `clear` drops the line and keeps the comment; the driver's park block
+  checks before it posts; and no skill or reference still parks into the PR
+  body.
 - [`strategic-programming.test.sh`](strategic-programming.test.sh) — presence
   tests for the strategic-over-tactical rule
   (`references/decision-weighting.md`): the verbatim question on one line, the
@@ -147,7 +175,9 @@ Dev-only. Not packaged for end users.
   settled decisions unconditionally, `decision-weighting` carries the
   business-logic question, and out-of-scope files stay off it. Also runs
   `scripts/lens-prompt.sh`, which assembles a lens dispatch message from the
-  reference's blocks.
+  reference's blocks, and pins the one definition of business intent in
+  `decision-escalation` (owner-facing defaults, kept automatic behaviour) that
+  the lens pass and `plan-light` link to.
 
   **Not covered — by design:** whether a lens judges well, whether fewer
   questions reach the user, and whether escalation behaves as before. A few
@@ -208,8 +238,10 @@ bash plugins/stenswf/tests/wayfinder.test.sh
 bash plugins/stenswf/tests/inherit-decisions.test.sh
 bash plugins/stenswf/tests/apply-verification.test.sh
 bash plugins/stenswf/tests/review-proof.test.sh
+bash plugins/stenswf/tests/code-drift.test.sh
 bash plugins/stenswf/tests/hitl-escape-hatch.test.sh
 bash plugins/stenswf/tests/publish-decisions.test.sh
+bash plugins/stenswf/tests/capstone-summary.test.sh
 bash plugins/stenswf/tests/config.test.sh
 bash plugins/stenswf/tests/ci-mode.test.sh
 bash plugins/stenswf/tests/run-record.test.sh
@@ -223,6 +255,7 @@ bash plugins/stenswf/tests/route.test.sh
 bash plugins/stenswf/tests/skill-arguments.test.sh
 bash plugins/stenswf/tests/show-me.test.sh
 bash plugins/stenswf/tests/visual-pr.test.sh
+bash plugins/stenswf/tests/park.test.sh
 bash plugins/stenswf/tests/strategic-programming.test.sh
 bash plugins/stenswf/tests/deliberation.test.sh
 bash plugins/stenswf/tests/owner-questions.test.sh
