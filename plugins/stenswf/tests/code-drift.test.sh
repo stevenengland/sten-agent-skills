@@ -157,6 +157,15 @@ OUT=$(accept "$DELIVERED" "$BASE")
 assert_match "a change that is no recovery test rejects the report" "$OUT" "FAIL — parser.ts changed since dispatch but is no recovery test"
 assert_eq "…and sets no task SHA" "${OUT##*$'\n'}" "TASK_SHA="
 git -C "$R" reset -q --hard "$OWN"
+# A non-test change that a later commit reverts still counts: every commit is checked.
+echo "code" > "$R/parser.ts"
+git -C "$R" add parser.ts
+git -C "$R" -c user.name=t -c user.email=t@t commit -q -m "feat: redo part of it"
+git -C "$R" rm -q parser.ts
+git -C "$R" -c user.name=t -c user.email=t@t commit -q -m "revert it"
+OUT=$(accept "$DELIVERED" "$BASE")
+assert_match "a non-test change reverted later still rejects the report" "$OUT" "FAIL — parser.ts changed since dispatch but is no recovery test"
+git -C "$R" reset -q --hard "$OWN"
 git -C "$R" checkout -q elsewhere
 OUT=$(accept "$DELIVERED" "$BASE")
 assert_match "an ancestor SHA is rejected once HEAD left the base" "$OUT" "FAIL"

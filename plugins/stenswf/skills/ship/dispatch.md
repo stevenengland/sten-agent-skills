@@ -312,12 +312,13 @@ It prints one of:
     [ -n "$F" ] || continue
     awk -v f="$F" '$1 == "recovered:" && ($3 == f || index($3, f "::") == 1) { hit = 1 } END { exit !hit }' <<<"$REPORT" \
       || { echo "FAIL — $F changed since dispatch but is no recovery test"; TASK_SHA=; }
-  done < <(git diff --name-only "$BASE_SHA" HEAD 2>/dev/null)
+  done < <(git log --format= --name-only "$BASE_SHA..HEAD" 2>/dev/null | sort -u)
   ```
 
   `<test>` in a `recovered:` line is the test file's path, optionally
-  with `::<name>`. Every file changed since dispatch must be one of
-  them, so only recovery tests move HEAD. Check that each `recovered:`
+  with `::<name>`. Every file any commit since dispatch touched must be
+  one of them, so only recovery tests move HEAD; a change reverted later
+  still counts. Check that each `recovered:`
   line names a real test and the reported SHA. A worker that stops before 1c leaves the task pending; the next
   one reaches the same result.
 - [ ] Collect the report's `adapted:` lines, joined with `; `, into
