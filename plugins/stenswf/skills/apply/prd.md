@@ -255,8 +255,10 @@ With these substitutions:
   local `prd-review.xml`, which stays the source of truth. Proofs stay
   local. Each field has a fixed budget, and the script checks the whole
   comment against the comment cap in `pr-body.sh` before it calls `gh`.
-  Over the cap it posts nothing and the run goes on: name the refusal in
-  the closing message. A review that large needs a human look anyway.
+  Over the cap it splits the rows into numbered comments, `(1/N)` to
+  `(N/N)`, each under the cap; the first keeps the counts. It posts them in
+  order. If one fails, it stops and says how many it posted: name that in
+  the closing message. A re-run posts every part again.
 
 - **On merge:** archive the PRD tree, same as `ship` Phase 5. Post
   wrap-up comment listing themed commits and findings addressed. No

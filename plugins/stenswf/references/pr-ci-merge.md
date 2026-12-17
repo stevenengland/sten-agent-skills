@@ -38,7 +38,7 @@ The block is short: one line per decision the slice made itself, and one
 count line for the PRD's. The issue's decisions comment holds the full
 entries. Empty anchor or `publishPrBody=false` → nothing appended. Refreshes
 after the PR exists go through `publish-decisions.sh pr <issue> <pr>`, which
-upserts in place, and only on a PR that closes exactly `<issue>`.
+upserts in place, and only on a slice-scope PR that closes exactly `<issue>`.
 Rules: [decision-anchor-link.md](decision-anchor-link.md).
 
 ### PR body budget
@@ -60,12 +60,12 @@ refuse before they write anything or call `gh`: `pr-body: <section> is N
 bytes; the cap is M — shorten it`. Shorten the file and run the step again.
 No body section spills into comments. A
 [PARK write-up](decision-escalation.md#park--heavy-decision-no-answer-obtainable)
-is a comment by design, so parks never grow the body. From a
-shipper's skill folder, check the evidence before composing, and a write-up
-before parking:
+is a comment by design, so parks never grow the body. Check the evidence
+before composing, and a write-up before parking. The script path is relative
+to the shipper's skill folder; give file paths from the repo root:
 
 ```bash
-bash ../visual-pr/scripts/pr-body.sh check evidence ".stenswf/$ARGUMENTS/pr-evidence.md"
+bash ../visual-pr/scripts/pr-body.sh check evidence "$(git rev-parse --show-toplevel)/.stenswf/$ARGUMENTS/pr-evidence.md"
 bash ../visual-pr/scripts/pr-body.sh check park <write-up-file>
 ```
 
@@ -206,8 +206,8 @@ retry; a failed or empty body read aborts before any edit; evidence over the
 
 A PRD-scope PR carries no decisions block, not even the first slice's. Each
 slice's decisions stay on its issue's decisions comment, and the `Closes`
-lines link each issue. `publish-decisions.sh pr` leaves a PR that closes
-several issues alone.
+lines link each issue. `publish-decisions.sh pr` leaves a PRD-scope PR
+alone, also while it closes only its first slice.
 
 With an open PR the caller's PR step runs in this order, in place of its
 own body build:

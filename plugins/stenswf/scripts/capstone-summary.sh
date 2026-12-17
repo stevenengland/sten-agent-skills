@@ -19,7 +19,12 @@
 #         and follow-up text stay local.
 # post    writes `.stenswf/<prd>/review/prd-review-comment.md`, checks it with
 #         `pr-body.sh check comment` (the comment cap lives there, with the
-#         other caps), and only then calls gh. Over the cap it posts nothing.
+#         other caps), and only then calls gh. Over the cap it splits the rows
+#         into comments `prd-review-comment.<k>.md`, each under the cap and
+#         headed `(k/N)`; the first keeps the summary and counts. It checks
+#         every part before the first post, posts them in order, and stops
+#         with `posted <k> of <N>` when one fails. A re-run posts every part
+#         again.
 set -eu
 
 . "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" || exit 1
@@ -83,8 +88,8 @@ render() {
       ((split(";")[0] // "") | gsub("^ +| +$"; "")) as $e
       | ($e | capture("^(?<p>[^ `]*[./][^ `]*?)(:| L)(?<l>[0-9]+)") // null) as $m
       | if $e == "" then "—"
-        elif $m then "`" + ("\($m.p):\($m.l)" | cut(60)) + "`"
-        elif ($e | test("^[^ `]+\\.[A-Za-z0-9]+$")) then "`" + ($e | cut(60)) + "`"
+        elif $m then "`" + ("\($m.p):\($m.l)" | cut(60) | gsub("\\|"; "\\|")) + "`"
+        elif ($e | test("^[^ `]+\\.[A-Za-z0-9]+$")) then "`" + ($e | cut(60) | gsub("\\|"; "\\|")) + "`"
         else $e | cut(60) | cell end;
     def disposition($id):
       ($st[$id] // {}) as $s
@@ -112,16 +117,64 @@ render() {
   '
 }
 
+# split <comment> <cap> <prefix>: write <prefix>.<k>.md, each at most <cap>
+# bytes: the heading numbered (k/N), the summary and counts in the first
+# part only, the table header and as many rows as fit, and the closing note.
+# Prints N. Byte counts, so multibyte text is measured as GitHub does.
+split_rows() {
+  LC_ALL=C awk -v cap="$2" -v pre="$3" '
+    { line[NR] = $0 }
+    $0 ~ /^[|] ID [|]/ && !h { h = NR }
+    END {
+      if (!h) { print "capstone-summary: no table to split" > "/dev/stderr"; exit 1 }
+      for (r = h + 2; r <= NR && line[r] ~ /^[|] /; r++) row[++nr] = line[r]
+      tail = ""; for (i = r; i <= NR; i++) tail = tail line[i] "\n"
+      top = ""; for (i = 2; i < h; i++) top = top line[i] "\n"
+      table = line[h] "\n" line[h + 1] "\n"
+      # The heading grows by " (k/N)": reserve room for any k and N.
+      fixed = length(line[1]) + length(" (999/999)") + 2 + length(table) + length(tail)
+      p = 1; used = fixed + length(top); n[1] = 0
+      for (i = 1; i <= nr; i++) {
+        if (n[p] && used + length(row[i]) + 1 > cap) { p++; used = fixed; n[p] = 0 }
+        part[p, ++n[p]] = row[i]; used += length(row[i]) + 1
+      }
+      for (k = 1; k <= p; k++) {
+        f = pre "." k ".md"
+        printf "%s (%d/%d)\n", line[1], k, p > f
+        if (k == 1) printf "%s", top > f; else print "" > f
+        printf "%s", table > f
+        for (i = 1; i <= n[k]; i++) print part[k, i] > f
+        printf "%s", tail > f
+        close(f)
+      }
+      print p
+    }' "$1"
+}
+
 post() {
   [ $# -eq 2 ] && [ -n "$2" ] || usage
-  _out=".stenswf/$1/review/prd-review-comment.md"
+  _dir=".stenswf/$1/review"
+  _out="$_dir/prd-review-comment.md"
   render "$1" > "$_out.tmp"
   mv "$_out.tmp" "$_out"
-  bash "$PRBODY" check comment "$_out" || {
-    echo "capstone-summary: nothing posted; the full review stays at .stenswf/$1/review/prd-review.xml" >&2
-    exit 1
-  }
-  gh pr comment "$2" --body-file "$_out"
+  rm -f "$_dir"/prd-review-comment.[0-9]*.md
+  if bash "$PRBODY" check comment "$_out" 2>/dev/null; then
+    gh pr comment "$2" --body-file "$_out"
+    return
+  fi
+  _n=$(split_rows "$_out" "$(bash "$PRBODY" cap comment)" "$_dir/prd-review-comment")
+  for _k in $(seq 1 "$_n"); do
+    bash "$PRBODY" check comment "$_dir/prd-review-comment.$_k.md" || {
+      echo "capstone-summary: nothing posted; the full review stays at $_dir/prd-review.xml" >&2
+      exit 1
+    }
+  done
+  for _k in $(seq 1 "$_n"); do
+    gh pr comment "$2" --body-file "$_dir/prd-review-comment.$_k.md" || {
+      echo "capstone-summary: posted $((_k - 1)) of $_n comments; part $_k failed — the full review stays at $_dir/prd-review.xml" >&2
+      exit 1
+    }
+  done
 }
 
 CMD="${1:-}"

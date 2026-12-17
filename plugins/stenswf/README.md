@@ -1105,8 +1105,8 @@ Rules:
 - **A PRD-scope PR carries no decisions block.** It ships several slices,
   and one slice's block would claim to speak for all of them. Each slice's
   decisions stay on its issue's decisions comment, and the PR's `Closes`
-  lines link each issue. `publish-decisions.sh pr` updates only a PR that
-  closes exactly its issue.
+  lines link each issue. `publish-decisions.sh pr` updates only a
+  slice-scope PR that closes exactly its issue.
 - **There is exactly one decisions comment per issue**, owned by
   `publish-decisions.sh issue` and upserted by every publisher above.
   Appending a fresh comment per run would leave stale blocks visible

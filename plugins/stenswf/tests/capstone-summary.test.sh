@@ -10,7 +10,8 @@
 #
 #   1. the render of a fixture gives the expected rows, dispositions included;
 #   2. sixty findings at every field's maximum stay under the comment cap;
-#   3. an oversize summary is refused before any gh call;
+#   3. an oversize summary is split into numbered comments under the cap,
+#      posted in order, and a failure midway is reported;
 #   4. apply/prd.md posts through the script, not the raw XML.
 #
 # Run: bash plugins/stenswf/tests/capstone-summary.test.sh
@@ -117,6 +118,18 @@ assert_match "without apply-state every disposition is a dash" "$R" '| F1 | high
 rm -f "$XML"
 run render 9 >/dev/null 2>&1 && fail "a missing review is refused" || ok "a missing review is refused"
 
+# A pipe inside a location's code span is escaped too, or GFM splits the cell.
+mkdir -p "$W/.stenswf/8/review"
+cat > "$W/.stenswf/8/review/prd-review.xml" <<'EOF2'
+<prd-review for="#8"><summary>s</summary><axis name="a">
+<finding id="F1" severity="low" class="c"><what>w</what><evidence>src/a|b.ts L3</evidence></finding>
+<finding id="F2" severity="low" class="c"><what>w</what><evidence>src/c|d.ts</evidence></finding>
+</axis></prd-review>
+EOF2
+R=$(run render 8)
+assert_match "a path:line location escapes its pipe" "$R" '| F1 | low | w | `src/a\|b.ts:3` | — |'
+assert_match "a path-only location escapes its pipe" "$R" '| F2 | low | w | `src/c\|d.ts` | — |'
+
 # --- 2. per-row budget and the cap -------------------------------------------
 long() { head -c "$1" /dev/zero | tr '\0' "$2"; }   # long <n> <char>
 big_xml() { # <findings>
@@ -151,13 +164,36 @@ bash "$PRBODY" check comment "$OUT" && ok "and stay under the comment cap ($N by
 assert_eq "one gh call, the comment from the saved file" "$(cat "$GHLOG")" \
   "pr comment 77 --body-file .stenswf/9/review/prd-review-comment.md"
 
-# --- 3. oversize refuses before gh --------------------------------------------
+# --- 3. oversize splits into numbered comments, posted in order -----------------
 big_xml 150
 : > "$GHLOG"
-ERR=$(run post 9 77 2>&1 >/dev/null) && fail "an oversize summary is refused" || ok "an oversize summary is refused"
-assert_match "naming the section, its size and the cap" "$ERR" "pr-body: comment is"
-assert_match "and the local review" "$ERR" ".stenswf/9/review/prd-review.xml"
-assert_eq "before any gh call" "$(cat "$GHLOG")" ""
+run post 9 77 >/dev/null 2>&1 && ok "an oversize summary still posts" || fail "an oversize summary still posts"
+PARTS=$(ls "$W/.stenswf/9/review/" | grep -c '^prd-review-comment\.[0-9]*\.md$')
+[ "$PARTS" -ge 2 ] && ok "it is split into $PARTS comments" || fail "it is split into several comments ($PARTS)"
+EXPECT=$(for i in $(seq 1 "$PARTS"); do echo "pr comment 77 --body-file .stenswf/9/review/prd-review-comment.$i.md"; done)
+assert_eq "one gh call per part, in order" "$(cat "$GHLOG")" "$EXPECT"
+ALL=""
+for i in $(seq 1 "$PARTS"); do
+  P="$W/.stenswf/9/review/prd-review-comment.$i.md"
+  bash "$PRBODY" check comment "$P" 2>/dev/null && ok "part $i is under the comment cap" || fail "part $i is under the comment cap"
+  assert_match "part $i is numbered" "$(head -1 "$P")" "## Capstone review — PRD #9 ($i/$PARTS)"
+  assert_match "part $i has the table header" "$(cat "$P")" "| ID | Severity | Finding | Where | Disposition |"
+  ALL="$ALL$(grep '^| F' "$P")"$'\n'
+done
+assert_match "the first part keeps the counts" "$(cat "$W/.stenswf/9/review/prd-review-comment.1.md")" "Findings: 150 critical"
+assert_eq "every finding row is posted once" "$(printf '%s' "$ALL" | grep -c '^| F')" "150"
+assert_eq "…none twice" "$(printf '%s' "$ALL" | cut -d'|' -f2 | sort | uniq -d)" ""
+
+# A failure midway is reported, not silent.
+printf '#!/usr/bin/env bash\necho "$*" >> "%s"\n[ "$(wc -l < "%s")" -lt 2 ]\n' "$GHLOG" "$GHLOG" > "$W/bin/gh"
+: > "$GHLOG"
+ERR=$(run post 9 77 2>&1 >/dev/null) && fail "a failed part fails the post" || ok "a failed part fails the post"
+assert_match "naming how far it got" "$ERR" "posted 1 of $PARTS"
+assert_eq "and posting stops there" "$(wc -l < "$GHLOG" | tr -d ' ')" "2"
+printf '#!/usr/bin/env bash\necho "$*" >> "%s"\n' "$GHLOG" > "$W/bin/gh"
+# A smaller review afterwards leaves no stale part behind.
+big_xml 60; run post 9 77 >/dev/null 2>&1
+assert_eq "a later single post removes old parts" "$(ls "$W/.stenswf/9/review/" | grep -c '^prd-review-comment\.[0-9]')" "0"
 run post 9 >/dev/null 2>&1 && fail "post without a PR number is refused" || ok "post without a PR number is refused"
 
 # The cap is pr-body.sh's, the one place cap numbers live.
@@ -170,8 +206,9 @@ assert_match "apply/prd.md posts the capstone summary through the script" "$DOC"
   'bash ../../scripts/capstone-summary.sh post "$ARGUMENTS" <pr-num>'
 assert_nomatch "apply/prd.md no longer posts the raw XML" "$DOC" \
   "--body-file .stenswf/\$ARGUMENTS/review/prd-review.xml"
-assert_match "apply/prd.md says a refusal posts nothing and the run goes on" "$DOC" \
-  "posts nothing and the run goes on"
+assert_match "apply/prd.md says an oversize review is split into numbered comments" \
+  "$(tr -s '[:space:]' ' ' <<<"$DOC")" "splits the rows into numbered comments"
+assert_nomatch "apply/prd.md no longer says an oversize review posts nothing" "$DOC" "posts nothing"
 for f in "$ROOT/skills/review/prd.md" "$ROOT/references/local-id-hygiene.md" "$ROOT/README.md" "$ROOT/skills/apply/SKILL.md"; do
   assert_nomatch "$(basename "$(dirname "$f")")/$(basename "$f") no longer promises the raw XML on the PR" \
     "$(read_file "$f")" "XML onto the PR"

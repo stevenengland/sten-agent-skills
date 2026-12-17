@@ -524,6 +524,14 @@ assert_match "the budget states the evidence cap pr-body.sh enforces" "$BUDGET" 
 for RULE in "One line per item" "a count per test file" "No Before/After blocks" "nothing that repeats the diff"; do
   assert_match "the budget rules include: $RULE" "$BUDGET" "$RULE"
 done
+# The evidence check runs from a shipper's skill folder; its evidence path
+# must still find the file at the repo root.
+SB=$(pwd); mkdir -p "$SB/skills/ship" "$SB/.stenswf/7"; ln -s "$ROOT/skills/visual-pr" "$SB/skills/visual-pr"
+printf '## Validation\n- ok\n' > "$SB/.stenswf/7/pr-evidence.md"
+CHK=$(printf '%s\n' "$BUDGET" | grep -m1 'pr-body.sh check evidence')
+OUT=$(cd "$SB/skills/ship" && ARGUMENTS=7 bash -c "$CHK" 2>&1); RC=$?
+assert_eq "the evidence check finds the file from a skill folder" "$RC $OUT" "0 "
+rm -rf "$SB/skills" "$SB/.stenswf/7"
 assert_match "a PRD-scope PR carries no decisions block" "$PCM" "A PRD-scope PR carries no decisions block"
 assert_match "the append rule names its PRD-scope exception" "$PCM" "except in PRD scope"
 assert_nomatch "no PRD-scope PR keeps the first slice's block" "$PCM" "decision block stays the first slice's"

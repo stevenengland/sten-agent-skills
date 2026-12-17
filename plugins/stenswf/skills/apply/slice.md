@@ -210,8 +210,8 @@ strikethrough the old header per
   Both upserts replace their existing block in place, so the superseded
   entry disappears from the PR body and the issue comment rather than
   standing next to its replacement. No PR (slice shipped without one) →
-  the comment is the only surface. A PR that closes more than this issue
-  is a [PRD-scope](../../references/pr-ci-merge.md#prd-scope) PR with no
+  the comment is the only surface. A
+  [PRD-scope](../../references/pr-ci-merge.md#prd-scope) PR has no
   decisions block: `publish_pr` leaves it untouched and says so, and the
   comment is again the only surface.
 - Push the branch and close the issue, unless a deferred CI-only check

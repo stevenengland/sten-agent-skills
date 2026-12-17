@@ -14,6 +14,8 @@
 #   pr-body.sh file <body> <region>                  # merged body on stdout
 #   pr-body.sh pr <pr> <region> <description-path>   # refresh a PR in place
 #   pr-body.sh check <region|evidence|comment|park> <file> # exit 1 when over its cap
+#   pr-body.sh decisions <park write-up>             # its Decision: values
+#   pr-body.sh cap <region|evidence|comment|park>    # the section's cap, in bytes
 #
 # compose  header, closing line, region block and evidence, one blank line
 #          apart; absent parts are omitted. The evidence is appended byte for
@@ -35,6 +37,11 @@
 #          `park` is a PARK write-up (scripts/park.sh): it lives in its own
 #          comment, not in the body, and must also hold a `Decision:` line
 #          short enough for the body's one-line link to it.
+# decisions each `Decision:` value of a write-up, one per line, in order. The
+#          one parser of that line: `check park` measures the first, and
+#          park.sh shows the same first one in the body.
+# cap      print a section's cap, for a writer that splits its output to fit
+#          (scripts/capstone-summary.sh).
 #
 # Every mode refuses a region that contains a marker line, and writes nothing.
 # Every mode refuses a region or evidence over its cap the same way, before
@@ -54,7 +61,7 @@ PARK_CAP=6000
 PARK_DECISION_CAP=200
 
 usage() {
-  echo "usage: pr-body.sh compose --out <path> --region <file> [--header <file>] [--closing <line>] [--evidence <file>] | file <body> <region> | pr <pr> <region> <description-path> | check <region|evidence|comment|park> <file>" >&2
+  echo "usage: pr-body.sh compose --out <path> --region <file> [--header <file>] [--closing <line>] [--evidence <file>] | file <body> <region> | pr <pr> <region> <description-path> | check <region|evidence|comment|park> <file> | decisions <file> | cap <section>" >&2
   exit 2
 }
 
@@ -83,15 +90,20 @@ no_markers() {
   fi
 }
 
-# within_cap <region|evidence|comment|park> <file>: refuse a section over its cap.
-within_cap() {
+# cap_of <region|evidence|comment|park>: the section's cap, in bytes.
+cap_of() {
   case "$1" in
-    region)   _cap=$REGION_CAP ;;
-    evidence) _cap=$EVIDENCE_CAP ;;
-    comment)  _cap=$COMMENT_CAP ;;
-    park)     _cap=$PARK_CAP ;;
+    region)   echo "$REGION_CAP" ;;
+    evidence) echo "$EVIDENCE_CAP" ;;
+    comment)  echo "$COMMENT_CAP" ;;
+    park)     echo "$PARK_CAP" ;;
     *) usage ;;
   esac
+}
+
+# within_cap <region|evidence|comment|park> <file>: refuse a section over its cap.
+within_cap() {
+  _cap=$(cap_of "$1") || exit 2
   readable "$2"
   _size=$(wc -c < "$2" | tr -d ' ')
   if [ "$_size" -gt "$_cap" ]; then
@@ -103,8 +115,13 @@ within_cap() {
 
 # park_decision <file>: a write-up's first `Decision:` line is the text of
 # its line in the PR body, so it must exist and be short.
+decisions() {
+  readable "$1"
+  tr -d '\r' < "$1" | sed -n 's/^[[:space:]]*Decision:[[:space:]]*//p' | sed 's/[[:space:]]*$//'
+}
+
 park_decision() {
-  _d=$(tr -d '\r' < "$1" | sed -n 's/^[[:space:]]*Decision:[[:space:]]*//p' | head -n 1)
+  _d=$(decisions "$1" | head -n 1)
   if [ -z "$_d" ]; then
     echo "pr-body: park has no Decision: line — include the DECISION_NEEDED block" >&2
     exit 1
@@ -285,5 +302,7 @@ case "$CMD" in
   file)    merge_file "$@" ;;
   pr)      refresh_pr "$@" ;;
   check)   [ $# -eq 2 ] || usage; within_cap "$@" ;;
+  decisions) [ $# -eq 1 ] || usage; decisions "$1" ;;
+  cap)     [ $# -eq 1 ] || usage; cap_of "$1" ;;
   *)       usage ;;
 esac

@@ -44,33 +44,35 @@ marker() { printf '<!-- stenswf:park:%s -->' "$1"; }
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
-# headline <write-up>: the first Decision, and how many more it parks.
+# headline <write-up>: the first Decision, and how many more it parks. The
+# values come from pr-body.sh, so the line shows what `check park` measured.
 headline() {
-  tr -d '\r' < "$1" | awk '
-    /^[[:space:]]*Decision:[[:space:]]/ {
-      if (++n == 1) { d = $0; sub(/^[[:space:]]*Decision:[[:space:]]*/, "", d); sub(/[[:space:]]+$/, "", d) } }
-    END { if (n > 1) d = d " (+" n - 1 " more)"; print d }'
+  bash "$PR_BODY" decisions "$1" | awk '
+    NR == 1 { d = $0 } END { if (NR > 1) d = d " (+" NR - 1 " more)"; print d }'
 }
 
 # comment <n> <key> <write-up>: upsert our marked comment on <n>; print its URL.
+# It runs in a command substitution, where errexit does not reach: every
+# failure returns explicitly.
 comment() {
   local n=$1 m me filter list last
   m=$(marker "$2")
   # Only our own comment: a human quoting the marker is never overwritten.
-  # Without the login, match the marker alone rather than post a duplicate.
-  me=$(gh api user --jq .login 2>/dev/null) || me=""
-  filter='.[] | select(.body | contains("'"$m"'"))'
-  [ -z "$me" ] || filter="$filter"' | select(.user.login == "'"$me"'")'
+  # Without the login no author can be confirmed, so nothing is posted.
+  me=$(gh api user --jq .login) && [ -n "$me" ] \
+    || { echo "park: cannot read the gh login; nothing posted" >&2; return 1; }
+  filter='.[] | select(.body | contains("'"$m"'")) | select(.user.login == "'"$me"'")'
   filter="$filter"' | "\(.id) \(.html_url)"'
   list=$(gh api "repos/{owner}/{repo}/issues/$n/comments" --paginate --jq "$filter") \
-    || { echo "park: cannot list the comments on #$n; nothing posted" >&2; exit 1; }
+    || { echo "park: cannot list the comments on #$n; nothing posted" >&2; return 1; }
   { cat "$3"; printf '\n%s\n' "$m"; } > "$TMP/comment.md"
   last=$(printf '%s\n' "$list" | grep . | tail -n 1 || true)
   if [ -z "$last" ]; then
     gh issue comment "$n" --body-file "$TMP/comment.md"
   else
     gh api --method PATCH "repos/{owner}/{repo}/issues/comments/${last%% *}" \
-      -F body=@"$TMP/comment.md" >/dev/null
+      -F body=@"$TMP/comment.md" >/dev/null \
+      || { echo "park: cannot edit comment ${last%% *} on #$n" >&2; return 1; }
     printf '%s\n' "${last#* }"
   fi
 }
@@ -79,9 +81,13 @@ comment() {
 # it without a line. Edits the PR only when the body changes.
 body_line() {
   local pr=$1
+  # Only a body that decodes to a string is rebuilt: a missing body or a
+  # broken read would leave the parks block alone to replace the PR's text.
   gh pr view "$pr" --json body > "$TMP/pr.json" \
-    && jq -j '.body // ""' "$TMP/pr.json" | tr -d '\r' > "$TMP/body" \
+    && jq -j 'if (.body | type) == "string" then .body else error("no body") end' \
+         "$TMP/pr.json" > "$TMP/raw" 2>/dev/null \
     || { echo "park: cannot read PR $pr; its body is left alone" >&2; exit 1; }
+  tr -d '\r' < "$TMP/raw" > "$TMP/body"
   S=$START E=$END M=$(marker "$2") L=${3:-} awk '
     BEGIN { s = ENVIRON["S"]; e = ENVIRON["E"]; m = ENVIRON["M"]; L = ENVIRON["L"] }
     { line[NR] = $0; if ($0 == s && !bs) bs = NR; else if ($0 == e && bs && !be) be = NR }

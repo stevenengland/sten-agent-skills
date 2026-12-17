@@ -35,8 +35,9 @@
 #                   the render is empty. `issue` owns ONE comment per issue
 #                   and every publisher targets it, so the issue never
 #                   accumulates contradicting blocks. `pr` writes the compact
-#                   form, and only to a PR that closes exactly <issue>: a
-#                   PR shipping several issues (PRD scope) carries no block.
+#                   form, and only to a PR that closes exactly <issue> in
+#                   slice scope: a PRD-scope PR carries no block, also while
+#                   it closes only its first slice.
 #
 # A missing anchor is a silent no-op (exit 0), matching the read contract:
 # absence is a context note, not an error.
@@ -44,6 +45,7 @@ set -eu
 
 . "$(dirname "$0")/config.sh"
 . "$(dirname "$0")/base-ref.sh"
+. "$(dirname "$0")/extractors.sh"
 . "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" && cd "$STENSWF_TOP" || exit 1
 
 # Succeeds when the key allows publishing; an invalid value exits 1.
@@ -488,6 +490,20 @@ upsert_pr() {
   if [ "$_closes" != "#$_issue" ]; then
     echo "publish-decisions: PR $_pr closes ${_closes:-no issue}, not #$_issue alone; its decisions block is left alone" >&2
     return 0
+  fi
+  # A PRD-scope PR closes only its first slice at first, so the count alone
+  # cannot tell. The scope is the shippers' (pr-threads.sh prd_scope): the
+  # prScope key, and a slice with a prd_ref.
+  _scope=$(stenswf_config prScope) || return 1
+  if [ "$_scope" = prd ]; then
+    _ibody=$(gh api "repos/{owner}/{repo}/issues/$_issue" -q .body) || {
+      echo "publish-decisions: cannot read issue $_issue" >&2
+      return 1
+    }
+    if [ -n "$(get_fm prd_ref /dev/stdin <<<"$_ibody")" ]; then
+      echo "publish-decisions: PR $_pr ships #$_issue in PRD scope; its decisions block is left alone" >&2
+      return 0
+    fi
   fi
 
   _block=$(render_compact "$_issue" | compose)

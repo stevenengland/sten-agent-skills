@@ -407,6 +407,10 @@ case "\$1 \$2" in
         f=\$(flagval -F "\$@"); f="\${f#body=@}"
         cp "\$f" "\$CBODY" ;;
       *"issues/comments/"*) cat "\$CBODY" ;;
+      # The pr mode's scope check reads the issue's front-matter.
+      *"/issues/90"[0-9]" -q .body"*)
+        [ -e "$WORK/issue-fails" ] && { echo "fake gh: issue read failed" >&2; exit 1; }
+        cat "$WORK/issue-body" 2>/dev/null || true ;;
       *) echo "fake gh: unhandled: \$args" >&2; exit 3 ;;
     esac ;;
 esac
@@ -896,6 +900,25 @@ assert_eq "pr: a PR closing another issue is left untouched" "$(cmp -s "$BODY" "
 printf 'Closes #901\n\nBody.\n' > "$BODY"
 ( cd "$WORK" && bash "$SCRIPT" pr 901 77 ) >/dev/null 2>&1
 assert_match "pr: a PR closing exactly the issue is updated" "$(cat "$BODY")" "- **D3** Retry with exponential backoff"
+# PRD scope is the slice's, not the closing count's: a PRD-scope PR closes
+# only its first slice at first, and still carries no block.
+printf '<!-- stenswf:v1\ntype: AFK\nprd_ref: 900\n-->\n' > "$WORK/issue-body"
+printf 'Closes #901\n\nBody.\n' > "$BODY"; cp "$BODY" "$WORK/first.before"
+ERR=$( cd "$WORK" && STENSWF_PR_SCOPE=prd bash "$SCRIPT" pr 901 77 2>&1 >/dev/null ); RC=$?
+assert_eq "pr: a PRD-scope PR closing only its first slice exits 0" "$RC" "0"
+assert_eq "pr: and is left untouched" "$(cmp -s "$BODY" "$WORK/first.before" && echo same || echo changed)" "same"
+assert_match "pr: with a PRD-scope note on stderr" "$ERR" "PRD scope"
+( cd "$WORK" && bash "$SCRIPT" pr 901 77 ) >/dev/null 2>&1
+assert_match "pr: the same slice in slice scope is updated" "$(cat "$BODY")" "- **D3** Retry with exponential backoff"
+printf 'Closes #901\n\nBody.\n' > "$BODY"; printf 'no front-matter\n' > "$WORK/issue-body"
+( cd "$WORK" && STENSWF_PR_SCOPE=prd bash "$SCRIPT" pr 901 77 ) >/dev/null 2>&1
+assert_match "pr: an issue without a prd_ref is updated in PRD scope" "$(cat "$BODY")" "- **D3** Retry with exponential backoff"
+printf 'Closes #901\n\nBody.\n' > "$BODY"; cp "$BODY" "$WORK/read.before"; : > "$WORK/issue-fails"
+( cd "$WORK" && STENSWF_PR_SCOPE=prd bash "$SCRIPT" pr 901 77 ) >/dev/null 2>&1; RC=$?
+assert_eq "pr: a failed issue read in PRD scope exits 1" "$RC" "1"
+assert_eq "pr: without editing" "$(cmp -s "$BODY" "$WORK/read.before" && echo same || echo changed)" "same"
+rm -f "$WORK/issue-fails" "$WORK/issue-body"
+printf 'Closes #901\n\nBody.\n' > "$BODY"
 cat > "$WORK/gh" <<GHEOF
 #!/usr/bin/env bash
 case "\$*" in *closingIssuesReferences*) echo "fake gh: lookup failed" >&2; exit 1 ;; esac

@@ -186,6 +186,45 @@ assert_eq "a failed listing fails the post" "$RC" "1"
 assert_eq "a failed listing posts no second comment" "$(comments 5)" "1"
 jq '.fail_rules = []' "$S" > "$S.t" && mv "$S.t" "$S"
 
+# A failed login lookup cannot confirm whose comment carries the marker: it
+# stops before any write rather than edit a human's comment.
+jq '.issues["5"].comments += [{id: 91, author: "alex-user", body: "quoting <!-- stenswf:park:5/D1 -->", created_at: "t", updated_at: "t"}]
+  | .fail_rules = [{argv_regex: "^api user", exit: 1, stderr: "HTTP 502"}]' "$S" > "$S.t" && mv "$S.t" "$S"
+park post issue 5 5/D1 "$WORK/ok2.md" >/dev/null 2>&1; RC=$?
+assert_eq "a failed login lookup fails the post" "$RC" "1"
+assert_eq "…and leaves a human's comment quoting the marker alone" \
+  "$(jq -r '.issues["5"].comments[] | select(.id == 91) | .body' "$S")" "quoting <!-- stenswf:park:5/D1 -->"
+assert_eq "…and posts nothing" "$(comments 5)" "2"
+# A failed edit of our comment fails the post, and the PR line keeps its text.
+jq '.fail_rules = [{argv_regex: "^api --method PATCH", exit: 1, stderr: "HTTP 502"}]' "$S" > "$S.t" && mv "$S.t" "$S"
+B0=$(body)
+park post pr 7 5/D2 "$WORK/ok2.md" >/dev/null 2>&1; RC=$?
+assert_eq "a failed comment edit fails the post" "$RC" "1"
+assert_eq "…and leaves the PR body alone" "$(body)" "$B0"
+jq '.fail_rules = []' "$S" > "$S.t" && mv "$S.t" "$S"
+
+# The body line takes the same first Decision the check measured, spaced or not.
+{ printf 'Decision:Keep importer?\n'; cat "$WORK/long-decision.md"; } > "$WORK/unspaced.md"
+bash "$PRBODY" check park "$WORK/unspaced.md" 2>/dev/null; RC=$?
+assert_eq "check park measures an unspaced first Decision" "$RC" "0"
+park post pr 7 5/D3 "$WORK/unspaced.md" >/dev/null
+assert_match "the body line shows that same first Decision" "$(grep -F 'stenswf:park:5/D3 ' <<<"$(body)")" "- ⚠ Keep importer? (+1 more) — "
+
+# A PR body that does not decode to a string is never rebuilt from nothing.
+mkdir -p "$WORK/bin2"
+cat > "$WORK/bin2/gh" <<GHEOF
+#!/usr/bin/env bash
+case "\$*" in "pr view 7 --json body") printf '%s' "\$(cat "$WORK/view")"; exit 0 ;; esac
+exec "$WORK/bin/gh" "\$@"
+GHEOF
+chmod +x "$WORK/bin2/gh"
+for V in '{"body": null}' '{}' '{"body":'; do
+  printf '%s' "$V" > "$WORK/view"; B0=$(body)
+  ( cd "$WORK" && PATH="$WORK/bin2:$PATH" bash "$PARK" post pr 7 5/D4 "$WORK/ok.md" ) >/dev/null 2>&1; RC=$?
+  assert_eq "a PR view of $V fails the post" "$RC" "1"
+  assert_eq "…and leaves the PR body alone" "$(body)" "$B0"
+done
+
 # --- 7. readers redirected ------------------------------------------------------
 ESC=$(between '^## PARK' "$ROOT/references/decision-escalation.md" '^## The `DECISION_NEEDED`')
 assert_match "PARK step 1 posts with park.sh" "$ESC" "scripts/park.sh post"
