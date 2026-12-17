@@ -256,7 +256,9 @@ Walk each AC. For every ambiguity:
 2. Codebase analog exists → mirror silently, record in `## Assumptions`.
    When two analogs are equally supported, prefer the one that better
    matches [../tdd/interface-design.md](../tdd/interface-design.md)
-   (deps as params, return-don't-mutate, small surface).
+   (deps as params, return-don't-mutate, small surface). An analog never
+   settles [business intent](../../references/decision-escalation.md#business-intent):
+   that ambiguity is rule 4.
 3. Two materially different paths, no tiebreaker → **heavy fork** — ASK when
    available; `PARKED: arch decision needed — <one sentence>` when unattended.
    Log `ambiguous_instruction`.

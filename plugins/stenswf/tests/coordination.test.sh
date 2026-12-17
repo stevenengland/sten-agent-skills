@@ -272,6 +272,14 @@ has "any coordinator parks a human-tier checkpoint when unattended" "$(between '
   "(../../references/decision-escalation.md#park--heavy-decision-no-answer-obtainable)" \
   "(../../references/coordination-route.md#unattended)"
 assert_nomatch "the Driver section does not restate the unattended rule" "$DRIVER" "STENSWF_UNATTENDED"
+
+# --- business intent on approvals (#122) --------------------------------------
+# Before approving, the coordinator reads the listed intent values and each
+# digest line for unsettled business intent, such as a default kept from code.
+has "the approval check reads the digest for business intent" \
+  "$(between '^- [*][*]`DECISION_NEEDED`' "$CO" '^- [*][*]`SUBAGENT')" \
+  "(../../references/decision-escalation.md#business-intent)" "\`Decided without asking\`"
+
 UNATT=$(between '^## Unattended' "$ROUTE" '^## ')
 has "the route's unattended section" "$UNATT" "HANDBACK parked"   # behavior: tests/route.test.sh
 has "a parked hand-back is answered by an attended re-run" "$UNATT" "re-running the same command without \`STENSWF_UNATTENDED\`"

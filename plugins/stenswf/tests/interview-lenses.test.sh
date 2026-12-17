@@ -9,6 +9,8 @@
 # gate that decides settled questions before dispatch, the angle-to-lens
 # routing table, depth as a ceiling, and the Explore briefs' settling evidence.
 # Since #86 it runs scripts/lens-prompt.sh, which assembles a lens prompt.
+# Since #122 it pins the one business-intent definition in decision-escalation
+# and the links to it from the lens pass and plan-light.
 #
 # It anchors on structural tokens — headings, slots, field names, table rows,
 # link targets, ordering — plus a few load-bearing phrases taken from the
@@ -327,6 +329,37 @@ assert_match "the dispatch section names the helper" "$DISPATCH" "bash ../../scr
 assert_nomatch "verdicts are no longer said never to persist" "$WHEN" "never persisted"
 assert_match "a coordinated run keeps the lens directory until the approval is answered" \
   "$(tr '\n' ' ' <<<"$DISPATCH" | tr -s ' ')" "until the caller's approval is answered"
+
+# --- 14. Business intent (#122) ---------------------------------------------
+# An owner-facing default or kept automatic behaviour is business intent: no
+# precedent settles it. One definition in decision-escalation; the rest link.
+BI="(decision-escalation.md#business-intent)"
+assert_eq "decision-escalation has one Business intent subsection" \
+  "$(grep -cx '### Business intent' "$ESC" 2>/dev/null)" "1"
+BIDEF=$(between '^### Business intent$' "$ESC" '^---')
+for phrase in "without options" "what it only shows versus what it changes" \
+  "the request names or the change rewires" "Keeping it is a choice too" "no tiebreaker for it"; do
+  assert_match "the business-intent definition holds: $phrase" "$BIDEF" "$phrase"
+done
+assert_match "a Heavy trigger is unsettled business intent" \
+  "$(between '^[*][*]Heavy[*][*]' "$ESC" '^[*][*]Default to heavy')" "](#business-intent)"
+assert_match "the tier table's business row links the definition" \
+  "$(grep '^| Business intent' "$ESC" 2>/dev/null)" "(#business-intent)"
+assert_match "PRD stage keeps unsettled business intent heavy" \
+  "$(between '^### At PRD stage$' "$ESC" '^### ')" "(#business-intent)"
+assert_match "drafting tags business intent [business]" "$DRAFT" "$BI"
+assert_nomatch "drafting no longer restates the precedent rule" "$DRAFT" "Existing behavior is evidence"
+assert_match "verification links business intent" "$VERIFY" "$BI"
+assert_match "plan-light rule 2 says an analog never settles business intent" \
+  "$(grep '^2[.] Codebase analog exists' -A6 "$SKILLS/plan-light/SKILL.md" 2>/dev/null)" \
+  "(../../references/decision-escalation.md#business-intent)"
+assert_eq "the business-intent rule has one copy" \
+  "$(grep -rl "Keeping it is a choice too" "$REFS" "$SKILLS" 2>/dev/null | sed "s|^$ROOT/||")" \
+  "references/decision-escalation.md"
+ADR122T=$(read_file "$REPO/docs/stenswf/decisions/2026-12-17-business-intent.md")
+for h in "## Decision" "## Consequences" "## Rejected alternatives" "## Carved invariants"; do
+  assert_match "the business-intent record has $h" "$ADR122T" "$h"
+done
 
 # --- footer (append new sections above this line) --------------------------
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"

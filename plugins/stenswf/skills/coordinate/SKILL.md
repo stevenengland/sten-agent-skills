@@ -76,8 +76,11 @@ worker's brief adds `Run ID: <run>`.
   ([decision-escalation](../../references/decision-escalation.md#park--heavy-decision-no-answer-obtainable));
   as the driver, per [unattended](../../references/coordination-route.md#unattended).
   Before you approve an artifact, check the values it lists as interpreting
-  the owner's intent: one that settles a human-tier item goes to the human
-  first ([human-tier precedence](../../references/decision-escalation.md#checkpoint-tiers-coordinated-runs)).
+  the owner's intent and each `Decided without asking` line for
+  [business intent](../../references/decision-escalation.md#business-intent)
+  that no source settles, such as a default kept from existing code. One that
+  settles a human-tier item goes to the human first
+  ([human-tier precedence](../../references/decision-escalation.md#checkpoint-tiers-coordinated-runs)).
 - **`SUBAGENT_REQUEST`** — run every item at its `tier:` on an agent that can
   write its output ([agent type](../../references/coordination.md#subagent_request)),
   then answer; write `<name>.failed` for one that errors or returns nothing.

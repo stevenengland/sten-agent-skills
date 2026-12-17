@@ -56,6 +56,8 @@ shape) are easy and need no record.
   this run.
 - **Architectural / cross-module** — touches a chosen pattern or spans module
   boundaries.
+- **Unsettled business intent** — [business intent](#business-intent) that no
+  source settles.
 
 **Default to heavy on any uncertainty.** (Mirrors the behavior-change ladder's
 "default true" and ponytail's "default contentious".)
@@ -80,11 +82,28 @@ At PRD stage, read them this way:
   new module boundary or moves a responsibility to a different owner, not
   because it touches modules that already exist.
 
-The other triggers are unchanged: an irreversible choice, no tiebreaker, a
-business rule that no source states, and a contradiction with a recorded
-decision or invariant all stay heavy. "Default to heavy on any uncertainty"
+The other triggers are unchanged: an irreversible choice, no tiebreaker,
+[business intent](#business-intent) that no source settles, and a
+contradiction with a recorded decision or invariant all stay heavy. "Default to heavy on any uncertainty"
 still covers real doubt (an inconclusive tiebreaker, an open `uncertain`), but
 not the bare fact that a PRD decision changes behavior or spans modules.
+
+### Business intent
+
+Business intent is what the owner gets from the change: the behaviour it must
+have and the business rules it follows. It includes:
+
+- **An owner-facing default:** what a command, script or skill does when
+  called without options, and what it only shows versus what it changes.
+- **Automatic behaviour that the request names or the change rewires:**
+  whether it stays, changes or goes. Keeping it is a choice too.
+
+Only the request, the PRD, a recorded decision or delegation, or an answer the
+owner gave in this run settles business intent, a decision that follows from
+one of them included (the follows-from test under **Easy**). Existing behaviour
+and codebase analogs show how to build it, never what the owner gets: they are
+no tiebreaker for it. A value only code reads (a buffer size, a retry count) is
+not business intent.
 
 ---
 
@@ -179,7 +198,7 @@ checkpoint to the human, never lower it.
 |---|---|
 | Heavy technical fork with a sound winner (cross-module, contract change, no tiebreaker in the repo) | coordinator |
 | Fork with no sound winner after the coordinator's own review | human |
-| Business intent that the issue, the PRD or the recorded decisions do not settle (includes the HITL escape hatch) | human |
+| Business intent ([what counts](#business-intent)) that the issue, the PRD or the recorded decisions do not settle (includes the HITL escape hatch) | human |
 | Contradiction of a recorded decision, invariant or spec (Exempt or Supersede; rolling back delivered behaviour) | human |
 | Tactical compromise (quality traded for urgency) | human |
 | Approving an alternative to an automated test ([no meaningful automated test](behavior-change-signal.md#no-meaningful-automated-test)) | human |
