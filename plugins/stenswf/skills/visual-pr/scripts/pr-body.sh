@@ -13,6 +13,7 @@
 #                      [--closing <line>] [--evidence <file>]
 #   pr-body.sh file <body> <region>                  # merged body on stdout
 #   pr-body.sh pr <pr> <region> <description-path>   # refresh a PR in place
+#   pr-body.sh check <region|evidence> <file>        # exit 1 when over its cap
 #
 # compose  header, closing line, region block and evidence, one blank line
 #          apart; absent parts are omitted. The evidence is appended byte for
@@ -27,15 +28,25 @@
 #          complete result at <description-path>, publish that same file.
 #          Nothing is written when the merge fails.
 #
+# check    exit 0 when the file is within its section's cap, 1 when it is
+#          over (or unreadable), 2 for an unknown section.
+#
 # Every mode refuses a region that contains a marker line, and writes nothing.
+# Every mode refuses a region or evidence over its cap the same way, before
+# it writes anything or calls gh: a short body is the design, and GitHub's
+# 65,536-character limit would otherwise fail late, after the push. These
+# caps are the only copy of the numbers; references/pr-ci-merge.md#pr-body-budget
+# states the rules that keep a section under them.
 set -eu
 
 . "$(dirname -- "${BASH_SOURCE[0]}")/../../../scripts/repo-root.sh" || exit 1
 MARK_START='<!-- stenswf:visual-pr:start -->'
 MARK_END='<!-- stenswf:visual-pr:end -->'
+REGION_CAP=5000
+EVIDENCE_CAP=2500
 
 usage() {
-  echo "usage: pr-body.sh compose --out <path> --region <file> [--header <file>] [--closing <line>] [--evidence <file>] | file <body> <region> | pr <pr> <region> <description-path>" >&2
+  echo "usage: pr-body.sh compose --out <path> --region <file> [--header <file>] [--closing <line>] [--evidence <file>] | file <body> <region> | pr <pr> <region> <description-path> | check <region|evidence> <file>" >&2
   exit 2
 }
 
@@ -64,6 +75,21 @@ no_markers() {
   fi
 }
 
+# within_cap <region|evidence> <file>: refuse a section over its cap.
+within_cap() {
+  case "$1" in
+    region)   _cap=$REGION_CAP ;;
+    evidence) _cap=$EVIDENCE_CAP ;;
+    *) usage ;;
+  esac
+  readable "$2"
+  _size=$(wc -c < "$2" | tr -d ' ')
+  if [ "$_size" -gt "$_cap" ]; then
+    echo "pr-body: $1 is $_size bytes; the cap is $_cap — shorten it" >&2
+    exit 1
+  fi
+}
+
 block() {
   printf '%s\n' "$MARK_START"
   trim "$1"
@@ -86,8 +112,9 @@ compose() {
   [ $# -eq 0 ] && [ -n "$_out" ] && [ -n "$_region" ] || usage
   readable "$_region"
   no_markers "$_region"
+  within_cap region "$_region"
   [ -z "$_header" ] || readable "$_header"
-  [ -z "$_evidence" ] || readable "$_evidence"
+  [ -z "$_evidence" ] || within_cap evidence "$_evidence"
 
   mkdir -p "$(dirname -- "$_out")"
   # Empty evidence is omitted, like every other absent part.
@@ -196,6 +223,7 @@ merge_file() {
   [ $# -eq 2 ] || usage
   readable "$1" "$2"
   no_markers "$2"
+  within_cap region "$2"
   _tmp=$(mktemp)
   trap 'rm -f "$_tmp" "$_tmp.body"' EXIT
   lf "$1" > "$_tmp.body"
@@ -208,6 +236,7 @@ refresh_pr() {
   _pr=$1; _region=$2; _desc=$3
   readable "$_region"
   no_markers "$_region"
+  within_cap region "$_region"
   _tmp=$(mktemp)
   trap 'rm -f "$_tmp" "$_tmp.raw" "$_tmp.body" "$_tmp.merged"' EXIT
 
@@ -229,5 +258,6 @@ case "$CMD" in
   compose) compose "$@" ;;
   file)    merge_file "$@" ;;
   pr)      refresh_pr "$@" ;;
+  check)   [ $# -eq 2 ] || usage; within_cap "$@" ;;
   *)       usage ;;
 esac

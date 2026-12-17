@@ -774,7 +774,7 @@ The publishing and `idLabels` keys apply in
 `ciMode=final-only` leaves CI to `apply-loop`'s final watch of the converged
 head ([CI mode](references/pr-ci-merge.md#ci-mode)); stenswf never cancels a
 run, so give the workflow a `concurrency` group with `cancel-in-progress: true`.
-`prScope=prd` ships a PRD's slices on one branch and PR
+`prScope=prd` ships a PRD's slices on one branch and PR, whose body carries no decisions block
 ([PRD scope](references/pr-ci-merge.md#prd-scope)).
 `tiers` resolves per entry: read it with `stenswf_config_sources tiers`
 (`stenswf_config tiers` refuses). With the owner's `*=fast/low`, triage's
@@ -1003,11 +1003,11 @@ semantics make it inherently stable under concurrent writes.
   commit site. This is the tier that puts decisions **in the repo** — it
   survives the merge, the branch deletion, and the machine, under any merge
   method. Append-only journal; see *Recording in git* below.
-- **Published:** a marker-delimited `## Decisions` block in the PR body
-  and the wrap-up issue comment, rendered by
-  [scripts/publish-decisions.sh](scripts/publish-decisions.sh). All
-  active entries, unfiltered. This tier is the **current state** — superseded
-  entries vanish. See *Publication* below.
+- **Published:** a marker-delimited `## Decisions` block on the issue's
+  decisions comment, with every active entry in full, and a one-line-per-entry
+  list of the same block in the PR body, both rendered by
+  [scripts/publish-decisions.sh](scripts/publish-decisions.sh). This tier is
+  the **current state** — superseded entries vanish. See *Publication* below.
 - **Committed excerpt:** `docs/stenswf/decisions/prd-<N>.md`, written
   by `apply` PRD-mode at PRD close after a `(y)/(e)/(n)` confirmation.
   Curation filter: `Category ∈ {arch, decision}` ∧ not-superseded ∧
@@ -1064,8 +1064,8 @@ git commit -m "<type>(<scope>): <subject>" \
   ```
 - **It is a journal, not a current-state view.** An entry superseded later
   keeps its trailer on the commit that was made on its basis; the superseding
-  entry names what it retired. For current state, read the PR body block or
-  the issue comment.
+  entry names what it retired. For current state, read the issue's
+  decisions comment.
 - **Parked entries are not recorded** — an open question is not a decision.
   It joins the journal when it resolves and the flag comes off.
 - **Weight:** ~200–300 bytes per decision, spread across a slice's commits.
@@ -1080,8 +1080,8 @@ machine — invisible to CI, to a second clone, and to everyone else.
 |---|---|---|
 | `plan` | decisions comment | Phase 2, after the tree is written |
 | `plan-light` | decisions comment | Phase 4, before the final line |
-| `ship` | PR body + decisions comment | Phase 4 (before `gh pr create`), Phase 5 |
-| `ship-light` | PR body + decisions comment | Phase 4 (before `gh pr create`), Phase 6 |
+| `ship` | PR body (none in PRD scope) + decisions comment | Phase 4 (before `gh pr create`), Phase 5 |
+| `ship-light` | PR body (none in PRD scope) + decisions comment | Phase 4 (before `gh pr create`), Phase 6 |
 | `apply` slice-mode | both, refreshed | Phase 3, after supersessions land |
 | `apply-loop` | both, refreshed | End-of-session, both converged and cap paths |
 | `apply` PRD-mode | committed excerpt (`--excerpt`) | Phase 3 |
@@ -1094,6 +1094,17 @@ nothing, so their decisions reach git with the first implementation commit.
 
 Rules:
 
+- **The issue comment holds the full entries; the PR body holds a short
+  list.** The PR form is one line per decision the slice made itself
+  (title and rationale), and one count line for the PRD decisions it
+  follows. Category, Source and Refs stay on the comment. A PR body is a
+  third copy, after the comment and the commit trailers, so it is kept
+  short ([PR body budget](references/pr-ci-merge.md#pr-body-budget)).
+- **A PRD-scope PR carries no decisions block.** It ships several slices,
+  and one slice's block would claim to speak for all of them. Each slice's
+  decisions stay on its issue's decisions comment, and the PR's `Closes`
+  lines link each issue. `publish-decisions.sh pr` updates only a PR that
+  closes exactly its issue.
 - **There is exactly one decisions comment per issue**, owned by
   `publish-decisions.sh issue` and upserted by every publisher above.
   Appending a fresh comment per run would leave stale blocks visible
@@ -1121,9 +1132,11 @@ Rules:
   contains a `.stenswf/` pointer.
 - **Superseded entries never publish.** A published contradiction of
   the shipped code is worse than no record.
-- **Parked entries publish with a `⚠` and a `Status: parked` line** —
-  they are High/blocking, and the PR is where a human should trip over
-  them.
+- **Parked entries publish with a `⚠`** (and a `Status: parked` line on
+  the comment) — they are High/blocking, and the PR is where a human should
+  trip over them. In a PRD-scope PR the
+  [PARK write-up](references/decision-escalation.md#park--heavy-decision-no-answer-obtainable)
+  in the body is that signal.
 
 **The slice issue body is deliberately not a publication surface.**
 `references/drift-check.md` hashes the *entire* issue body into

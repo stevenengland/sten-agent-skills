@@ -16,7 +16,10 @@
 # render            all active entries, regardless of category or Refs.
 # render --excerpt  the committed docs/ tier: active ∩ {arch, decision} ∩ has
 #                   a file-path Ref, and no markers or heading.
-# pr-body           `render`, for appending to a PR body before `gh pr create`.
+# pr-body           the compact PR form, for appending to a PR body before
+#                   `gh pr create`: one line per entry the slice made itself,
+#                   the PRD's entries as one count line. The issue comment
+#                   keeps the full entries.
 #
 # Destinations check the publishing keys (README.md#policy-configuration):
 # pr-body and pr check publishPrBody, issue publishIssueComment, trailer
@@ -31,7 +34,9 @@
 #                   everything outside the markers, remove the block when
 #                   the render is empty. `issue` owns ONE comment per issue
 #                   and every publisher targets it, so the issue never
-#                   accumulates contradicting blocks.
+#                   accumulates contradicting blocks. `pr` writes the compact
+#                   form, and only to a PR that closes exactly <issue>: a
+#                   PR shipping several issues (PRD scope) carries no block.
 #
 # A missing anchor is a silent no-op (exit 0), matching the read contract:
 # absence is a context note, not an error.
@@ -58,6 +63,7 @@ labels_off() {
 strip_labels() {
   _tok='(^|[^[:alnum:]_])(AC#[0-9]+|[DT][0-9]+)([^[:alnum:]_]|$)'
   LC_ALL=C sed -E \
+    -e 's/^(- (⚠ )?)\*\*D[0-9]+\*\* /\1/' \
     -e 's@(#[0-9]+)/D[0-9]+@\1@g' \
     -e 's/^(### (⚠ )?)D[0-9]+ — /\1/' \
     -e "s/$_tok/\\1\\3/g" -e "s/$_tok/\\1\\3/g" \
@@ -249,6 +255,57 @@ render() {
   return 0
 }
 
+# The compact PR form of the block: the slice's own active entries as one
+# bullet each (title and rationale), a parked one flagged, and the inherited
+# PRD entries as one count line. Category, Source, Refs and Supersedes stay
+# on the issue comment, which `render` fills in full. A parked entry always
+# gets a bullet, inherited or not: it blocks, so it must be seen.
+render_compact() {
+  _issue="${1:-}"
+  [ -n "$_issue" ] || { echo "usage: publish-decisions.sh pr-body <issue>" >&2; exit 2; }
+
+  _anchor=$(anchor_path "$_issue") || return 0
+  _records=$(parse_anchor "$_anchor" 0)
+  [ -n "$_records" ] || return 0
+
+  # "PRD #37's 16 decisions", one per parent PRD, in order of first use.
+  _follows=$(printf '%s\n' "$_records" | awk -F"$US" '
+    $3 == "inherited" && $8 != "1" && match($4, /^#[0-9]+\//) {
+      p = substr($4, 2, RLENGTH - 2)
+      if (!(p in n)) order[++k] = p
+      n[p]++
+    }
+    END {
+      for (i = 1; i <= k; i++) {
+        p = order[i]
+        s = s (i > 1 ? ", " : "") "PRD #" p "'"'"'s " n[p] " decision" (n[p] == 1 ? "" : "s")
+      }
+      print s
+    }')
+
+  printf '%s\n' "$MARK_START"
+  printf '## Decisions\n\n'
+  printf 'Made for #%s; full entries are on its decisions comment.' "$_issue"
+  [ -z "$_follows" ] || printf ' Also follows %s.' "$_follows"
+  printf '\n'
+
+  _first=1
+  printf '%s\n' "$_records" | while IFS="$US" read -r id header cat src rat refs sup parked; do
+    [ "$cat" != "inherited" ] || [ "$parked" = "1" ] || continue
+    resolve_inherited
+    _title="${header#\#\#\# $id }"
+    _title="${_title#— }"
+    if [ "$_first" = 1 ]; then printf '\n'; _first=0; fi
+    if [ "$parked" = "1" ]; then
+      printf -- '- ⚠ **%s** %s — parked, blocking until resolved%s\n' "$id" "$_title" "${rat:+: $rat}"
+    else
+      printf -- '- **%s** %s%s\n' "$id" "$_title" "${rat:+ — $rat}"
+    fi
+  done
+
+  printf '\n%s\n' "$MARK_END"
+}
+
 # Decision trailer lines already recorded in this branch's history, one per line.
 #
 # The branch history is the record; there is no cache to drift, and `--amend`
@@ -418,7 +475,22 @@ upsert_pr() {
     exit 2
   fi
 
-  _block=$(render "$_issue" | compose)
+  # Only a PR that ships this issue alone carries its block. A PR closing
+  # several issues is a PRD-scope PR: each slice's entries stay on its own
+  # issue comment, and rendering one issue's block there would claim to
+  # speak for all of them.
+  _closes=$(gh pr view "$_pr" --json closingIssuesReferences \
+              -q '.closingIssuesReferences[].number') || {
+    echo "publish-decisions: cannot read PR $_pr closing issues" >&2
+    return 1
+  }
+  _closes=$(printf '%s\n' "$_closes" | grep -v '^$' | sed 's/^/#/' | paste -sd' ' -)
+  if [ "$_closes" != "#$_issue" ]; then
+    echo "publish-decisions: PR $_pr closes ${_closes:-no issue}, not #$_issue alone; its decisions block is left alone" >&2
+    return 0
+  fi
+
+  _block=$(render_compact "$_issue" | compose)
 
   _tmp=$(mktemp)
   trap 'rm -f "$_tmp" "$_tmp.merge"' EXIT
@@ -495,7 +567,7 @@ CMD="${1:-}"
 shift || true
 case "$CMD" in
   render)  render "$@" ;;
-  pr-body) if publishing publishPrBody;       then render "$@" | compose; fi ;;
+  pr-body) if publishing publishPrBody;       then render_compact "$@" | compose; fi ;;
   trailer) if publishing publishTrailers;     then trailer "$@"; fi ;;
   pr)      if publishing publishPrBody;       then upsert_pr "$@"; fi ;;
   issue)   if publishing publishIssueComment; then upsert_issue "$@"; fi ;;

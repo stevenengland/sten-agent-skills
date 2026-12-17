@@ -294,11 +294,16 @@ _head_merged() {
 # in one edit. The section sits between `<!-- stenswf:evidence:<slice>:start -->`
 # and `…:end -->` markers, so evidence may hold `##` headings, and the marked
 # block is replaced in place on retry; a start without an end is refused. A failed or empty body read aborts
-# before any edit, so the shared body is never rebuilt from nothing.
+# before any edit, so the shared body is never rebuilt from nothing. Evidence
+# over visual-pr's cap is refused before the body is read
+# (../references/pr-ci-merge.md#pr-body-budget).
 #   prd_pr_close <pr> <slice> <evidence-file> <issue>...
 prd_pr_close() {
   local pr="$1" slice="$2" ev="$3" f body new n; shift 3
   [ $# -gt 0 ] || [ -s "$ev" ] || return 0
+  if [ -s "$ev" ]; then
+    bash "$(dirname -- "${BASH_SOURCE[0]}")/../skills/visual-pr/scripts/pr-body.sh" check evidence "$ev" || return 1
+  fi
   body=$(gh pr view "$pr" --json body -q .body) || return 1
   [ -n "$body" ] || { printf 'BLOCKED: PR #%s body read empty; not editing it\n' "$pr" >&2; return 1; }
   new=$body

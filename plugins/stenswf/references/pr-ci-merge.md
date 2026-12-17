@@ -27,16 +27,50 @@ Building the body inline (`--body "$(...)"`) breaks both: the append
 lands nowhere and the PR publishes silently without its decisions.
 
 Every caller appends the rendered decision block to `$PR_BODY_FILE`
-**before** `gh pr create` below, so the PR carries it from the first
-render instead of needing a follow-up edit:
+**before** `gh pr create` below, except in PRD scope, so the PR carries it
+from the first render instead of needing a follow-up edit:
 
 ```bash
 bash ../../scripts/publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
 ```
 
-Empty anchor or `publishPrBody=false` → nothing appended. Refreshes after the PR exists go
-through `publish-decisions.sh pr <issue> <pr>`, which upserts in place.
+The block is short: one line per decision the slice made itself, and one
+count line for the PRD's. The issue's decisions comment holds the full
+entries. Empty anchor or `publishPrBody=false` → nothing appended. Refreshes
+after the PR exists go through `publish-decisions.sh pr <issue> <pr>`, which
+upserts in place, and only on a PR that closes exactly `<issue>`.
 Rules: [decision-anchor-link.md](decision-anchor-link.md).
+
+### PR body budget
+
+A PR body is short by design. GitHub refuses a body over 65,536
+characters, and a PRD-scope PR collects up to ten slices in one body.
+`visual-pr`'s `scripts/pr-body.sh` caps each section an agent writes:
+
+| Section | Written by | Cap |
+|---|---|---|
+| visual-pr region (Why, Special things, Change outline) | `visual-pr` | 5,000 bytes |
+| Evidence (`pr-evidence.md`), per slice | the shipper | 2,500 bytes |
+| `## Decisions` | `publish-decisions.sh` | one line per decision, by design |
+
+Over a cap, `compose`, `file`, `pr` and `prd_pr_close` refuse before they
+write anything or call `gh`: `pr-body: <section> is N bytes; the cap is M —
+shorten it`. Shorten the file and run the step again. Nothing spills into
+comments. From a shipper's skill folder, check the evidence before composing:
+
+```bash
+bash ../visual-pr/scripts/pr-body.sh check evidence ".stenswf/$ARGUMENTS/pr-evidence.md"
+```
+
+Rules for the evidence:
+
+- One line per item. Keep the section headings (`## Validation`,
+  `## Tests added (red → green)` and so on); only their content is short.
+- Tests: a count per test file, `` `<test file>` — <n> tests ``, not one
+  line per test.
+- Commands: the command name and its result, not the full invocation.
+- No Before/After blocks, and nothing that repeats the diff: the reviewer
+  has it one tab away.
 
 ## Delivery checkpoint
 
@@ -154,10 +188,16 @@ T=$(prd_scope "$ARGUMENTS") || exit 1
 
 The PR body's closing lines are one `Closes #<n>` per `.closes[]`. With an
 open PR (`.pr`), the push step below appends them with `prd_pr_close` and
-opens no PR; that PR's decision block stays the first slice's, and the slice
-adds its own [evidence](behavior-change-signal.md#no-meaningful-automated-test)
+opens no PR; the slice adds its own
+[evidence](behavior-change-signal.md#no-meaningful-automated-test)
 as a `## Evidence — #<slice>` section in the same guarded edit (replaced on
-retry; a failed or empty body read aborts before any edit).
+retry; a failed or empty body read aborts before any edit; evidence over the
+[budget](#pr-body-budget) is refused first).
+
+A PRD-scope PR carries no decisions block, not even the first slice's. Each
+slice's decisions stay on its issue's decisions comment, and the `Closes`
+lines link each issue. `publish-decisions.sh pr` leaves a PR that closes
+several issues alone.
 
 With an open PR the caller's PR step runs in this order, in place of its
 own body build:
@@ -169,7 +209,8 @@ own body build:
    publishes it.
 
 No `PR_BODY_FILE` is built and no decision block is appended; this slice's
-decisions reach its issue comment instead.
+decisions reach its issue comment instead. The first slice, which opens the
+PR, builds `PR_BODY_FILE` but appends no decision block either.
 
 ## Push and open PR
 

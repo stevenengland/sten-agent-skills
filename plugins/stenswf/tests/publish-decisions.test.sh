@@ -374,7 +374,13 @@ args="\$*"
 flagval() { local want="\$1" prev=""; shift; for a in "\$@"; do [ "\$prev" = "\$want" ] && { printf '%s' "\$a"; return; }; prev="\$a"; done; }
 
 case "\$1 \$2" in
-  "pr view") cat "\$BODY" ;;
+  # The pr mode's scope check: the PR's closing issues, from \$WORK/closes
+  # when a test sets it, else from the body's own Closes lines.
+  "pr view")
+    if [ "\${*#*closingIssuesReferences}" != "\$*" ]; then
+      if [ -e "$WORK/closes" ]; then cat "$WORK/closes"
+      else sed -n 's/^Closes #\([0-9][0-9]*\)\$/\1/p' "\$BODY"; fi
+    else cat "\$BODY"; fi ;;
   "pr edit")
     f=\$(flagval --body-file "\$@")
     [ -n "\$f" ] || { echo "fake gh: pr edit without --body-file" >&2; exit 3; }
@@ -413,7 +419,7 @@ export PATH="$WORK:$PATH"
 AFTER1=$(cat "$BODY")
 assert_match "upsert appends the block to a PR body that had none" \
   "$AFTER1" "<!-- stenswf:decisions:start -->"
-assert_match "upsert carries the decisions through" "$AFTER1" "### D3 — Retry with exponential backoff"
+assert_match "upsert carries the decisions through" "$AFTER1" "- **D3** Retry with exponential backoff — "
 assert_match "upsert preserves the pre-existing summary" "$AFTER1" "- Adds the worker."
 assert_match "upsert preserves the assumptions section it sits beside" \
   "$AFTER1" "- The queue is already provisioned."
@@ -441,7 +447,9 @@ assert_eq "refresh still leaves exactly one block" \
   "$(printf '%s\n' "$AFTER3" | grep -cF '<!-- stenswf:decisions:start -->')" "1"
 
 # An anchor that renders empty must remove a block that is already published.
+printf '904\n' > "$WORK/closes"
 ( cd "$WORK" && bash "$SCRIPT" pr 904 77 ) >/dev/null
+rm -f "$WORK/closes"
 AFTER4=$(cat "$BODY")
 assert_eq "an empty render removes the published block" \
   "$(printf '%s\n' "$AFTER4" | grep -cF '<!-- stenswf:decisions:start -->')" "0"
@@ -731,9 +739,10 @@ assert_eq "with no remote, the bounded scan still subtracts what was recorded" \
 
 pd() { ( cd "$WORK" && env "$@" ); }   # pd [VAR=val...] <mode> <args>
 OFF="STENSWF_PUBLISH_PR_BODY=false STENSWF_PUBLISH_ISSUE_COMMENT=false STENSWF_PUBLISH_TRAILERS=false"
-cmp -s <(pd bash "$SCRIPT" pr-body 901) <(pd bash "$SCRIPT" render 901) \
-  && ok "pr-body with no key set is byte-identical to render" \
-  || fail "pr-body with no key set is byte-identical to render"
+# render and issue keep the full form; only the PR forms are compact.
+assert_match "render keeps the full form" "$(pd bash "$SCRIPT" render 901)" "- **Category:** decision"
+assert_match "render keeps the full headings" "$(pd bash "$SCRIPT" render 901)" "### D3 — Retry with exponential backoff"
+assert_match "pr-body with no key set renders the block" "$(pd bash "$SCRIPT" pr-body 901)" "<!-- stenswf:decisions:start -->"
 cmp -s <(pd $OFF bash "$SCRIPT" render 901) <(pd bash "$SCRIPT" render 901) \
   && ok "render ignores the publishing keys" || fail "render ignores the publishing keys"
 cmp -s <(pd $OFF bash "$SCRIPT" render --excerpt 900) <(pd bash "$SCRIPT" render --excerpt 900) \
@@ -775,15 +784,15 @@ cmp -s <(pd $NOL bash "$SCRIPT" render --excerpt 900) <(pd bash "$SCRIPT" render
   && ok "render --excerpt ignores idLabels" || fail "render --excerpt ignores idLabels"
 PB=$(pd $NOL bash "$SCRIPT" pr-body 901)
 assert_eq "idLabels=false: pr-body carries no label" "$(printf '%s\n' "$PB" | grep -cE "$LBL")" "0"
-assert_match "idLabels=false: pr-body keeps the decision title" "$PB" "### Retry with exponential backoff"
-assert_match "idLabels=false: pr-body keeps the supersession reason" "$PB" "- **Supersedes:** flat retries stampede"
+assert_match "idLabels=false: pr-body keeps the decision title" "$PB" "- Retry with exponential backoff — "
+assert_nomatch "idLabels=false: pr-body leaves no empty bold label" "$PB" "****"
 assert_nomatch "idLabels=false: a label-only Refs line is dropped" "$PB" "- **Refs:** AC"
-assert_match "idLabels=false: a parked entry keeps its warning" "$PB" "### ⚠ Pick the serialization format"
+assert_match "idLabels=false: a parked entry keeps its warning" "$PB" "- ⚠ Pick the serialization format — parked"
 
 printf 'Closes #901\n' > "$BODY"
 pd $NOL bash "$SCRIPT" pr 901 77 >/dev/null
 assert_eq "idLabels=false: pr upserts no label" "$(grep -cE "$LBL" "$BODY")" "0"
-assert_match "idLabels=false: pr still upserts the block" "$(cat "$BODY")" "### Keep the legacy importer"
+assert_match "idLabels=false: pr still upserts the block" "$(cat "$BODY")" "- Keep the legacy importer — "
 
 mkdir -p "$GWORK/.stenswf/913"
 printf '# Decisions — #913\n\n### D1 — Gate labels\n\n- **Category:** arch\n- **Source:** plan\n- **Rationale:** The D3 spike showed it.\n- **Refs:** AC#2, T10, src/gate.py\n' \
@@ -810,6 +819,94 @@ done
 DISP=$(cat "$ROOT/skills/ship/dispatch.md")
 assert_match "ship reads idLabels for its Refs trailer" "$DISP" 'config.sh idLabels)" = false ] && REFS="Refs: #$ARGUMENTS"'
 assert_nomatch "ship commits no hard-wired task-id trailer" "$DISP" '-m "Refs: #$ARGUMENTS T<id>"'
+
+# --- 6f. Compact PR form ----------------------------------------------------
+# The PR body is a third copy of the decisions, after the issue comment and
+# the commit trailers, and was half of every body. The PR form is one line
+# per decision the slice made itself; the PRD's decisions collapse into a
+# count, and the full entries stay on the issue's decisions comment.
+
+PB=$(pd bash "$SCRIPT" pr-body 901)
+assert_eq "compact: one bullet per own active entry" "$(printf '%s\n' "$PB" | grep -c '^- ')" "4"
+assert_match "compact: a bullet carries title and rationale" "$PB" \
+  "- **D3** Retry with exponential backoff — Three flat retries stampede a cold dependency; the reviewer hit it on staging."
+assert_match "compact: the intro names the issue and its comment" "$PB" "Made for #901; full entries are on its decisions comment."
+assert_match "compact: the PRD's entries collapse into one count line" "$PB" "Also follows PRD #900's 1 decision."
+assert_nomatch "compact: an inherited entry gets no bullet" "$PB" "Use a queue, not a cron poll"
+assert_match "compact: a parked entry shows its warning" "$PB" \
+  "- ⚠ **D5** Pick the serialization format — parked, blocking until resolved: Unattended when reached."
+assert_nomatch "compact: a resolved entry mentioning 'parked' is not flagged" "$PB" "⚠ **D6**"
+for F in '**Category:**' '**Refs:**' '**Source:**' '**Supersedes:**' '### '; do
+  assert_nomatch "compact: no $F" "$PB" "$F"
+done
+assert_nomatch "compact: no superseded entry" "$PB" "Retry three times"
+assert_match "compact: keeps the start marker" "$PB" "<!-- stenswf:decisions:start -->"
+assert_match "compact: keeps the end marker" "$PB" "<!-- stenswf:decisions:end -->"
+assert_eq "compact: keeps the heading" "$(printf '%s\n' "$PB" | grep -c '^## Decisions$')" "1"
+assert_eq "compact: an all-superseded anchor renders nothing" "$(pd bash "$SCRIPT" pr-body 904)" ""
+mkdir -p "$WORK/.stenswf/914"
+printf '# Decisions — #914\n\n### D1 — Only from the PRD (inherited from #900)\n\n- **Category:** inherited\n- **Source:** #900/D1\n\n### D2 — Also from the PRD (inherited from #900)\n\n- **Category:** inherited\n- **Source:** #900/D2\n' \
+  > "$WORK/.stenswf/914/decisions.md"
+P914=$(pd bash "$SCRIPT" pr-body 914)
+assert_match "compact: a slice with only PRD entries shows the count" "$P914" "Also follows PRD #900's 2 decisions."
+assert_eq "compact: and no bullet" "$(printf '%s\n' "$P914" | grep -c '^- ')" "0"
+
+# Size: 17 entries at the schema's maximum title (60) and rationale (180)
+# lengths stay under visual-pr's region cap, so a slice's own decisions
+# cannot dominate the body.
+mkdir -p "$WORK/.stenswf/915"
+T60=$(printf 'T%.0s' $(seq 1 60)); R180=$(printf 'r%.0s' $(seq 1 180))
+{ printf '# Decisions — #915\n'
+  for i in $(seq 1 17); do
+    printf '\n### D%s — %s\n\n- **Category:** decision\n- **Source:** apply\n- **Rationale:** %s\n- **Refs:** src/a.py, src/b.py\n' "$i" "$T60" "$R180"
+  done; } > "$WORK/.stenswf/915/decisions.md"
+N915=$(pd bash "$SCRIPT" pr-body 915 | wc -c | tr -d ' ')
+[ "$N915" -lt 5000 ] && ok "compact: 17 maximal entries render under 5,000 bytes ($N915)" \
+  || fail "compact: 17 maximal entries render under 5,000 bytes ($N915)"
+
+# #39's shape: 6 own entries and 16 PRD entries, at realistic lengths.
+mkdir -p "$WORK/.stenswf/37" "$WORK/.stenswf/39"
+T45=$(printf 't%.0s' $(seq 1 45)); R150=$(printf 'r%.0s' $(seq 1 150))
+{ printf '# Decisions — #37\n'
+  for i in $(seq 1 16); do
+    printf '\n### D%s — %s\n\n- **Category:** arch\n- **Source:** prd-from-grill-me\n- **Rationale:** %s\n- **Refs:** src/a.py\n' "$i" "$T45" "$R150"
+  done; } > "$WORK/.stenswf/37/decisions.md"
+{ printf '# Decisions — #39\n'
+  for i in $(seq 1 16); do
+    printf '\n### D%s — %s (inherited from #37)\n\n- **Category:** inherited\n- **Source:** #37/D%s\n- **Refs:** src/a.py\n' "$i" "$T45" "$i"
+  done
+  for i in $(seq 17 22); do
+    printf '\n### D%s — %s\n\n- **Category:** decision\n- **Source:** plan\n- **Rationale:** %s\n- **Refs:** src/b.py\n' "$i" "$T45" "$R150"
+  done; } > "$WORK/.stenswf/39/decisions.md"
+FULL39=$(pd bash "$SCRIPT" render 39 | wc -c | tr -d ' ')
+PB39=$(pd bash "$SCRIPT" pr-body 39 | wc -c | tr -d ' ')
+[ "$PB39" -le 2200 ] && ok "compact: #39's shape renders to about 2k ($PB39, full form $FULL39)" \
+  || fail "compact: #39's shape renders to about 2k ($PB39, full form $FULL39)"
+
+# The pr mode's scope: a PR shipping several issues is a PRD-scope PR, which
+# carries no decisions block; each slice's entries stay on its issue comment.
+printf 'Closes #901\nCloses #902\n\nBody.\n' > "$BODY"; cp "$BODY" "$WORK/multi.before"
+ERR=$( cd "$WORK" && bash "$SCRIPT" pr 901 77 2>&1 >/dev/null ); RC=$?
+assert_eq "pr: a PR closing several issues exits 0" "$RC" "0"
+assert_eq "pr: and is left untouched" "$(cmp -s "$BODY" "$WORK/multi.before" && echo same || echo changed)" "same"
+assert_match "pr: with a note on stderr" "$ERR" "not #901 alone"
+printf 'Closes #902\n\nBody.\n' > "$BODY"; cp "$BODY" "$WORK/other.before"
+( cd "$WORK" && bash "$SCRIPT" pr 901 77 ) >/dev/null 2>&1
+assert_eq "pr: a PR closing another issue is left untouched" "$(cmp -s "$BODY" "$WORK/other.before" && echo same || echo changed)" "same"
+printf 'Closes #901\n\nBody.\n' > "$BODY"
+( cd "$WORK" && bash "$SCRIPT" pr 901 77 ) >/dev/null 2>&1
+assert_match "pr: a PR closing exactly the issue is updated" "$(cat "$BODY")" "- **D3** Retry with exponential backoff"
+cat > "$WORK/gh" <<GHEOF
+#!/usr/bin/env bash
+case "\$*" in *closingIssuesReferences*) echo "fake gh: lookup failed" >&2; exit 1 ;; esac
+exec "$WORK/gh.real" "\$@"
+GHEOF
+chmod +x "$WORK/gh"; cp "$BODY" "$WORK/lookup.before"
+ERR=$( cd "$WORK" && bash "$SCRIPT" pr 901 77 2>&1 >/dev/null ); RC=$?
+assert_eq "pr: a failed closing-issue lookup exits 1" "$RC" "1"
+assert_eq "pr: without editing" "$(cmp -s "$BODY" "$WORK/lookup.before" && echo same || echo changed)" "same"
+assert_match "pr: naming the PR" "$ERR" "cannot read PR 77"
+cp "$WORK/gh.real" "$WORK/gh"
 
 # --- 7. Wiring -------------------------------------------------------------
 # The skills must actually call the script; a correct script wired nowhere

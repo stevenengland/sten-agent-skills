@@ -211,7 +211,8 @@ With these substitutions:
 - **Branch:** `prd/$ARGUMENTS-cleanup`.
 - **PR title:** `fix(PRD): #$ARGUMENTS cleanup — capstone findings`.
 - **PR body — built by `visual-pr`.** Write the evidence to
-  `.stenswf/$ARGUMENTS/pr-evidence.md`:
+  `.stenswf/$ARGUMENTS/pr-evidence.md`, one line per finding, within the
+  [PR body budget](../../references/pr-ci-merge.md#pr-body-budget):
 
   ```
   ## Findings addressed

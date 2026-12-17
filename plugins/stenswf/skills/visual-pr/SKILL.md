@@ -44,6 +44,8 @@ Two modes:
      - Call-tree, call-stack, control-flow, or data-flow changes.
    - Prefer `diff` blocks when showing changes to an existing shape. Show the complete target shape when most of it is new or diff notation would obscure ownership or order.
    - Keep each view focused on what a reviewer needs. Omit categories that did not change.
+   - Keep the three sections under 5,000 bytes in all; `pr-body.sh` refuses a longer region. Never list changes old beside new or file by file: show the new shape, or one `diff` block for the part that matters.
+   - A PRD-scope PR (one PR shipping several slices of a PRD) gets one outline for the whole PRD, not one per slice. Rewrite it on each refresh; never append to it.
    - optional: if you are aware of a ticket id/url, a stenswf issue, PRD, or slice url, related plan/document urls, or other relevant links, include them in the header, otherwise omit the header
 
 5. Save and publish the description:
@@ -62,7 +64,7 @@ Two modes:
      ```
 
      Add `--header {header-path}` when you wrote a links line; drop `--closing` when the PR closes no issue.
-   - An existing PR: replace only the region. The links header, closing line, evidence sections, and `## Decisions` block stay untouched, and the complete result is saved at the description path:
+   - An existing PR: replace only the region. The links header, closing line, evidence sections, and any `## Decisions` block stay untouched, and the complete result is saved at the description path:
 
      ```bash
      bash scripts/pr-body.sh pr {number} {region-path} {description-path}
@@ -100,4 +102,6 @@ In this mode, make no `gh` calls, discover no workflow state, and produce no HTM
    ```
 
    Add `--header <output-dir>/pr-header.md` when you wrote one.
-4. Return to the caller. It appends the `## Decisions` block and creates the PR.
+4. Return to the caller. It appends the `## Decisions` block, except in PRD scope, and creates the PR.
+
+Over a cap, `compose` writes nothing and names the section: `pr-body: <section> is N bytes; the cap is M — shorten it`. Shorten the region yourself. Report an oversize evidence file to the caller; it is the caller's to shorten.
