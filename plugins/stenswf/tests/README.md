@@ -45,6 +45,7 @@ Dev-only. Not packaged for end users.
 - [`route.test.sh`](route.test.sh) — the driver's routing (`scripts/route.sh`) on real git with a fake `gh`, from any entry point and on re-entry, plus replays of real worker output to the hand-back, every terminal line also under `bash -e`.
 - Read-only skills under a coordinator — checked by [`scenarios/coordinated-runs.md`](scenarios/coordinated-runs.md), not a shell test.
 - Full PRD dry runs through every workflow skill, attended and coordinated (#86) — recorded in [`scenarios/full-prd-runs.md`](scenarios/full-prd-runs.md), with the evidence in [`scenarios/full-prd-runs/`](scenarios/full-prd-runs/).
+- A coordinated driver run from one request to the merge hand-back (#107, before #119 merged) — recorded in [`scenarios/coordinated-driver-run/report.md`](scenarios/coordinated-driver-run/report.md), with its evidence beside it.
 - [`deliberation.test.sh`](deliberation.test.sh) — behavior tests for the peer
   deliberation protocol (`scripts/deliberation.sh`): moves are immutable and
   taken in order, whose move it is, every way a deliberation ends (`agreed`,
