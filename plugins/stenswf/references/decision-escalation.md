@@ -105,6 +105,14 @@ and codebase analogs show how to build it, never what the owner gets: they are
 no tiebreaker for it. A value only code reads (a buffer size, a retry count) is
 not business intent.
 
+Whoever approves a design checks it for business intent on their own, not only
+in the lists its author kept. Read the design and the module sketch against the
+original request. Name each owner-facing default it sets and the automatic
+callers the change affects, and cite the source that settles each. A decision
+the author logged from precedent, such as a `Decided without asking` line,
+cannot authorize itself. A choice with no source is unresolved. Relay all of
+them together; an unattended run parks them.
+
 ---
 
 ## Outcomes
@@ -124,7 +132,7 @@ written, verifiable agreement with a peer
 that reasoned it out on the code have done more than a single agent guessing,
 and more than a human answering a question they hold less context for. What
 still requires a human is contradicting a decision or invariant already on
-record.
+record, or settling [business intent](#business-intent) that no source settles.
 
 ### DELIBERATE — the third way out, by request
 

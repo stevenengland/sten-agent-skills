@@ -341,6 +341,12 @@ for phrase in "without options" "what it only shows versus what it changes" \
   "the request names or the change rewires" "Keeping it is a choice too" "no tiebreaker for it"; do
   assert_match "the business-intent definition holds: $phrase" "$BIDEF" "$phrase"
 done
+# Checking a design: the reader names a source for each default and caller; a
+# logged decision is no source for itself; unresolved ones go up together.
+for phrase in "against the original request" "automatic callers" "cannot authorize itself" \
+  "all of them together"; do
+  assert_match "the business-intent check holds: $phrase" "$(tr -s '[:space:]' ' ' <<<"$BIDEF")" "$phrase"
+done
 assert_match "a Heavy trigger is unsettled business intent" \
   "$(between '^[*][*]Heavy[*][*]' "$ESC" '^[*][*]Default to heavy')" "](#business-intent)"
 assert_match "the tier table's business row links the definition" \

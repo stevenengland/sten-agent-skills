@@ -75,11 +75,15 @@ worker's brief adds `Run ID: <run>`.
   With `STENSWF_UNATTENDED` set when the owner started you, PARK it instead
   ([decision-escalation](../../references/decision-escalation.md#park--heavy-decision-no-answer-obtainable));
   as the driver, per [unattended](../../references/coordination-route.md#unattended).
-  Before you approve an artifact, check the values it lists as interpreting
-  the owner's intent and each `Decided without asking` line for
+  Before you approve an artifact, check it for
   [business intent](../../references/decision-escalation.md#business-intent)
-  that no source settles, such as a default kept from existing code. One that
-  settles a human-tier item goes to the human first
+  that no source settles, such as a default kept from existing code. Check the
+  values it lists as interpreting the owner's intent and each
+  `Decided without asking` line. Then read its design and module sketch
+  against the original request: for each owner-facing default and automatic
+  caller the change affects, cite the source that settles it. A line the
+  worker logged from precedent is no source. Take every unresolved choice to
+  the human together, before the approval
   ([human-tier precedence](../../references/decision-escalation.md#checkpoint-tiers-coordinated-runs)).
 - **`SUBAGENT_REQUEST`** — run every item at its `tier:` on an agent that can
   write its output ([agent type](../../references/coordination.md#subagent_request)),
