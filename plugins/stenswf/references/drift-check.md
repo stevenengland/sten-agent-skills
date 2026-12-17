@@ -1,7 +1,9 @@
 # Shared drift-check procedure
 
-Used by `ship`, `ship-light` (Phase 0.5), `review`, and `apply`.
-Re-hash the current issue body and compare to the plan-time hash.
+`ship`, `review` and `apply` run the heavy check: re-hash the current
+issue body and compare to the plan-time hash. `deliberate` links here to
+hand an issue rework back. `ship-light` computes the lite signature
+inline (Phase 0.5, Phase 4); the lite check below must match it.
 
 ## Inputs
 
@@ -12,10 +14,17 @@ Re-hash the current issue body and compare to the plan-time hash.
 - Or `$D/anchor.json` with `.source_signature` (lite shortest —
   seeded by `ship-light` Phase 4 when no prior plan exists).
 
-## Check (heavy path)
+## Fetch the current body
+
+Both checks read it:
 
 ```bash
 gh issue view $ARGUMENTS --json body -q .body > /tmp/slice-$ARGUMENTS-now.md
+```
+
+## Check (heavy path)
+
+```bash
 NOW_SHA=$(sha256sum /tmp/slice-$ARGUMENTS-now.md | cut -d' ' -f1)
 PLAN_SHA=$(jq -r .concept_sha256 "$D/manifest.json")
 
@@ -57,7 +66,7 @@ changed spec.
 
 ## Check (lite path)
 
-Recompute the source signature over the three canonical sections and
+Recompute the source signature over the four canonical sections and
 compare to `plan-light.json:source_signature` (lite plan-ahead) or
 `anchor.json:source_signature` (lite shortest, seeded by `ship-light`):
 
@@ -66,6 +75,7 @@ CUR_SIG=$( { \
   extract_section 'What to build'            /tmp/slice-$ARGUMENTS-now.md; \
   extract_section 'Conventions \(from PRD\)' /tmp/slice-$ARGUMENTS-now.md; \
   extract_section 'Acceptance criteria'      /tmp/slice-$ARGUMENTS-now.md; \
+  extract_section 'Resolved judgment calls'  /tmp/slice-$ARGUMENTS-now.md; \
 } | sha256sum | cut -d' ' -f1)
 
 if   [ -s "$D/plan-light.json" ]; then

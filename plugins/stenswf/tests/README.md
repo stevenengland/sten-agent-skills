@@ -89,7 +89,8 @@ Dev-only. Not packaged for end users.
   proof scenarios in [`review-scenarios/`](review-scenarios/README.md).
 - [`hitl-escape-hatch.test.sh`](hitl-escape-hatch.test.sh) — behavior tests
   for the HITL escape hatch's silent-failure modes: `source_signature`
-  drifting apart across its three computation sites, the Phase-0 gate missing
+  drifting apart across its four computation sites (the lite check in
+  `references/drift-check.md` included), the Phase-0 gate missing
   a dash variant of `type:`, a half-attestation opening the gate, and the gate
   overwriting `LITE` instead of setting `HITL_CLEARED`. Plus wiring checks.
 
