@@ -556,7 +556,7 @@ A failing tool or environment ends `BLOCKED: <reason>`, never `ROUTE_HEAVY` ([NE
 after `CI_BLOCKER`, run `run_close "$RUN"` and end with it.
 
 `PARKED` — a heavy decision was hit while unattended; the tension is in
-the PR body (or an issue comment if no PR exists) and a pending `parked` anchor
+a comment on the PR (or on the issue if no PR exists) and a pending `parked` anchor
 in `decisions.md` (per
 [../../references/decision-escalation.md](../../references/decision-escalation.md)).
 

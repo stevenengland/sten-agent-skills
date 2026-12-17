@@ -126,8 +126,17 @@ Dev-only. Not packaged for end users.
   `skills/visual-pr/scripts/pr-body.sh` (compose with byte-exact evidence,
   in-place refresh with the saved body published, legacy migration, refusal
   on malformed markers, idempotence, coexistence with `## Decisions`, the
-  region and evidence caps), the PR body budget docs, that
+  region, evidence and park caps), the PR body budget docs, that
   standalone mode accepts any branch, and all show-me / visual-pr wiring.
+- [`park.test.sh`](park.test.sh) — parked write-ups (`scripts/park.sh`,
+  #51), against the harness's fake `gh`: a write-up over its cap, or without
+  a short `Decision:` line, is refused before any `gh` call; each write-up is
+  its own comment and the PR body gets one line per park, so 20 max-size
+  parks add 20 short lines; a rerun edits the same comment and line, never a
+  human's comment quoting the marker; a failed listing posts nothing;
+  `clear` drops the line and keeps the comment; the driver's park block
+  checks before it posts; and no skill or reference still parks into the PR
+  body.
 - [`strategic-programming.test.sh`](strategic-programming.test.sh) — presence
   tests for the strategic-over-tactical rule
   (`references/decision-weighting.md`): the verbatim question on one line, the
@@ -246,6 +255,7 @@ bash plugins/stenswf/tests/route.test.sh
 bash plugins/stenswf/tests/skill-arguments.test.sh
 bash plugins/stenswf/tests/show-me.test.sh
 bash plugins/stenswf/tests/visual-pr.test.sh
+bash plugins/stenswf/tests/park.test.sh
 bash plugins/stenswf/tests/strategic-programming.test.sh
 bash plugins/stenswf/tests/deliberation.test.sh
 bash plugins/stenswf/tests/owner-questions.test.sh

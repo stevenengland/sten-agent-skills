@@ -52,14 +52,21 @@ characters, and a PRD-scope PR collects up to ten slices in one body.
 | visual-pr region (Why, Special things, Change outline) | `visual-pr` | 5,000 bytes |
 | Evidence (`pr-evidence.md`), per slice | the shipper | 2,500 bytes |
 | `## Decisions` | `publish-decisions.sh` | one line per decision, by design |
+| `## Parked` | `scripts/park.sh` | one line per park; its `Decision:` is capped at 200 bytes |
+| A PARK write-up (a comment, not the body) | `scripts/park.sh` | 6,000 bytes |
 
-Over a cap, `compose`, `file`, `pr` and `prd_pr_close` refuse before they
-write anything or call `gh`: `pr-body: <section> is N bytes; the cap is M —
-shorten it`. Shorten the file and run the step again. Nothing spills into
-comments. From a shipper's skill folder, check the evidence before composing:
+Over a cap, `compose`, `file`, `pr`, `prd_pr_close` and `park.sh post`
+refuse before they write anything or call `gh`: `pr-body: <section> is N
+bytes; the cap is M — shorten it`. Shorten the file and run the step again.
+No body section spills into comments. A
+[PARK write-up](decision-escalation.md#park--heavy-decision-no-answer-obtainable)
+is a comment by design, so parks never grow the body. From a
+shipper's skill folder, check the evidence before composing, and a write-up
+before parking:
 
 ```bash
 bash ../visual-pr/scripts/pr-body.sh check evidence ".stenswf/$ARGUMENTS/pr-evidence.md"
+bash ../visual-pr/scripts/pr-body.sh check park <write-up-file>
 ```
 
 Rules for the evidence:

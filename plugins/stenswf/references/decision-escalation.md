@@ -290,9 +290,9 @@ PARK halts the slice cleanly without guessing. It writes the tension where a
 human will see it and leaves a resumable marker; it creates **no new artifact
 file**.
 
-1. **Tension → the tracker.** Write to the **PR body** if a PR exists, else
-   as an **issue comment**: first a plain write-up of the question for a cold
-   reader, per [owner-questions.md](owner-questions.md#dialogs-parked-decisions-and-relays); then the
+1. **Tension → the tracker.** Write it to a temporary file: first a plain
+   write-up of the question for a cold reader, per
+   [owner-questions.md](owner-questions.md#dialogs-parked-decisions-and-relays); then the
    full `DECISION_NEEDED` block, folded so the write-up leads. Leave a blank
    line after `</summary>` so the block renders:
 
@@ -306,16 +306,34 @@ file**.
    </details>
    ````
 
+   Post it with `park.sh`, on the PR if one exists, else on the issue. The
+   key is the ID step 2's pending anchor takes, `<issue>/D<n>`:
+
+   ```bash
+   bash ../../scripts/park.sh post pr <pr> <issue>/D<n> <write-up-file>    # or: post issue <issue> …
+   ```
+
+   The write-up goes in a comment of its own, never in the PR body. On a PR
+   the body gets one line under `## Parked`, linking that comment. A rerun
+   edits the same comment and line. A write-up over its cap is refused before
+   anything is posted; shorten it and run again. Check it first with
+   `bash ../visual-pr/scripts/pr-body.sh check park <write-up-file>`
+   ([PR body budget](pr-ci-merge.md#pr-body-budget)).
+
 2. **Pending note → `decisions.md`.** Append a pending `decision` anchor
-   (status `parked`) naming the decision and pointing at the tracker location,
-   per [decision-anchor-link.md](decision-anchor-link.md).
+   (status `parked`) naming the decision and pointing at the tracker
+   location: the comment URL `park.sh` printed, per
+   [decision-anchor-link.md](decision-anchor-link.md).
 3. **Halt and exit** with `PARKED: <one-sentence decision>` as the final
    envelope line. Do not apply anything that depended on the parked decision.
 
 **Resume.** Re-invoking the skill (available) detects the pending `parked`
 anchor, ASKs from what the tracker recorded (the write-up, alternatives and
-recommendation), records the
+recommendation, in the comment the anchor points at), records the
 answer as a resolved `decision`, clears the `parked` status, and continues.
+On a PR, it then drops the body's line with
+`bash ../../scripts/park.sh clear <pr> <issue>/D<n>`; the comment stays as
+the record.
 
 **Review.** `review` treats an unresolved `parked` anchor as **High /
 blocking** — a parked decision means the work is not done.
@@ -363,7 +381,7 @@ execute); `DECISION_NEEDED` is a healthy stop at a heavy fork.
 | Easy, rejected an alternative | `decision` anchor (host skill's source) |
 | Easy, no alternative | nothing |
 | Heavy, answered via ASK | `decision` anchor (chosen + rejected) |
-| Heavy, parked | pending `decision` anchor (`status: parked`) + tracker block |
+| Heavy, parked | pending `decision` anchor (`status: parked`) + park comment |
 | Heavy, deliberated to an accepted proposal | `decision` / `arch` anchor + `delib#` ref |
 
 Provenance stays with the host skill (`plan` / `plan-light` / `ship` /

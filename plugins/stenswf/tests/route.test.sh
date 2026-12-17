@@ -485,8 +485,8 @@ DRUN=$(bash "$RR" run_start coordinate)
 # park <issue> <worker skill>: the worker's open checkpoint on <issue>, parked by the driver.
 park() { local w c f b
   w=$(bash "$RR" run_start "$2"); c=$(bash "$RR" checkpoint_open "$w" "Which retention period?" "$1")
-  f=$(mktemp); echo "Which retention period?" > "$f"
-  b=${PARK_BLOCK//..\/..\/scripts/$ROOT/scripts}; b=${b//<checkpoint-id>/$c}; b=${b//<issue>/$1}; b=${b//<comment-file>/$f}
+  f=$(mktemp); printf 'Which retention period?\n\nDECISION_NEEDED\nDecision:       Which retention period?\n' > "$f"
+  b=${PARK_BLOCK//..\/..\/scripts/$ROOT/scripts}; b=${b//..\/visual-pr/$ROOT/skills/visual-pr}; b=${b//<checkpoint-id>/$c}; b=${b//<issue>/$1}; b=${b//<comment-file>/$f}
   RUN=$DRUN bash -c "$b" >/dev/null 2>&1; rm -f "$f"
   printf '%s\n' "$c"; }
 unattended() { STENSWF_UNATTENDED=1 route_next "$@"; }

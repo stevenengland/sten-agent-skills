@@ -323,7 +323,7 @@ It prints one of:
   and record the choice as a `decision` anchor (source `ship`). **unattended**
   → PARK per
   [PARK step 1](../../references/decision-escalation.md#park--heavy-decision-no-answer-obtainable)
-  (the PR body, or an issue comment if no PR exists yet) + a pending
+  (a comment on the PR, or on the issue if no PR exists yet) + a pending
   `parked` anchor in `decisions.md`, and stop with `PARKED: <decision>`.
   A Decision that is a `BEHAVIOR_CHANGE_OVERRIDE` downgrade is a tag
   question, not a user question: the orchestrator settles it with the

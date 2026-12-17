@@ -86,8 +86,13 @@ checkpoint is parked rather than asked. Write
 comment to a file and post it on the checkpoint's issue, keyed by its ID:
 
 ```bash
-bash ../../scripts/run-record.sh run_effect "$RUN" issue_comment "park-<checkpoint-id>" <issue> <comment-file>
+bash ../visual-pr/scripts/pr-body.sh check park <comment-file> \
+  && bash ../../scripts/run-record.sh run_effect "$RUN" issue_comment "park-<checkpoint-id>" <issue> <comment-file>
 ```
+
+The check refuses a comment over the write-up cap, or one without its
+`Decision:` line, before anything is posted
+([PR body budget](pr-ci-merge.md#pr-body-budget)); shorten it and post again.
 
 The worker's pending anchor is step 2; its run stays open for the answer.
 Then route that issue again, with no envelope. While the checkpoint is

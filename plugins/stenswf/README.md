@@ -1136,9 +1136,11 @@ Rules:
   the shipped code is worse than no record.
 - **Parked entries publish with a `⚠`** (and a `Status: parked` line on
   the comment) — they are High/blocking, and the PR is where a human should
-  trip over them. In a PRD-scope PR the
-  [PARK write-up](references/decision-escalation.md#park--heavy-decision-no-answer-obtainable)
-  in the body is that signal.
+  trip over them. In a PRD-scope PR the body's `## Parked` line is that
+  signal: one line per park, linking the
+  [PARK write-up](references/decision-escalation.md#park--heavy-decision-no-answer-obtainable),
+  which `scripts/park.sh` posts as a comment of its own so it never grows
+  the body.
 
 **The slice issue body is deliberately not a publication surface.**
 `references/drift-check.md` hashes the *entire* issue body into
