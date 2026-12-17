@@ -26,6 +26,9 @@ became one, every slice of it.
 - `SETTLE <pr-url> <sha> <kind>[ — <reason>]` — record that PR's verdict at
   `<sha>` in the driver's run, then route the entry again, with no envelope
   ([Settled](#settled)).
+- `CLOSE <N> — <reason>` — close bug brief N as completed, with a comment
+  naming its merged slices, as run effects; then route the entry again, with
+  no envelope ([Capstone](#capstone)).
 - `HANDBACK <kind> <url>` — stop; a reason may follow after ` — `.
 
 Every call reads GitHub and the `.stenswf/` files of the route's issues
@@ -131,9 +134,13 @@ the PRD-mode capstone; the first that fits decides:
   with none it closes the PRD with no PR and ends `DONE:`, which gives
   `HANDBACK done`.
 
-A closed PRD whose slices are all closed gives `HANDBACK done`. In PRD
-scope the capstone is never routed: the PR's closing references close the
-PRD.
+A bug brief has no capstone. Once every slice of it is closed as completed,
+`CLOSE <N>`: the driver closes it, and the next route gives `HANDBACK done`.
+A slice closed as not planned leaves that to the owner: `HANDBACK blocked`.
+
+A closed PRD or bug brief whose slices are all closed gives
+`HANDBACK done`. In PRD scope the capstone is never routed: the PR's
+closing references close the PRD.
 
 ### PRD scope
 

@@ -161,6 +161,17 @@ above. The actions and what each terminal line routes to:
      `bash ../../scripts/run-record.sh run_settled "$RUN" <pr-url> <sha> <kind> [— <reason>]`,
      then `route_next <issue>` again, with no envelope
      ([settled](../../references/coordination-route.md#settled)).
+   - `CLOSE <N> — <reason>` — every slice of bug brief N has merged: the
+     driver posts the comment and closes the issue as run effects:
+
+     ```bash
+     EFFECT="bash ../../scripts/run-record.sh run_effect $RUN"
+     $EFFECT issue_comment "close-<N>" <N> <comment-file> >/dev/null \
+       && $EFFECT issue_close <N> completed >/dev/null
+     ```
+
+     The comment names each slice and the PR that merged it. Then
+     `route_next <issue>` again, with no envelope.
    - `HANDBACK <kind> <url>` — stop routing and hand back. For `merge` and
      `done`, run `bash ../../scripts/run-record.sh run_close "$RUN"` first;
      any other kind leaves the run open, so the re-run after the owner acts

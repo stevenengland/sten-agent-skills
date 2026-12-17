@@ -885,6 +885,24 @@ assert_eq "re-entry once the PRD is closed (a clean capstone, or a merged cleanu
   "HANDBACK done $U/650 — #650 is closed, and every slice of it"
 assert_eq "in PRD scope the capstone is still never routed" "$(STENSWF_PR_SCOPE=prd route_next 650 2>/dev/null | grep -cE '^DISPATCH (review|apply) ')" "0"
 
+# A bug brief gets no capstone: once every slice is closed as completed, the
+# driver closes it (CLOSE), then routes it again: done.
+prd 660 bug-brief; issue 661 "slice — AFK" true 660; issue 662 "slice — AFK" true 660; set_issue 660 '.sub_issues = [661, 662]'
+set_issue 661 '.state = "closed" | .state_reason = "completed"'; set_issue 662 '.state = "closed" | .state_reason = "completed"'
+bb() { STENSWF_ROUTE_ENTRY=660 route_next "$@"; }
+assert_eq "a bug brief, every slice merged: close it" "$(bb 660)" "CLOSE 660 — every slice of bug brief #660 is closed as completed: #661, #662"
+assert_eq "the same after the last slice's pair converged" "$(bb 661 "$(env_file "BLOCKED: blocked by #662")")" \
+  "CLOSE 660 — every slice of bug brief #660 is closed as completed: #661, #662"
+CLOSE_BLOCK=$(between '^   - `CLOSE <N>' "$ROOT/skills/coordinate/SKILL.md" '^   - `HANDBACK')
+assert_match "coordinate's CLOSE block comments first" "$CLOSE_BLOCK" '$EFFECT issue_comment "close-<N>" <N>'
+assert_match "and closes only once the comment is on the issue" "$CLOSE_BLOCK" '&& $EFFECT issue_close <N> completed'
+set_issue 660 '.state = "closed" | .state_reason = "completed"'
+assert_eq "routed again once closed: done" "$(bb 660)" "HANDBACK done $U/660 — #660 is closed, and every slice of it"
+set_issue 660 '.state = "open" | .state_reason = null'; set_issue 662 '.state = "closed" | .state_reason = "not_planned"'
+assert_eq "a bug brief with a slice closed as not planned: blocked, for the owner to close it" "$(bb 660)" \
+  "HANDBACK blocked $U/660 — every slice of bug brief #660 is closed, #662 as not planned: close #660 by hand"
+assert_eq "in PRD scope a bug brief is never closed by the driver" "$(STENSWF_PR_SCOPE=prd route_next 660 2>/dev/null | grep -c '^CLOSE')" "0"
+
 # --- the lite workers end tool failures BLOCKED, never ROUTE_HEAVY -----------------
 # Each block runs as the skill runs it, from the repo root, with the scripts
 # path made absolute and /tmp moved into the work directory.

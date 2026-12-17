@@ -7,7 +7,8 @@
 #                          print the one action that comes next for <issue>:
 #                          DISPATCH <skill> <args>[ & <skill> <args>]...,
 #                          WAIT <what>, SETTLE <pr-url> <sha> <kind>
-#                          [— <reason>] or HANDBACK <kind> <url> [— <reason>].
+#                          [— <reason>], CLOSE <issue> — <reason> or
+#                          HANDBACK <kind> <url> [— <reason>].
 #                          STENSWF_ROUTE_ENTRY names the issue the driver was
 #                          started on (default <issue>)
 #   route_report <issue>   print the detail of a slice-scope PRD's hand-back:
@@ -424,18 +425,19 @@ _route_each() {
   line=${line#" & "}
   if [ -n "$line" ]; then printf 'DISPATCH %s\n' "$line"
   elif ! awk -F '\t' '$1 != "closed"' <<<"$survey" | grep -q .; then
-    _route_finish "$p" "$prs"
+    _route_finish "$p" "$prs" "$survey"
   else _route_each_handback "$p" "$survey"; fi
 }
 
 # Every slice of <prd> is closed. A PRD gets its capstone: an open PR that
 # closes it (the cleanup PR) gets the pair and the checks; else an open
 # review or apply run resumes; else review, until its prd-review.xml is on
-# disk, then apply. A closed PRD is done: a clean capstone or a merged
-# cleanup PR closed it.
-#   _route_finish <prd> <open-prs-json>
+# disk, then apply. A bug brief has no capstone: once every slice is closed
+# as completed, CLOSE asks the driver to close it. A closed PRD or bug brief
+# is done.
+#   _route_finish <prd> <open-prs-json> <survey>
 _route_finish() {
-  local p=$1 u f TYPE MODE SLICE_TYPE st r
+  local p=$1 u f TYPE MODE SLICE_TYPE st r np
   u=$(jq -r --argjson p "$p" '.[] | select(any(.closingIssuesReferences[]; .number == $p)) | .url' <<<"$2")
   if [ -n "$u" ]; then
     [ "$(wc -l <<<"$u")" -eq 1 ] || { _route_handback blocked "$p" "#$p has several open PRs"; return 0; }
@@ -446,7 +448,17 @@ _route_finish() {
   f=$(_route_body "$p") || { _route_handback blocked "$p" "cannot read #$p"; return 0; }
   TYPE=$(get_fm type "$f"); rm -f "$f"
   parse_type 2>/dev/null || MODE=""
-  if [ "$MODE" != prd ]; then _route_handback stopped "$p" "every slice of #$p is closed"; return 0; fi
+  if [ "$MODE" = bug-brief ]; then
+    np=$(awk -F '\t' '$1 == "closed" && $3 != "completed" { print "#" $2 }' <<<"$3" | paste -sd, - | sed 's/,/, /g')
+    if [ -n "$np" ]; then
+      _route_handback blocked "$p" "every slice of bug brief #$p is closed, $np as not planned: close #$p by hand"
+    else
+      printf 'CLOSE %s — every slice of bug brief #%s is closed as completed: %s\n' "$p" "$p" \
+        "$(awk -F '\t' '$1 == "closed" { print "#" $2 }' <<<"$3" | paste -sd, - | sed 's/,/, /g')"
+    fi
+    return 0
+  fi
+  [ "$MODE" = prd ] || { _route_handback stopped "$p" "every slice of #$p is closed"; return 0; }
   for r in review apply; do
     u=$(bash "$ROUTE_HOME/run-record.sh" run_find "$r" "$p") \
       || { _route_handback blocked "$p" "cannot read the $r runs of #$p"; return 0; }
