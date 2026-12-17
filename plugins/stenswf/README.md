@@ -770,8 +770,8 @@ Read them with `stenswf_config <key>` from [scripts/config.sh](scripts/config.sh
 | `tiers` | `role=class/effort` entries ([Overrides](references/subagent-tiers.md#overrides)) | unset (starting points) | `STENSWF_TIERS` |
 | `batchSize` | a positive whole number: the most tasks one coordinated `ship` worker works ([batches](skills/ship/dispatch.md#batches)) | `10` | `STENSWF_BATCH_SIZE` |
 
-The table describes the repo settings. The driver sets its own PR scope
-unless `STENSWF_PR_SCOPE` is set ([Brief](skills/coordinate/SKILL.md#brief)).
+The driver reads `prScope` the same way, once per run, and names it in
+every worker's brief ([Brief](skills/coordinate/SKILL.md#brief)).
 The publishing and `idLabels` keys apply in
 [scripts/publish-decisions.sh](scripts/publish-decisions.sh).
 `ciMode=final-only` leaves CI to `apply-loop`'s final watch of the converged

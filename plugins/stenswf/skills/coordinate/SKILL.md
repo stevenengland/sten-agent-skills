@@ -27,7 +27,7 @@ Scripts: <PLUGIN>/scripts
 READ AND FOLLOW: <PLUGIN>/skills/<skill>/SKILL.md with $ARGUMENTS=<args>
 SKILLS TO LOAD: <PLUGIN>/skills/tdd/SKILL.md, <PLUGIN>/skills/brevity/SKILL.md
 Model policy: <owner entries>
-Environment: STENSWF_PR_SCOPE=prd (export it in every shell you run)
+Environment: STENSWF_PR_SCOPE=<scope> (export it in every shell you run)
 Trace: <run-id>
 ```
 
@@ -39,12 +39,14 @@ your own. Dispatch each worker at its role's resolved tier and announce it.
 <issue>`) adds it, to every `plan`, `plan-light` and `prd-to-issues` brief;
 the planner then requests a [plan review](../../references/plan-review.md).
 
-`Environment:` is the driver's only ([Driver](#driver)): one PR per PRD. It
-names `STENSWF_PR_SCOPE=prd` unless the owner's environment already sets
-`STENSWF_PR_SCOPE`; this prints the line, or nothing:
+`Environment:` is the driver's only ([Driver](#driver)): the PR scope it
+resolved at step 1 with `stenswf_config prScope`, by the plugin's one
+precedence rule (env, the clone's git config, the global one, then `slice`).
+Every brief carries it, so every worker ships in the driver's scope. This
+prints the line from the scope the driver resolved:
 
 ```bash
-[ -n "${STENSWF_PR_SCOPE:-}" ] || echo "Environment: STENSWF_PR_SCOPE=prd (export it in every shell you run)"
+S=$(bash ../../scripts/config.sh prScope) && echo "Environment: STENSWF_PR_SCOPE=$S (export it in every shell you run)"
 ```
 
 `Trace:` is the driver's only too: its run ID. Every worker exports it as
@@ -121,6 +123,8 @@ above. The actions and what each terminal line routes to:
 
    ```bash
    source ../../scripts/route.sh
+   SCOPE=$(bash ../../scripts/config.sh prScope) || exit 1   # an invalid value stops here, naming it
+   export STENSWF_PR_SCOPE=$SCOPE
    RUN=$(route_run <issue>) || exit 1
    [ -n "$RUN" ] || RUN=$(bash ../../scripts/run-record.sh run_start coordinate)
    bash ../../scripts/run-record.sh run_issues "$RUN" $(route_issues <issue>)

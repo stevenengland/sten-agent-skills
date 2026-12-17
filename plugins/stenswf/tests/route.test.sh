@@ -24,6 +24,12 @@ source "$ROOT/scripts/route.sh"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 GH="$WORK/gh.json"   # {issues: {<n>: <REST issue>}, pulls: {<number>: <PR>}}
+# The PR scope comes from stenswf_config prScope: isolate it from the
+# developer's own git config. PRD scope until the slice-scope sections, which
+# unset it; a test that needs one scope names it.
+export GIT_CONFIG_GLOBAL="$WORK/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
+printf '[user]\n\tname = Route Test\n\temail = route@test.invalid\n' > "$GIT_CONFIG_GLOBAL"
+export STENSWF_PR_SCOPE=prd
 
 # --- fake gh ------------------------------------------------------------------
 # Answers the forms route.sh and the pr-threads.sh functions it calls use:
@@ -664,13 +670,40 @@ assert_eq "route_run: an issue gh cannot read fails, naming it" "$(route_run 999
 driver_entry 999 >/dev/null
 assert_eq "the driver's entry on an issue gh cannot read starts no run" "$(ls .stenswf/_runs | grep -c '^coordinate-')" "$BEFORE"
 
-# --- every brief the driver writes names PRD scope, unless the owner set one -------
-ENV_BLOCK=$(fenced_bash "\`STENSWF_PR_SCOPE\`; this prints the line, or nothing:" "$ROOT/skills/coordinate/SKILL.md")
-assert_match "coordinate's brief has the Environment: block" "$ENV_BLOCK" "STENSWF_PR_SCOPE"
-assert_eq "no STENSWF_PR_SCOPE in the owner's environment: the brief names prd" \
-  "$(env -u STENSWF_PR_SCOPE bash -c "$ENV_BLOCK")" "Environment: STENSWF_PR_SCOPE=prd (export it in every shell you run)"
-assert_eq "the owner set STENSWF_PR_SCOPE: the brief names none" "$(STENSWF_PR_SCOPE=slice bash -c "$ENV_BLOCK")" ""
-assert_eq "and route.sh routes in the same scope: prd when unset" "$(env -u STENSWF_PR_SCOPE bash -c ". '$ROOT/scripts/route.sh' && _route_scope")" "prd"
+# --- the PR scope: one precedence rule, in the brief and the route (#126) -----
+# env, then the clone's git config, then the global one, then slice.
+ENV_BLOCK=$(fenced_bash "prints the line from the scope the driver resolved:" "$ROOT/skills/coordinate/SKILL.md")
+ENV_BLOCK=${ENV_BLOCK//..\/..\/scripts\//$ROOT/scripts/}
+assert_match "coordinate's brief has the Environment: block" "$ENV_BLOCK" "prScope"
+envline() { echo "Environment: STENSWF_PR_SCOPE=$1 (export it in every shell you run)"; }
+scope_of() { env -u STENSWF_PR_SCOPE "$@" bash -c ". '$ROOT/scripts/route.sh' && _route_scope"; }
+assert_eq "nothing set: the brief names slice" "$(env -u STENSWF_PR_SCOPE bash -c "$ENV_BLOCK")" "$(envline slice)"
+assert_eq "nothing set: route.sh routes in slice scope" "$(scope_of)" "slice"
+git config --global stenswf.prScope prd
+assert_eq "global git config prd: the brief names prd" "$(env -u STENSWF_PR_SCOPE bash -c "$ENV_BLOCK")" "$(envline prd)"
+assert_eq "global git config prd: route.sh routes in PRD scope" "$(scope_of)" "prd"
+git config stenswf.prScope slice
+assert_eq "the clone's git config beats the global one" "$(scope_of)" "slice"
+git config stenswf.prScope prd; git config --global --unset stenswf.prScope
+assert_eq "the clone's git config prd: the brief names prd" "$(env -u STENSWF_PR_SCOPE bash -c "$ENV_BLOCK")" "$(envline prd)"
+assert_eq "the clone's git config prd: route.sh routes in PRD scope" "$(scope_of)" "prd"
+assert_eq "git config prd, no env: a slice's blocker on the route is routed, as in PRD scope" \
+  "$(env -u STENSWF_PR_SCOPE bash -c ". '$ROOT/scripts/route.sh' && route_next 108 '$(env_file "BLOCKED: blocked by #110")'")" \
+  "DISPATCH plan-light 110"
+assert_eq "STENSWF_PR_SCOPE=slice beats git config prd: the brief names slice" \
+  "$(STENSWF_PR_SCOPE=slice bash -c "$ENV_BLOCK")" "$(envline slice)"
+assert_eq "STENSWF_PR_SCOPE=slice beats git config prd: route.sh routes in slice scope" "$(scope_of STENSWF_PR_SCOPE=slice)" "slice"
+assert_eq "STENSWF_PR_SCOPE=slice beats git config prd: the blocker hands back, as in slice scope" \
+  "$(STENSWF_PR_SCOPE=slice route_next 108 "$(env_file "BLOCKED: blocked by #110")")" \
+  "HANDBACK blocked $U/108 — blocked by #110: retry /stenswf:coordinate 108 once #110 is closed as completed (or, with prScope=prd, closed by the PRD's open PR)"
+git config --unset stenswf.prScope
+assert_eq "an invalid scope: blocked, naming it" "$(STENSWF_PR_SCOPE=repo route_next 108)" \
+  "HANDBACK blocked $U/108 — stenswf_config: invalid prScope 'repo'; allowed values: slice prd"
+STENSWF_PR_SCOPE=repo driver_entry 108 >/dev/null
+assert_eq "the driver's first step stops on an invalid scope, starting no run" \
+  "$(ls .stenswf/_runs | grep -c '^coordinate-')" "$BEFORE"
+# From here on nothing sets the scope: slice, the default.
+unset STENSWF_PR_SCOPE
 
 # --- the lite workers end tool failures BLOCKED, never ROUTE_HEAVY -----------------
 # Each block runs as the skill runs it, from the repo root, with the scripts

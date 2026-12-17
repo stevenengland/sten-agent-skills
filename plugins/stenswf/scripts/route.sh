@@ -16,7 +16,7 @@
 #
 # Route state is derived, never stored: every call reads GitHub (through `gh`)
 # and the .stenswf/ files of the route's issues again. The PR scope is
-# STENSWF_PR_SCOPE, else prd: the driver's briefs name the same. A parked
+# stenswf_config prScope, as the driver's briefs name it. A parked
 # checkpoint holds back every slice that waits for it (_route_hold); with
 # STENSWF_UNATTENDED set its own issue too, else its worker resumes.
 
@@ -64,7 +64,9 @@ route_edges() { awk 'NF { print $1, $2 }' <<<"$ROUTE_EDGES"; }
 # owner named. The envelope is the worker's final output; its last non-empty
 # line is the terminal line.
 route_next() {
-  local n=${1:?usage: route_next <issue> [<envelope-file>]} env=${2:-} _ROUTE_OPEN_PARKS
+  local n=${1:?usage: route_next <issue> [<envelope-file>]} env=${2:-} _ROUTE_OPEN_PARKS scope
+  scope=$(stenswf_config prScope 2>&1) || { _route_handback blocked "$n" "$scope"; return 0; }
+  local STENSWF_PR_SCOPE=$scope   # one scope for the whole call
   _ROUTE_OPEN_PARKS=$(_route_open_parks) || { _route_handback blocked "$n" "cannot read the driver's parks"; return 0; }
   if [ -z "$env" ]; then _route_entry "$n"; else _route_terminal "$n" "$env"; fi
 }
@@ -367,7 +369,9 @@ _route_own_pr() {
 #   _route_unmet <slice> <issue>...
 _route_unmet() { STENSWF_PR_SCOPE=$(_route_scope) blockers_unmet "$@"; }
 
-_route_scope() { printf '%s\n' "${STENSWF_PR_SCOPE:-prd}"; }
+# The PR scope, by the plugin's one precedence rule (scripts/config.sh): env,
+# git config, then the default, slice. The driver's briefs name the same.
+_route_scope() { stenswf_config prScope; }
 
 # A PRD's slices: its sub-issues and the slices its manifest lists (triage's
 # one slice is not a sub-issue), in issue order.

@@ -245,8 +245,10 @@ has "coordinate driver re-entry" "$DRIVER" 'RUN=$(route_run <issue>) || exit 1' 
   "(../../references/coordination-recovery.md#re-entry)" \
   "DISPATCH <skill> <args> & <skill> <args>" "skip a step whose issue already has a worker running"
 assert_nomatch "the run lookup lives in coordination-recovery.md alone" "$(flat "$DRIVER")" "run_find"
-assert_eq "STENSWF_PR_SCOPE=prd is defined in coordinate's brief alone" \
-  "$(grep -c 'STENSWF_PR_SCOPE=prd' "$CO"):$(between '^## Brief' "$CO" '^## ' | grep -c 'STENSWF_PR_SCOPE=prd')" "3:3"
+# The brief names the scope the driver resolved, never a fixed one (#126).
+assert_eq "coordinate hard-codes no PR scope" "$(grep -c 'STENSWF_PR_SCOPE=prd' "$CO")" "0"
+has "the brief names the resolved scope" "$(between '^## Brief' "$CO" '^## ')" \
+  "Environment: STENSWF_PR_SCOPE=<scope>" "stenswf_config prScope"
 in_file "$ROUTE" "## A PRD's slices" "just in time" "one at a time" "blocker order" "never routed" \
   "DISPATCH <skill> <args> & <skill> <args>" "STENSWF_PR_SCOPE" "| A wayfinder map or ticket |" "both a lite and a heavy plan"
 in_file "$ROOT/references/coordination-recovery.md" "## Re-entry" "route_run <issue>" "route_issues" \

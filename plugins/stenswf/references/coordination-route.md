@@ -24,8 +24,10 @@ enter. The envelope's last non-empty line is the terminal line.
 Every call reads GitHub and the `.stenswf/` files of the route's issues
 again; nothing is stored. So a re-run after an interruption gives the next
 undone step and never repeats a done one. The PR scope is
-`STENSWF_PR_SCOPE`, else `prd`, as the driver's
-[brief](../skills/coordinate/SKILL.md#brief) names it.
+`stenswf_config prScope` ([scripts/config.sh](../scripts/config.sh): env,
+the clone's git config, the global one, then `slice`), as the driver's
+[brief](../skills/coordinate/SKILL.md#brief) names it. An invalid value
+gives `HANDBACK blocked`, naming it.
 
 ## Entry
 
