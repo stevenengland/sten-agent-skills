@@ -63,7 +63,10 @@ Materialized under `.stenswf/$ARGUMENTS/` by `plan` Phase 2.
 ```
 
 SHA computation: `sha256sum <file> | cut -d' ' -f1`. `branch` +
-`base_sha` are filled by `ship` at dispatch time. `ship` marks
+`base_sha` are filled by `ship` at dispatch time. A task's `sha` is its
+commit, or the base commit that already delivered it. `ship` adds an
+optional `tasks[].adapted` holding the executor's `adapted:` lines,
+joined with `; ` (see [Code drift](drift-check.md#code-drift)). `ship` marks
 `refactor_pass` and `review_step` done only once each ran, adding `report`
 when no commit of its own holds it.
 
@@ -103,6 +106,10 @@ STRUCTURAL COMPLETION (for every AC tagged (structural)):
 <paste verbatim the `## Structural completion` and `## Coverage invariant`
  sections of behavior-change-signal.md, via extract_section>
 
+DRIFT RULE (the code moved since the plan):
+<paste verbatim the `## Code drift` section of drift-check.md, via
+ extract_section>
+
 REASONING STYLE: Keep internal reasoning terse. No pre-summaries, no
 restating the task, no filler. Commit messages, PR bodies, and error
 quotes remain verbatim.
@@ -127,7 +134,7 @@ If it says `None — slice-local decisions only.`, write that single line.
 - Follow `conventions.md` verbatim — no alternative names/shapes/layouts. Escalate on conflict.
 - DRY, YAGNI. No speculative abstractions. No error handling for impossible cases.
 - Use each task's pre-written commit message; adapt it only when the live tag changed what the commit delivers. Trailers stay as given.
-- If a task conflicts with the codebase, pause and report — do not re-plan silently.
+- If the code contradicts a task's Goal, an AC, a Convention or a decision, pause and report; adapt other drift per DRIFT RULE — never re-plan silently.
 - One task at a time. No read-ahead.
 ```
 

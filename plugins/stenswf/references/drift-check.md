@@ -4,6 +4,8 @@
 issue body and compare to the plan-time hash. `deliberate` links here to
 hand an issue rework back. `ship-light` computes the lite signature
 inline (Phase 0.5, Phase 4); the lite check below must match it.
+`ship` also pastes [Code drift](#code-drift) into every task as the
+DRIFT RULE (heavy path only).
 
 ## Inputs
 
@@ -94,3 +96,20 @@ check — the slice was shipped before drift anchors were introduced
 or `bootstrap` has not run.
 
 `extract_section` is defined in [extractors.md](extractors.md).
+
+## Code drift
+
+Plans are intent plus anchors, not patches: the code may have moved
+since the plan was written. Read each file at HEAD before you edit it.
+Adapt to drift that keeps the task's Goal and Done-when: moved lines, a
+renamed or moved symbol, a sibling's change to a shared file, a planned
+Create path that already exists. Report each adaptation as one
+`adapted: <one line>` line. If the task's effect is already on the base,
+do not redo it. Report the commit that delivered it:
+`TASK_REPORT T<id> DONE <delivering-sha>` and
+`adapted: already on the base in <sha> — <why>`. A `(behavior)` AC
+still needs Missed-RED recovery: its test fails at `<sha>^` and passes
+at HEAD. If the base has no such test, write and commit one; that is a
+normal `DONE`. Stop only when the current code contradicts the Goal, an
+AC, a Convention or a recorded decision: emit `DECISION_NEEDED`. A
+human decides it; an unattended run parks it.

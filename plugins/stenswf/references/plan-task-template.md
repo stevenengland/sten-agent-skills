@@ -143,6 +143,8 @@ updated or explicitly noted "no update needed".
 - Implementation steps: describe approach, point at analogous symbols.
   Do not pre-write the full implementation unless no analog exists.
 - Exact file paths and commands everywhere.
+- Anchor by path, symbol (`path::symbol`) or a quoted line, never by
+  line number: lines move before the task runs.
 - `Expected: FAIL with` names a failure you can read off the test code:
   the assertion, error or missing symbol. Never build or run the
   implementation at plan time to make it exact; counts such as

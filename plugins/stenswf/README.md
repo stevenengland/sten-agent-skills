@@ -704,6 +704,12 @@ issue body on start and compare against
 present `(r)e-plan / (c)ontinue / (a)bort`. `plan --resume` preserves
 completed task SHAs and regenerates the rest.
 
+Code drift needs no check: plans are intent plus anchors, so `ship`'s
+executor reads each file at HEAD, adapts to moved code, reports each
+change as `adapted:`, and stops only when the code contradicts a Goal,
+an AC, a Convention or a decision (the DRIFT RULE in
+[`references/drift-check.md`](references/drift-check.md#code-drift)).
+
 `ship-light` uses a lighter mechanism for plan-light artifacts: it
 recomputes a sha256 over the issue body's `What to build` ∥
 `Conventions (from PRD)` ∥ `Acceptance criteria` ∥

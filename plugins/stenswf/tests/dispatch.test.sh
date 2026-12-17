@@ -137,7 +137,7 @@ worker() { local out B WORKED=0 RUN id
   while out=$(blk "$STEP" BATCH="$B" RUN="$RUN" WORKED="$WORKED"); do
     case $out in
       "TASK "*) id=${out#TASK }; echo "worked $id"; commit_task "$id"
-        blk "${UPDATE//T<id>/$id}" D=.stenswf/111 HEAD_SHA="$(git -C "$R" rev-parse HEAD)"
+        blk "${UPDATE//T<id>/$id}" D=.stenswf/111 TASK_SHA="$(git -C "$R" rev-parse HEAD)"
         WORKED=$((WORKED + 1)) ;;
       "all tasks done") echo tail; return ;;
       *) echo "$out"; return ;;

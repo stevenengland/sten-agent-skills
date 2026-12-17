@@ -87,6 +87,12 @@ Dev-only. Not packaged for end users.
   **Not covered — by design:** whether a reviewer's proof is sound or its
   entry point really user-reachable. That is judgment, checked by the
   proof scenarios in [`review-scenarios/`](review-scenarios/README.md).
+- [`code-drift.test.sh`](code-drift.test.sh) — the heavy path adapts to code
+  drift (#51): the DRIFT RULE is one section of `references/drift-check.md`,
+  reaches every executor through the stable-prefix template or `ship`'s
+  legacy fallback, and replaces the house rule's blanket pause. `ship`'s
+  already-on-the-base acceptance, run on real git, takes a SHA only when it
+  is on an unmoved HEAD; 1c records it with the `adapted` note.
 - [`hitl-escape-hatch.test.sh`](hitl-escape-hatch.test.sh) — behavior tests
   for the HITL escape hatch's silent-failure modes: `source_signature`
   drifting apart across its four computation sites (the lite check in
@@ -211,6 +217,7 @@ bash plugins/stenswf/tests/wayfinder.test.sh
 bash plugins/stenswf/tests/inherit-decisions.test.sh
 bash plugins/stenswf/tests/apply-verification.test.sh
 bash plugins/stenswf/tests/review-proof.test.sh
+bash plugins/stenswf/tests/code-drift.test.sh
 bash plugins/stenswf/tests/hitl-escape-hatch.test.sh
 bash plugins/stenswf/tests/publish-decisions.test.sh
 bash plugins/stenswf/tests/config.test.sh

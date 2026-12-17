@@ -166,6 +166,8 @@ decision-block steps below.
 - `## Lint escapes` — every `lint-escape` action, with its rationale.
 - `## Review-step absences` — each justified Review-Step absence.
 - `## Validation` — each [approved verification decision](../../references/behavior-change-signal.md#no-meaningful-automated-test).
+- `## Already on the base` — one line per task whose manifest `adapted`
+  starts `already on the base`: `T<id> — <sha>`.
 
 Then Load `visual-pr` in body-only mode with these inputs:
 

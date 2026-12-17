@@ -12,8 +12,10 @@ Subagents do NOT load `brevity`. A terse-reasoning rule is inlined in
 
 Implement issue number $ARGUMENTS by dispatching subagents against the
 local plan tree at `.stenswf/$ARGUMENTS/`. The local plan is the
-**definitive specification**; issue body states the goal. On conflict,
-local plan wins unless the issue body has drifted (see drift check).
+**definitive specification** of intent; its anchors may have moved since
+it was written (the [DRIFT RULE](../../references/drift-check.md#code-drift)).
+The issue body states the goal. On conflict, the local plan wins unless
+the issue body has drifted (see drift check).
 
 **Ceremony invariant (TDD-as-lens).** This skill MUST NOT (a)
 instruct skipping tests for ACs annotated `(behavior)`, (b) remove
