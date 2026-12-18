@@ -302,7 +302,9 @@ A driver run drives one goal, recorded once with `run_goal`: `parent
 <N>`, for a slice entry in slice scope (in PRD scope a slice entry drives its
 PRD). `route_goal <issue>` prints the goal an entry has, and `route_run
 <issue>` finds the open run with that goal. A slice-only invocation never
-finds, resumes or closes a parent run, and the other way round.
+finds, resumes or closes a parent run, and the other way round. A run an
+older driver left open has no goal; it drove its PRD, so a parent goal
+adopts it by its recorded issues, and the driver then records its goal.
 
 ## Unattended
 

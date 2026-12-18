@@ -19,6 +19,8 @@
 #   run_find_goal <skill> <kind> <issue>...
 #                                        print the newest open run of <skill> whose
 #                                        goal has <kind> and any <issue>, or nothing;
+#                                        a parent goal also adopts a goal-less
+#                                        run an older driver left, by its issues;
 #                                        exit 1 as run_find
 #   run_restart <run> <step>             record a replacement of the dead worker of
 #                                        <step> (its run ID); exit 1, recording
@@ -245,6 +247,9 @@ run_find_goal() {
     awk -v k="$2" -v want=" ${*:3} " '$1 == "goal:" && $2 == k {
         for (i = 3; i <= NF; i++) if (index(want, " " $i " ")) found = 1 }
       END { exit !found }' "$d/state.md" && { printf '%s\n' "${d##*/}"; return 0; }
+    # An older driver's run has no goal: it drove its PRD. A parent goal adopts it by its issues.
+    [ "$2" = parent ] && ! grep -q '^goal: ' "$d/state.md" && _rr_issues "$d/state.md" | grep -qxF -f <(printf '%s\n' "${@:3}") \
+      && { printf '%s\n' "${d##*/}"; return 0; }
   done <<<"$dirs"
   return 0
 }

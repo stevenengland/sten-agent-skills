@@ -553,6 +553,19 @@ assert_eq "run_find_goal: a closed run is never found" "$(gr run_find_goal coord
 mkdir -p "$G/.stenswf/_runs/coordinate-20991231T000000Z"
 assert_eq "run_find_goal: a record that cannot be read fails" "$(gr run_find_goal coordinate parent 40 2>/dev/null; echo "rc=$?")" "rc=1"
 rmdir "$G/.stenswf/_runs/coordinate-20991231T000000Z"
+# A run an older driver left open has no goal: it drove its PRD, whatever
+# issue it was started on. A parent goal adopts it by its issues, so an
+# upgrade keeps the run and its history; a slice goal never does.
+mkdir -p "$G/.stenswf/_runs/coordinate-20261101T000000Z"
+printf '# Run x\n\nphase: intake\nissues: 52 50\n' > "$G/.stenswf/_runs/coordinate-20261101T000000Z/state.md"
+assert_eq "run_find_goal: a parent goal finds a goal-less run of an older driver by its issues" \
+  "$(gr run_find_goal coordinate parent 50)" "coordinate-20261101T000000Z"
+assert_eq "run_find_goal: a slice goal never finds one" "$(gr run_find_goal coordinate slice 52)" ""
+gr run_goal coordinate-20261101T000000Z parent 50
+assert_eq "the driver then records its goal" "$(gr run_goal coordinate-20261101T000000Z)" "parent 50"
+assert_eq "and it is found as any parent run" "$(gr run_find_goal coordinate parent 50)" "coordinate-20261101T000000Z"
+assert_eq "no longer by an issue outside its goal" "$(gr run_find_goal coordinate parent 52)" ""
+gr run_phase coordinate-20261101T000000Z done >/dev/null
 
 # checkpoint_status: a checkpoint's state, so the route never reads a record.
 RS=$(fr run_start plan); S1=$(fr checkpoint_open "$RS" "first"); S2=$(fr checkpoint_open "$RS" "second")
