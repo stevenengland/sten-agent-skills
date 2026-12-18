@@ -196,7 +196,7 @@ _route_slice() {
     _route_park_stop "$n" "$n" $p; return 0
   fi
   [ -z "$p" ] || ! _route_slicing "$p" || return 0
-  [ "$scope" = prd ] || [ -z "$p" ] || _route_guard "$p" || return 0
+  [ -z "$p" ] || _route_guard "$p" || return 0
   if _route_met "$n"; then
     if [ "$scope" = slice ]; then _route_handback done "$n" "slice #$n has shipped"
     elif [ -n "$p" ]; then _route_prd "$p"; else _route_handback stopped "$n" "slice #$n has shipped"; fi
@@ -218,13 +218,19 @@ _route_retry() {
   echo "retry /stenswf:coordinate $1 once #$2 is closed as completed (or, with prScope=prd, closed by the PRD's open PR)"
 }
 
-# In slice scope a parent with an open PRD-scope PR stops, from any entry:
-# finish it with prScope=prd, or close it. Fails, printing that, when one is open.
+# A parent's PRD-scope PRs, from any entry. In slice scope one stops the
+# route: finish it with prScope=prd, or close it. In PRD scope several block
+# it, as prd_target does: which one delivers the PRD is ambiguous. Fails,
+# printing that hand-back.
 _route_guard() {
   local u
-  u=$(_route_s '.parent.prd_scope_pr.url // empty')
-  [ -n "$u" ] || return 0
-  _route_handback stopped "$1" "#$1 has an open PRD-scope PR ($u): finish it with prScope=prd, or close it"
+  u=$(_route_s '[.parent.prd_scope_pr.url // empty, (.parent.several_prd_scope_prs // [])[]] | join(", ")')
+  if [ -z "$u" ]; then return 0
+  elif [ "$(_route_scope)" = slice ]; then
+    _route_handback stopped "$1" "#$1 has an open PRD-scope PR ($u): finish it with prScope=prd, or close it"
+  elif [[ $u == *,* ]]; then
+    _route_handback blocked "$1" "#$1 has several open PRD-scope PRs ($u): close all but one"
+  else return 0; fi
   return 1
 }
 
@@ -267,9 +273,11 @@ _route_prd() {
     return 0
   fi
   [ -n "$url" ] || ! _route_slicing "$p" || return 0
-  if [ "$(_route_scope)" = prd ]; then _route_prd_scope "$p" "$url"
-  elif [ "$e" != "$p" ] && _route_members | grep -qxF -- "$e"; then _route_slice "$e"   # started on one slice: that slice alone
-  elif _route_guard "$p"; then _route_each "$p"; fi
+  if [ "$(_route_scope)" = slice ] && [ "$e" != "$p" ] && _route_members | grep -qxF -- "$e"; then
+    _route_slice "$e"   # started on one slice: that slice alone
+  elif ! _route_guard "$p"; then :
+  elif [ "$(_route_scope)" = prd ]; then _route_prd_scope "$p" "$url"
+  else _route_each "$p"; fi
 }
 
 # What each slice of the observation's parent stands at, one tab-separated

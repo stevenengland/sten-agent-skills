@@ -37,6 +37,10 @@ set_issue 11 '.state = "open" | .state_reason = null'
 : > "$WORK/sub-issues-fail-once"
 assert_eq "members: a sub-issue read that fails fails, naming the parent" "$(dl delivery_members 10 2>&1; echo "rc=$?")" \
   "delivery: cannot read the slices of #10"$'\n'"rc=1"
+echo '{"slices": [13' > .stenswf/10/manifest.json
+assert_eq "members: a manifest that cannot be read fails, naming it, never only the sub-issues" \
+  "$(dl delivery_members 10 2>&1; echo "rc=$?")" "delivery: cannot read the manifest of #10"$'\n'"rc=1"
+echo '{"slices": [13]}' > .stenswf/10/manifest.json
 prd 20
 assert_eq "members: a parent with no slices prints nothing" "$(dl delivery_members 20; echo "rc=$?")" "rc=0"
 
@@ -69,7 +73,11 @@ jq '.pulls["150"] = {number: 150, url: "https://github.com/o/r/pull/150", state:
   baseRefName: "master", headRefOid: "5c00000000000000000000000000000000000000", closingIssuesReferences: [{number: 12}]}' \
   "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 assert_eq "the PRD-scope PR" "$(st 10 '.parent.prd_scope_pr | [.number, .branch]')" '[150,"impl/10-dark-mode"]'
-dropr 150
+jq '.pulls["151"] = (.pulls["150"] | .number = 151 | .url = "https://github.com/o/r/pull/151" | .headRefName = "impl/10-again")' \
+  "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+assert_eq "several PRD-scope PRs: none chosen, both named" "$(st 10 '.parent | [.prd_scope_pr, .several_prd_scope_prs]')" \
+  '[null,["https://github.com/o/r/pull/150","https://github.com/o/r/pull/151"]]'
+dropr 150; dropr 151
 # The cleanup PR: the open prd/<N>-cleanup PR that closes the parent.
 jq '.pulls["160"] = {number: 160, url: "https://github.com/o/r/pull/160", state: "OPEN", headRefName: "prd/10-cleanup",
   baseRefName: "master", headRefOid: "5d00000000000000000000000000000000000000", closingIssuesReferences: [{number: 10}]}' \
@@ -128,6 +136,25 @@ printf '#!/usr/bin/env bash\ncase "$1 $2" in "pr list") echo "HTTP 502" >&2; exi
 mkdir -p "$WORK/prfail" && cp "$WORK/gh-prfail" "$WORK/prfail/gh" && chmod +x "$WORK/prfail/gh"
 assert_eq "the open PRs cannot be read: fails" "$(PATH="$WORK/prfail:$PATH" fails 10)" "delivery: cannot read the open PRs rc=1"
 assert_eq "an issue that cannot be read: fails" "$(fails 998)" "delivery: cannot read #998 rc=1"
+# The merged-PR lookup fails on its own, after the open PRs were read.
+printf '#!/usr/bin/env bash\ncase "$*" in "pr list --state merged"*) echo "HTTP 502" >&2; exit 1 ;; esac\nexec %s "$@"\n' "$WORK/bin/gh" > "$WORK/prfail/gh"
+assert_eq "the merged PRs of a closed slice cannot be read: fails, naming it" "$(PATH="$WORK/prfail:$PATH" fails 10)" \
+  "delivery: cannot read the merged PRs of #11 rc=1"
+# A list that may be cut short is never read as complete.
+cp "$GH" "$WORK/gh.saved"
+jq '.pulls += ([range(1000; 1200)] | map({key: tostring, value: {number: ., url: "https://github.com/o/r/pull/\(.)", state: "OPEN",
+  headRefName: "x/\(.)", baseRefName: "master", headRefOid: "5b", closingIssuesReferences: []}}) | from_entries)' \
+  "$WORK/gh.saved" > "$GH"
+assert_eq "200 open PRs, the most read at once: fails, never a partial view" "$(fails 10)" \
+  "delivery: cannot read every open PR: there are 200 or more rc=1"
+jq '.pulls += ([range(1000; 1100)] | map({key: tostring, value: {number: ., url: "https://github.com/o/r/pull/\(.)", state: "MERGED",
+  headRefName: "x/\(.)", baseRefName: "master", headRefOid: "5b", mergeCommit: {oid: "5b"}, closingIssuesReferences: [{number: 5}]}}) | from_entries)
+  | del(.pulls["211"])' "$WORK/gh.saved" > "$GH"
+assert_eq "a full page of merged PRs with none closing the slice: fails, never 'no merged PR'" "$(fails 10)" \
+  "delivery: cannot tell which merged PR closed #11: the search found 100 or more rc=1"
+jq '.pulls["1050"].closingIssuesReferences = [{number: 11}]' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+assert_eq "a full page that holds the slice's PR: found" "$(st 10 '.slices[0].merged_by.number')" "1050"
+cp "$WORK/gh.saved" "$GH"
 
 # --- capstone freshness (#126 review, finding 3) --------------------------------------
 # The capstone review counts only when it covers what was delivered: for this

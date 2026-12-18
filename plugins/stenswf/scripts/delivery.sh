@@ -36,10 +36,12 @@
 . "$(dirname -- "${BASH_SOURCE[0]}")/pr-threads.sh" || return 1 2>/dev/null || exit 1
 
 delivery_members() {
-  local p=${1:?usage: delivery_members <parent> [open|closed]} want=${2:-} subs all n st
+  local p=${1:?usage: delivery_members <parent> [open|closed]} want=${2:-} subs ms="" all n st
   local m="$STENSWF_TOP/.stenswf/$p/manifest.json"
   subs=$(_sub_issues "$p" 2>/dev/null) || { echo "delivery: cannot read the slices of #$p" >&2; return 1; }
-  all=$({ awk '{ print $1 }' <<<"$subs"; [ ! -f "$m" ] || jq -r '.slices // [] | .[]' "$m"; } | awk NF | sort -nu)
+  [ ! -e "$m" ] || ms=$(jq -r '.slices // [] | .[]' "$m" 2>/dev/null) \
+    || { echo "delivery: cannot read the manifest of #$p" >&2; return 1; }
+  all=$({ awk '{ print $1 }' <<<"$subs"; printf '%s\n' "$ms"; } | awk NF | sort -nu)
   for n in $all; do
     if [ -n "$want" ]; then
       st=$(gh api "repos/{owner}/{repo}/issues/$n" -q .state 2>/dev/null) \
@@ -100,12 +102,18 @@ _dl_slice() {
 }
 
 # The merged PR into <default> that closes <slice>, as {number, url,
-# merge_sha}, or null.
+# merge_sha}, or null. Fails when the PRs cannot be read, or when a full page
+# of search hits holds none: the PR may lie past it.
 _dl_merged_by() {
-  gh pr list --state merged --search "$1" --limit 100 \
-    --json number,url,mergeCommit,baseRefName,closingIssuesReferences 2>/dev/null \
-    | jq -c --argjson s "$1" --arg d "$2" '[.[] | select(.baseRefName == $d and any(.closingIssuesReferences[]; .number == $s))]
-        | sort_by(.number) | last | if . == null then null else {number, url, merge_sha: .mergeCommit.oid} end'
+  local l
+  l=$(gh pr list --state merged --search "$1" --limit 100 \
+    --json number,url,mergeCommit,baseRefName,closingIssuesReferences 2>/dev/null) \
+    || { echo "delivery: cannot read the merged PRs of #$1" >&2; return 1; }
+  jq -c --argjson s "$1" --arg d "$2" '. as $all
+    | [.[] | select(.baseRefName == $d and any(.closingIssuesReferences[]; .number == $s))]
+    | if . == [] and ($all | length) >= 100 then error("full") else . end
+    | sort_by(.number) | last | if . == null then null else {number, url, merge_sha: .mergeCommit.oid} end' <<<"$l" 2>/dev/null \
+    || { echo "delivery: cannot tell which merged PR closed #$1: the search found 100 or more" >&2; return 1; }
 }
 
 delivery_state() {
@@ -131,13 +139,14 @@ delivery_state() {
   prs=$(gh pr list --state open --limit 200 \
     --json number,url,headRefName,headRefOid,baseRefName,closingIssuesReferences 2>/dev/null) \
     || { echo "delivery: cannot read the open PRs" >&2; return 1; }
+  [ "$(jq length <<<"$prs")" -lt 200 ] \
+    || { echo "delivery: cannot read every open PR: there are 200 or more" >&2; return 1; }
   for s in $list; do
     if [ "$s" = "$n" ]; then sj=$j
     else sj=$(_dl_issue "$s") || { echo "delivery: cannot read slice #$s" >&2; return 1; }; fi
     sj=$(_dl_slice "$sj" "$(grep -qxF -- "$s" <<<"$members" && echo true || echo false)") || return 1
     if [ "$(jq -r '.state + ":" + (.state_reason // "")' <<<"$sj")" = closed:completed ]; then
-      mb=$(_dl_merged_by "$s" "$def") || { echo "delivery: cannot read the merged PRs of #$s" >&2; return 1; }
-      sj=$(jq -c --argjson m "$mb" '.merged_by = $m' <<<"$sj")
+      mb=$(_dl_merged_by "$s" "$def") && sj=$(jq -c --argjson m "$mb" '.merged_by = $m' <<<"$sj") || return 1
     fi
     slices+="$sj"$'\n'
   done
@@ -160,10 +169,13 @@ delivery_state() {
          prd_base_sha: (($pj.body // "") | capture("(?m)^prd_base_sha: *(?<s>[0-9a-f]+)").s // null),
          type: (($pj.body // "") | capture("(?m)^type: *(?<t>.*)$").t // "" | gsub(" +$"; "")
                 | if . == "PRD" then "prd" elif . == "bug-brief" then "bug-brief" else . end),
-         prd_scope_pr: ([$into[] | select((.headRefName | startswith("impl/\($p)-"))
-                          and any(.closingIssuesReferences[].number; . as $x | $x == $p or ($own | index($x)))) | pr] | first),
+         prd_scope_prs: [$into[] | select((.headRefName | startswith("impl/\($p)-"))
+                          and any(.closingIssuesReferences[].number; . as $x | $x == $p or ($own | index($x)))) | pr],
          cleanup_pr: ([$into[] | select(.headRefName == "prd/\($p)-cleanup" and closes($p)) | pr] | first)}
-         | .cleanup_branch = (.cleanup_pr.branch // (if $cl == "" then null else $cl end)) end),
+         | .cleanup_branch = (.cleanup_pr.branch // (if $cl == "" then null else $cl end))
+         | .prd_scope_pr = (if (.prd_scope_prs | length) == 1 then .prd_scope_prs[0] else null end)
+         | . + (if (.prd_scope_prs | length) > 1 then {several_prd_scope_prs: [.prd_scope_prs[].url]} else {} end)
+         | del(.prd_scope_prs) end),
        slices: [$slices[] | . as $s | ([$into[] | select(closes($s.number))]) as $mine
          | . + {pr: (if ($mine | length) == 1 then ($mine[0] | pr) else null end),
                 merged_by: (.merged_by // null)}

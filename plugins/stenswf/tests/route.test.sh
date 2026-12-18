@@ -370,6 +370,13 @@ assert_eq "a kept verification that is not green: blocked, quoting it" "$(STENSW
 rm -rf .stenswf/_checks
 jq '.pulls["310"].headRefOid = "5ddddddddddddddddddddddddddddddddddddddd"' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 at "the head moved past the convergence: the pair again" "DISPATCH review-loop+apply-loop $PR3 @impl/300-dark-mode" 300
+# Two open PRD-scope PRs: which one delivers the PRD is ambiguous, as
+# prd_target says; neither gets the pair, the checks or a shipper.
+jq '.pulls["311"] = (.pulls["310"] | .number = 311 | .url = "https://github.com/o/r/pull/311" | .headRefName = "impl/300-again")' \
+  "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+at "two open PRD-scope PRs: blocked, naming both" \
+  "HANDBACK blocked $U/300 — #300 has several open PRD-scope PRs (https://github.com/o/r/pull/310, https://github.com/o/r/pull/311): close all but one" 300 301 304
+dropr 311
 assert_eq "the capstone review and apply are never dispatched" "$(grep -E '(DISPATCH| &) (review|apply) ' <<<"$SEEN")" ""
 assert_eq "no position slices, triages or interviews again" "$(grep -E 'prd-to-issues|triage-issue|prd-from-grill-me' <<<"$SEEN")" ""
 

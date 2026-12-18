@@ -70,7 +70,13 @@ blockers, plans, `lite_eligible`, HITL, its PR, `merged_by`), plus the state
 of each blocker outside the parent. From a slice it covers the slice's
 parent and every member. A read that fails fails the whole call: the route
 hands back `blocked`, naming what could not be read, and never routes a
-partial view. Dependencies still count a slice closed as completed as met;
+partial view. So does a list that may be cut short: 200 or more open PRs,
+or a full page of merged-PR search hits that holds no PR closing the slice.
+An unreadable manifest fails too, never leaving only the sub-issues as
+members. A slice with several open PRs, or a parent with several open
+PRD-scope PRs, has none chosen: the PRs are named instead
+(`several_prs`, `several_prd_scope_prs`), and the route blocks on them.
+Dependencies still count a slice closed as completed as met;
 only completion claims (a bug brief's close) need `merged_by`.
 
 ## Entry
@@ -200,6 +206,9 @@ that PR closes it:
 - **The loop pair, once:** after the last slice has pushed,
   `DISPATCH review-loop+apply-loop <pr-url>` on the PRD's PR. Once the pair
   has converged on the PR's head, the [checks](#checks) decide.
+- **Several open PRD-scope PRs** give `HANDBACK blocked`, naming them, from
+  any entry: which one delivers the PRD is ambiguous, as `prd_target` says.
+  Close all but one.
 - The capstone `review` / `apply` is never routed: the PR's closing
   references close the PRD.
 
