@@ -523,9 +523,36 @@ assert_eq "run_applied: each applied checkpoint, its question's first line and i
 assert_eq "run_applied: another skill's runs have none" "$(fr run_applied plan)" ""
 fr run_phase "$RA" done >/dev/null
 assert_eq "run_applied: a closed run is not read" "$(fr run_applied coordinate)" ""
+assert_eq "run_applied --all: a closed run is read too" "$(fr run_applied coordinate --all | cut -f1 | paste -sd' ' -)" "$C1 $C2"
 mkdir -p "$F/.stenswf/_runs/coordinate-20991231T000000Z"
 assert_eq "run_applied: a record that cannot be read fails" "$(fr run_applied coordinate 2>/dev/null; echo "rc=$?")" "rc=1"
+assert_eq "run_applied --all: the same" "$(fr run_applied coordinate --all 2>/dev/null; echo "rc=$?")" "rc=1"
 rmdir "$F/.stenswf/_runs/coordinate-20991231T000000Z"
+
+# run_goal: what a driver run drives (#126 review, finding 4): a parent (its
+# PRD or bug brief, and the request it came from) or one slice. run_find_goal
+# finds the open run with the same goal, never one that only names the issue.
+G="$WORK/goal"; git init -q "$G"
+gr() { ( cd "$G" && bash "$SCRIPT" "$@" ); }
+GP=$(gr run_start coordinate)
+assert_eq "run_goal: none recorded yet" "$(gr run_goal "$GP")" ""
+gr run_goal "$GP" parent 40
+gr run_goal "$GP" parent 40 41
+assert_eq "run_goal records the kind and each issue, once" "$(gr run_goal "$GP")" "parent 40 41"
+assert_eq "run_goal refuses another kind" "$(gr run_goal "$GP" slice 42 2>&1; echo "rc=$?")" \
+  "run-record: $GP drives a parent goal, not a slice goal"$'\n'"rc=1"
+assert_eq "run_goal needs a kind it knows" "$(gr run_goal "$GP" epic 42 2>/dev/null; echo "rc=$?")" "rc=2"
+gr run_issues "$GP" 40 42
+sleep 1; GS=$(gr run_start coordinate); gr run_goal "$GS" slice 42
+assert_eq "run_find_goal: the parent goal's run, by any of its issues" "$(gr run_find_goal coordinate parent 41)" "$GP"
+assert_eq "run_find_goal: a slice goal finds the slice run, not the parent run that names it" \
+  "$(gr run_find_goal coordinate slice 42)" "$GS"
+assert_eq "run_find_goal: a parent goal never finds a slice run" "$(gr run_find_goal coordinate parent 42)" ""
+gr run_phase "$GS" done >/dev/null
+assert_eq "run_find_goal: a closed run is never found" "$(gr run_find_goal coordinate slice 42)" ""
+mkdir -p "$G/.stenswf/_runs/coordinate-20991231T000000Z"
+assert_eq "run_find_goal: a record that cannot be read fails" "$(gr run_find_goal coordinate parent 40 2>/dev/null; echo "rc=$?")" "rc=1"
+rmdir "$G/.stenswf/_runs/coordinate-20991231T000000Z"
 
 # checkpoint_status: a checkpoint's state, so the route never reads a record.
 RS=$(fr run_start plan); S1=$(fr checkpoint_open "$RS" "first"); S2=$(fr checkpoint_open "$RS" "second")

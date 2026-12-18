@@ -120,15 +120,18 @@ above. In slice scope, the default, a PRD takes several invocations: each
 ships what can start and hands back; the owner merges and re-runs you. The actions and what each terminal line routes to:
 [coordination-route.md](../../references/coordination-route.md).
 
-1. Find your run, or start one, record the route's issues and route it
+1. Find your run by its goal, or start one and record its goal
+   ([run goal](../../references/coordination-route.md#run-goal)), record the
+   route's issues and route it
    ([re-entry](../../references/coordination-recovery.md#re-entry)):
 
    ```bash
    source ../../scripts/route.sh
    SCOPE=$(bash ../../scripts/config.sh prScope) || exit 1   # an invalid value stops here, naming it
    export STENSWF_PR_SCOPE=$SCOPE
-   RUN=$(route_run <issue>) || exit 1
+   GOAL=$(route_goal <issue>) && RUN=$(route_run <issue>) || exit 1
    [ -n "$RUN" ] || RUN=$(bash ../../scripts/run-record.sh run_start coordinate)
+   bash ../../scripts/run-record.sh run_goal "$RUN" $GOAL || exit 1
    bash ../../scripts/run-record.sh run_settled "$RUN" -   # settled verdicts hold for one invocation
    export STENSWF_ROUTE_ENTRY=<issue>
    bash ../../scripts/run-record.sh run_issues "$RUN" $(route_issues <issue>)

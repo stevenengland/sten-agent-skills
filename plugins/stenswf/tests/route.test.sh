@@ -657,10 +657,10 @@ assert_eq "route_run: a driver run that cannot be read fails, never starts a sec
 rmdir .stenswf/_runs/coordinate-20991231T000000Z
 # One newest-first scan for the issue or its PRD: every entry finds the same run.
 mkdir -p .stenswf/_runs/coordinate-20990101T000000Z .stenswf/_runs/coordinate-20990102T000000Z
-printf '# Run x\n\nphase: intake\nissue: 490\nissues: 491\n' > .stenswf/_runs/coordinate-20990101T000000Z/state.md
-printf '# Run x\n\nphase: intake\nissue: 490\n' > .stenswf/_runs/coordinate-20990102T000000Z/state.md
-assert_eq "route_run on the PRD: the newest run naming it" "$(route_run 490)" "coordinate-20990102T000000Z"
-assert_eq "route_run on its slice, named by an older run only: the same newest run" "$(route_run 491)" "coordinate-20990102T000000Z"
+printf '# Run x\n\nphase: intake\nissue: 490\nissues: 491\ngoal: parent 490\n' > .stenswf/_runs/coordinate-20990101T000000Z/state.md
+printf '# Run x\n\nphase: intake\nissue: 490\ngoal: parent 490\n' > .stenswf/_runs/coordinate-20990102T000000Z/state.md
+assert_eq "route_run on the PRD: the newest run with its goal" "$(route_run 490)" "coordinate-20990102T000000Z"
+assert_eq "route_run on its slice, in PRD scope, named by an older run only: the same newest run" "$(route_run 491)" "coordinate-20990102T000000Z"
 rm -rf .stenswf/_runs/coordinate-2099010[12]T000000Z
 BEFORE=$(ls .stenswf/_runs | grep -c '^coordinate-')
 assert_eq "route_run: an issue gh cannot read fails, naming it" "$(route_run 999 2>&1; echo "rc=$?")" \
@@ -841,6 +841,35 @@ slicepr 643 642 "$HA"; converged 643 "$HA" test:SUCCESS
 assert_eq "slice scope, a PR ready and a slice no slice ships: blocked" "$(STENSWF_ROUTE_ENTRY=640 route_next 640)" \
   "HANDBACK blocked $U/640 — 1 PR ready, 1 slice blocked"
 dropr 643
+
+# --- orchestration identity (#126 review, finding 4) ---------------------------
+# A driver run records its goal: a parent (the PRD or bug brief) or, for a
+# slice entry in slice scope, that slice. route_run finds only a run with the
+# same goal, so a slice-only invocation never resumes or closes the PRD's
+# run. A park holds while its worker's checkpoint is pending, whatever became
+# of the driver run that posted it.
+prd 700; issue 701 "slice — AFK" true 700; issue 702 "slice — AFK" true 700; set_issue 700 '.sub_issues = [701, 702]'
+assert_eq "route_goal: a PRD is a parent goal" "$(route_goal 700)" "parent 700"
+assert_eq "route_goal: in slice scope a slice is its own goal" "$(route_goal 702)" "slice 702"
+assert_eq "route_goal: in PRD scope a slice's goal is its PRD" "$(STENSWF_PR_SCOPE=prd route_goal 702)" "parent 700"
+assert_eq "route_goal: a request triaged into a PRD names both" "$(raw 790 "Triaged → PRD #700"; route_goal 790)" "parent 790 700"
+PRUN=$(driver_entry 700)
+assert_eq "the PRD's run records its goal" "$(bash "$RR" run_goal "$PRUN")" "parent 700"
+SAVED_DRUN=$DRUN; DRUN=$PRUN; P701=$(park 701 plan-light); DRUN=$SAVED_DRUN
+sleep 1; SRUN702=$(driver_entry 702)
+assert_match "a slice-only invocation on a sibling starts a run of its own" "$SRUN702" "coordinate-"
+assert_nomatch "it never resumes the PRD's run" "$SRUN702" "$PRUN"
+assert_eq "its run records the slice goal" "$(bash "$RR" run_goal "$SRUN702")" "slice 702"
+assert_eq "the request triaged into the PRD finds the PRD's run" "$(route_run 790)" "$PRUN"
+bash "$RR" run_close "$SRUN702" >/dev/null
+assert_eq "the slice run's close leaves the PRD's run open" "$(bash "$RR" run_phase "$PRUN")" "intake"
+assert_eq "the PRD's park still holds: A waits, B goes on" "$(STENSWF_UNATTENDED=1 STENSWF_ROUTE_ENTRY=700 route_next 700)" \
+  "DISPATCH plan-light 702"
+bash "$RR" run_phase "$PRUN" done >/dev/null
+assert_eq "a park holds while its checkpoint is pending, even once the run that posted it is closed" \
+  "$(STENSWF_UNATTENDED=1 STENSWF_ROUTE_ENTRY=700 route_next 700)" "DISPATCH plan-light 702"
+bash "$RR" checkpoint_answer "$P701" "yes" "Human (via coordinator): owner answered" >/dev/null
+assert_eq "answered: A goes on" "$(STENSWF_UNATTENDED=1 STENSWF_ROUTE_ENTRY=700 route_next 700)" "DISPATCH plan-light 701 & plan-light 702"
 
 # --- slice scope: the PRD capstone, once every slice is closed (#126) ------------
 # Slice PRs close only their slice, so the PRD stays open: the driver routes

@@ -180,6 +180,15 @@ derivation: a line per slice PR, `#<slice> <pr-url> at <head>: <verdict>`,
 then each slice that waits and what must happen first, such as
 `#13 blocked by #11 → merge <pr-url>, then re-run /stenswf:coordinate 10`.
 
+## Run goal
+
+A driver run drives one goal, recorded once with `run_goal`: `parent
+<issue>...`, the PRD or bug brief and the request it came from, or `slice
+<N>`, for a slice entry in slice scope (in PRD scope a slice entry drives its
+PRD). `route_goal <issue>` prints the goal an entry has, and `route_run
+<issue>` finds the open run with that goal. A slice-only invocation never
+finds, resumes or closes a parent run, and the other way round.
+
 ## Unattended
 
 With `STENSWF_UNATTENDED` set when the owner starts the driver, a human-tier
@@ -197,8 +206,8 @@ The check refuses a comment over the write-up cap, or one without its
 ([PR body budget](pr-ci-merge.md#pr-body-budget)); shorten it and post again.
 
 The worker's pending anchor is step 2; its run stays open for the answer.
-Then route that issue again, with no envelope. While the checkpoint is
-pending, its issue and every slice blocked by it, directly or transitively,
+Then route that issue again, with no envelope. While the worker's checkpoint
+is pending, whatever became of the driver run that posted the park, its issue and every slice blocked by it, directly or transitively,
 wait, whether or not they have pushed; a park on the PRD holds back every
 slice. The rest goes on. When nothing else can start: `HANDBACK parked`,
 listing each checkpoint ID and the issue it is posted on.

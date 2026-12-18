@@ -15,9 +15,12 @@
 #                          each slice PR's verdict, then what waits
 #   route_issues <issue>   print the issues a driver run on <issue> records: the
 #                          issue and its PRD, as far as read
-#   route_run <issue>      print the open driver run that names <issue> or its
-#                          PRD, or nothing; exit 1 when the issue or a run
-#                          cannot be read
+#   route_goal <issue>     print the goal a driver run on <issue> has: `parent
+#                          <issue>...` (a PRD or bug brief, and the request it
+#                          came from) or, for a slice entry in slice scope,
+#                          `slice <issue>`
+#   route_run <issue>      print the open driver run with that goal, or
+#                          nothing; exit 1 when the issue or a run cannot be read
 #   route_edges            print the edge table, one `<from> <to>` per line
 #
 # Route state is derived, never stored: every call reads GitHub (through `gh`)
@@ -58,13 +61,27 @@ route_issues() {
   printf '%s\n' "$n" $p
 }
 
-# A slice created after the run's last record is found through its PRD. "No
-# PRD" and "no open run" are confirmed answers: an issue that cannot be read
-# fails, so no second run starts.
+# A run's goal is what it drives, never the set of issues it touches: a
+# slice-only invocation never resumes or closes its PRD's run. An issue that
+# cannot be read fails, so no second run starts.
+route_goal() {
+  local n=${1:?usage: route_goal <issue>} f TYPE MODE SLICE_TYPE p
+  f=$(_route_body "$n") || { echo "route: cannot read issue #$n to find its PRD" >&2; return 1; }
+  TYPE=$(get_fm type "$f"); p=$(_route_prd_ref "$f")
+  if ! head -5 "$f" | grep -q '^<!-- stenswf:v1'; then
+    rm -f "$f"; p=$(_route_triaged "$n") || { echo "route: cannot read the comments of #$n" >&2; return 1; }
+    echo "parent $n${p:+ $p}"; return 0
+  fi
+  rm -f "$f"
+  if ! parse_type 2>/dev/null || [ "$MODE" != slice ]; then echo "parent $n"
+  elif [ -n "$p" ] && [ "$(_route_scope)" = prd ]; then echo "parent $p"
+  else echo "slice $n"; fi
+}
+
 route_run() {
-  local n=${1:?usage: route_run <issue>} p
-  p=$(_route_parent "$n" 2>/dev/null) || { echo "route: cannot read issue #$n to find its PRD" >&2; return 1; }
-  bash "$ROUTE_HOME/run-record.sh" run_find coordinate "$n" $p
+  local g
+  g=$(route_goal "${1:?usage: route_run <issue>}") || return 1
+  bash "$ROUTE_HOME/run-record.sh" run_find_goal coordinate $g
 }
 
 route_edges() { awk 'NF { print $1, $2 }' <<<"$ROUTE_EDGES"; }
@@ -311,10 +328,11 @@ _route_parks() {
 # Every open park, as `<checkpoint-id>\t<issue>` lines; fails when the run
 # records cannot be read. A park is a driver run's applied issue_comment
 # effect keyed `park-<id>` on the issue; it holds while the worker's
-# checkpoint <id> is pending.
+# checkpoint <id> is pending, whether or not the driver run that posted it
+# is still open.
 _route_open_parks() {
   local a k i st
-  a=$(bash "$ROUTE_HOME/run-record.sh" run_applied coordinate) || return 1
+  a=$(bash "$ROUTE_HOME/run-record.sh" run_applied coordinate --all) || return 1
   while IFS=$'\t' read -r k i; do
     k=${k#*/park-}
     st=$(bash "$ROUTE_HOME/run-record.sh" checkpoint_status "$k") || return 1

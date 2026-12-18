@@ -26,12 +26,15 @@ directory from `run_dispatch <run>` and the read SHA from the run record.
 ## Re-entry
 
 A driver run (`/stenswf:coordinate <issue>`) interrupted half-way resumes
-with the same command. `route_run <issue>` ([scripts/route.sh](../scripts/route.sh))
-prints the newest open `coordinate` run that names the issue or its PRD, in
-one scan, so every entry finds the same run; the driver reuses it. The driver
-records, with `run_issues`, each issue it enters or dispatches and its PRD
-(`route_issues`). A slice it never recorded, one created since included,
-finds the run through its PRD.
+with the same command. A driver run records its goal (`run_goal`): a parent,
+the PRD or bug brief (and the request it came from), or, for a slice entry in
+slice scope, that one slice ([run goal](coordination-route.md#run-goal)).
+`route_run <issue>` ([scripts/route.sh](../scripts/route.sh)) prints the
+newest open `coordinate` run with the goal this entry has, in one scan, so
+every entry on the same goal finds the same run; the driver reuses it. A
+slice-only invocation never finds, resumes or closes its PRD's run, and the
+other way round. The driver also records, with `run_issues`, each issue it
+enters or dispatches and its PRD (`route_issues`), for its hand-back.
 
 Before each dispatch, `run_find <skill> <issue>` finds the worker's open run,
 and the driver resumes it as above, its ID as the brief's `Run ID:`. A run

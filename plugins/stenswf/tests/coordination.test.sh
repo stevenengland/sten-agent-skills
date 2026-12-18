@@ -246,6 +246,7 @@ assert_nomatch "coordinate no longer runs a PRD's planners all in parallel" "$(f
 has "coordinate links the scheduling rules, never restates them" "$ENVS" \
   "(../../references/coordination-route.md#a-prds-slices)"
 assert_nomatch "the scheduling rules live in coordination-route.md alone" "$(flat "$ENVS")" "just in time"
+has "coordinate driver run goal" "$DRIVER" 'GOAL=$(route_goal <issue>)' 'run_goal "$RUN" $GOAL' "(../../references/coordination-route.md#run-goal)"
 has "coordinate driver re-entry" "$DRIVER" 'RUN=$(route_run <issue>) || exit 1' 'run_issues "$RUN" $(route_issues <issue>)' \
   "(../../references/coordination-recovery.md#re-entry)" \
   "DISPATCH <skill> <args> & <skill> <args>" "skip a step whose issue already has a worker running"
