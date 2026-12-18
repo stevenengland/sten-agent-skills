@@ -10,9 +10,9 @@
 #                     <branch> out (from origin when it is only there) and
 #                     fast-forward it to origin. Commits on top of origin
 #                     stay (an interrupted writer's unpushed work). A
-#                     diverged branch, a failed fetch or a branch found
-#                     nowhere prints `BLOCKED: <reason>` and exits 1, the
-#                     checkout untouched
+#                     diverged branch, a failed fetch or lookup of origin's
+#                     branches, or a branch found nowhere prints
+#                     `BLOCKED: <reason>` and exits 1, the checkout untouched
 #   writer_on <branch>
 #                     exit 0 when the checkout is on <branch>; else print
 #                     `BLOCKED: <reason>` and exit 1 (a worker's intake
@@ -35,13 +35,17 @@ writer_fetch() {
 }
 
 writer_checkout() {
-  local br=${1:?usage: writer_checkout <branch>} d
+  local br=${1:?usage: writer_checkout <branch>} d rc=2
   [ -z "$(git status --porcelain=v1 --untracked-files=all)" ] \
     || { _wc_blocked "the checkout has uncommitted changes; commit or remove them, then re-run the driver (nothing was stashed or discarded)"; return 1; }
   d=$(default_branch) || { _wc_blocked "cannot resolve the default branch"; return 1; }
   git fetch -q origin "$d" || { _wc_blocked "cannot fetch origin/$d"; return 1; }
-  [ "$br" = "$d" ] || ! git ls-remote --exit-code --heads origin "$br" >/dev/null 2>&1 \
-    || git fetch -q origin "+refs/heads/$br:refs/remotes/origin/$br" || { _wc_blocked "cannot fetch origin/$br"; return 1; }
+  [ "$br" = "$d" ] || { git ls-remote --exit-code --heads origin "$br" >/dev/null 2>&1; rc=$?; }
+  case $rc in
+    0) git fetch -q origin "+refs/heads/$br:refs/remotes/origin/$br" || { _wc_blocked "cannot fetch origin/$br"; return 1; } ;;
+    2) ;;   # the default branch, fetched above, or a branch origin does not have
+    *) _wc_blocked "cannot read whether origin has $br"; return 1 ;;
+  esac
   if git rev-parse -q --verify "refs/heads/$br" >/dev/null; then
     if git rev-parse -q --verify "refs/remotes/origin/$br" >/dev/null \
       && ! git merge-base --is-ancestor "origin/$br" "$br"; then

@@ -278,8 +278,10 @@ Before it dispatches the writer, the driver runs `writer_checkout <branch>`
 dirty tree (it never stashes or discards), fetches `origin/<default>` and
 the branch, checks the branch out, from origin when it is only there, and
 fast-forwards it to origin. Commits on top of origin stay: they are an
-interrupted writer's unpushed work. A diverged branch, or one found nowhere,
-gives `BLOCKED:`, naming it, and the checkout stays where it was. The brief
+interrupted writer's unpushed work. A diverged branch, one found nowhere, or
+origin's branches that cannot be read give `BLOCKED:`, naming it, and the
+checkout stays where it was: a branch origin may have is never taken from
+a stale local copy. The brief
 then names the branch (`Branch:`), and the worker checks it at
 [intake](coordination.md#intake). The workers keep their own guards: `ship`
 still refuses another issue's branch, and `sync_to_pr_head` refuses to move

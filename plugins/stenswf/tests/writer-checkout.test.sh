@@ -35,9 +35,9 @@ assert_match "ship's adopt-or-create step is found" "$BRANCH_STEP" "looks like a
 
 git init -q --bare "$WORK/origin.git"
 git clone -q "$WORK/origin.git" "$WORK/me" 2>/dev/null
-git clone -q "$WORK/origin.git" "$WORK/other" 2>/dev/null
 ME="$WORK/me"
 ( cd "$ME" && echo .stenswf/ >> .git/info/exclude && echo base > f && git add f && git commit -qm base && git push -q origin master )
+git clone -q "$WORK/origin.git" "$WORK/other" 2>/dev/null   # the owner's clone, from the published base
 in_me() { ( cd "$ME" && "$@" ); }
 wc_() { in_me bash "$WC" "$@"; }
 on() { git -C "$ME" branch --show-current; }
@@ -58,7 +58,9 @@ commit "$ME" a1; in_me git push -q -u origin "$A" 2>/dev/null
 # own guard refuses it: the review's finding.
 assert_match "without the driver's checkout, ship B refuses A's branch" "$(ship 12)" "on $A — looks like another issue's branch"
 assert_eq "and stays on A's branch" "$(on)" "$A"
-commit "$WORK/other" m1 && git -C "$WORK/other" push -q origin master   # the owner merged something meanwhile
+commit "$WORK/other" m1; git -C "$WORK/other" push -q origin master   # the owner merged something meanwhile
+assert_eq "the owner's merge reached origin" "$(git -C "$WORK/origin.git" rev-parse master)" "$(git -C "$WORK/other" rev-parse HEAD)"
+assert_eq "and this clone has not fetched it yet" "$(git -C "$ME" rev-parse origin/master)" "$(git -C "$WORK/other" rev-parse HEAD~1)"
 assert_eq "the driver checks out the default branch for B" "$(wc_ writer_checkout master)" "master"
 assert_eq "fast-forwarded to origin" "$(git -C "$ME" rev-parse master)" "$(git -C "$ME" rev-parse origin/master)"
 ship 12 >/dev/null; B=$(on)
@@ -91,6 +93,13 @@ assert_eq "a branch diverged from origin: refused" "$RC" "1"
 assert_match "naming it" "$OUT" "BLOCKED: $A has diverged from origin/$A"
 assert_eq "the checkout and the branch are untouched" "$(on):$(git -C "$ME" rev-parse "$A")" "$B:$HEAD_A"
 assert_match "a branch found nowhere: refused" "$(wc_ writer_checkout impl/99-nope)" "BLOCKED: no branch impl/99-nope"
+# origin's branches cannot be read: never a stale local branch taken as current.
+mkdir -p "$WORK/lsfail" && printf '#!/usr/bin/env bash\n[ "$1" != ls-remote ] || exit 128\nexec %s "$@"\n' "$(command -v git)" > "$WORK/lsfail/git" \
+  && chmod +x "$WORK/lsfail/git"
+OUT=$(PATH="$WORK/lsfail:$PATH" wc_ writer_checkout "$B"); RC=$?
+assert_eq "origin's branches cannot be read: refused" "$RC" "1"
+assert_match "naming it" "$OUT" "BLOCKED: cannot read whether origin has $B"
+assert_eq "the checkout is untouched" "$(on)" "$B"
 git -C "$WORK/other" push -q origin "HEAD:refs/heads/impl/13-elsewhere"
 assert_eq "a branch only on origin: checked out from there" "$(wc_ writer_checkout impl/13-elsewhere; on)" "impl/13-elsewhere"$'\n'"impl/13-elsewhere"
 
