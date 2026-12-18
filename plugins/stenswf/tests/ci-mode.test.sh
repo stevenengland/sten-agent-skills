@@ -109,6 +109,20 @@ OUT=$(final_checks_save 7 sha-conv); RC=$?
 assert_eq "a discarded result is printed" "$RC:$OUT" "2:ci-discarded sha-conv head moved to sha-new"
 assert_eq "but never kept" "$(final_checks_evidence 7 sha-conv)" "ci-failed sha-conv test"
 rm "$WORK/push-during-watch"; echo sha-conv > "$WORK/head"
+# A verification that did not pass is retried on the driver's next
+# invocation: a deferred check may have succeeded since on the same head.
+# Its step 1 drops it; one that passed stays.
+final_checks_drop_failed
+assert_eq "final_checks_drop_failed drops a failed outcome" "$(final_checks_evidence 7 sha-conv)" ""
+checks lint:SUCCESS:req; final_checks_save 7 sha-conv >/dev/null
+final_checks_drop_failed
+assert_eq "and keeps a passed one" "$(final_checks_evidence 7 sha-conv)" "ci-green sha-conv"
+echo "8 sha-x final-only ci-no-checks sha-x" > "$STENSWF_TOP/.stenswf/_checks/8"
+echo "9 sha-x final-only ci-unconfirmed sha-x lint: missing" > "$STENSWF_TOP/.stenswf/_checks/9"
+final_checks_drop_failed
+assert_eq "no checks at all counts as passed; unconfirmed does not" "$(ls "$STENSWF_TOP/.stenswf/_checks" | paste -sd' ' -)" "7 8"
+DRIVER=$(tr -s '[:space:]' ' ' < "$ROOT/skills/coordinate/SKILL.md")
+assert_match "the driver drops failed verifications at the start of each invocation" "$DRIVER" "final_checks_drop_failed"
 unset STENSWF_CI_MODE
 
 # --- Wiring ------------------------------------------------------------------

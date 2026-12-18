@@ -133,6 +133,8 @@ each:
   a head and `ciMode`, kept under `.stenswf/_checks/` by whoever runs
   `final_checks_save`; when it is missing the route emits `VERIFY` and the
   driver regenerates it. A green PR is never left blocked for want of it.
+  One that did not pass decides for its invocation only: the next one
+  verifies that head again, as a deferred check may have succeeded since.
 - *Close the run before the report → after it.* The summary reads the run
   and the route's report, so the run closes only once the summary is
   written.

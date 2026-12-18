@@ -770,6 +770,12 @@ assert_eq "the driver's next invocation clears its settled records" "$(driver_en
 assert_eq "cleared: the verdict is derived again" "$(report | sed -n 2p)" "#602 $PB at $HB: ready"
 assert_eq "a kept verification outlives the invocation: only the PR without one is verified" \
   "$(STENSWF_CI_MODE=final-only drive 600)" "VERIFY $PB $HB"
+evidence 612 "$HB" "ci-unconfirmed $HB lint: missing"
+assert_eq "a kept verification that did not pass decides within the invocation" "$(STENSWF_CI_MODE=final-only drive 600)" \
+  "HANDBACK blocked $U/600 — 1 PR ready, 1 PR blocked, 1 slice waits"
+assert_eq "the next invocation retries it: verified again, on the same head" \
+  "$(driver_entry 600 >/dev/null; STENSWF_CI_MODE=final-only drive 600)" "VERIFY $PB $HB"
+assert_eq "while the verification that passed is kept" "$(cat .stenswf/_checks/611)" "611 $HA final-only ci-green $HA"
 rm -rf .stenswf/_checks
 # A blocker on the route, in a driven PRD: the PRD's route decides.
 assert_eq "BLOCKED by a slice in a driven PRD: the PRD's route" \

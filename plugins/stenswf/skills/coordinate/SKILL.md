@@ -139,6 +139,7 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
    [ -n "$RUN" ] || RUN=$(bash ../../scripts/run-record.sh run_start coordinate)
    bash ../../scripts/run-record.sh run_goal "$RUN" $GOAL || exit 1
    bash ../../scripts/run-record.sh run_settled "$RUN" -   # settled verdicts hold for one invocation
+   final_checks_drop_failed   # a final-only verification that did not pass is retried
    export STENSWF_ROUTE_ENTRY=<issue> STENSWF_ROUTE_REPORT=.stenswf/_runs/$RUN/report.txt
    bash ../../scripts/run-record.sh run_issues "$RUN" $(route_issues <issue>)
    route_next <issue>

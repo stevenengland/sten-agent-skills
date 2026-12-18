@@ -222,7 +222,8 @@ owners:
 |---|---|---|---|
 | Loop budget spent (`LOOP_CAPPED <pr-url> <sha>`) | the invocation | PR and the envelope's SHA | the driver (`SETTLE`) |
 | CI budget spent (`CI_BLOCKER <pr-url> <sha>`) | the invocation | PR and the SHA the worker reports | the driver (`SETTLE`) |
-| Final-only verification | until the PR's head or `ciMode` changes | PR, head and `ciMode` | whoever runs `final_checks_save` |
+| Final-only verification that passed | until the PR's head or `ciMode` changes | PR, head and `ciMode` | whoever runs `final_checks_save` |
+| Final-only verification that did not pass | the invocation | PR, head and `ciMode` | whoever runs `final_checks_save` |
 
 A spent budget is known from the envelope alone. For a PR of a PRD driven in
 slice scope the route answers it with
@@ -244,7 +245,11 @@ A final-only verification is evidence, not a limit: `final_checks_save`
 ([scripts/pr-threads.sh](../scripts/pr-threads.sh)) keeps its outcome under
 `.stenswf/_checks/`, outside any run, and `final_checks_evidence` reads it
 back for that head and mode only. `apply-loop` writes it when it runs
-`final_checks`; the driver writes it on `VERIFY`.
+`final_checks`; the driver writes it on `VERIFY`. One that did not pass
+(`ci-failed`, `ci-unconfirmed`, `ci-unknown`) decides for the rest of the
+invocation, so routing again never loops on it; the driver's step 1 drops
+it (`final_checks_drop_failed`), so the next invocation verifies that head
+again: a deferred check may have succeeded since.
 
 ## Hand-back
 
