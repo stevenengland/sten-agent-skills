@@ -4,8 +4,11 @@ Status: **adopted**. Source: issue #126. Builds on the
 [coordinate driver](2026-12-16-coordinate-driver.md).
 Rules: [coordination-route.md](../../../plugins/stenswf/references/coordination-route.md#slice-scope).
 Refs: `plugins/stenswf/scripts/route.sh`,
+`plugins/stenswf/scripts/delivery.sh`,
+`plugins/stenswf/scripts/writer-checkout.sh`,
 `plugins/stenswf/scripts/run-record.sh`,
 `plugins/stenswf/skills/coordinate/SKILL.md`.
+Revised after review: [below](#revision-after-review).
 
 ## Decision
 
@@ -34,11 +37,12 @@ writer rule holds.
 
 **Why verdicts are derived, with one exception.** Each slice PR's verdict
 comes from GitHub on every call: converged on its head, the checks, the
-merge check. Only what an envelope alone can tell is stored: a capped loop,
-a spent CI budget, and in `final-only` the writer's own checks. The route
-asks the driver to record those (`SETTLE`), keyed by the PR's head, and the
-driver clears them at the start of each invocation, so a re-run after
-`capped` starts a fresh pair and a new head makes a record stale.
+merge check. Only what an envelope alone can tell is stored: a capped loop
+and a spent CI budget. The route asks the driver to record those
+(`SETTLE`), keyed by the SHA the envelope names, and the driver clears them
+at the start of each invocation, so a re-run after `capped` starts a fresh
+pair and a new head makes a record stale. A `final-only` verification is
+evidence, kept outside the run ([revision](#revision-after-review)).
 
 **Why the router writes nothing.** Closing a bug brief is the driver's
 effect, recorded in its run (`CLOSE`), as parks are. The router stays
@@ -66,8 +70,9 @@ and sees it closed.
   request that became one drives every slice.
 - **The brief pins the resolved scope**, and an invalid value stops the
   driver at its first step.
-- **The run closes at each `merge` or `done` hand-back**; any other kind
-  leaves it open for the re-run.
+- **The run closes at each `merge` or `done` hand-back**, once its summary
+  is written ([revised](#revision-after-review)); any other kind leaves it
+  open for the re-run.
 - **PRD scope stays as it is**: whole-PRD routing and resume, ship batches,
   the friction report, PR body caps and decision blocks. It still never
   routes the capstone.
@@ -83,3 +88,64 @@ and sees it closed.
   PR even when several are ready together.
 - **Storing every verdict in the run.** A stored copy drifts whenever the
   owner pushes, merges or closes by hand; derived verdicts cannot.
+
+## Revision after review
+
+The review of PR #129 found the design right and the implementation
+stopping too early: the coordinator conflated the scope of orchestration
+with the scope of delivery. One PR per PRD was built into checkout,
+dependencies, review, completion and recovery, so a second heavy slice
+failed on the first slice's branch, a planner could read code from before
+its blocker merged, the capstone could review the last slice's branch, a
+slice-only run could close the PRD's run, green final-only evidence was
+lost each invocation, and PR identity had several definitions. The owner
+approved this rework; every owner answer above still holds.
+
+**Delivery is its own concept.** Three responsibilities now have one owner
+each:
+
+- *Delivery discovery*, `scripts/delivery.sh`: members (sub-issues and
+  manifest slices), each slice's state, blockers, plans, HITL and branch,
+  and one definition of each PR: a slice PR, the PRD-scope PR, the cleanup
+  PR, and the merged PR that closed a slice. `delivery_state` prints one
+  observation; a read that fails fails it whole. The review and apply gates
+  read members there too.
+- *Routing policy*, `scripts/route.sh`: it reads that observation once per
+  call and decides from it, for both scopes, with one survey; the
+  hand-back's report comes from the same observation
+  (`STENSWF_ROUTE_REPORT`).
+- *Execution*, the driver and `scripts/writer-checkout.sh`: each git
+  writer's `DISPATCH` step names its branch (`@<branch>`), and the driver
+  checks it out safely before the writer starts; the brief carries
+  `Branch:`, which the worker checks.
+
+**Three decisions revised, and why.**
+
+- *Shared run identity → a goal per run.* A run records what it drives: a
+  parent, or one slice for a slice entry in slice scope. `route_run` finds
+  only a run with the same goal, so a slice-only invocation never resumes
+  or closes the PRD's run. Parks are read from every driver run, open or
+  closed: the worker's pending checkpoint is the truth, not the run's
+  openness.
+- *Clear every settled record → split by lifetime.* Spent budgets
+  (`LOOP_CAPPED`, `CI_BLOCKER`, now carrying the SHA that spent it) stay
+  invocation-scoped run records. A final-only verification is evidence for
+  a head and `ciMode`, kept under `.stenswf/_checks/` by whoever runs
+  `final_checks_save`; when it is missing the route emits `VERIFY` and the
+  driver regenerates it. A green PR is never left blocked for want of it.
+- *Close the run before the report → after it.* The summary reads the run
+  and the route's report, so the run closes only once the summary is
+  written.
+
+**Freshness and completion.** A new planner run fetches the default
+branch before it pins its read SHA, and the driver fetches it at each
+invocation; explicit read refs and a resumed run's SHA are left alone. The
+capstone review pins a freshly fetched default branch, and its result
+counts only while it covers every merged slice PR (`capstone_fresh`);
+`apply` checks again before it closes a PRD. A bug brief closes only when
+each slice has the merged PR that closed it; dependencies still count a
+slice closed as completed as met.
+
+**Rejected:** a workflow engine, a database, or a stored copy of GitHub's
+state. Every call still reads GitHub again; the only things kept are what
+no read can recover (spent budgets, kept verification, parks).

@@ -749,8 +749,11 @@ run ships every slice that can start, then hands back once for the PRD,
 listing each PR's verdict and what waits; a slice whose blocker is not
 merged waits. Merge what is ready and re-run the same command: the next run
 goes on from there. Once every slice is closed, it routes the PRD's
-capstone `review` and `apply`, or closes a bug brief. Started on one slice,
-it drives that slice alone, never its sibling slices. With `prScope=prd`
+capstone `review` and `apply`, against the merged code, or closes a bug
+brief once each slice's PR has merged. Before each writer it checks out the
+branch that writer starts on, and each new planner reads freshly fetched
+code. Started on one slice, it drives that slice alone, never its sibling
+slices, in a run of its own. With `prScope=prd`
 (`STENSWF_PR_SCOPE=prd` or `git config stenswf.prScope prd`), the manual
 override, a PRD's slices ship into one PR instead.
 
