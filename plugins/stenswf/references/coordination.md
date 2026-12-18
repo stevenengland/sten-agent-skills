@@ -32,6 +32,18 @@ Before its final line a finished skill runs `run_close <run>`, which records
 phase `done` and fails, naming them, while any checkpoint is not applied; a
 turn that ends waiting for an answer, or `PARKED`, leaves the run open.
 
+A git writer's brief from the driver carries `Branch: <branch>`, the branch
+the driver checked out for it
+([branch transitions](coordination-route.md#branch-transitions)). Before
+anything else the worker checks it, and on a mismatch ends with the
+`BLOCKED:` line it prints:
+
+```bash
+bash ../../scripts/writer-checkout.sh writer_on <branch> || exit 1
+```
+
+Its own guards still hold: `ship` still refuses another issue's branch.
+
 ## DECISION_NEEDED in a coordinated run
 
 At every checkpoint the skill runs `checkpoint_open <run> "<question and
@@ -137,6 +149,11 @@ for its merge ends `PR_OPENED <pr-url>`, then
 `NEXT_STEP: /stenswf:review-loop <pr-url>`. A coordinated `ship` that ends a
 [batch](../skills/ship/dispatch.md#batches) with tasks left ends
 `BATCH_DONE <next-task-id>`, then `NEXT_STEP: /stenswf:ship <N>`.
+The PRD capstone chains the same way: `review` (PRD mode) ends
+`NEXT_STEP: /stenswf:apply <PRD>`; `apply` (PRD mode) that opens the
+cleanup PR ends `PR_OPENED <pr-url>`, then
+`NEXT_STEP: /stenswf:review-loop <pr-url>`, and one that closes the PRD with
+no PR ends `DONE: <reason>`, with no `NEXT_STEP`.
 The PR loops end with the one
 terminal line [pr-conversation-loop.md](pr-conversation-loop.md) defines,
 with no `NEXT_STEP`: merge is human.
@@ -222,7 +239,12 @@ source ../../scripts/base-ref.sh
 REF=$(prd_read_ref <N>) && READ_SHA=$(base_ref "$RUN" "$REF") && CODE_ROOT=$(base_tree "$READ_SHA")
 ```
 
-Other skills pass no ref. An explicit ref re-pins the run. The git writer
+Other skills pass no ref. An explicit ref re-pins the run. With no ref, no
+recorded SHA and no configured one, `base_ref` fetches `origin/<default>`
+before it pins, so a planner started right after the owner merged a blocker
+reads the merged code; a fetch that fails fails, never reads the stale ref.
+That fetch (`fetch_default`) asks origin which branch is its default now,
+so a renamed default branch is followed, never a stale cached one. The git writer
 (ship, ship-light) reads its own checkout and pins nothing; review and apply,
 loops included, read the PR head they fetch, not `base_ref`.
 

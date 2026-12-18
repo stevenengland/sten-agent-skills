@@ -39,7 +39,7 @@ Dev-only. Not packaged for end users.
   through the script, not the raw XML.
 - [`config.test.sh`](config.test.sh) — the policy reader: precedence, defaults, refusals.
 - [`ci-mode.test.sh`](ci-mode.test.sh) — `final_checks` outcomes and `ciMode` wiring.
-- [`run-record.test.sh`](run-record.test.sh) — run record: IDs, resume, answer once, default-deny replay of external actions, and finding a skill's open run by issue (`run_find`).
+- [`run-record.test.sh`](run-record.test.sh) — run record: IDs, resume, answer once, default-deny replay of external actions, finding a skill's open run by issue (`run_find`), and a driver run's goal (`run_goal`, `run_find_goal`).
 - [`base-ref.test.sh`](base-ref.test.sh) — pinned reads: read ref, snapshot, integration base.
 - [`heartbeat.test.sh`](heartbeat.test.sh) — the per-role heartbeat line.
 - [`repo-root.test.sh`](repo-root.test.sh) — scripts called from anywhere in the repo, or outside git.
@@ -53,7 +53,9 @@ Dev-only. Not packaged for end users.
   plan review: gated on the driver's `Plan review: required` brief line, run
   before each planner's handoff, a failure ending `BLOCKED: plan review
   failed`, owner questions before any edit, and a changed slice set re-quizzed.
-- [`route.test.sh`](route.test.sh) — the driver's routing (`scripts/route.sh`) on real git with a fake `gh`, from any entry point and on re-entry, plus replays of real worker output to the hand-back, every terminal line also under `bash -e`. A PR GitHub reports as conflicting never gets the merge hand-back, whatever its checks; mergeability not computed yet is read again.
+- [`delivery-state.test.sh`](delivery-state.test.sh) — delivery discovery (`scripts/delivery.sh`), on a fake `gh`: a parent's members (sub-issues and manifest slices, open or closed), one observation of each slice's state, blockers, plans and HITL, the one definition of a slice PR (no stacked PR counts), the PRD-scope PR, the cleanup PR and the merged PR that closed a slice; a read that fails fails the whole call; and the capstone gates read members here, never by searching issue bodies.
+- [`writer-checkout.test.sh`](writer-checkout.test.sh) — branch transitions between coordinated git writers (`scripts/writer-checkout.sh`), with real git and a local remote: two independent heavy slices end to end — ship A on its own branch, then the driver's checkout for B, after which `ship`'s own adopt-or-create step (read from its SKILL.md) succeeds where without it it refuses A's branch — then PR-A's branch for the loop pair, fast-forwarded; a dirty tree and a diverged branch refused, the checkout untouched; an interrupted writer's unpushed commits kept; and the worker's `Branch:` intake check.
+- [`route.test.sh`](route.test.sh) — the driver's routing (`scripts/route.sh`) on real git with a fake `gh`, from any entry point and on re-entry, plus replays of real worker output to the hand-back, every terminal line also under `bash -e`. A PR GitHub reports as conflicting never gets the merge hand-back, whatever its checks; mergeability not computed yet is read again. Also #126's review: one delivery read per call, a failed read blocked and reported nowhere, the PRD-scope guard on slice entry, each writer's `@<branch>`, run goals (a slice-only run never takes the PRD's run, and a park outlives the run that posted it), the driver's fetch, budgets settled at the reported SHA, missing final-only evidence regenerated (`VERIFY`), the capstone applied only while fresh, and a bug brief closed only on merged PRs.
 - Read-only skills under a coordinator — checked by [`scenarios/coordinated-runs.md`](scenarios/coordinated-runs.md), not a shell test.
 - Full PRD dry runs through every workflow skill, attended and coordinated (#86) — recorded in [`scenarios/full-prd-runs.md`](scenarios/full-prd-runs.md), with the evidence in [`scenarios/full-prd-runs/`](scenarios/full-prd-runs/).
 - A coordinated driver run from one request to the merge hand-back (#107, before #119 merged) — recorded in [`scenarios/coordinated-driver-run/report.md`](scenarios/coordinated-driver-run/report.md), with its evidence beside it.
@@ -252,6 +254,8 @@ bash plugins/stenswf/tests/repo-root.test.sh
 bash plugins/stenswf/tests/plan-self-review.test.sh
 bash plugins/stenswf/tests/coordination.test.sh
 bash plugins/stenswf/tests/route.test.sh
+bash plugins/stenswf/tests/delivery-state.test.sh
+bash plugins/stenswf/tests/writer-checkout.test.sh
 bash plugins/stenswf/tests/skill-arguments.test.sh
 bash plugins/stenswf/tests/show-me.test.sh
 bash plugins/stenswf/tests/visual-pr.test.sh
@@ -270,7 +274,8 @@ bash plugins/stenswf/tests/log-issue.test.sh
 ```
 
 The GitHub-facing suites inject a fake `gh` on `PATH` rather than calling
-GitHub. The fake keeps mutable state — threads, comments, assignees, issue
+GitHub; the driver's suites share one, [`lib/fake-gh.sh`](lib/fake-gh.sh),
+which answers from a JSON state file. The fake keeps mutable state — threads, comments, assignees, issue
 bodies — so a write is observable by a **later** read, which is the property
 the loops actually depend on. A fake that only recorded what was sent would
 pass while the real protocol failed to converge.

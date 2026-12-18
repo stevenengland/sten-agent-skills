@@ -38,6 +38,9 @@ findings otherwise run as written.
   `jq -r '.slices[] | select(.status == "not-in-pr") | .number'` is a
   **High** alignment finding. Null `.slices` (slices unknown) is itself a
   **High** finding, "slices unknown".
+- **Reads.** Ranged reads are at the fetched PR head:
+  `git show "$HEAD_SHA:<path>"`, never `$REVIEW_SHA`, which only the
+  capstone sets.
 - **Output.** The PR threads are the record: Step 5 writes no
   `prd-review.xml`, which neither loop reads.
 - **Decisions.** Axis 1 reads the anchors of
@@ -45,17 +48,20 @@ findings otherwise run as written.
 
 ## Step 0 — Strict gating
 
-Refuse to run while any slice of this PRD is still open:
+Refuse to run while any slice of this PRD is still open. Its slices are its
+sub-issues and the slices its manifest lists, as the driver counts them
+([delivery](../../references/coordination-route.md#delivery)):
 
 ```bash
-gh issue list --state open \
-  --search "in:body \"Parent PRD\" \"#$ARGUMENTS\"" \
-  --json number,title
+OPEN=$(bash ../../scripts/delivery.sh delivery_members "$ARGUMENTS" open) || exit 1
 ```
 
-If any rows return, stop:
+If any are listed, stop:
 
 > PRD-review blocked: slices still open (#A, #B, …). Ship them first.
+
+[Coordinated](../../references/coordination.md), end
+`BLOCKED: PRD-review blocked: slices still open (#A, #B, …)` instead.
 
 Abandoned slices should be manually closed
 (`gh issue close <N> --reason "not planned"`).
@@ -72,13 +78,23 @@ PRD_BASE=$(get_fm prd_base_sha "/tmp/slice-$ARGUMENTS.md")
 
 ## Step 2 — Compute the delivered diff
 
+The delivered code is what merged, not the checkout: pin `REVIEW_SHA` to a
+freshly fetched `origin/<default>` and diff up to it. The local `HEAD` may
+be the last slice's branch, which lacks the other merged slices.
+
 ```bash
 mkdir -p ".stenswf/$ARGUMENTS/review"
+REVIEW_SHA=$(bash ../../scripts/base-ref.sh integration_base --fetch) || exit 1
 DIFF_PATH="/tmp/prd-$ARGUMENTS-diff.patch"
-git diff "$PRD_BASE..HEAD" --stat > "/tmp/prd-$ARGUMENTS-stat.txt"
-git diff "$PRD_BASE..HEAD"       > "$DIFF_PATH"
+git diff "$PRD_BASE..$REVIEW_SHA" --stat > "/tmp/prd-$ARGUMENTS-stat.txt"
+git diff "$PRD_BASE..$REVIEW_SHA"       > "$DIFF_PATH"
 wc -l "$DIFF_PATH"
 ```
+
+Every read of the delivered code and every proof uses `$REVIEW_SHA`: proofs
+run in the disposable copy at `REVIEWED_SHA=$REVIEW_SHA`
+([review-proof](../../references/review-proof.md)), and ranged reads go
+through `git show "$REVIEW_SHA:<path>"`.
 
 **Soft warning** if diff > 50 files OR > 5000 added lines.
 
@@ -92,9 +108,9 @@ if [ -s ".stenswf/$ARGUMENTS/review/prd-review.xml" ]; then
 fi
 ```
 
-If prior review at current HEAD: tell user and stop. Otherwise write the
-delta diff `<prior-sha>..HEAD` to `$DIFF_PATH` and review only the delta. Carry forward
-unresolved prior findings.
+If the prior review is at `$REVIEW_SHA`: tell the user and stop. Otherwise
+write the delta diff `<prior-sha>..$REVIEW_SHA` to `$DIFF_PATH` and review
+only the delta. Carry forward unresolved prior findings.
 
 ## Step 4 — Five-axis review (axis-by-axis)
 
@@ -117,9 +133,7 @@ without a proof is dropped. Still blocked by the environment after the
 from all slice anchors (live or archived):
 
 ```bash
-for S in $(gh issue list --state closed \
-            --search "in:body \"Parent PRD\" \"#$ARGUMENTS\"" \
-            --json number -q '.[].number'); do
+for S in $(bash ../../scripts/delivery.sh delivery_members "$ARGUMENTS" closed); do
   ANCHOR=".stenswf/$S/decisions.md"
   [ ! -s "$ANCHOR" ] && ANCHOR=$(ls -1 .stenswf/.archive/$S-*/decisions.md 2>/dev/null | head -1)
   [ -n "$ANCHOR" ] && [ -s "$ANCHOR" ] && grep -hE '^### D[0-9]+ ' "$ANCHOR"
@@ -186,14 +200,16 @@ awk '/^diff --git .*<path>/{p=1} p{print} /^diff --git/ && !/<path>/ && p{exit}'
   "$DIFF_PATH"
 ```
 
-Or ranged reads at HEAD. Never full files/patches.
+Or ranged reads at `$REVIEW_SHA` (`git show "$REVIEW_SHA:<path>"`; in
+`review-loop`, `$HEAD_SHA`, per [PR scope](#pr-scope-review-loop)). Never
+full files/patches.
 
 ## Step 5 — Output
 
 Write `.stenswf/$ARGUMENTS/review/prd-review.xml`:
 
 ```xml
-<prd-review for="#$ARGUMENTS" reviewed-at="<HEAD SHA>" base="<PRD_BASE>">
+<prd-review for="#$ARGUMENTS" reviewed-at="<REVIEW_SHA>" base="<PRD_BASE>">
 <summary>One paragraph: what was delivered, judgment, top concern.</summary>
 
 <coverage-matrix>
@@ -299,3 +315,16 @@ When `apply` opens the cleanup PR, it posts a short summary of
 No labels applied anywhere.
 
 Emit the feedback-log boundary ping.
+
+## Coordinated end
+
+The driver applies this review only while it is fresh
+([capstone](../../references/coordination-route.md#capstone)): for this PRD,
+from `prd_base_sha`, reviewed at a commit that holds every merged slice PR.
+A slice that merges later makes it stale, and the driver reviews again.
+
+[Coordinated](../../references/coordination.md) as its own worker (never
+inside `review-loop`, whose terminal line ends its turn): after
+`run_close "$RUN"`, end with `NEXT_STEP: /stenswf:apply $ARGUMENTS`, with
+findings or none. `apply` opens the cleanup PR, or closes the PRD when there
+is nothing to clean up.

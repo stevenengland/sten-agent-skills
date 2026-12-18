@@ -288,7 +288,7 @@ jq --arg u "$PR_URL" '.pr.status="open" | .pr.url=$u' \
 | Mode | `ship`, `ship-light` | `apply-loop` |
 |---|---|---|
 | `watch` (default) | the [CI loop](#ci-loop) | unchanged |
-| `final-only` | no CI loop; the report says CI is watched by `apply-loop` | after convergence, `final_checks "$PR" <head>` (`../../scripts/pr-threads.sh`) |
+| `final-only` | no CI loop; the report says CI is watched by `apply-loop` | after convergence, `final_checks_save "$PR" <head>` (`../../scripts/pr-threads.sh`), which keeps the outcome as that head's verification |
 | `skip` | no CI loop | no watch |
 
 `final_checks "$PR" <head> [<deferred>...]` watches the converged head's
@@ -439,14 +439,18 @@ Final line must be exactly one of:
 ```
 MERGED <pr-url>          # the merge wait ran (ship, apply PRD-mode)
 PR_OPENED <pr-url>       # no merge wait (ship-light; ship in PRD scope when it did not wait)
-CI_BLOCKER <pr-url>
+CI_BLOCKER <pr-url> <sha>
 ROUTE_HEAVY: <one-sentence reason>
 BLOCKED: <one-sentence reason>
 ```
 
-**[Coordinated](coordination.md):** after `PR_OPENED`, `ship` and `ship-light`
-run `run_close "$RUN"` and end with `NEXT_STEP: /stenswf:review-loop <pr-url>`;
+**[Coordinated](coordination.md):** after `PR_OPENED`, `ship`, `ship-light` and
+`apply` (PRD mode) run `run_close "$RUN"` and end with `NEXT_STEP: /stenswf:review-loop <pr-url>`;
 after `CI_BLOCKER`, run `run_close "$RUN"` and end with it: the CI budget is spent.
+Its `<sha>` is the head whose checks spent the budget, the commit the last
+watch ran on (`git rev-parse HEAD` after the last push), never a head read
+afterwards: the driver settles that PR at that SHA, so a later push gets the
+pair again ([settled](coordination-route.md#settled)).
 
 `<pr-url>` MUST be the `$PR_URL` validated above via `gh pr view`
 round-trip. Do not emit an envelope if `$PR_URL` is unset.

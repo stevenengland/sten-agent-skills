@@ -10,22 +10,74 @@ The rules `/stenswf:coordinate <issue>` follows between workers, run by
 `route_next <issue> [<envelope-file>]` prints one line. `<issue>` is the
 issue the envelope's worker ran on, or, with no envelope, the issue to
 enter. The envelope's last non-empty line is the terminal line.
+`STENSWF_ROUTE_ENTRY` names the issue the driver was started on (unset:
+`<issue>`). In slice scope it decides what the run drives: started on a
+slice, that slice alone; started on a PRD, a bug brief or a request that
+became one, every slice of it.
 
-- `DISPATCH <skill> <args>` — run `/stenswf:<skill> <args>` as a worker.
+- `DISPATCH <skill> <args>` — run `/stenswf:<skill> <args>` as a worker. A
+  git writer's step (`ship`, `ship-light`, `apply`) ends ` @<branch>`, the
+  branch it starts on ([branch transitions](#branch-transitions)); the
+  `@` token is never one of the skill's args.
 - `DISPATCH <skill> <args> & <skill> <args>` — steps that can start
   together: at most one shipper, first, then planners
   ([A PRD's slices](#a-prds-slices)).
-- `DISPATCH review-loop+apply-loop <pr-url>` — run both loops on that PR,
-  `apply-loop` as the git writer.
+- `DISPATCH review-loop+apply-loop <pr-url> @<branch>` — run both loops on
+  that PR, `apply-loop` as the git writer, on the PR's head branch.
 - `WAIT checks <pr-url>` — checks still run: wait, then route the same
   envelope again.
+- `VERIFY <pr-url> <sha>` — in `final-only`, no verification is kept for the
+  converged head: run `final_checks_save`, which writes no git state, then
+  route the entry again, with no envelope ([Checks](#checks)).
+- `SETTLE <pr-url> <sha> <kind>[ — <reason>]` — record that PR's verdict at
+  `<sha>` in the driver's run, then route the entry again, with no envelope
+  ([Settled](#settled)).
+- `CLOSE <N> — <reason>` — close bug brief N as completed, with a comment
+  naming each slice and the PR that merged it, as the reason lists them, as
+  run effects; then route the entry again, with no envelope
+  ([Capstone](#capstone)).
 - `HANDBACK <kind> <url>` — stop; a reason may follow after ` — `.
 
-Every call reads GitHub and the `.stenswf/` files of the route's issues
-again; nothing is stored. So a re-run after an interruption gives the next
-undone step and never repeats a done one. The PR scope is
-`STENSWF_PR_SCOPE`, else `prd`, as the driver's
-[brief](../skills/coordinate/SKILL.md#brief) names it.
+Every call takes one observation of the parent's
+[delivery](#delivery) and decides from it alone; nothing is stored. So a
+re-run after an interruption gives the next undone step and never repeats a
+done one. The PR scope is
+`stenswf_config prScope` ([scripts/config.sh](../scripts/config.sh): env,
+the clone's git config, the global one, then `slice`), as the driver's
+[brief](../skills/coordinate/SKILL.md#brief) names it. An invalid value
+gives `HANDBACK blocked`, naming it.
+
+## Delivery
+
+Delivery is its own concept, owned by
+[scripts/delivery.sh](../scripts/delivery.sh), independent of the PR scope.
+The route, the capstone gates of `review` and `apply`, and the driver read
+it there, so each fact has one definition:
+
+- **Members:** a PRD's or bug brief's slices are its sub-issues and the
+  slices its manifest lists (`delivery_members <parent> [open|closed]`).
+- **A slice PR:** the open PR into the default branch whose closing
+  references include the slice. No PR is stacked on another.
+- **The PRD-scope PR:** an `impl/<PRD>-*` PR into the default branch that
+  closes the PRD or a slice of it (`prd_target`'s).
+- **The cleanup PR:** the open `prd/<N>-cleanup` PR that closes the parent.
+- **Merged by:** for a slice closed as completed, the merged PR into the
+  default branch that closes it, or none when it was closed by hand.
+
+`delivery_state <issue>` prints one observation of all of it as JSON: the
+parent (state, type, its PRD-scope and cleanup PRs) and each slice (state,
+blockers, plans, `lite_eligible`, HITL, its PR, `merged_by`), plus the state
+of each blocker outside the parent. From a slice it covers the slice's
+parent and every member. A read that fails fails the whole call: the route
+hands back `blocked`, naming what could not be read, and never routes a
+partial view. So does a list that may be cut short: 200 or more open PRs,
+or a full page of merged-PR search hits that holds no PR closing the slice.
+An unreadable manifest fails too, never leaving only the sub-issues as
+members. A slice with several open PRs, or a parent with several open
+PRD-scope PRs, has none chosen: the PRs are named instead
+(`several_prs`, `several_prd_scope_prs`), and the route blocks on them.
+Dependencies still count a slice closed as completed as met;
+only completion claims (a bug brief's close) need `merged_by`.
 
 ## Entry
 
@@ -39,22 +91,27 @@ and so does an issue the route leads back to.
 | No front-matter, with a [triage handoff](coordination-triage.md#triage-handoff) | `DISPATCH prd-from-grill-me <N>` |
 | No front-matter | `DISPATCH triage-issue <N>` |
 | A wayfinder map or ticket | `HANDBACK stopped` |
-| A PRD or bug brief | [Its slices](#a-prds-slices) |
+| A PRD or bug brief | [Its slices](#a-prds-slices); in slice scope, once every slice is closed, the [capstone](#capstone) |
 | A slice with both a lite and a heavy plan (`plan-light.md` and `manifest.json`) | `HANDBACK stopped`; after a [re-route](#re-route) applied in a driver run, the heavy plan counts |
 | A slice whose PRD's slicing is unfinished | As the PRD: [no slices](#a-prds-slices) |
-| A slice that has pushed, or whose blocker has not | [Its PRD's slices](#a-prds-slices); with no PRD, as `BLOCKED: blocked by #<n>` below |
+| In slice scope, a slice of the PRD or bug brief the driver drives | [Its PRD's slices](#slice-scope) |
+| In slice scope, a slice whose PRD has an open PRD-scope PR | `HANDBACK stopped`, naming it ([slice scope](#slice-scope)) |
+| In slice scope, the slice the driver was started on, closed as completed | `HANDBACK done`: it has shipped |
+| A slice that has pushed, or whose blocker has not | [Its PRD's slices](#a-prds-slices) (in slice scope, as `BLOCKED: blocked by #<n>` below); with no PRD, as `BLOCKED: blocked by #<n>` below |
 | An unresolved HITL slice without a plan | `HANDBACK blocked`: only the owner can resolve it |
 | Any other slice | Its next step: `plan-light` or `plan` by `lite_eligible`, then the shipper its plan names (`ship-light` or `ship`). A plan whose planner's run is still open (`run_find`) is a draft, its plan review maybe not run: that planner resumes. In slice scope, a slice with its own open PR has pushed: that PR's loop pair, or its checks once converged |
 | Any other type | `HANDBACK stopped`, naming it |
 
-A slice has pushed once the PRD's open PR closes it, or it is closed as
-completed: the rule `blockers_unmet` applies
+A slice entry applies the same per-slice rule as a PRD's route, to a
+one-slice view of the same observation. A slice has pushed once it is
+closed as completed or, in PRD scope, once the PRD's open PR closes it: the
+rule `blockers_unmet` applies
 ([pr-threads.sh](../scripts/pr-threads.sh)).
 
 ## A PRD's slices
 
 A PRD's or bug brief's slices are its sub-issues and the slices its manifest
-lists. In PRD scope they ship into its one PR:
+lists. In either scope:
 
 - **No slices:** `DISPATCH prd-to-issues <N>`. So too while an open
   `prd-to-issues` run names it (`run_find`): slicing was interrupted. A
@@ -69,14 +126,185 @@ lists. In PRD scope they ship into its one PR:
   then each planner. An unresolved HITL slice holds back nothing else; when
   only it is left, `HANDBACK blocked`. A slice whose blocker no ready slice
   ships (a cycle, another PRD's issue) gives `HANDBACK blocked`, naming both.
+
+### Slice scope
+
+The default. Each slice ships on its own branch and PR, which closes that
+slice alone, and each PR gets the full treatment: the loop pair until it
+converges, then the [checks](#checks) and the [merge check](#merge-check).
+A slice has pushed once it is closed as completed, which in practice means
+merged, so a slice whose blocker is not merged waits; no branch is stacked
+on another.
+
+- **Depth first:** an open slice PR that still needs work comes before a new
+  shipper, lowest slice first: `DISPATCH review-loop+apply-loop <pr-url>`
+  until the pair has converged on the PR's head, then `WAIT checks <pr-url>`
+  while its checks run. Planners join a shipper's line, never the pair's.
+- **Each PR's verdict:** converged, its checks green (or none) and GitHub
+  saying `MERGEABLE`: ready. Red, unconfirmed or unreadable CI, a conflict,
+  or mergeability unknown: blocked, with the reason. A
+  [settled](#settled) PR is capped or blocked at that head.
+- **One hand-back:** when nothing else can start,
+  `HANDBACK <kind> <PRD-url>`, its reason the counts (`2 PRs ready, 1 slice
+  waits`). The most urgent kind wins: `parked`, then `blocked` (a PR
+  blocked, an unresolved HITL slice, or a slice whose blocker no slice
+  ships), then `capped`, then `merge`. A PR that ends blocked or capped
+  stops only itself and the slices that wait for it, directly or
+  transitively; the rest goes on. With no slice PR open yet, the reason is
+  the one that stops it, as above.
+- **The owner merges, then re-runs the same command.** The next invocation
+  goes on from there: planners read the merged code. The driver fetches the
+  default branch at the start of each invocation, and a new planner run
+  fetches it again before it pins its read SHA (`base_ref`); a resumed
+  planner keeps the SHA it recorded, and an explicit read ref
+  (`STENSWF_BASE_REF`, `stenswf.baseRef`, a named ref) is never fetched over.
+- **Started on one slice,** the driver drives that slice alone, to its own
+  PR; a blocker not merged gives `HANDBACK blocked`, naming it.
+- **An open PRD-scope PR** (an `impl/<PRD>-*` branch) gives
+  `HANDBACK stopped`, from any entry, a slice entry included: finish it with
+  `prScope=prd`, or close it. The driver never converts one scope into the
+  other.
+
+### Capstone
+
+Slice PRs close only their slice, so the PRD stays open once every slice is
+closed (as completed or not planned). In slice scope the driver then routes
+the PRD-mode capstone; the first that fits decides:
+
+- an open PR that closes the PRD (the cleanup PR, `prd/<PRD>-cleanup`): its
+  loop pair, then its [checks](#checks) and [merge check](#merge-check),
+  then `HANDBACK merge <cleanup-pr-url>`;
+- an open `review` run on the PRD (`run_find`): that worker resumes;
+- no fresh capstone review on disk: `DISPATCH review <PRD>`, whose
+  coordinated end names `apply`. So too while an `apply` run is open: a
+  stale review is never applied. A review is fresh (`capstone_fresh`,
+  [delivery](#delivery)) when its `.stenswf/<PRD>/review/prd-review.xml` is
+  for this PRD, from its `prd_base_sha`, and reviewed at a commit that holds
+  every merged slice PR's merge commit. The review pins that commit itself:
+  a freshly fetched `origin/<default>`, never the checkout's `HEAD`;
+- otherwise `DISPATCH apply <PRD> @<default>`, which resumes an open
+  `apply` run. With findings it opens the cleanup PR; with none it checks
+  freshness again, then closes the PRD with
+  no PR and ends `DONE:`, which gives `HANDBACK done`. Stale by then, it ends
+  `BLOCKED:` and closes nothing; the next route reviews again.
+
+A bug brief has no capstone. Once every slice of it is closed as completed
+by a merged PR (its `merged_by`), `CLOSE <N>`: the driver closes it, its
+comment naming each merged PR, and the next route gives `HANDBACK done`. A
+slice closed as not planned, or closed as completed by hand with no merged
+PR, leaves that to the owner: `HANDBACK blocked`, naming it.
+
+A closed PRD or bug brief whose slices are all closed gives
+`HANDBACK done`. In PRD scope the capstone is never routed: the PR's
+closing references close the PRD.
+
+### PRD scope
+
+With `prScope=prd` (`STENSWF_PR_SCOPE=prd` or `git config stenswf.prScope
+prd`), the slices ship into the PRD's one PR, and a slice has pushed once
+that PR closes it:
+
 - **The loop pair, once:** after the last slice has pushed,
   `DISPATCH review-loop+apply-loop <pr-url>` on the PRD's PR. Once the pair
   has converged on the PR's head, the [checks](#checks) decide.
+- **Several open PRD-scope PRs** give `HANDBACK blocked`, naming them, from
+  any entry: which one delivers the PRD is ambiguous, as `prd_target` says.
+  Close all but one.
 - The capstone `review` / `apply` is never routed: the PR's closing
   references close the PRD.
 
-With `STENSWF_PR_SCOPE` set to `slice` by the owner, a PRD with several
-slices gives `HANDBACK stopped`: the driver ships a PRD in one PR.
+## Settled
+
+Execution limits and verification evidence have different lifetimes and
+owners:
+
+| Record | Lifetime | Keyed by | Written by |
+|---|---|---|---|
+| Loop budget spent (`LOOP_CAPPED <pr-url> <sha>`) | the invocation | PR and the envelope's SHA | the driver (`SETTLE`) |
+| CI budget spent (`CI_BLOCKER <pr-url> <sha>`) | the invocation | PR and the SHA the worker reports | the driver (`SETTLE`) |
+| Final-only verification that passed | until the PR's head or `ciMode` changes | PR, head and `ciMode` | whoever runs `final_checks_save` |
+| Final-only verification that did not pass | the invocation | PR, head and `ciMode` | whoever runs `final_checks_save` |
+
+A spent budget is known from the envelope alone. For a PR of a PRD driven in
+slice scope the route answers it with
+`SETTLE <pr-url> <sha> <kind>[ — <reason>]`, `capped` or `blocked` with its
+reason, at the SHA the envelope names, never at a head read afterwards. The
+driver records it and routes its entry again:
+
+```bash
+bash ../../scripts/run-record.sh run_settled "$RUN" <pr-url> <sha> <kind> [— <reason>]
+```
+
+The record is that PR's verdict while its head is `<sha>`. A new head (the
+owner pushed) makes it stale, and the pair runs again. The driver clears its
+records at the start of every invocation, so a re-run starts each settled
+PR's pair afresh. A `CI_BLOCKER` that names no head (an older worker)
+settles nothing: the route hands that PR back `blocked`.
+
+A final-only verification is evidence, not a limit: `final_checks_save`
+([scripts/pr-threads.sh](../scripts/pr-threads.sh)) keeps its outcome under
+`.stenswf/_checks/`, outside any run, and `final_checks_evidence` reads it
+back for that head and mode only. `apply-loop` writes it when it runs
+`final_checks`; the driver writes it on `VERIFY`. One that did not pass
+(`ci-failed`, `ci-unconfirmed`, `ci-unknown`) decides for the rest of the
+invocation, so routing again never loops on it; the driver's step 1 drops
+it (`final_checks_drop_failed`), so the next invocation verifies that head
+again: a deferred check may have succeeded since.
+
+## Hand-back
+
+`route_next` prints one line. When it hands back a PRD or bug brief driven in
+slice scope, it also writes the detail of that hand-back to the file
+`STENSWF_ROUTE_REPORT` names, from the same observation: a line per slice
+PR, `#<slice> <pr-url> at <head>: <verdict>`, then each slice that waits and
+what must happen first, such as
+`#13 blocked by #11 → merge <pr-url>, then re-run /stenswf:coordinate 10`.
+When the survey stops at a slice (several open PRs, say), the report keeps
+what it saw before, and names each open slice it never reached
+(`#<slice> not inspected: the route stopped first`). Every call empties the
+file first, so it never holds an older call's detail.
+
+## Branch transitions
+
+Each git writer starts on the branch its `DISPATCH` step names, which the
+route reads from the same observation:
+
+- a shipper: the branch its slice's manifest records (`ship`), else its open
+  PR's, else, in PRD scope, the PRD-scope PR's, else the one `impl/<N>-*`
+  branch an earlier run left, else the default branch for a new slice (its
+  own adopt-or-create step then branches off fresh `origin/<default>`);
+- the capstone's `apply`: its `prd/<PRD>-cleanup` branch if one is left,
+  else the default branch;
+- the loop pair: the PR's head branch.
+
+A parked writer that resumes names its branch the same way. When the route
+cannot read a writer's branch, it hands back `blocked` and dispatches
+nothing: a writer never starts on whatever branch is checked out.
+
+Before it dispatches the writer, the driver runs `writer_checkout <branch>`
+([scripts/writer-checkout.sh](../scripts/writer-checkout.sh)). It refuses a
+dirty tree (it never stashes or discards), fetches `origin/<default>` and
+the branch, checks the branch out, from origin when it is only there, and
+fast-forwards it to origin. Commits on top of origin stay: they are an
+interrupted writer's unpushed work. A diverged branch, one found nowhere, or
+origin's branches that cannot be read give `BLOCKED:`, naming it, and the
+checkout stays where it was: a branch origin may have is never taken from
+a stale local copy. The brief
+then names the branch (`Branch:`), and the worker checks it at
+[intake](coordination.md#intake). The workers keep their own guards: `ship`
+still refuses another issue's branch, and `sync_to_pr_head` refuses to move
+any branch but the PR's.
+
+## Run goal
+
+A driver run drives one goal, recorded once with `run_goal`: `parent
+<issue>...`, the PRD or bug brief and the request it came from, or `slice
+<N>`, for a slice entry in slice scope (in PRD scope a slice entry drives its
+PRD). `route_goal <issue>` prints the goal an entry has, and `route_run
+<issue>` finds the open run with that goal. A slice-only invocation never
+finds, resumes or closes a parent run, and the other way round. A run an
+older driver left open has no goal; it drove its PRD, so a parent goal
+adopts it by its recorded issues, and the driver then records its goal.
 
 ## Unattended
 
@@ -95,8 +323,8 @@ The check refuses a comment over the write-up cap, or one without its
 ([PR body budget](pr-ci-merge.md#pr-body-budget)); shorten it and post again.
 
 The worker's pending anchor is step 2; its run stays open for the answer.
-Then route that issue again, with no envelope. While the checkpoint is
-pending, its issue and every slice blocked by it, directly or transitively,
+Then route that issue again, with no envelope. While the worker's checkpoint
+is pending, whatever became of the driver run that posted the park, its issue and every slice blocked by it, directly or transitively,
 wait, whether or not they have pushed; a park on the PRD holds back every
 slice. The rest goes on. When nothing else can start: `HANDBACK parked`,
 listing each checkpoint ID and the issue it is posted on.
@@ -114,13 +342,14 @@ edge table; a test fails when it contradicts a skill's `NEXT_STEP` line.
 | Terminal line | Action |
 |---|---|
 | `NEXT_STEP` naming `<skill> <args>` | `DISPATCH <skill> <args>`. A planner (`plan`, `plan-light`) of a slice with a PRD, as slicing ends: [its PRD's slices](#a-prds-slices), as at entry. `review-loop` dispatches the pair, held in PRD scope while a slice of the PRD has not pushed: [its slices](#a-prds-slices) instead |
-| `LOOP_CONVERGED <pr-url> <sha>` | The [checks](#checks) at `<sha>` decide |
-| `LOOP_CAPPED <pr-url> <sha>` | `HANDBACK capped <pr-url>`; a re-run after `capped` starts a fresh pair |
-| `CI_BLOCKER <pr-url>` | `HANDBACK blocked <pr-url>` |
+| `LOOP_CONVERGED <pr-url> <sha>` | The [checks](#checks) at `<sha>` decide. For a PRD driven in slice scope, [its slices](#slice-scope) decide |
+| `LOOP_CAPPED <pr-url> <sha>` | `HANDBACK capped <pr-url>`; a re-run after `capped` starts a fresh pair. For a PRD driven in slice scope, `SETTLE <pr-url> <sha> capped` |
+| `CI_BLOCKER <pr-url> <sha>` | `HANDBACK blocked <pr-url>`. For a PRD driven in slice scope, `SETTLE <pr-url> <sha> blocked`, at the head the worker reports; with no `<sha>` (an older worker), `HANDBACK blocked <pr-url>` |
 | `ROUTE_HEAVY: <reason>` | `DISPATCH plan <N>` after the [re-route](#re-route) confirmation; an unresolved HITL slice, or a HITL status that cannot be read or validated, gives `HANDBACK blocked` |
-| `BLOCKED: blocked by #<n>` | In PRD scope, #n's entry action when #n is a slice of the same PRD and can start; once #n has pushed, its shipper's review is held and the blocked slice retried ([A PRD's slices](#a-prds-slices)). Otherwise, and always in slice scope (#n is met only once closed as completed), `HANDBACK blocked`, naming #n and what must happen before the slice is retried |
+| `BLOCKED: blocked by #<n>` | In PRD scope, #n's entry action when #n is a slice of the same PRD and can start; once #n has pushed, its shipper's review is held and the blocked slice retried ([A PRD's slices](#a-prds-slices)). In slice scope, for a PRD the driver drives: [its slices](#slice-scope), where #n's own verdict says what waits. Otherwise (#n is met only once closed as completed), `HANDBACK blocked`, naming #n and what must happen before the slice is retried |
 | `BLOCKED: <reason>` | `HANDBACK blocked`, with the reason |
 | `PARKED: <decision>` | `HANDBACK parked`, with the decision |
+| `DONE: <reason>` | `HANDBACK done`, with the reason: the issue is closed with no PR ([Capstone](#capstone)) |
 | Anything else (`ABORT_NOT_SLICE`, a bare `READY`, no line) | `HANDBACK stopped`, quoting it |
 
 ## Checks
@@ -136,10 +365,12 @@ After `LOOP_CONVERGED <pr-url> <sha>`, by
 - Any check failed or cancelled: `HANDBACK blocked`, naming them.
 - Any check pending: `WAIT checks <pr-url>`.
 - A required check not successful (skipped, neutral): `HANDBACK blocked`.
-- `final-only`: the envelope must also carry `apply-loop`'s `final_checks`
-  line for `<sha>`, `ci-green` or `ci-no-checks`; any other, or none, gives
-  `HANDBACK blocked`, quoting it. Re-entry has no envelope, so the reason
-  says a re-run gives the same hand-back until a new head lands.
+- `final-only`: `apply-loop`'s `final_checks` outcome for `<sha>` must be
+  `ci-green` or `ci-no-checks`: its line in the envelope, else the
+  verification kept for that head ([Settled](#settled)). Any other gives
+  `HANDBACK blocked`, quoting it. With neither, `VERIFY <pr-url> <sha>`: the
+  driver regenerates it, so a green PR is never left blocked for want of
+  evidence.
 - Otherwise, the [merge check](#merge-check) decides. With no checks at
   all, its `HANDBACK merge` says `no checks reported at <sha>`.
 
@@ -184,9 +415,9 @@ bash ../../scripts/run-record.sh checkpoint_applied "$C"
 
 ## Friction report
 
-Only the `HANDBACK merge` and `HANDBACK capped` summaries end with this
-report; after any other hand-back the entries wait in the log, under the
-trace.
+Only the `HANDBACK merge`, `HANDBACK capped` and `HANDBACK done` summaries
+end with this report; after any other hand-back the entries wait in the
+log, under the trace.
 
 ```bash
 if E=$(bash ../../scripts/log-issue.sh --trace "$RUN"); then OK=true; else OK=false; fi

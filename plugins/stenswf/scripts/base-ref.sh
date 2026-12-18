@@ -2,12 +2,21 @@
 # Pinned reads. Source it, or run `base-ref.sh <function> <args>`.
 # Contract: plugins/stenswf/references/coordination.md#base-ref.
 #
-#   integration_base  print the SHA of origin/<default-branch> (prd_base_sha, triage's base)
+#   default_branch    print the default branch's name: origin/HEAD's, else GitHub's
+#   fetch_default     fetch origin's current default branch and print its
+#                     name: origin's HEAD as origin says it now, so a
+#                     renamed default is followed and origin/HEAD updated;
+#                     fails when the fetch fails
+#   integration_base [--fetch]
+#                     print the SHA of origin/<default-branch> (prd_base_sha,
+#                     triage's base, the capstone review's head); --fetch
+#                     fetches it first (fetch_default)
 #   base_ref [<run> [<ref>]]
 #                     print the read SHA: <ref>'s, else the run's recorded one,
 #                     else STENSWF_BASE_REF's, else stenswf.baseRef's, else
-#                     origin/<default-branch>'s; recorded in the run, so an
-#                     explicit <ref> re-pins it; exit 1 naming a missing ref
+#                     origin/<default-branch>'s, fetched first; recorded in
+#                     the run, so an explicit <ref> re-pins it; exit 1 naming
+#                     a missing ref or a failed fetch
 #   prd_read_ref <slice>
 #                     print origin/<branch> of the open PR of the slice's PRD
 #                     (prScope=prd), fetched; nothing without one
@@ -21,12 +30,27 @@ _br_sha() {
     echo "base_ref: ref '$1' does not exist" >&2; return 1; }
 }
 
-integration_base() {
+default_branch() {
   local d
   d=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null) || d=""
   d=${d#origin/}
   [ -n "$d" ] || d=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name 2>/dev/null) || d=""
   [ -n "$d" ] || { echo "base_ref: cannot resolve the default branch" >&2; return 1; }
+  printf '%s\n' "$d"
+}
+
+fetch_default() {
+  local d
+  d=$(git ls-remote --symref origin HEAD 2>/dev/null | sed -n 's|^ref: refs/heads/\([^[:space:]]*\)[[:space:]]*HEAD$|\1|p')
+  [ -n "$d" ] || d=$(default_branch) || return 1
+  git fetch -q origin "$d" 2>/dev/null || { echo "base_ref: cannot fetch origin/$d" >&2; return 1; }
+  git remote set-head origin "$d" >/dev/null 2>&1 || :
+  printf '%s\n' "$d"
+}
+
+integration_base() {
+  local d
+  if [ "${1:-}" = --fetch ]; then d=$(fetch_default); else d=$(default_branch); fi || return 1
   _br_sha "origin/$d"
 }
 
@@ -35,7 +59,7 @@ base_ref() {
   [ -n "$ref" ] || [ -z "$run" ] || sha=$(bash "$BR_HOME/run-record.sh" run_read_sha "$run") || return 1
   [ -z "$sha" ] || { printf '%s\n' "$sha"; return; }
   [ -n "$ref" ] || ref=$(bash "$BR_HOME/config.sh" baseRef) || return 1
-  if [ -n "$ref" ]; then sha=$(_br_sha "$ref"); else sha=$(integration_base); fi || return 1
+  if [ -n "$ref" ]; then sha=$(_br_sha "$ref"); else sha=$(integration_base --fetch); fi || return 1
   [ -z "$run" ] || bash "$BR_HOME/run-record.sh" run_read_sha "$run" "$sha" || return 1
   printf '%s\n' "$sha"
 }
@@ -69,7 +93,7 @@ base_tree() {
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    base_ref|base_tree|integration_base|prd_read_ref) "$@" ;;
-    *) echo "usage: base-ref.sh base_ref|base_tree <sha>|integration_base|prd_read_ref <slice>" >&2; exit 2 ;;
+    base_ref|base_tree|default_branch|fetch_default|integration_base|prd_read_ref) "$@" ;;
+    *) echo "usage: base-ref.sh base_ref|base_tree <sha>|default_branch|fetch_default|integration_base [--fetch]|prd_read_ref <slice>" >&2; exit 2 ;;
   esac
 fi

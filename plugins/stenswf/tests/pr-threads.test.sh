@@ -716,6 +716,16 @@ sync_to_pr_head 77 >/dev/null 2>&1 \
   || ok "sync_to_pr_head refuses to reconcile a diverged branch"
 assert_eq "and leaves the tree exactly where it was" "$(git rev-parse HEAD)" "sha-pushed-by-a-human"
 rm -f "$WORK/diverged"
+
+# It fast-forwards whatever is checked out, so it first checks the checkout
+# is on the PR's head branch (#126 review, finding 1): another branch would
+# be moved onto the PR's head.
+printf 'impl/99-other\n' > "$BRANCH"; printf 'sha-newer-push\n' > "$HEADOID"
+OUT=$(sync_to_pr_head 77 2>&1); RC=$?
+assert_eq "sync_to_pr_head on another branch than the PR's: refused" "$RC" "1"
+assert_match "naming both" "$OUT" "BLOCKED: on branch impl/99-other but PR #77 targets feature-branch"
+assert_eq "and moves nothing" "$(git rev-parse HEAD)" "sha-pushed-by-a-human"
+printf 'feature-branch\n' > "$BRANCH"
 printf '5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n' > "$LOCALSHA"; printf '5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n' > "$HEADOID"
 
 # --- resolve_pr: explicit arg vs current-branch default -------------------

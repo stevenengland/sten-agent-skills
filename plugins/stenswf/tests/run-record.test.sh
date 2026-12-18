@@ -458,6 +458,22 @@ assert_eq "run_dispatch records the dispatch directory" "$(rr run_dispatch "$RUN
 rr run_dispatch "$RUN" -
 assert_eq "run_dispatch - clears it" "$(rr run_dispatch "$RUN")" ""
 
+# A driver's settled verdicts (#126): one record per PR, kept for the
+# invocation, cleared by the next one.
+P=https://github.com/o/r/pull/9; S1=5aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; S2=5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+assert_eq "run_settled: none recorded" "$(rr run_settled "$RUN")" ""
+rr run_settled "$RUN" "$P" "$S1" capped
+rr run_settled "$RUN" https://github.com/o/r/pull/10 "$S2" blocked — "CI_BLOCKER: the CI budget is spent"
+assert_eq "run_settled records each PR's verdict at its head, reason and all" "$(rr run_settled "$RUN")" \
+  "$P $S1 capped"$'\n'"https://github.com/o/r/pull/10 $S2 blocked — CI_BLOCKER: the CI budget is spent"
+rr run_settled "$RUN" "$P" "$S2" green
+assert_eq "a new record for a PR replaces its old one" "$(rr run_settled "$RUN" | grep -c "^$P ")" "1"
+assert_eq "and holds the new head" "$(rr run_settled "$RUN" | grep "^$P ")" "$P $S2 green"
+assert_eq "run_settled needs a PR, a head and a kind" "$(rr run_settled "$RUN" "$P" "$S1" 2>/dev/null; echo "rc=$?")" "rc=2"
+rr run_settled "$RUN" -
+assert_eq "run_settled - clears them all" "$(rr run_settled "$RUN")" ""
+assert_eq "the rest of the record stays" "$(rr run_phase "$RUN")" "$(sed -n 's/^phase: //p' "$WORK/repo/.stenswf/_runs/$RUN/state.md")"
+
 # A run directory that cannot be created fails instead of retrying for ever.
 timeout 5 bash -c "cd '$WORK/repo' && bash '$SCRIPT' run_start a/b" 2>/dev/null; RC=$?
 assert_eq "run_start fails when it cannot create the run" "$RC" "1"
@@ -507,9 +523,49 @@ assert_eq "run_applied: each applied checkpoint, its question's first line and i
 assert_eq "run_applied: another skill's runs have none" "$(fr run_applied plan)" ""
 fr run_phase "$RA" done >/dev/null
 assert_eq "run_applied: a closed run is not read" "$(fr run_applied coordinate)" ""
+assert_eq "run_applied --all: a closed run is read too" "$(fr run_applied coordinate --all | cut -f1 | paste -sd' ' -)" "$C1 $C2"
 mkdir -p "$F/.stenswf/_runs/coordinate-20991231T000000Z"
 assert_eq "run_applied: a record that cannot be read fails" "$(fr run_applied coordinate 2>/dev/null; echo "rc=$?")" "rc=1"
+assert_eq "run_applied --all: the same" "$(fr run_applied coordinate --all 2>/dev/null; echo "rc=$?")" "rc=1"
 rmdir "$F/.stenswf/_runs/coordinate-20991231T000000Z"
+
+# run_goal: what a driver run drives (#126 review, finding 4): a parent (its
+# PRD or bug brief, and the request it came from) or one slice. run_find_goal
+# finds the open run with the same goal, never one that only names the issue.
+G="$WORK/goal"; git init -q "$G"
+gr() { ( cd "$G" && bash "$SCRIPT" "$@" ); }
+GP=$(gr run_start coordinate)
+assert_eq "run_goal: none recorded yet" "$(gr run_goal "$GP")" ""
+gr run_goal "$GP" parent 40
+gr run_goal "$GP" parent 40 41
+assert_eq "run_goal records the kind and each issue, once" "$(gr run_goal "$GP")" "parent 40 41"
+assert_eq "run_goal refuses another kind" "$(gr run_goal "$GP" slice 42 2>&1; echo "rc=$?")" \
+  "run-record: $GP drives a parent goal, not a slice goal"$'\n'"rc=1"
+assert_eq "run_goal needs a kind it knows" "$(gr run_goal "$GP" epic 42 2>/dev/null; echo "rc=$?")" "rc=2"
+gr run_issues "$GP" 40 42
+sleep 1; GS=$(gr run_start coordinate); gr run_goal "$GS" slice 42
+assert_eq "run_find_goal: the parent goal's run, by any of its issues" "$(gr run_find_goal coordinate parent 41)" "$GP"
+assert_eq "run_find_goal: a slice goal finds the slice run, not the parent run that names it" \
+  "$(gr run_find_goal coordinate slice 42)" "$GS"
+assert_eq "run_find_goal: a parent goal never finds a slice run" "$(gr run_find_goal coordinate parent 42)" ""
+gr run_phase "$GS" done >/dev/null
+assert_eq "run_find_goal: a closed run is never found" "$(gr run_find_goal coordinate slice 42)" ""
+mkdir -p "$G/.stenswf/_runs/coordinate-20991231T000000Z"
+assert_eq "run_find_goal: a record that cannot be read fails" "$(gr run_find_goal coordinate parent 40 2>/dev/null; echo "rc=$?")" "rc=1"
+rmdir "$G/.stenswf/_runs/coordinate-20991231T000000Z"
+# A run an older driver left open has no goal: it drove its PRD, whatever
+# issue it was started on. A parent goal adopts it by its issues, so an
+# upgrade keeps the run and its history; a slice goal never does.
+mkdir -p "$G/.stenswf/_runs/coordinate-20261101T000000Z"
+printf '# Run x\n\nphase: intake\nissues: 52 50\n' > "$G/.stenswf/_runs/coordinate-20261101T000000Z/state.md"
+assert_eq "run_find_goal: a parent goal finds a goal-less run of an older driver by its issues" \
+  "$(gr run_find_goal coordinate parent 50)" "coordinate-20261101T000000Z"
+assert_eq "run_find_goal: a slice goal never finds one" "$(gr run_find_goal coordinate slice 52)" ""
+gr run_goal coordinate-20261101T000000Z parent 50
+assert_eq "the driver then records its goal" "$(gr run_goal coordinate-20261101T000000Z)" "parent 50"
+assert_eq "and it is found as any parent run" "$(gr run_find_goal coordinate parent 50)" "coordinate-20261101T000000Z"
+assert_eq "no longer by an issue outside its goal" "$(gr run_find_goal coordinate parent 52)" ""
+gr run_phase coordinate-20261101T000000Z done >/dev/null
 
 # checkpoint_status: a checkpoint's state, so the route never reads a record.
 RS=$(fr run_start plan); S1=$(fr checkpoint_open "$RS" "first"); S2=$(fr checkpoint_open "$RS" "second")

@@ -60,8 +60,8 @@ Contains three coordinated workflows plus always-on craft skills.
 | Slice corrective loop | `/stenswf:review N` | — | `/stenswf:apply N` | per-slice suggestions on staged diff |
 | PRD capstone | `/stenswf:review P` (PRD) | — | `/stenswf:apply P` (PRD) | post-delivery cleanup PR |
 | Coordinated run | `/stenswf:coordinate` | another session dispatches the skills above by SKILL.md path | — | a coordinator drives the workers |
-| Driven issue | `/stenswf:coordinate N` | triage, slicing and each slice's planner, routed | each slice's shipper into one PR per PRD, then the review loops | any issue on the route, attended; a re-run resumes |
-| Unattended slice | `/stenswf:coordinate <slice>`, started with `STENSWF_UNATTENDED=1` and `STENSWF_PR_SCOPE=slice` ([why](#coordinated-runs)) | the slice's planner, routed | its shipper, then the review loops | walk away; the owner's questions are parked on the issue |
+| Driven issue | `/stenswf:coordinate N` | triage, slicing and each slice's planner, routed | each slice's shipper on its own PR, each PR through the review loops (one PR per PRD with `prScope=prd`); then the PRD capstone | any issue on the route, attended; merge what it hands back, then re-run |
+| Unattended slice | `/stenswf:coordinate <slice>`, started with `STENSWF_UNATTENDED=1` (slice scope, the default; add `STENSWF_PR_SCOPE=slice` if git config sets `prd`) ([why](#coordinated-runs)) | the slice's planner, routed | its shipper, then the review loops | walk away; the owner's questions are parked on the issue |
 
 ---
 
@@ -735,20 +735,41 @@ demand; tiers:
 [decision-escalation](references/decision-escalation.md#checkpoint-tiers-coordinated-runs);
 rationale: [decision record](../../docs/stenswf/decisions/2026-12-13-coordinated-runs.md).
 
-With an issue argument, `/stenswf:coordinate N` drives N, attended, to a
-reviewed PR that is conflict-free at the reviewed SHA. It never merges.
+With an issue argument, `/stenswf:coordinate N` drives N, attended, to
+reviewed PRs that are conflict-free at the reviewed SHA. It never merges.
 Branch protection (required reviews, an up-to-date rule) is still the
 owner's to check, and a PR GitHub reports as conflicting comes back blocked. N may be a raw request, a PRD, a bug brief
-or a slice at any step: a PRD's slices ship into one PR. After an
-interruption, the same command on any issue of the run resumes it. Started
-with `STENSWF_UNATTENDED`, it parks the owner's questions on their issues
-and goes on ([unattended](references/coordination-route.md#unattended)). For
-one slice, start `/stenswf:coordinate <slice>` with `STENSWF_UNATTENDED=1`
-and `STENSWF_PR_SCOPE=slice`. Otherwise the driver defaults to PRD scope
-([Brief](skills/coordinate/SKILL.md#brief)) and can ship sibling slices
-before review. Rules:
+or a slice at any step. The driver reads `prScope` like every other skill
+(env, git config, then the default) and names it in every brief
+([Brief](skills/coordinate/SKILL.md#brief)).
+
+In slice scope, the default, each slice of a PRD ships on its own PR, and
+each PR goes through the review loops, the checks and the merge check. One
+run ships every slice that can start, then hands back once for the PRD,
+listing each PR's verdict and what waits; a slice whose blocker is not
+merged waits. Merge what is ready and re-run the same command: the next run
+goes on from there. Once every slice is closed, it routes the PRD's
+capstone `review` and `apply`, against the merged code, or closes a bug
+brief once each slice's PR has merged. Before each writer it checks out the
+branch that writer starts on, and each new planner reads freshly fetched
+code. Started on one slice, it drives that slice alone, never its sibling
+slices, in a run of its own. With `prScope=prd`
+(`STENSWF_PR_SCOPE=prd` or `git config stenswf.prScope prd`), the manual
+override, a PRD's slices ship into one PR instead.
+
+After an interruption, the same command resumes it: on the issue you
+started it on, or on another that leads to the same goal (the request, or
+the PRD or bug brief it became). Started on a slice in slice scope, a run
+drives that slice alone, so re-entering on a slice never resumes its
+PRD's run.
+Started with `STENSWF_UNATTENDED`, it parks the owner's questions on their
+issues and goes on ([unattended](references/coordination-route.md#unattended)).
+For one slice unattended, start `/stenswf:coordinate <slice>` with
+`STENSWF_UNATTENDED=1`, and `STENSWF_PR_SCOPE=slice` if your git config sets
+`prd`. Rules:
 [references/coordination-route.md](references/coordination-route.md);
-rationale: [decision record](../../docs/stenswf/decisions/2026-12-16-coordinate-driver.md).
+rationale: [decision record](../../docs/stenswf/decisions/2026-12-16-coordinate-driver.md),
+[one PR per slice](../../docs/stenswf/decisions/2026-12-17-slice-scope-driver.md).
 
 ## Policy configuration
 
@@ -770,8 +791,8 @@ Read them with `stenswf_config <key>` from [scripts/config.sh](scripts/config.sh
 | `tiers` | `role=class/effort` entries ([Overrides](references/subagent-tiers.md#overrides)) | unset (starting points) | `STENSWF_TIERS` |
 | `batchSize` | a positive whole number: the most tasks one coordinated `ship` worker works ([batches](skills/ship/dispatch.md#batches)) | `10` | `STENSWF_BATCH_SIZE` |
 
-The table describes the repo settings. The driver sets its own PR scope
-unless `STENSWF_PR_SCOPE` is set ([Brief](skills/coordinate/SKILL.md#brief)).
+The driver reads `prScope` the same way, once per run, and names it in
+every worker's brief ([Brief](skills/coordinate/SKILL.md#brief)).
 The publishing and `idLabels` keys apply in
 [scripts/publish-decisions.sh](scripts/publish-decisions.sh).
 `ciMode=final-only` leaves CI to `apply-loop`'s final watch of the converged

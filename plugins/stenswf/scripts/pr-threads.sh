@@ -962,9 +962,13 @@ assert_pr_synced() {
 # push, still there after an interruption or a failed push. This relies on
 # the applier being the sole git writer: a human's local commit in the same
 # checkout would be pushed too.
+#
+# Only on the PR's head branch (assert_pr_branch): it fast-forwards whatever
+# is checked out, so on another branch it would move that branch instead.
 #   sync_to_pr_head <pr>
 sync_to_pr_head() {
   local pr="$1" remote local_sha
+  assert_pr_branch "$pr" || return 1
   remote=$(fetch_pr_head "$pr") || return 1
   local_sha=$(git rev-parse HEAD)
   [ "$remote" = "$local_sha" ] && return 0
@@ -1121,6 +1125,47 @@ final_checks() {
     5)   printf 'ci-no-checks %s\n' "$sha"; return 5 ;;
     *)   printf 'ci-unconfirmed %s %s\n' "$sha" "${out#4 }"; return 4 ;;
   esac
+}
+
+# final_checks, its outcome kept as the PR's verification evidence: one line,
+# `<pr-number> <sha> <ciMode> <outcome line>`, in .stenswf/_checks/<pr-number>,
+# outside any run. One that passed holds until the PR's head or ciMode
+# changes (final_checks_evidence); one that did not, for the driver's
+# invocation (final_checks_drop_failed). A discarded result (the head moved)
+# is not kept.
+# Prints and returns what final_checks does.
+#   final_checks_save <pr> <sha> [<deferred-check>...]
+final_checks_save() {
+  local pr=${1##*/} line rc dir mode
+  line=$(final_checks "$@"); rc=$?
+  printf '%s\n' "$line"
+  [ "$rc" -ne 2 ] || return 2
+  mode=$(stenswf_config ciMode) && dir=$(bash "$(dirname -- "${BASH_SOURCE[0]}")/ensure-stenswf-dir.sh" _checks) \
+    && printf '%s %s %s %s\n' "$pr" "$2" "$mode" "$line" > "$dir/$pr" || return 1
+  return "$rc"
+}
+
+# Drop each kept verification that did not pass (anything but ci-green or
+# ci-no-checks): the driver's step 1 runs it, so a failed final-only
+# verification decides for one invocation and is retried on the next, when a
+# deferred check may have succeeded on the same head. One that passed stays.
+#   final_checks_drop_failed
+final_checks_drop_failed() {
+  local f
+  for f in "$STENSWF_TOP"/.stenswf/_checks/*; do
+    [ -f "$f" ] || continue
+    awk '$4 == "ci-green" || $4 == "ci-no-checks" { ok = 1 } END { exit !ok }' "$f" || rm -f "$f"
+  done
+}
+
+# The outcome final_checks_save kept for <pr> at <sha> under the current
+# ciMode, or nothing: evidence for another head or mode does not count.
+#   final_checks_evidence <pr> <sha>
+final_checks_evidence() {
+  local f="$STENSWF_TOP/.stenswf/_checks/${1##*/}" mode
+  [ -f "$f" ] || return 0
+  mode=$(stenswf_config ciMode) || return 1
+  awk -v s="$2" -v m="$mode" '$2 == s && $3 == m { sub(/^[^ ]+ [^ ]+ [^ ]+ /, ""); print }' "$f"
 }
 
 # Where a PR's first review pass starts: the merge-base of its base and head

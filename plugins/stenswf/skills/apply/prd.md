@@ -29,17 +29,19 @@ on an old PRD whose children have since drifted back to open
 (reverted, reopened, or new follow-up slices linked to the same PRD):
 
 ```bash
-OPEN=$(gh issue list --state open \
-  --search "in:body \"Parent PRD\" \"#$ARGUMENTS\"" \
-  --json number,title)
-
-if [ "$(printf '%s' "$OPEN" | jq 'length')" -gt 0 ]; then
-  echo "PRD-apply blocked: slices still open:" >&2
-  printf '%s' "$OPEN" | jq -r '.[] | "  #\(.number) \(.title)"' >&2
+OPEN=$(bash ../../scripts/delivery.sh delivery_members "$ARGUMENTS" open) || exit 1
+if [ -n "$OPEN" ]; then
+  echo "PRD-apply blocked: slices still open: $(printf '#%s ' $OPEN)" >&2
   echo "Ship them first or close abandoned ones with: gh issue close <N> --reason \"not planned\"" >&2
   exit 1
 fi
 ```
+
+Its slices are its sub-issues and the slices its manifest lists, as the
+driver counts them ([delivery](../../references/coordination-route.md#delivery)).
+
+[Coordinated](../../references/coordination.md), end
+`BLOCKED: PRD-apply blocked: slices still open (#A, #B, …)` instead.
 
 ## Short-circuit: zero findings
 
@@ -49,7 +51,19 @@ Parse `<counts>` from the XML:
 awk '/<counts>/,/<\/counts>/' .stenswf/$ARGUMENTS/review/prd-review.xml
 ```
 
-If all zero, finalize without a branch or PR:
+If all zero, finalize without a branch or PR. First check the review still
+covers what was delivered: for this PRD, from its `prd_base_sha`, reviewed
+at a commit holding every merged slice PR. A slice that merged after it
+makes it stale; then stop and close nothing:
+
+```bash
+bash ../../scripts/delivery.sh capstone_fresh "$ARGUMENTS" .stenswf/$ARGUMENTS/review/prd-review.xml \
+  || { echo "capstone review is stale; re-run /stenswf:review $ARGUMENTS" >&2; exit 1; }
+```
+
+[Coordinated](../../references/coordination.md), a stale review ends
+`BLOCKED: capstone review is stale; re-run /stenswf:review <PRD>`: the
+driver reviews again on its next route.
 
 1. Post `No cleanup needed — capstone review returned zero findings.` and
    close the PRD issue, both [effects](../../references/coordination.md#intake):
@@ -65,7 +79,8 @@ If all zero, finalize without a branch or PR:
    mkdir -p .stenswf/.archive
    mv ".stenswf/$ARGUMENTS" ".stenswf/.archive/$ARGUMENTS-$DATE"
    ```
-3. Tell the user no cleanup PR was opened.
+3. Tell the user no cleanup PR was opened; coordinated, see the
+   [coordinated end](#coordinated-end).
 
 ## Phase 1 — Extract and group findings
 
@@ -272,3 +287,16 @@ Re-running `apply` after a partial cleanup:
 - `apply-state.json` already records `applied` / `skipped` — skip those.
 - Branch may exist; rebase on current default and add commits for new
   findings. Do not amend prior cleanup commits.
+
+## Coordinated end
+
+[Coordinated](../../references/coordination.md), `apply` never waits for the
+merge ([merge wait](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only)):
+the driver hands the cleanup PR back. After `run_close "$RUN"` it ends:
+
+- the cleanup PR open: `PR_OPENED <pr-url>`, then
+  `NEXT_STEP: /stenswf:review-loop <pr-url>`;
+- zero findings, the PRD closed with no PR:
+  `DONE: #$ARGUMENTS closed — the capstone review found nothing`;
+- the CI budget spent: `CI_BLOCKER <pr-url> <sha>`, per the
+  [envelope](../../references/pr-ci-merge.md#envelope-when-dispatched-as-a-subagent).

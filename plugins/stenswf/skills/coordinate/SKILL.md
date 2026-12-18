@@ -27,7 +27,8 @@ Scripts: <PLUGIN>/scripts
 READ AND FOLLOW: <PLUGIN>/skills/<skill>/SKILL.md with $ARGUMENTS=<args>
 SKILLS TO LOAD: <PLUGIN>/skills/tdd/SKILL.md, <PLUGIN>/skills/brevity/SKILL.md
 Model policy: <owner entries>
-Environment: STENSWF_PR_SCOPE=prd (export it in every shell you run)
+Environment: STENSWF_PR_SCOPE=<scope> (export it in every shell you run)
+Branch: <branch>
 Trace: <run-id>
 ```
 
@@ -39,13 +40,19 @@ your own. Dispatch each worker at its role's resolved tier and announce it.
 <issue>`) adds it, to every `plan`, `plan-light` and `prd-to-issues` brief;
 the planner then requests a [plan review](../../references/plan-review.md).
 
-`Environment:` is the driver's only ([Driver](#driver)): one PR per PRD. It
-names `STENSWF_PR_SCOPE=prd` unless the owner's environment already sets
-`STENSWF_PR_SCOPE`; this prints the line, or nothing:
+`Environment:` is the driver's only ([Driver](#driver)): the PR scope it
+resolved at step 1 with `stenswf_config prScope`, by the plugin's one
+precedence rule (env, the clone's git config, the global one, then `slice`).
+Every brief carries it, so every worker ships in the driver's scope. This
+prints the line from the scope the driver resolved:
 
 ```bash
-[ -n "${STENSWF_PR_SCOPE:-}" ] || echo "Environment: STENSWF_PR_SCOPE=prd (export it in every shell you run)"
+S=$(bash ../../scripts/config.sh prScope) && echo "Environment: STENSWF_PR_SCOPE=$S (export it in every shell you run)"
 ```
+
+`Branch:` is the driver's only, for a git writer: the branch its `DISPATCH`
+step names, which the driver checked out before it dispatched the writer.
+The worker checks it at [intake](../../references/coordination.md#intake).
 
 `Trace:` is the driver's only too: its run ID. Every worker exports it as
 `STENSWF_TRACE` in every shell that logs
@@ -88,9 +95,10 @@ worker's brief adds `Run ID: <run>`.
 - **`SUBAGENT_REQUEST`** — run every item at its `tier:` on an agent that can
   write its output ([agent type](../../references/coordination.md#subagent_request)),
   then answer; write `<name>.failed` for one that errors or returns nothing.
-- **`NEXT_STEP`** — dispatch that skill next, or stop. Several slices
-  shipping into one PRD PR follow
-  [A PRD's slices](../../references/coordination-route.md#a-prds-slices).
+- **`NEXT_STEP`** — dispatch that skill next, or stop. A PRD's slices follow
+  [A PRD's slices](../../references/coordination-route.md#a-prds-slices):
+  one PR per slice in slice scope, the default; one PR per PRD with
+  `prScope=prd`.
 - **Overdue or dead worker** —
   [overdue and dead workers](../../references/coordination-monitor.md#overdue-and-dead-workers).
 
@@ -113,30 +121,55 @@ Log your own friction per
 With an issue argument, `$ARGUMENTS` names the issue you drive to a merge
 hand-back: a request, a PRD, a bug brief, a slice, or an issue whose PRD's PR
 is open. Without one, skip this section. You stay the coordinator
-above. The actions and what each terminal line routes to:
+above. In slice scope, the default, a PRD takes several invocations: each
+ships what can start and hands back; the owner merges and re-runs you. The actions and what each terminal line routes to:
 [coordination-route.md](../../references/coordination-route.md).
 
-1. Find your run, or start one, record the route's issues and route it
+1. Find your run by its goal, or start one and record its goal
+   ([run goal](../../references/coordination-route.md#run-goal)), record the
+   route's issues and route it
    ([re-entry](../../references/coordination-recovery.md#re-entry)):
 
    ```bash
    source ../../scripts/route.sh
-   RUN=$(route_run <issue>) || exit 1
+   SCOPE=$(bash ../../scripts/config.sh prScope) || exit 1   # an invalid value stops here, naming it
+   export STENSWF_PR_SCOPE=$SCOPE
+   bash ../../scripts/writer-checkout.sh writer_fetch || exit 1   # GitHub's view and origin/<default> agree
+   GOAL=$(route_goal <issue>) && RUN=$(route_run <issue>) || exit 1
    [ -n "$RUN" ] || RUN=$(bash ../../scripts/run-record.sh run_start coordinate)
+   bash ../../scripts/run-record.sh run_goal "$RUN" $GOAL || exit 1
+   bash ../../scripts/run-record.sh run_settled "$RUN" -   # settled verdicts hold for one invocation
+   final_checks_drop_failed   # a final-only verification that did not pass is retried
+   export STENSWF_ROUTE_ENTRY=<issue> STENSWF_ROUTE_REPORT=.stenswf/_runs/$RUN/report.txt
    bash ../../scripts/run-record.sh run_issues "$RUN" $(route_issues <issue>)
    route_next <issue>
    ```
 
+   Every later shell that routes sources `route.sh` and sets `RUN`,
+   `STENSWF_PR_SCOPE`, `STENSWF_ROUTE_ENTRY` and `STENSWF_ROUTE_REPORT` to
+   the same values again.
+
 2. Act on the line it prints, then route again with
    `route_next <the worker's issue> .stenswf/_runs/$RUN/envelope.txt`:
    - `DISPATCH <skill> <args>` — brief a worker per [Brief](#brief), with
-     `Trace: $RUN`, its `Environment:` line when one prints, for `plan`,
+     `Trace: $RUN`, its `Environment:` line, for `plan`,
      `plan-light` and `prd-to-issues` with [`Plan review: required`](#brief),
      and answer its envelopes per [Envelopes](#envelopes). First record its route's issues with
      `run_issues "$RUN" $(route_issues <issue>)`, and resume its worker's
      open run ([re-entry](../../references/coordination-recovery.md#re-entry)).
      Write its final output to the envelope file. Record a `DISPATCH plan`
      after `ROUTE_HEAVY` first ([re-route](../../references/coordination-route.md#re-route)).
+
+     A git writer's step (`ship`, `ship-light`, `apply`, the loop pair) ends
+     ` @<branch>`: the branch it starts on, not one of its args. Once the
+     previous writer has ended, check that branch out
+     ([branch transitions](../../references/coordination-route.md#branch-transitions)),
+     then brief the writer with `Branch: <branch>`. A refusal is the
+     hand-back: `HANDBACK blocked <issue-url>` with its `BLOCKED:` reason.
+
+     ```bash
+     bash ../../scripts/writer-checkout.sh writer_checkout <branch>
+     ```
    - `DISPATCH <skill> <args> & <skill> <args>` — steps that can start
      together: dispatch each, and route each envelope as it comes back.
 
@@ -144,13 +177,40 @@ above. The actions and what each terminal line routes to:
      running; its envelope comes back to you. A shipper (`ship`, `ship-light`)
      that [Single git writer](#single-git-writer) does not let start yet is
      dropped: the route gives it again once the running writer ends.
-   - `DISPATCH review-loop+apply-loop <pr-url>` — dispatch both loops; write
-     `apply-loop`'s final output, then `review-loop`'s, to the envelope file.
+   - `DISPATCH review-loop+apply-loop <pr-url> @<branch>` — check out the
+     PR's branch as above, then dispatch both loops; write `apply-loop`'s
+     final output, then `review-loop`'s, to the envelope file.
    - `WAIT checks <pr-url>` — run `gh pr checks <pr-url> --watch`, then route
      the same envelope again.
-   - `HANDBACK <kind> <url>` — stop routing and hand back. For `merge`, run
-     `bash ../../scripts/run-record.sh run_close "$RUN"` first; any other
-     kind leaves the run open, so the re-run after the owner acts reuses it.
+   - `VERIFY <pr-url> <sha>` — no `final-only` verification is kept for that
+     head: run it, with each deferred CI-only check named on a `tests:` line
+     of the PR's slices, as `apply-loop` does; it waits for the checks, keeps
+     its outcome and writes no git state
+     ([settled](../../references/coordination-route.md#settled)). Then
+     `route_next <issue>` again, with no envelope:
+
+     ```bash
+     source ../../scripts/pr-threads.sh && final_checks_save <pr-url> <sha> [<deferred-check>...]
+     ```
+   - `SETTLE <pr-url> <sha> <kind>[ — <reason>]` — record it with
+     `bash ../../scripts/run-record.sh run_settled "$RUN" <pr-url> <sha> <kind> [— <reason>]`,
+     then `route_next <issue>` again, with no envelope
+     ([settled](../../references/coordination-route.md#settled)).
+   - `CLOSE <N> — <reason>` — every slice of bug brief N has merged: the
+     driver posts the comment and closes the issue as run effects:
+
+     ```bash
+     EFFECT="bash ../../scripts/run-record.sh run_effect $RUN"
+     $EFFECT issue_comment "close-<N>" <N> <comment-file> >/dev/null \
+       && $EFFECT issue_close <N> completed >/dev/null
+     ```
+
+     The comment names each slice and the PR that merged it, as the reason
+     lists them. Then `route_next <issue>` again, with no envelope.
+   - `HANDBACK <kind> <url>` — stop routing and hand back (step 3). For
+     `merge` and `done` the run closes once the summary is written; any
+     other kind leaves the run open, so the re-run after the owner acts
+     reuses it. After a close, the next invocation starts a new run.
 
    Before each wait on a worker or on checks, beat as `driver`, naming what
    you wait on (the worker's skill, or `checks`):
@@ -160,10 +220,11 @@ above. The actions and what each terminal line routes to:
    ```
 
 3. Hand back. The first line is
-   `HANDBACK <merge|parked|blocked|capped|stopped> <issue-or-pr-url>`: the
+   `HANDBACK <merge|parked|blocked|capped|stopped|done> <issue-or-pr-url>`: the
    `HANDBACK` line without its reason. The routed issues are those
    `bash ../../scripts/run-record.sh run_issues "$RUN"` prints: each issue the
-   run entered or dispatched, with its PRD. For `merge`, the summary gives:
+   run entered or dispatched, with its PRD. For `merge`, the summary gives,
+   per PR (for a PRD driven in slice scope, one block per slice PR):
    - the PR and head: its URL and the converged SHA;
    - the loop outcome: approved or converged, with each `Needs a human` claim
      and each thread left open, from `review-loop`'s final output;
@@ -171,12 +232,34 @@ above. The actions and what each terminal line routes to:
    - mergeability: conflict-free at the reviewed SHA, and no more. Branch
      protection (required reviews, an up-to-date rule) is the owner's to
      check;
+   - its verdict, for a slice PR: ready, blocked or capped, with the reason;
+
+   then, once for the run:
+   - what waits: each slice not started and what it waits for;
    - parked items: each pending `parked` anchor in the routed issues'
      `decisions.md`, or none;
    - the `Decided by coordinator` digest: the lines of that section in each
      routed issue's `decisions.md`;
    - the [friction report](../../references/coordination-route.md#friction-report).
 
+   For a PRD or bug brief driven in slice scope, take each slice PR's verdict
+   and what waits from `$STENSWF_ROUTE_REPORT`, which the route wrote with
+   its hand-back, from the same observation
+   ([hand-back](../../references/coordination-route.md#hand-back)), with the
+   same blocks for `blocked` and `capped`.
+
+   For `done` (the issue is closed: a clean capstone, a merged cleanup PR,
+   or a bug brief whose slices have all merged), the summary gives the
+   reason and ends with the friction report.
+
    For any other kind, the summary gives the reason and what waits, and where;
    for `capped` it also ends with the friction report.
+
+   For `merge` and `done`, close the run only after the summary is written,
+   so nothing it reads from the run or the report is gone first:
+
+   ```bash
+   bash ../../scripts/run-record.sh run_close "$RUN"
+   ```
+
    You never merge: the merge is the owner's.

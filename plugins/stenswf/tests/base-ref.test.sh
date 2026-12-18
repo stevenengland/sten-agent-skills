@@ -83,6 +83,46 @@ assert_eq "and fetches it, so base_ref resolves it" "$(br base_ref "" origin/imp
 assert_eq "a PRD without an open PR names nothing" "$(prr '{"prd":60,"branch":"impl/60-x","pr":null,"closes":[61]}' 61)" ""
 assert_eq "a failed scope lookup fails" "$( cd "$C" && . "$SCRIPT" && prd_scope() { return 1; } && prd_read_ref 61 >/dev/null; echo $? )" "1"
 
+# --- fresh planning snapshots (#126 review, finding 2) --------------------------
+# The owner merges a blocker on GitHub and re-runs at once: the clone's
+# origin/main is stale. A planner that falls through to the default branch
+# fetches it before it pins, so it reads the merged code. A recorded SHA, an
+# explicit ref, STENSWF_BASE_REF and stenswf.baseRef stay as they are: no
+# fetch changes them.
+git -C "$C" config --unset stenswf.baseRef
+( cd "$WORK/seed" && echo merged > m && git add m && git commit -qm "merge A" && git push -q "$WORK/origin.git" main )
+FRESH=$(git -C "$WORK/origin.git" rev-parse main)
+assert_eq "before: the clone's origin/main is stale" "$(git -C "$C" rev-parse origin/main)" "$MAIN"
+RUN4=$( cd "$C" && bash "$HERE/../scripts/run-record.sh" run_start plan-light )
+assert_eq "a new planner run fetches the default branch, then pins it" "$(br base_ref "$RUN4")" "$FRESH"
+assert_eq "and records the fresh SHA" "$( cd "$C" && bash "$HERE/../scripts/run-record.sh" run_read_sha "$RUN4" )" "$FRESH"
+( cd "$WORK/seed" && echo later > l && git add l && git commit -qm later && git push -q "$WORK/origin.git" main )
+assert_eq "a resumed planner keeps its recorded SHA" "$(br base_ref "$RUN4")" "$FRESH"
+assert_eq "an explicit ref is not fetched over" "$(br base_ref "" origin/main)" "$FRESH"
+assert_eq "STENSWF_BASE_REF is not fetched over" "$(STENSWF_BASE_REF=origin/main br base_ref)" "$FRESH"
+git -C "$C" config stenswf.baseRef origin/main
+assert_eq "stenswf.baseRef is not fetched over" "$(br base_ref)" "$FRESH"
+git -C "$C" config --unset stenswf.baseRef
+git -C "$C" remote set-url origin "$WORK/gone.git"
+ERR=$(br base_ref 2>&1); RC=$?
+assert_eq "a fetch that fails fails, never reads the stale ref" "$RC" "1"
+assert_match "naming it" "$ERR" "base_ref: cannot fetch origin/main"
+git -C "$C" remote set-url origin "$WORK/origin.git"
+assert_eq "integration_base --fetch: the capstone review's head, fetched" "$(br integration_base --fetch)" \
+  "$(git -C "$WORK/origin.git" rev-parse main)"
+MAIN=$(git -C "$C" rev-parse origin/main)
+# The owner renamed the default branch on origin and kept the old one: the
+# clone's cached origin/HEAD still names main. A fetch follows origin's
+# current default, so the capstone never reviews the old branch.
+( cd "$WORK/seed" && git checkout -qb trunk && echo t > t && git add t && git commit -qm trunk \
+  && git push -q "$WORK/origin.git" trunk && git checkout -q main )
+git -C "$WORK/origin.git" symbolic-ref HEAD refs/heads/trunk
+assert_eq "integration_base --fetch follows origin's current default branch" "$(br integration_base --fetch)" \
+  "$(git -C "$WORK/origin.git" rev-parse trunk)"
+assert_eq "and the clone's default branch is that one afterwards" "$(br default_branch)" "trunk"
+git -C "$WORK/origin.git" symbolic-ref HEAD refs/heads/main; git -C "$C" remote set-head origin main
+git -C "$C" config stenswf.baseRef origin/impl/53-prd
+
 # --- integration_base ignores the read ref and the tracking branch ---------------
 assert_eq "integration_base is origin/<default> on a branch tracking another upstream" \
   "$(br integration_base)" "$MAIN"

@@ -220,7 +220,9 @@ The implementer, which does write, calls **`sync_to_pr_head <pr>` at the
 start of every pass**: it fast-forwards onto the PR head, keeps local
 commits that sit on top of it (see [Resuming an interrupted
 applier](#resuming-an-interrupted-applier)), and refuses (rather than
-rebasing) when the branch has diverged. Once at startup is
+rebasing) when the branch has diverged. It refuses too when the checkout is
+not on the PR's head branch (`assert_pr_branch`), so it never moves another
+branch onto the PR's head. Once at startup is
 not enough — the loop's whole purpose is to wait, and `head-advanced` is
 one of the things it waits for. Being the sole *agent* writer never meant
 being the only writer.

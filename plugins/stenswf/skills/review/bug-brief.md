@@ -15,17 +15,15 @@ Review behavior:
 Refuse to run while any slice of this bug-brief is still open:
 
 ```bash
-gh issue list --state open \
-  --search "in:body \"Parent PRD\" \"#$ARGUMENTS\"" \
-  --json number,title
+OPEN=$(bash ../../scripts/delivery.sh delivery_members "$ARGUMENTS" open) || exit 1
 ```
 
-If any rows return, stop:
+If any are listed, stop:
 
 > Bug-brief-review blocked: slices still open (#A, #B, …). Ship them first.
 
-(Bug-brief-derived slices use `Parent PRD: #<bug-brief-N>` because the
-bug-brief plays the PRD role — see
+(The bug brief plays the PRD role: its slices are its sub-issues and the
+slices its manifest lists — see
 [../../references/bug-brief-class.md](../../references/bug-brief-class.md).)
 
 Abandoned slices should be manually closed
@@ -34,9 +32,7 @@ Abandoned slices should be manually closed
 ## Step 1 — Enumerate children
 
 ```bash
-CHILDREN=$(gh issue list --state closed \
-  --search "in:body \"Parent PRD\" \"#$ARGUMENTS\"" \
-  --json number -q '.[].number')
+CHILDREN=$(bash ../../scripts/delivery.sh delivery_members "$ARGUMENTS" closed) || exit 1
 
 [ -n "$CHILDREN" ] || {
   echo "No child slices found for bug-brief #$ARGUMENTS." >&2

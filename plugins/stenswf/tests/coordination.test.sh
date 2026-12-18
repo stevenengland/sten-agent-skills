@@ -208,7 +208,7 @@ DRIVER=$(between '^## Driver' "$CO" '^## [^D]')
 assert_file "the route reference exists" "$ROUTE"
 has "coordinate driver" "$DRIVER" "(../../references/coordination-route.md)" "With an issue argument" \
   "Without one" "source ../../scripts/route.sh" "route_next" "DISPATCH <skill> <args>" "WAIT checks <pr-url>" \
-  "HANDBACK <kind> <url>" "HANDBACK <merge|parked|blocked|capped|stopped> <issue-or-pr-url>" \
+  "HANDBACK <kind> <url>" "HANDBACK <merge|parked|blocked|capped|stopped|done> <issue-or-pr-url>" \
   "run_close" "PR and head" "loop outcome" "CI" "parked" "Decided by coordinator"
 # The driver's planner briefs carry the plan-review line, by link to the Brief
 # paragraph that defines it (#109), never by restating its rule.
@@ -231,7 +231,12 @@ has "coordinate envelopes" "$(between '^## Envelopes' "$CO" '^## ')" "**\`DECISI
 in_file "$ROUTE" "(coordination.md" "route_next <issue> [<envelope-file>]" "DISPATCH review-loop+apply-loop <pr-url>" \
   "WAIT checks <pr-url>" "held in PRD scope while a slice of the PRD has not pushed" "ci_snapshot" "Kind: confirm" "Tier: coordinator"
 assert_eq "one hold rule: no goal variable beside the PRD route" "$(grep -rln 'STENSWF_ROUTE_GOAL' "$ROOT" --exclude=coordination.test.sh)" ""
-assert_nomatch "the hand-back line is defined once, in coordinate" "$(read_file "$ROUTE")" "<merge|parked|blocked|capped|stopped>"
+assert_nomatch "the hand-back line is defined once, in coordinate" "$(read_file "$ROUTE")" "<merge|parked|blocked|capped|stopped|done>"
+# The capstone is routed in slice scope only (#126): review, then apply.
+has "the route's capstone section" "$(between '^### Capstone' "$ROUTE" '^##')" "DISPATCH review <PRD>" "DISPATCH apply <PRD>" \
+  "prd-review.xml" "HANDBACK done" "never routed"
+has "NEXT_STEP section names the capstone's edges" "$(between '^## NEXT_STEP' "$COORD" '^## ')" \
+  "\`NEXT_STEP: /stenswf:apply <PRD>\`" "\`DONE: <reason>\`"
 has "NEXT_STEP section" "$(between '^## NEXT_STEP' "$COORD" '^## ')" \
   "\`ROUTE_HEAVY: <reason>\` only ever means \"re-plan with the full planner\"" \
   "A failing tool or environment ends \`BLOCKED: <reason>\`" "(coordination-route.md)"
@@ -241,12 +246,22 @@ assert_nomatch "coordinate no longer runs a PRD's planners all in parallel" "$(f
 has "coordinate links the scheduling rules, never restates them" "$ENVS" \
   "(../../references/coordination-route.md#a-prds-slices)"
 assert_nomatch "the scheduling rules live in coordination-route.md alone" "$(flat "$ENVS")" "just in time"
+# Verification lifecycle (#126 review, finding 5): the driver regenerates a
+# missing final-only verification, and closes its run only after the
+# hand-back's summary is written from the route's report.
+has "coordinate driver VERIFY" "$DRIVER" '`VERIFY <pr-url> <sha>`' 'final_checks_save <pr-url> <sha>'
+HB3=$(between '^3[.] Hand back' "$CO" '^## ')
+has "the driver closes its run after the summary" "$HB3" 'run_close "$RUN"' "after the summary"
+assert_nomatch "never before it" "$(between '^   - `HANDBACK <kind> <url>`' "$CO" '^   Before each wait')" 'run_close "$RUN"` first'
+has "coordinate driver run goal" "$DRIVER" 'GOAL=$(route_goal <issue>)' 'run_goal "$RUN" $GOAL' "(../../references/coordination-route.md#run-goal)"
 has "coordinate driver re-entry" "$DRIVER" 'RUN=$(route_run <issue>) || exit 1' 'run_issues "$RUN" $(route_issues <issue>)' \
   "(../../references/coordination-recovery.md#re-entry)" \
   "DISPATCH <skill> <args> & <skill> <args>" "skip a step whose issue already has a worker running"
 assert_nomatch "the run lookup lives in coordination-recovery.md alone" "$(flat "$DRIVER")" "run_find"
-assert_eq "STENSWF_PR_SCOPE=prd is defined in coordinate's brief alone" \
-  "$(grep -c 'STENSWF_PR_SCOPE=prd' "$CO"):$(between '^## Brief' "$CO" '^## ' | grep -c 'STENSWF_PR_SCOPE=prd')" "3:3"
+# The brief names the scope the driver resolved, never a fixed one (#126).
+assert_eq "coordinate hard-codes no PR scope" "$(grep -c 'STENSWF_PR_SCOPE=prd' "$CO")" "0"
+has "the brief names the resolved scope" "$(between '^## Brief' "$CO" '^## ')" \
+  "Environment: STENSWF_PR_SCOPE=<scope>" "stenswf_config prScope"
 in_file "$ROUTE" "## A PRD's slices" "just in time" "one at a time" "blocker order" "never routed" \
   "DISPATCH <skill> <args> & <skill> <args>" "STENSWF_PR_SCOPE" "| A wayfinder map or ticket |" "both a lite and a heavy plan"
 in_file "$ROOT/references/coordination-recovery.md" "## Re-entry" "route_run <issue>" "route_issues" \
@@ -338,7 +353,7 @@ assert_eq "a first confirmed death: the replacement is recorded, then dispatched
   "$(step dead)" "dispatch Run ID: $SRUN"
 assert_eq "a second confirmed death: refused, handed back, nothing dispatched" "$(step dead)" "HANDBACK blocked"
 assert_eq "one replacement recorded in the driver's run" "$(grep -c "^restart: $SRUN\$" ".stenswf/_runs/$DRUN/state.md")" "1"
-in_file "$ROUTE" "a re-run after \`capped\` starts a fresh pair" "until a new head lands"
+in_file "$ROUTE" "a re-run after \`capped\` starts a fresh pair" "never left blocked for want of evidence"
 has "coordinate defines the routed issues where the summary uses them" "$DRIVER" "The routed issues are those"
 # The route links a request to its PRD or bug brief by the `Triaged →` line
 # the skills print: each template, its variables filled, matches its regex.
@@ -353,6 +368,11 @@ DADR="$REPO/docs/stenswf/decisions/2026-12-16-coordinate-driver.md"
 assert_file "the driver's decision record exists" "$DADR"
 has "driver decision record" "$(read_file "$DADR")" "## Decision" "derived" "NEXT_STEP" "workflow engine" \
   "## Owner answers" "with no alias" "## Rejected alternatives"
+SADR="$REPO/docs/stenswf/decisions/2026-12-17-slice-scope-driver.md"
+assert_file "the slice-scope driver's decision record exists" "$SADR"
+has "slice-scope decision record" "$(read_file "$SADR")" "## Decision" "## Owner answers" "## Rejected alternatives" \
+  "Stacked branches" "worst kind wins" "\`done\`"
+has "the README links it" "$(between '^## Coordinated runs' "$ROOT/README.md" '^## ')" "2026-12-17-slice-scope-driver.md"
 
 # --- the one-shot lite runner is removed (#114, D17). The pattern is written
 # so that this file does not name the skill either.
@@ -363,8 +383,9 @@ DE=$(flat "$(read_file "$ROOT/references/decision-escalation.md")")
 assert_nomatch "no full skill dispatched in unattended mode" "$DE" "dispatched in unattended mode"
 assert_nomatch "no subagent unattended by its prompt" "$DE" "whose prompt says it is unattended"
 has "GAP-CHECK notes the dropped runner" "$(read_file "$HERE/harness/GAP-CHECK.md")" "removed lite runner (#114)"
-# One slice needs slice scope: the driver defaults to PRD scope and would ship
-# sibling slices before review. The checks pin the command and the settings.
+# One slice, unattended: slice scope, the default, drives that slice alone;
+# STENSWF_PR_SCOPE=slice overrides a git config of prd. The checks pin the
+# command and the settings.
 UNATTENDED_SLICE=("\`/stenswf:coordinate <slice>\`" "STENSWF_UNATTENDED" "STENSWF_PR_SCOPE=slice")
 has "availability names the driver as the unattended entry" \
   "$(between '^## Availability' "$ROOT/references/decision-escalation.md" '^### ')" "${UNATTENDED_SLICE[@]}"
@@ -456,7 +477,7 @@ while IFS= read -r f; do
     p=${link%%#*}; a=${link#"$p"}; a=${a#\#}; t=$(dirname "$f")/$p; [ -n "$p" ] || t=$f
     [ -e "$t" ] && { [ -z "$a" ] || [ -d "$t" ] || anchors "$t" | grep -qxF -- "$a"; } || bad="$bad ${f#"$REPO"/}:$link"
   done < <(grep -oE '\]\([^) :{}]*[.#][^) :{}]*\)' "$f" | sed 's/^](//; s/)$//' | sort -u)
-done < <(find "$ROOT" -name '*.md'; echo "$ADR"; echo "$REPO/docs/stenswf/decisions/2026-12-16-coordinate-driver.md")
+done < <(find "$ROOT" -name '*.md'; echo "$ADR"; echo "$REPO/docs/stenswf/decisions/2026-12-16-coordinate-driver.md"; echo "$SADR")
 assert_eq "every relative link and anchor resolves" "$bad" ""
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
