@@ -87,6 +87,24 @@ set_issue 13 '.state = "closed" | .state_reason = "completed"'
 assert_eq "a slice closed as completed by hand: no merged PR" "$(st 10 '.slices[2].merged_by')" "null"
 set_issue 13 '.state = "open" | .state_reason = null'
 
+# --- the branch a slice ships on --------------------------------------------------------
+# The branch its manifest records, else its open PR's head branch, else the
+# one impl/<slice>-* branch an earlier run left; none for a new slice.
+issue 17 "slice — AFK" true 10; set_issue 10 '.sub_issues = [12, 11, 17]'
+git commit -q --allow-empty -m init 2>/dev/null
+assert_eq "a new slice: no branch" "$(st 10 '.slices[] | select(.number == 17) | .branch')" "null"
+git branch impl/17-left
+assert_eq "a branch an earlier run left" "$(st 10 '.slices[] | select(.number == 17) | .branch')" '"impl/17-left"'
+slicepr 117 17 "$H"
+assert_eq "its open PR's head branch before a left one" "$(st 10 '.slices[] | select(.number == 17) | .branch')" '"impl/17-x"'
+mkdir -p .stenswf/17 && echo '{"branch": "impl/17-recorded"}' > .stenswf/17/manifest.json
+assert_eq "the branch its manifest records, first" "$(st 10 '.slices[] | select(.number == 17) | .branch')" '"impl/17-recorded"'
+rm -rf .stenswf/17; dropr 117; git branch -D -q impl/17-left; set_issue 10 '.sub_issues = [12, 11]'
+assert_eq "no cleanup branch yet" "$(st 10 '.parent.cleanup_branch')" "null"
+git branch prd/10-cleanup
+assert_eq "a cleanup branch an earlier apply left" "$(st 10 '.parent.cleanup_branch')" '"prd/10-cleanup"'
+git branch -D -q prd/10-cleanup
+
 # --- a slice's view ----------------------------------------------------------------------
 issue 14 "slice — AFK" true 10
 assert_eq "from a slice: its parent, every member, and the slice itself" "$(st 14 '[.parent.number, [.slices[] | [.number, .member]]]')" \

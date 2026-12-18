@@ -196,26 +196,22 @@ _route_slice() {
     _route_park_stop "$n" "$n" $p; return 0
   fi
   [ -z "$p" ] || ! _route_slicing "$p" || return 0
-  if [ "$scope" = slice ]; then
-    [ -z "$p" ] || _route_guard "$p" || return 0
-    [ "$plans" = none ] || _route_own_pr "$n" || return 0
-  fi
+  [ "$scope" = prd ] || [ -z "$p" ] || _route_guard "$p" || return 0
   if _route_met "$n"; then
     if [ "$scope" = slice ]; then _route_handback done "$n" "slice #$n has shipped"
     elif [ -n "$p" ]; then _route_prd "$p"; else _route_handback stopped "$n" "slice #$n has shipped"; fi
     return 0
   fi
-  b=$(_route_unmet "$n" | head -1)
-  if [ -n "$b" ]; then
-    if [ -n "$p" ] && [ "$scope" = prd ]; then _route_prd "$p"
-    else _route_handback blocked "$n" "blocked by #$b: $(_route_retry "$n" "$b")"; fi
-  elif [ "$(jq -r .hitl <<<"$rec")" = open ] && [ "$plans" = none ]; then
-    _route_hitl_open "$n"
-  elif b=$(_route_step "$n" "$plans" "$(jq -r .lite_eligible <<<"$rec")"); then
-    printf 'DISPATCH %s\n' "$b"
-  else
-    _route_handback blocked "$n" "cannot read the planner runs of #$n"
-  fi
+  IFS=$'\t' read -r -a rec <<<"$(_route_record "$n" "")"   # the survey's own rule, for one slice
+  case ${rec[0]} in
+    stop) printf '%s\n' "${rec[1]}" ;;
+    pr)   _route_act "${rec[2]}" "${rec[4]}" ;;
+    wait) b=${rec[2]%% *}
+          if [ -n "$p" ] && [ "$scope" = prd ]; then _route_prd "$p"
+          else _route_handback blocked "$n" "blocked by #$b: $(_route_retry "$n" "$b")"; fi ;;
+    hitl) _route_hitl_open "$n" ;;
+    *)    printf 'DISPATCH %s\n' "${rec[2]}" ;;
+  esac
 }
 
 _route_retry() {
@@ -230,16 +226,6 @@ _route_guard() {
   [ -n "$u" ] || return 0
   _route_handback stopped "$1" "#$1 has an open PRD-scope PR ($u): finish it with prScope=prd, or close it"
   return 1
-}
-
-# A slice's own open PR in slice scope: print that PR's action and fail, so
-# the caller stops. Succeeds, printing nothing, when it has none.
-_route_own_pr() {
-  local u
-  u=$(_route_s --argjson n "$1" '.slices[] | select(.number == $n) | if .several_prs then "several" else .pr.url // empty end')
-  [ -n "$u" ] || return 0
-  [ "$u" != several ] || { _route_handback blocked "$1" "#$1 has several open PRs"; return 1; }
-  _route_on_pr "$u"; return 1
 }
 
 # The slices of the observation's parent, one per line.
@@ -298,30 +284,34 @@ _route_prd() {
 #   step <slice> <step>                 its planner or shipper can start
 #   stop <action>                       the route stops with <action>
 _route_survey() {
-  local s plans pr held step b scope rec
-  scope=$(_route_scope)
+  local s held
   _route_s '.slices[] | select(.member and .state == "closed") | "closed\t\(.number)\t\(.state_reason // "")"'
   held=$(_route_hold)
   [ -n "${STENSWF_UNATTENDED:-}" ] || _route_resume $held | sed 's/^/resume\t/'
-  while IFS=$'\t' read -r s plans pr; do
-    rec=$(_route_s --argjson s "$s" '.slices[] | select(.number == $s) | "\(.hitl) \(.lite_eligible)"')
-    plans=$(_route_plans "$s" "$plans")
-    [ "$plans" != both ] || { printf 'stop\t%s\n' "$(_route_both "$s")"; return 0; }
-    if grep -qxF -- "$s" <<<"$held"; then printf 'held\t%s\n' "$s"; continue; fi
-    if [ "$scope" = prd ] && _route_met "$s"; then printf 'pushed\t%s\n' "$s"; continue; fi
-    if [ "$scope" = slice ] && [ "$pr" = several ]; then
-      printf 'stop\t%s\n' "$(_route_handback blocked "$s" "#$s has several open PRs")"; return 0
-    elif [ "$scope" = slice ] && [ "$pr" != - ]; then
-      printf 'pr\t%s\t%s\t%s\n' "$s" "${pr/ /$'\t'}" "$(_route_verdict "${pr%% *}" "${pr#* }")"; continue
-    fi
-    b=$(_route_unmet "$s" | paste -sd' ' -)
-    if [ -n "$b" ]; then printf 'wait\t%s\t%s\n' "$s" "$b"; continue; fi
-    if [ "$plans" = none ] && [ "${rec%% *}" = open ]; then printf 'hitl\t%s\n' "$s"; continue; fi
-    step=$(_route_step "$s" "$plans" "${rec#* }") \
-      || { printf 'stop\t%s\n' "$(_route_handback blocked "$s" "cannot read the planner runs of #$s")"; return 0; }
-    printf 'step\t%s\t%s\n' "$s" "$step"
-  done < <(_route_s '.slices[] | select(.member and .state != "closed")
-    | [.number, .plans, (if .several_prs then "several" elif .pr then "\(.pr.url) \(.pr.head)" else "-" end)] | join("\t")')
+  for s in $(_route_s '.slices[] | select(.member and .state != "closed") | .number'); do
+    _route_record "$s" "$held" || return 0
+  done
+}
+
+# One open slice's survey record; fails after a `stop` record.
+#   _route_record <slice> <held-slices>
+_route_record() {
+  local s=$1 plans pr r b
+  r=$(_route_s --argjson s "$s" '.slices[] | select(.number == $s)
+    | [.plans, .hitl, .lite_eligible, (if .several_prs then "several" elif .pr then "\(.pr.url)\t\(.pr.head)" else "-" end)] | join("\t")')
+  IFS=$'\t' read -r plans _ _ pr <<<"$r"
+  plans=$(_route_plans "$s" "$plans")
+  [ "$plans" != both ] || { printf 'stop\t%s\n' "$(_route_both "$s")"; return 1; }
+  if grep -qxF -- "$s" <<<"$2"; then printf 'held\t%s\n' "$s"
+  elif [ "$(_route_scope)" = prd ]; then _route_met "$s" && printf 'pushed\t%s\n' "$s"
+  elif [ "$pr" = several ]; then printf 'stop\t%s\n' "$(_route_handback blocked "$s" "#$s has several open PRs")"; return 1
+  elif [ "$pr" != - ]; then printf 'pr\t%s\t%s\t%s\n' "$s" "$pr" "$(_route_verdict "${pr%%$'\t'*}" "${pr#*$'\t'}")"
+  else false; fi && return 0
+  b=$(_route_unmet "$s" | paste -sd' ' -)
+  if [ -n "$b" ]; then printf 'wait\t%s\t%s\n' "$s" "$b"
+  elif [ "$plans" = none ] && [ "$(cut -f2 <<<"$r")" = open ]; then printf 'hitl\t%s\n' "$s"
+  elif b=$(_route_step "$s" "$plans" "$(cut -f3 <<<"$r")"); then printf 'step\t%s\t%s\n' "$s" "$b"
+  else printf 'stop\t%s\n' "$(_route_handback blocked "$s" "cannot read the planner runs of #$s")"; return 1; fi
 }
 
 # The one DISPATCH line of a survey, or nothing: a parked worker's shipper
@@ -464,12 +454,10 @@ _route_each() {
   [ -z "$w" ] || { printf '%s\n' "$w"; return 0; }
   w=$(awk -F '\t' '$1 == "resume" && $2 ~ /^ship/' <<<"$sv")
   [ -z "$w" ] || { _route_line "$sv"; return 0; }   # a parked shipper resumes first
-  w=$(awk -F '\t' '$1 == "pr" && $5 == "pair" { print $3; exit }' <<<"$sv")
-  [ -z "$w" ] || { _route_dispatch review-loop "$w"; return 0; }
-  w=$(awk -F '\t' '$1 == "pr" && $5 == "wait" { print $3; exit }' <<<"$sv")
-  [ -z "$w" ] || { printf 'WAIT checks %s\n' "$w"; return 0; }
-  w=$(awk -F '\t' '$1 == "pr" && $5 ~ /^verify / { print $3 " " $4; exit }' <<<"$sv")
-  [ -z "$w" ] || { printf 'VERIFY %s\n' "$w"; return 0; }
+  for w in pair wait verify; do   # depth first: an open slice PR that needs work
+    w=$(awk -F '\t' -v w="$w" '$1 == "pr" && index($5, w) == 1 { print $3 "\t" $5; exit }' <<<"$sv")
+    [ -z "$w" ] || { _route_act "${w%%$'\t'*}" "${w#*$'\t'}"; return 0; }
+  done
   w=$(_route_line "$sv")
   [ -z "$w" ] || { printf '%s\n' "$w"; return 0; }
   if grep -qv '^closed' <<<"$sv"; then w=$(_route_each_handback "$p" "$sv"); else w=$(_route_finish "$p"); fi
@@ -738,27 +726,29 @@ _route_settle() {
 # with no PRD: the planner as named.
 _route_planner() {
   local s=${2%% *} prd
-  prd=$(_route_parent "$s") || { _route_handback blocked "$s" "cannot read #$s to find its PRD"; return 0; }
+  _route_load "$s" || { _route_handback blocked "$s" "$_ROUTE_ERR"; return 0; }
+  prd=$(_route_prd_of "$s")
   if [ -n "$prd" ]; then _route_prd "$prd"; else _route_dispatch "$1" "$2"; fi
 }
+
+# The PRD of <slice> in the observation, or nothing (a PRD has none).
+_route_prd_of() { _route_s --argjson n "$1" 'if .parent.number != $n then .parent.number // empty else empty end'; }
 
 # In PRD scope a slice's shipper names the loop pair on the PRD's PR; the
 # pair waits until every slice has pushed. Prints the slice's PRD; exits 1
 # when nothing is held, 2 when the issue cannot be read.
 _route_held() {
-  local p
   [ "$(_route_scope)" = prd ] || return 1
-  p=$(_route_parent "$1") || return 2
-  [ -n "$p" ] && printf '%s\n' "$p"
+  _route_load "$1" || return 2
+  _route_prd_of "$1" | grep .
 }
 
 # ROUTE_HEAVY: re-plan with the full planner. An unresolved HITL slice only
 # the owner can clear, and a HITL status that cannot be read or validated
 # blocks: the planner is never sent blind.
 _route_heavy() {
-  local n=$1 f hitl=""
-  f=$(_route_body "$n") && hitl=$(hitl_status "$f" 2>/dev/null)
-  rm -f "${f:-}"
+  local n=$1 hitl=""
+  ! _route_load "$n" || hitl=$(_route_s --argjson n "$n" '.slices[] | select(.number == $n) | .hitl')
   case $hitl in
     open) _route_hitl_open "$n" ;;
     not-hitl|cleared) printf 'DISPATCH plan %s\n' "$n" ;;
@@ -906,49 +896,21 @@ _route_dispatch() {
 
 # ` @<branch>`, the branch a git writer starts on, which the driver checks out
 # before it dispatches it (coordination-route.md#branch-transitions): for a
-# shipper its slice's branch (_route_slice_branch); for the capstone's apply
-# its cleanup branch if one is left, else the default branch; for the loop
-# pair the PR's head branch. Nothing for a skill that writes no git state.
-# Fails when the branch cannot be read.
+# shipper its slice's branch, else (PRD scope) the PRD-scope PR's, else the
+# default branch; for the capstone's apply its cleanup branch, else the
+# default branch; for the loop pair the PR's head branch. Nothing for a skill
+# that writes no git state. Fails when the branch cannot be read.
 #   _route_at <skill> <args>
 _route_at() {
-  local b
+  local n=${2%% *} b
   case $1 in
-    ship|ship-light) b=$(_route_slice_branch "${2%% *}") ;;
-    apply) b=$(_route_own_branch "prd/${2%% *}-cleanup") || b=$(_route_default) ;;
-    review-loop+apply-loop) b=$(gh pr view "${2%% *}" --json headRefName -q .headRefName 2>/dev/null) ;;
+    ship|ship-light) b=$(delivery_recorded_branch "$n"); [ -n "$b" ] || { _route_load "$n" && b=$(_route_s --argjson n "$n" --arg sc "$(_route_scope)" \
+      '(.slices[] | select(.number == $n) | .branch) // (if $sc == "prd" then .parent.prd_scope_pr.branch else null end) // .default_branch'); } ;;
+    apply) _route_load "$n" && b=$(_route_s '.parent.cleanup_branch // .default_branch') ;;
+    review-loop+apply-loop) b=$(gh pr view "$n" --json headRefName -q .headRefName 2>/dev/null) ;;
     *) return 0 ;;
   esac
-  [ -n "$b" ] || return 1
-  printf ' @%s' "$b"
-}
-
-# The branch a slice's shipper starts on: the branch its manifest records,
-# else its open PR's, else (PRD scope) the PRD-scope PR's, else the one
-# impl/<slice>-* branch an earlier run left, else the default branch (new).
-_route_slice_branch() {
-  local n=$1 b=""
-  [ ! -f "$STENSWF_TOP/.stenswf/$n/manifest.json" ] || b=$(jq -r '.branch // empty' "$STENSWF_TOP/.stenswf/$n/manifest.json")
-  [ -z "$b" ] || { printf '%s\n' "$b"; return 0; }
-  _route_load "$n" || return 1
-  b=$(_route_s --argjson n "$n" --arg sc "$(_route_scope)" \
-    '(.slices[] | select(.number == $n) | .pr.branch) // (if $sc == "prd" then .parent.prd_scope_pr.branch else null end) // empty')
-  [ -n "$b" ] || b=$(_route_own_branch "impl/$n-*") || b=$(_route_default)
-  printf '%s\n' "$b"
-}
-
-# The one local or origin branch matching <pattern>, or fail.
-_route_own_branch() {
-  local b
-  b=$(git -C "$STENSWF_TOP" for-each-ref --format='%(refname:lstrip=2)' "refs/heads/$1" 2>/dev/null)
-  [ -n "$b" ] || b=$(git -C "$STENSWF_TOP" for-each-ref --format='%(refname:lstrip=3)' "refs/remotes/origin/$1" 2>/dev/null)
-  [ -n "$b" ] && [ "$(wc -l <<<"$b")" -eq 1 ] && printf '%s\n' "$b"
-}
-
-# The default branch: the observation's, else GitHub's.
-_route_default() {
-  if [ -n "$_ROUTE_S" ]; then _route_s .default_branch
-  else gh repo view --json defaultBranchRef -q .defaultBranchRef.name 2>/dev/null; fi
+  [ -n "${b:-}" ] && printf ' @%s' "$b"
 }
 
 # HANDBACK <kind> <issue-url> [— <reason>]. Falls back to #<n> when the

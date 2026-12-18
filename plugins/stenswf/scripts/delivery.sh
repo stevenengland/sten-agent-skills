@@ -10,7 +10,10 @@
 #                     state, only those open or closed
 #   delivery_state <issue>
 #                     print one observation of GitHub and .stenswf/ as JSON:
-#                     {parent, slices, others, default_branch}. For a slice,
+#                     {parent, slices, others, default_branch}; each open
+#                     slice's branch is the one its manifest records, else
+#                     its PR's, else the one impl/<N>-* branch a run left
+#                     (the parent's cleanup_branch likewise). For a slice,
 #                     its parent and every member, the slice itself included;
 #                     a slice with no PRD is its own view, parent null
 #   capstone_fresh <prd> <review-xml> [<state-json>]
@@ -61,18 +64,38 @@ _dl_plans() {
   case $l$h in liteheavy) echo both ;; "") echo none ;; *) echo "$l$h" ;; esac
 }
 
-# One slice's record, from its issue JSON: front-matter, plans, HITL.
+# The branch <slice>'s manifest records (ship's first run), or nothing.
+delivery_recorded_branch() {
+  local m="$STENSWF_TOP/.stenswf/${1:?usage: delivery_recorded_branch <slice>}/manifest.json"
+  [ ! -f "$m" ] || jq -r '.branch // empty' "$m" 2>/dev/null
+}
+
+# The one local or origin branch matching <pattern>, or nothing.
+_dl_left() {
+  local b
+  b=$(git -C "$STENSWF_TOP" for-each-ref --format='%(refname:lstrip=2)' "refs/heads/$1" 2>/dev/null)
+  [ -n "$b" ] || b=$(git -C "$STENSWF_TOP" for-each-ref --format='%(refname:lstrip=3)' "refs/remotes/origin/$1" 2>/dev/null)
+  [ "$(grep -c . <<<"$b")" -ne 1 ] || printf '%s\n' "$b"
+}
+
+# One slice's record, from its issue JSON: front-matter, plans, HITL, and
+# for an open slice the branch its manifest records or an earlier run left.
 _dl_slice() {
-  local j=$1 member=$2 f TYPE n st hitl=""
+  local j=$1 member=$2 f TYPE n st hitl="" rec="" left=""
   f=$(mktemp) || return 1
   jq -r '.body // ""' <<<"$j" > "$f"
   n=$(jq -r .number <<<"$j"); st=$(jq -r .state <<<"$j")
-  [ "$st" = closed ] || hitl=$(hitl_status "$f" 2>/dev/null) || hitl=invalid
+  if [ "$st" != closed ]; then
+    hitl=$(hitl_status "$f" 2>/dev/null) || hitl=invalid
+    rec=$(delivery_recorded_branch "$n"); left=$(_dl_left "impl/$n-*")
+  fi
   jq -c --argjson member "$member" --arg bb "$(get_fm blocked_by "$f")" --arg lite "$(get_fm lite_eligible "$f")" \
-    --arg plans "$(_dl_plans "$n")" --arg hitl "$hitl" \
-    '{number, state, state_reason, html_url, member: $member,
+    --arg plans "$(_dl_plans "$n")" --arg hitl "$hitl" --arg rec "$rec" --arg left "$left" \
+    'def opt: if . == "" then null else . end;
+     {number, state, state_reason, html_url, member: $member,
       blocked_by: ($bb | gsub("[^0-9 ]"; "") | split(" ") | map(select(. != "") | tonumber)),
-      lite_eligible: ($lite == "true"), plans: $plans, hitl: (if $hitl == "" then null else $hitl end)}' <<<"$j"
+      lite_eligible: ($lite == "true"), plans: $plans, hitl: ($hitl | opt),
+      recorded_branch: ($rec | opt), left_branch: ($left | opt)}' <<<"$j"
   rm -f "$f"
 }
 
@@ -124,7 +147,7 @@ delivery_state() {
       || { echo "delivery: cannot read #$b" >&2; return 1; }
     others+="$sj"$'\n'
   done
-  jq -n --argjson pj "$pj" --argjson prs "$prs" --arg def "$def" \
+  jq -n --argjson pj "$pj" --argjson prs "$prs" --arg def "$def" --arg cl "$(_dl_left "prd/$p-cleanup")" \
     --slurpfile slices <(printf '%s' "$slices") --slurpfile others <(printf '%s' "$others") '
     def pr: {number, url, branch: .headRefName, head: .headRefOid, base: .baseRefName,
              closes: [.closingIssuesReferences[].number]};
@@ -139,10 +162,12 @@ delivery_state() {
                 | if . == "PRD" then "prd" elif . == "bug-brief" then "bug-brief" else . end),
          prd_scope_pr: ([$into[] | select((.headRefName | startswith("impl/\($p)-"))
                           and any(.closingIssuesReferences[].number; . as $x | $x == $p or ($own | index($x)))) | pr] | first),
-         cleanup_pr: ([$into[] | select(.headRefName == "prd/\($p)-cleanup" and closes($p)) | pr] | first)} end),
+         cleanup_pr: ([$into[] | select(.headRefName == "prd/\($p)-cleanup" and closes($p)) | pr] | first)}
+         | .cleanup_branch = (.cleanup_pr.branch // (if $cl == "" then null else $cl end)) end),
        slices: [$slices[] | . as $s | ([$into[] | select(closes($s.number))]) as $mine
          | . + {pr: (if ($mine | length) == 1 then ($mine[0] | pr) else null end),
                 merged_by: (.merged_by // null)}
+         | .branch = (.recorded_branch // .pr.branch // .left_branch) | del(.recorded_branch, .left_branch)
          + (if ($mine | length) > 1 then {several_prs: [$mine[].url]} else {} end)],
        others: $others}'
 }
