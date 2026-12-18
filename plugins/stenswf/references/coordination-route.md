@@ -260,6 +260,10 @@ route reads from the same observation:
   else the default branch;
 - the loop pair: the PR's head branch.
 
+A parked writer that resumes names its branch the same way. When the route
+cannot read a writer's branch, it hands back `blocked` and dispatches
+nothing: a writer never starts on whatever branch is checked out.
+
 Before it dispatches the writer, the driver runs `writer_checkout <branch>`
 ([scripts/writer-checkout.sh](../scripts/writer-checkout.sh)). It refuses a
 dirty tree (it never stashes or discards), fetches `origin/<default>` and

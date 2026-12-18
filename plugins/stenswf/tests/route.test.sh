@@ -481,6 +481,14 @@ assert_eq "unattended: a pushed parked intermediate slice holds back the slice t
   "$(unattended 500)" "DISPATCH plan-light 504"
 assert_eq "attended: the pushed intermediate's shipper resumes, first as the one shipper" \
   "$(route_next 503)" "DISPATCH ship-light 502 @impl/500-x & plan-light 504"
+# A parked writer resumes only on a named branch: when its branch cannot be
+# read, the route hands back blocked rather than dispatch it without one.
+assert_eq "attended: a parked shipper whose branch cannot be read is not resumed without one" \
+  "$( _route_at() { return 1; }; route_next 503 )" \
+  "HANDBACK blocked $U/502 — cannot tell which branch ship-light 502 resumes on"
+assert_eq "attended, entry on the parked slice: blocked the same way" \
+  "$( _route_at() { return 1; }; route_next 502 )" \
+  "HANDBACK blocked $U/502 — cannot tell which branch ship-light 502 resumes on"
 bash "$RR" checkpoint_answer "$P502" "yes" "Human (via coordinator): owner answered" >/dev/null
 assert_eq "unattended: once answered, the slice that waited goes on" "$(unattended 500)" "DISPATCH plan-light 503 & plan-light 504"
 jq 'del(.pulls["530"])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"; set_issue 504 '.state = "closed" | .state_reason = "completed"'

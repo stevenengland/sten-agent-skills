@@ -284,10 +284,13 @@ _route_prd() {
 #   step <slice> <step>                 its planner or shipper can start
 #   stop <action>                       the route stops with <action>
 _route_survey() {
-  local s held
+  local s held r
   _route_s '.slices[] | select(.member and .state == "closed") | "closed\t\(.number)\t\(.state_reason // "")"'
   held=$(_route_hold)
-  [ -n "${STENSWF_UNATTENDED:-}" ] || _route_resume $held | sed 's/^/resume\t/'
+  if [ -z "${STENSWF_UNATTENDED:-}" ]; then
+    r=$(_route_resume $held) || { printf 'stop\t%s\n' "$r"; return 0; }
+    [ -z "$r" ] || sed 's/^/resume\t/' <<<"$r"
+  fi
   for s in $(_route_s '.slices[] | select(.member and .state != "closed") | .number'); do
     _route_record "$s" "$held" || return 0
   done
@@ -365,13 +368,21 @@ _route_hold() {
   [ -z "$held" ] || printf '%s\n' $held
 }
 
-# The worker of each park on <issue>..., as `<skill> <issue>`, one per line:
-# attended, it resumes and asks the owner in chat.
+# The worker of each park on <issue>..., as `<skill> <issue>[ @<branch>]`,
+# one per line: attended, it resumes and asks the owner in chat. A git
+# writer resumes only on its named branch: when that cannot be read, prints
+# the hand-back that says so and fails.
 _route_resume() {
-  local i c
+  local i c at out=""
   for i; do
-    for c in $(_route_parks "$i"); do c=${c%/C*}; c=${c%-*}; printf '%s %s%s\n' "$c" "$i" "$(_route_at "$c" "$i")"; done
-  done | awk '!seen[$0]++'
+    for c in $(_route_parks "$i"); do
+      c=${c%/C*}; c=${c%-*}
+      at=$(_route_at "$c" "$i") \
+        || { _route_handback blocked "$i" "cannot tell which branch $c $i resumes on"; return 1; }
+      out+="$c $i$at"$'\n'
+    done
+  done
+  printf '%s' "$out" | awk '!seen[$0]++'
 }
 
 # A park on <issue>... stops the route at <n>: unattended, HANDBACK parked;
@@ -379,8 +390,10 @@ _route_resume() {
 #   _route_park_stop <n> <issue>...
 _route_park_stop() {
   local n=$1; shift
+  local r
   if [ -n "${STENSWF_UNATTENDED:-}" ]; then _route_parked "$n" "$@"; return 0; fi
-  printf 'DISPATCH %s\n' "$(_route_resume "$@" | awk '{ printf "%s%s", (NR > 1 ? " & " : ""), $0 }')"
+  r=$(_route_resume "$@") || { printf '%s\n' "$r"; return 0; }
+  printf 'DISPATCH %s\n' "$(awk '{ printf "%s%s", (NR > 1 ? " & " : ""), $0 }' <<<"$r")"
 }
 
 # The open checkpoints a driver parked on <issue>..., one ID per line
