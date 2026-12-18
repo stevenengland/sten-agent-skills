@@ -2,6 +2,7 @@
 # Pinned reads. Source it, or run `base-ref.sh <function> <args>`.
 # Contract: plugins/stenswf/references/coordination.md#base-ref.
 #
+#   default_branch    print the default branch's name: origin/HEAD's, else GitHub's
 #   integration_base  print the SHA of origin/<default-branch> (prd_base_sha, triage's base)
 #   base_ref [<run> [<ref>]]
 #                     print the read SHA: <ref>'s, else the run's recorded one,
@@ -21,12 +22,18 @@ _br_sha() {
     echo "base_ref: ref '$1' does not exist" >&2; return 1; }
 }
 
-integration_base() {
+default_branch() {
   local d
   d=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null) || d=""
   d=${d#origin/}
   [ -n "$d" ] || d=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name 2>/dev/null) || d=""
   [ -n "$d" ] || { echo "base_ref: cannot resolve the default branch" >&2; return 1; }
+  printf '%s\n' "$d"
+}
+
+integration_base() {
+  local d
+  d=$(default_branch) || return 1
   _br_sha "origin/$d"
 }
 
@@ -69,7 +76,7 @@ base_tree() {
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    base_ref|base_tree|integration_base|prd_read_ref) "$@" ;;
+    base_ref|base_tree|default_branch|integration_base|prd_read_ref) "$@" ;;
     *) echo "usage: base-ref.sh base_ref|base_tree <sha>|integration_base|prd_read_ref <slice>" >&2; exit 2 ;;
   esac
 fi

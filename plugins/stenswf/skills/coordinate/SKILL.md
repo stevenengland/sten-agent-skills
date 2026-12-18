@@ -28,6 +28,7 @@ READ AND FOLLOW: <PLUGIN>/skills/<skill>/SKILL.md with $ARGUMENTS=<args>
 SKILLS TO LOAD: <PLUGIN>/skills/tdd/SKILL.md, <PLUGIN>/skills/brevity/SKILL.md
 Model policy: <owner entries>
 Environment: STENSWF_PR_SCOPE=<scope> (export it in every shell you run)
+Branch: <branch>
 Trace: <run-id>
 ```
 
@@ -48,6 +49,10 @@ prints the line from the scope the driver resolved:
 ```bash
 S=$(bash ../../scripts/config.sh prScope) && echo "Environment: STENSWF_PR_SCOPE=$S (export it in every shell you run)"
 ```
+
+`Branch:` is the driver's only, for a git writer: the branch its `DISPATCH`
+step names, which the driver checked out before it dispatched the writer.
+The worker checks it at [intake](../../references/coordination.md#intake).
 
 `Trace:` is the driver's only too: its run ID. Every worker exports it as
 `STENSWF_TRACE` in every shell that logs
@@ -152,6 +157,17 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
      open run ([re-entry](../../references/coordination-recovery.md#re-entry)).
      Write its final output to the envelope file. Record a `DISPATCH plan`
      after `ROUTE_HEAVY` first ([re-route](../../references/coordination-route.md#re-route)).
+
+     A git writer's step (`ship`, `ship-light`, `apply`, the loop pair) ends
+     ` @<branch>`: the branch it starts on, not one of its args. Once the
+     previous writer has ended, check that branch out
+     ([branch transitions](../../references/coordination-route.md#branch-transitions)),
+     then brief the writer with `Branch: <branch>`. A refusal is the
+     hand-back: `HANDBACK blocked <issue-url>` with its `BLOCKED:` reason.
+
+     ```bash
+     bash ../../scripts/writer-checkout.sh writer_checkout <branch>
+     ```
    - `DISPATCH <skill> <args> & <skill> <args>` — steps that can start
      together: dispatch each, and route each envelope as it comes back.
 
@@ -159,8 +175,9 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
      running; its envelope comes back to you. A shipper (`ship`, `ship-light`)
      that [Single git writer](#single-git-writer) does not let start yet is
      dropped: the route gives it again once the running writer ends.
-   - `DISPATCH review-loop+apply-loop <pr-url>` — dispatch both loops; write
-     `apply-loop`'s final output, then `review-loop`'s, to the envelope file.
+   - `DISPATCH review-loop+apply-loop <pr-url> @<branch>` — check out the
+     PR's branch as above, then dispatch both loops; write `apply-loop`'s
+     final output, then `review-loop`'s, to the envelope file.
    - `WAIT checks <pr-url>` — run `gh pr checks <pr-url> --watch`, then route
      the same envelope again.
    - `SETTLE <pr-url> <sha> <kind>[ — <reason>]` — record it with

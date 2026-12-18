@@ -962,9 +962,13 @@ assert_pr_synced() {
 # push, still there after an interruption or a failed push. This relies on
 # the applier being the sole git writer: a human's local commit in the same
 # checkout would be pushed too.
+#
+# Only on the PR's head branch (assert_pr_branch): it fast-forwards whatever
+# is checked out, so on another branch it would move that branch instead.
 #   sync_to_pr_head <pr>
 sync_to_pr_head() {
   local pr="$1" remote local_sha
+  assert_pr_branch "$pr" || return 1
   remote=$(fetch_pr_head "$pr") || return 1
   local_sha=$(git rev-parse HEAD)
   [ "$remote" = "$local_sha" ] && return 0

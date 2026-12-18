@@ -32,6 +32,18 @@ Before its final line a finished skill runs `run_close <run>`, which records
 phase `done` and fails, naming them, while any checkpoint is not applied; a
 turn that ends waiting for an answer, or `PARKED`, leaves the run open.
 
+A git writer's brief from the driver carries `Branch: <branch>`, the branch
+the driver checked out for it
+([branch transitions](coordination-route.md#branch-transitions)). Before
+anything else the worker checks it, and on a mismatch ends with the
+`BLOCKED:` line it prints:
+
+```bash
+bash ../../scripts/writer-checkout.sh writer_on <branch> || exit 1
+```
+
+Its own guards still hold: `ship` still refuses another issue's branch.
+
 ## DECISION_NEEDED in a coordinated run
 
 At every checkpoint the skill runs `checkpoint_open <run> "<question and

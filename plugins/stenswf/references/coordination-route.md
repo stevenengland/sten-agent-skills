@@ -15,12 +15,15 @@ enter. The envelope's last non-empty line is the terminal line.
 slice, that slice alone; started on a PRD, a bug brief or a request that
 became one, every slice of it.
 
-- `DISPATCH <skill> <args>` — run `/stenswf:<skill> <args>` as a worker.
+- `DISPATCH <skill> <args>` — run `/stenswf:<skill> <args>` as a worker. A
+  git writer's step (`ship`, `ship-light`, `apply`) ends ` @<branch>`, the
+  branch it starts on ([branch transitions](#branch-transitions)); the
+  `@` token is never one of the skill's args.
 - `DISPATCH <skill> <args> & <skill> <args>` — steps that can start
   together: at most one shipper, first, then planners
   ([A PRD's slices](#a-prds-slices)).
-- `DISPATCH review-loop+apply-loop <pr-url>` — run both loops on that PR,
-  `apply-loop` as the git writer.
+- `DISPATCH review-loop+apply-loop <pr-url> @<branch>` — run both loops on
+  that PR, `apply-loop` as the git writer, on the PR's head branch.
 - `WAIT checks <pr-url>` — checks still run: wait, then route the same
   envelope again.
 - `SETTLE <pr-url> <sha> <kind>[ — <reason>]` — record that PR's verdict at
@@ -210,6 +213,31 @@ what must happen first, such as
 `#13 blocked by #11 → merge <pr-url>, then re-run /stenswf:coordinate 10`.
 Every call empties the file first, so it never holds an older call's
 detail.
+
+## Branch transitions
+
+Each git writer starts on the branch its `DISPATCH` step names, which the
+route reads from the same observation:
+
+- a shipper: the branch its slice's manifest records (`ship`), else its open
+  PR's, else, in PRD scope, the PRD-scope PR's, else the one `impl/<N>-*`
+  branch an earlier run left, else the default branch for a new slice (its
+  own adopt-or-create step then branches off fresh `origin/<default>`);
+- the capstone's `apply`: its `prd/<PRD>-cleanup` branch if one is left,
+  else the default branch;
+- the loop pair: the PR's head branch.
+
+Before it dispatches the writer, the driver runs `writer_checkout <branch>`
+([scripts/writer-checkout.sh](../scripts/writer-checkout.sh)). It refuses a
+dirty tree (it never stashes or discards), fetches `origin/<default>` and
+the branch, checks the branch out, from origin when it is only there, and
+fast-forwards it to origin. Commits on top of origin stay: they are an
+interrupted writer's unpushed work. A diverged branch, or one found nowhere,
+gives `BLOCKED:`, naming it, and the checkout stays where it was. The brief
+then names the branch (`Branch:`), and the worker checks it at
+[intake](coordination.md#intake). The workers keep their own guards: `ship`
+still refuses another issue's branch, and `sync_to_pr_head` refuses to move
+any branch but the PR's.
 
 ## Run goal
 

@@ -113,6 +113,7 @@ chmod +x "$WORK/bin/gh"
 R="$WORK/ship"
 git init -q -b master "$R" && git -C "$R" commit -q --allow-empty -m init
 git clone -q --bare "$R" "$WORK/origin.git" && git -C "$R" remote add origin "$WORK/origin.git"
+echo .stenswf/ >> "$R/.git/info/exclude"
 M="$R/.stenswf/111/manifest.json"
 # manifest <n>: a fresh branch recorded in the manifest, and <n> pending tasks T10, T20, ...
 manifest() { git -C "$R" checkout -q master; git -C "$R" branch -qf impl/111-batches master
@@ -143,14 +144,16 @@ worker() { local out B WORKED=0 RUN id
       *) echo "$out"; return ;;
     esac
   done; echo "the batch step failed: $out"; }
-# drive: worker, router, worker, ... as the driver runs them.
+# drive: worker, router, worker, ... as the driver runs them: the route names
+# the branch the next writer starts on, which the driver checks out first.
 drive() { local out act
   while :; do
     out=$(worker "$@"); echo "$out"
     printf '%s\n' "$out" > "$WORK/envelope.txt"
     [[ $out == *"NEXT_STEP: "* ]] || return
-    act=$(cd "$R" && route_next 111 "$WORK/envelope.txt"); echo "route: $act"
-    [ "$act" = "DISPATCH ship 111" ] || return
+    act=$(cd "$R" && . "$SCRIPTS/route.sh" && route_next 111 "$WORK/envelope.txt"); echo "route: $act"
+    [[ $act == "DISPATCH ship 111 @"* ]] || return
+    (cd "$R" && PATH="$WORK/bin:$PATH" bash "$SCRIPTS/writer-checkout.sh" writer_checkout "${act##*@}" >/dev/null) || return
   done; }
 
 manifest 5; git -C "$R" config stenswf.batchSize 2
@@ -159,12 +162,12 @@ assert_eq "worker, router, worker: batches of two, then the post-task steps" "$O
 worked T20
 BATCH_DONE T30
 NEXT_STEP: /stenswf:ship 111
-route: DISPATCH ship 111
+route: DISPATCH ship 111 @impl/111-batches
 worked T30
 worked T40
 BATCH_DONE T50
 NEXT_STEP: /stenswf:ship 111
-route: DISPATCH ship 111
+route: DISPATCH ship 111 @impl/111-batches
 worked T50
 tail"
 assert_eq "the post-task steps run once" "$(grep -c '^tail$' <<<"$OUT")" "1"

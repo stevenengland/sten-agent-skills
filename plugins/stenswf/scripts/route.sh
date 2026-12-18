@@ -5,7 +5,8 @@
 #
 #   route_next <issue> [<envelope-file>]
 #                          print the one action that comes next for <issue>:
-#                          DISPATCH <skill> <args>[ & <skill> <args>]...,
+#                          DISPATCH <skill> <args>[ @<branch>][ & ...], a
+#                          git writer's step naming the branch it starts on,
 #                          WAIT <what>, SETTLE <pr-url> <sha> <kind>
 #                          [— <reason>], CLOSE <issue> — <reason> or
 #                          HANDBACK <kind> <url> [— <reason>].
@@ -379,7 +380,7 @@ _route_hold() {
 _route_resume() {
   local i c
   for i; do
-    for c in $(_route_parks "$i"); do c=${c%/C*}; printf '%s %s\n' "${c%-*}" "$i"; done
+    for c in $(_route_parks "$i"); do c=${c%/C*}; c=${c%-*}; printf '%s %s%s\n' "$c" "$i" "$(_route_at "$c" "$i")"; done
   done | awk '!seen[$0]++'
 }
 
@@ -498,9 +499,9 @@ _route_finish() {
       for r in review apply; do
         u=$(bash "$ROUTE_HOME/run-record.sh" run_find "$r" "$p") \
           || { _route_handback blocked "$p" "cannot read the $r runs of #$p"; return 0; }
-        [ -z "$u" ] || { printf 'DISPATCH %s %s\n' "$r" "$p"; return 0; }
+        [ -z "$u" ] || { _route_dispatch "$r" "$p"; return 0; }
       done
-      if [ -s "$STENSWF_TOP/.stenswf/$p/review/prd-review.xml" ]; then printf 'DISPATCH apply %s\n' "$p"
+      if [ -s "$STENSWF_TOP/.stenswf/$p/review/prd-review.xml" ]; then _route_dispatch apply "$p"
       else printf 'DISPATCH review %s\n' "$p"; fi ;;
     *) _route_handback stopped "$p" "every slice of #$p is closed" ;;
   esac
@@ -669,9 +670,9 @@ _route_step() {
   local r
   case $2 in
     lite)  r=$(bash "$ROUTE_HOME/run-record.sh" run_find plan-light "$1") || return 1
-           if [ -n "$r" ]; then echo "plan-light $1"; else echo "ship-light $1"; fi ;;
+           if [ -n "$r" ]; then echo "plan-light $1"; else echo "ship-light $1$(_route_at ship-light "$1")"; fi ;;
     heavy) r=$(bash "$ROUTE_HOME/run-record.sh" run_find plan "$1") || return 1
-           if [ -n "$r" ]; then echo "plan $1"; else echo "ship $1"; fi ;;
+           if [ -n "$r" ]; then echo "plan $1"; else echo "ship $1$(_route_at ship "$1")"; fi ;;
     *)     if [ "$3" = true ]; then echo "plan-light $1"; else echo "plan $1"; fi ;;
   esac
 }
@@ -892,11 +893,61 @@ _route_merge() {
   esac
 }
 
-# DISPATCH <skill> <args>; review-loop runs paired with apply-loop.
+# DISPATCH <skill> <args>[ @<branch>]; review-loop runs paired with
+# apply-loop. A git writer names the branch it starts on (_route_at).
 _route_dispatch() {
-  local skill=$1
+  local skill=$1 at
   [ "$skill" != review-loop ] || skill=review-loop+apply-loop
-  printf 'DISPATCH %s%s\n' "$skill" "${2:+ $2}"
+  at=$(_route_at "$skill" "${2:-}") \
+    || { _route_handback blocked "${2%% *}" "cannot tell which branch $skill ${2:-} starts on"; return 0; }
+  printf 'DISPATCH %s%s%s\n' "$skill" "${2:+ $2}" "$at"
+}
+
+# ` @<branch>`, the branch a git writer starts on, which the driver checks out
+# before it dispatches it (coordination-route.md#branch-transitions): for a
+# shipper its slice's branch (_route_slice_branch); for the capstone's apply
+# its cleanup branch if one is left, else the default branch; for the loop
+# pair the PR's head branch. Nothing for a skill that writes no git state.
+# Fails when the branch cannot be read.
+#   _route_at <skill> <args>
+_route_at() {
+  local b
+  case $1 in
+    ship|ship-light) b=$(_route_slice_branch "${2%% *}") ;;
+    apply) b=$(_route_own_branch "prd/${2%% *}-cleanup") || b=$(_route_default) ;;
+    review-loop+apply-loop) b=$(gh pr view "${2%% *}" --json headRefName -q .headRefName 2>/dev/null) ;;
+    *) return 0 ;;
+  esac
+  [ -n "$b" ] || return 1
+  printf ' @%s' "$b"
+}
+
+# The branch a slice's shipper starts on: the branch its manifest records,
+# else its open PR's, else (PRD scope) the PRD-scope PR's, else the one
+# impl/<slice>-* branch an earlier run left, else the default branch (new).
+_route_slice_branch() {
+  local n=$1 b=""
+  [ ! -f "$STENSWF_TOP/.stenswf/$n/manifest.json" ] || b=$(jq -r '.branch // empty' "$STENSWF_TOP/.stenswf/$n/manifest.json")
+  [ -z "$b" ] || { printf '%s\n' "$b"; return 0; }
+  _route_load "$n" || return 1
+  b=$(_route_s --argjson n "$n" --arg sc "$(_route_scope)" \
+    '(.slices[] | select(.number == $n) | .pr.branch) // (if $sc == "prd" then .parent.prd_scope_pr.branch else null end) // empty')
+  [ -n "$b" ] || b=$(_route_own_branch "impl/$n-*") || b=$(_route_default)
+  printf '%s\n' "$b"
+}
+
+# The one local or origin branch matching <pattern>, or fail.
+_route_own_branch() {
+  local b
+  b=$(git -C "$STENSWF_TOP" for-each-ref --format='%(refname:lstrip=2)' "refs/heads/$1" 2>/dev/null)
+  [ -n "$b" ] || b=$(git -C "$STENSWF_TOP" for-each-ref --format='%(refname:lstrip=3)' "refs/remotes/origin/$1" 2>/dev/null)
+  [ -n "$b" ] && [ "$(wc -l <<<"$b")" -eq 1 ] && printf '%s\n' "$b"
+}
+
+# The default branch: the observation's, else GitHub's.
+_route_default() {
+  if [ -n "$_ROUTE_S" ]; then _route_s .default_branch
+  else gh repo view --json defaultBranchRef -q .defaultBranchRef.name 2>/dev/null; fi
 }
 
 # HANDBACK <kind> <issue-url> [— <reason>]. Falls back to #<n> when the
@@ -907,6 +958,7 @@ _route_handback() {
 
 _route_url() {
   local url
+  case $1 in https://*) printf '%s\n' "$1"; return 0 ;; esac
   url=$(gh api "repos/{owner}/{repo}/issues/$1" -q .html_url 2>/dev/null) && [ -n "$url" ] || url="#$1"
   printf '%s\n' "$url"
 }
