@@ -472,38 +472,39 @@ _route_each() {
   [ -z "$w" ] || { printf 'VERIFY %s\n' "$w"; return 0; }
   w=$(_route_line "$sv")
   [ -z "$w" ] || { printf '%s\n' "$w"; return 0; }
-  if grep -qv '^closed' <<<"$sv"; then w=$(_route_each_handback "$p" "$sv"); else w=$(_route_finish "$p" "$sv"); fi
+  if grep -qv '^closed' <<<"$sv"; then w=$(_route_each_handback "$p" "$sv"); else w=$(_route_finish "$p"); fi
   printf '%s\n' "$w"
   [ -z "${STENSWF_ROUTE_REPORT:-}" ] || [[ $w != HANDBACK* ]] || _route_report "$p" "$sv" > "$STENSWF_ROUTE_REPORT"
 }
 
 # Every slice of <prd> is closed. A PRD gets its capstone: its open cleanup
 # PR gets the pair and the checks; else an open review or apply run resumes;
-# else review, until its prd-review.xml is on disk, then apply. A bug brief
-# has no capstone: once every slice is closed as completed, CLOSE asks the
-# driver to close it. A closed PRD or bug brief is done.
-#   _route_finish <prd> <survey>
+# else apply once a fresh capstone review is on disk (capstone_fresh), else
+# review. A bug brief has no capstone: once every slice is closed as
+# completed by a merged PR, CLOSE asks the driver to close it; a slice closed
+# by hand leaves that to the owner. A closed PRD or bug brief is done.
+#   _route_finish <prd>
 _route_finish() {
-  local p=$1 u r np
+  local p=$1 u r x
   u=$(_route_s '.parent.cleanup_pr.url // empty')
   [ -z "$u" ] || { _route_on_pr "$u"; return 0; }
   [ "$(_route_s .parent.state)" != closed ] || { _route_handback done "$p" "#$p is closed, and every slice of it"; return 0; }
   case $(_route_s .parent.type) in
     bug-brief)
-      np=$(awk -F '\t' '$1 == "closed" && $3 != "completed" { print "#" $2 }' <<<"$2" | paste -sd, - | sed 's/,/, /g')
-      if [ -n "$np" ]; then
-        _route_handback blocked "$p" "every slice of bug brief #$p is closed, $np as not planned: close #$p by hand"
-      else
-        printf 'CLOSE %s — every slice of bug brief #%s is closed as completed: %s\n' "$p" "$p" \
-          "$(awk -F '\t' '$1 == "closed" { print "#" $2 }' <<<"$2" | paste -sd, - | sed 's/,/, /g')"
-      fi ;;
+      u=$(_route_s '[.slices[] | select(.member and .state_reason != "completed") | "#\(.number)"] | join(", ")')
+      [ -z "$u" ] || { _route_handback blocked "$p" "every slice of bug brief #$p is closed, $u as not planned: close #$p by hand"; return 0; }
+      u=$(_route_s '[.slices[] | select(.member and .merged_by == null) | "#\(.number)"] | join(", ")')
+      [ -z "$u" ] || { _route_handback blocked "$p" "every slice of bug brief #$p is closed, but $u has no merged PR (closed by hand): close #$p yourself, or link the PR that delivered it"; return 0; }
+      printf 'CLOSE %s — every slice of bug brief #%s has merged: %s\n' "$p" "$p" \
+        "$(_route_s '[.slices[] | select(.member) | "#\(.number) by \(.merged_by.url)"] | join(", ")')" ;;
     prd)
       for r in review apply; do
         u=$(bash "$ROUTE_HOME/run-record.sh" run_find "$r" "$p") \
           || { _route_handback blocked "$p" "cannot read the $r runs of #$p"; return 0; }
         [ -z "$u" ] || { _route_dispatch "$r" "$p"; return 0; }
       done
-      if [ -s "$STENSWF_TOP/.stenswf/$p/review/prd-review.xml" ]; then _route_dispatch apply "$p"
+      x="$STENSWF_TOP/.stenswf/$p/review/prd-review.xml"
+      if capstone_fresh "$p" "$x" "$_ROUTE_S" 2>/dev/null; then _route_dispatch apply "$p"
       else printf 'DISPATCH review %s\n' "$p"; fi ;;
     *) _route_handback stopped "$p" "every slice of #$p is closed" ;;
   esac

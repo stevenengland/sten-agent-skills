@@ -51,7 +51,19 @@ Parse `<counts>` from the XML:
 awk '/<counts>/,/<\/counts>/' .stenswf/$ARGUMENTS/review/prd-review.xml
 ```
 
-If all zero, finalize without a branch or PR:
+If all zero, finalize without a branch or PR. First check the review still
+covers what was delivered: for this PRD, from its `prd_base_sha`, reviewed
+at a commit holding every merged slice PR. A slice that merged after it
+makes it stale; then stop and close nothing:
+
+```bash
+bash ../../scripts/delivery.sh capstone_fresh "$ARGUMENTS" .stenswf/$ARGUMENTS/review/prd-review.xml \
+  || { echo "capstone review is stale; re-run /stenswf:review $ARGUMENTS" >&2; exit 1; }
+```
+
+[Coordinated](../../references/coordination.md), a stale review ends
+`BLOCKED: capstone review is stale; re-run /stenswf:review <PRD>`: the
+driver reviews again on its next route.
 
 1. Post `No cleanup needed — capstone review returned zero findings.` and
    close the PRD issue, both [effects](../../references/coordination.md#intake):

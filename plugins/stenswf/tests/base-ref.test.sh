@@ -108,6 +108,8 @@ ERR=$(br base_ref 2>&1); RC=$?
 assert_eq "a fetch that fails fails, never reads the stale ref" "$RC" "1"
 assert_match "naming it" "$ERR" "base_ref: cannot fetch origin/main"
 git -C "$C" remote set-url origin "$WORK/origin.git"
+assert_eq "integration_base --fetch: the capstone review's head, fetched" "$(br integration_base --fetch)" \
+  "$(git -C "$WORK/origin.git" rev-parse main)"
 MAIN=$(git -C "$C" rev-parse origin/main)
 git -C "$C" config stenswf.baseRef origin/impl/53-prd
 

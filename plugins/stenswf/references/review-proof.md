@@ -120,7 +120,8 @@ P=$(mktemp -d) && git worktree add --quiet --detach "$P" "$REVIEWED_SHA"
 git worktree remove --force "$P"
 ```
 
-`$REVIEWED_SHA` is `HEAD` for `review`, and the fetched PR head for
+`$REVIEWED_SHA` is `HEAD` for `review` (PRD mode: the pinned
+`$REVIEW_SHA`, the fetched default branch), and the fetched PR head for
 `review-loop`. Remove the copy when the pass ends, also when a proof fails.
 
 - **Targeted only.** Run the proof, never the full suite. On a large

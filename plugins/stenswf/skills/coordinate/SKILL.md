@@ -204,8 +204,8 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
        && $EFFECT issue_close <N> completed >/dev/null
      ```
 
-     The comment names each slice and the PR that merged it. Then
-     `route_next <issue>` again, with no envelope.
+     The comment names each slice and the PR that merged it, as the reason
+     lists them. Then `route_next <issue>` again, with no envelope.
    - `HANDBACK <kind> <url>` — stop routing and hand back (step 3). For
      `merge` and `done` the run closes once the summary is written; any
      other kind leaves the run open, so the re-run after the owner acts

@@ -75,13 +75,23 @@ PRD_BASE=$(get_fm prd_base_sha "/tmp/slice-$ARGUMENTS.md")
 
 ## Step 2 — Compute the delivered diff
 
+The delivered code is what merged, not the checkout: pin `REVIEW_SHA` to a
+freshly fetched `origin/<default>` and diff up to it. The local `HEAD` may
+be the last slice's branch, which lacks the other merged slices.
+
 ```bash
 mkdir -p ".stenswf/$ARGUMENTS/review"
+REVIEW_SHA=$(bash ../../scripts/base-ref.sh integration_base --fetch) || exit 1
 DIFF_PATH="/tmp/prd-$ARGUMENTS-diff.patch"
-git diff "$PRD_BASE..HEAD" --stat > "/tmp/prd-$ARGUMENTS-stat.txt"
-git diff "$PRD_BASE..HEAD"       > "$DIFF_PATH"
+git diff "$PRD_BASE..$REVIEW_SHA" --stat > "/tmp/prd-$ARGUMENTS-stat.txt"
+git diff "$PRD_BASE..$REVIEW_SHA"       > "$DIFF_PATH"
 wc -l "$DIFF_PATH"
 ```
+
+Every read of the delivered code and every proof uses `$REVIEW_SHA`: proofs
+run in the disposable copy at `REVIEWED_SHA=$REVIEW_SHA`
+([review-proof](../../references/review-proof.md)), and ranged reads go
+through `git show "$REVIEW_SHA:<path>"`.
 
 **Soft warning** if diff > 50 files OR > 5000 added lines.
 
@@ -95,9 +105,9 @@ if [ -s ".stenswf/$ARGUMENTS/review/prd-review.xml" ]; then
 fi
 ```
 
-If prior review at current HEAD: tell user and stop. Otherwise write the
-delta diff `<prior-sha>..HEAD` to `$DIFF_PATH` and review only the delta. Carry forward
-unresolved prior findings.
+If the prior review is at `$REVIEW_SHA`: tell the user and stop. Otherwise
+write the delta diff `<prior-sha>..$REVIEW_SHA` to `$DIFF_PATH` and review
+only the delta. Carry forward unresolved prior findings.
 
 ## Step 4 — Five-axis review (axis-by-axis)
 
@@ -187,14 +197,15 @@ awk '/^diff --git .*<path>/{p=1} p{print} /^diff --git/ && !/<path>/ && p{exit}'
   "$DIFF_PATH"
 ```
 
-Or ranged reads at HEAD. Never full files/patches.
+Or ranged reads at `$REVIEW_SHA` (`git show "$REVIEW_SHA:<path>"`). Never
+full files/patches.
 
 ## Step 5 — Output
 
 Write `.stenswf/$ARGUMENTS/review/prd-review.xml`:
 
 ```xml
-<prd-review for="#$ARGUMENTS" reviewed-at="<HEAD SHA>" base="<PRD_BASE>">
+<prd-review for="#$ARGUMENTS" reviewed-at="<REVIEW_SHA>" base="<PRD_BASE>">
 <summary>One paragraph: what was delivered, judgment, top concern.</summary>
 
 <coverage-matrix>
@@ -302,6 +313,11 @@ No labels applied anywhere.
 Emit the feedback-log boundary ping.
 
 ## Coordinated end
+
+The driver applies this review only while it is fresh
+([capstone](../../references/coordination-route.md#capstone)): for this PRD,
+from `prd_base_sha`, reviewed at a commit that holds every merged slice PR.
+A slice that merges later makes it stale, and the driver reviews again.
 
 [Coordinated](../../references/coordination.md) as its own worker (never
 inside `review-loop`, whose terminal line ends its turn): after

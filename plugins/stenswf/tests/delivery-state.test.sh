@@ -111,6 +111,39 @@ mkdir -p "$WORK/prfail" && cp "$WORK/gh-prfail" "$WORK/prfail/gh" && chmod +x "$
 assert_eq "the open PRs cannot be read: fails" "$(PATH="$WORK/prfail:$PATH" fails 10)" "delivery: cannot read the open PRs rc=1"
 assert_eq "an issue that cannot be read: fails" "$(fails 998)" "delivery: cannot read #998 rc=1"
 
+# --- capstone freshness (#126 review, finding 3) --------------------------------------
+# The capstone review counts only when it covers what was delivered: for this
+# PRD, from its prd_base_sha, and reviewed at a commit that holds every
+# merged slice PR's merge commit. Real commits stand in for the merges.
+git commit -q --allow-empty -m base; BASE=$(git rev-parse HEAD)
+git commit -q --allow-empty -m "merge #31"; M1=$(git rev-parse HEAD)
+git commit -q --allow-empty -m later; R1=$(git rev-parse HEAD)
+git commit -q --allow-empty -m "merge #32"; M2=$(git rev-parse HEAD)
+git commit -q --allow-empty -m tip; R2=$(git rev-parse HEAD)
+prd 30; set_issue 30 ".body |= sub(\"class: capability\"; \"class: capability\\nprd_base_sha: $BASE\")"
+issue 31 "slice — AFK" true 30; issue 32 "slice — AFK" true 30; issue 33 "slice — AFK" true 30
+set_issue 30 '.sub_issues = [31, 32, 33]'
+mergedpr 331 31 "$M1"; mergedpr 332 32 "$M2"; set_issue 33 '.state = "closed" | .state_reason = "not_planned"'
+assert_eq "the parent's prd_base_sha is part of the observation" "$(st 30 '.parent.prd_base_sha')" "\"$BASE\""
+XML="$WORK/prd-review.xml"
+review() { printf '<prd-review for="#%s" reviewed-at="%s" base="%s">\n<counts>critical: 0 | high: 0 | medium: 0 | low: 0</counts>\n</prd-review>\n' "$1" "$2" "$3" > "$XML"; }
+fresh() { dl capstone_fresh 30 "$XML" 2>&1; echo "rc=$?"; }
+review 30 "$R2" "$BASE"
+assert_eq "reviewed at a commit holding every merged slice PR: fresh" "$(fresh)" "rc=0"
+assert_eq "the router's observation can be passed in, unread again" "$(dl capstone_fresh 30 "$XML" "$(dl delivery_state 30)"; echo "rc=$?")" "rc=0"
+review 30 "$R1" "$BASE"
+assert_eq "reviewed before a slice PR merged: stale, naming it" "$(fresh)" \
+  "capstone review is stale: #32's PR #332 merged after it"$'\n'"rc=1"
+review 31 "$R2" "$BASE"
+assert_eq "a review of another issue: stale" "$(fresh)" "capstone review is stale: it reviews #31, not #30"$'\n'"rc=1"
+review 30 "$R2" "$M1"
+assert_eq "a review from another base: stale" "$(fresh)" "capstone review is stale: its base is not #30's prd_base_sha"$'\n'"rc=1"
+mergedpr 332 32 5f00000000000000000000000000000000000000; review 30 "$R2" "$BASE"
+assert_eq "a merge commit this clone does not hold: stale, never assumed covered" "$(fresh)" \
+  "capstone review is stale: #32's PR #332 merged after it"$'\n'"rc=1"
+rm -f "$XML"
+assert_eq "no review on disk: stale" "$(fresh)" "capstone review is stale: there is none"$'\n'"rc=1"
+
 # --- wiring: every membership reader uses delivery_members ---------------------------------
 for f in skills/review/prd.md skills/apply/prd.md skills/review/bug-brief.md skills/apply/bug-brief.md skills/apply/decisions-excerpt.md; do
   body=$(cat "$ROOT/$f")
@@ -118,6 +151,13 @@ for f in skills/review/prd.md skills/apply/prd.md skills/review/bug-brief.md ski
   assert_match "$f reads its slices with delivery_members" "$body" "bash ../../scripts/delivery.sh delivery_members"
 done
 assert_match "the router reads delivery state" "$(cat "$ROOT/scripts/route.sh")" "delivery_state"
+# The capstone review reads merged code, pinned: never the checkout's HEAD.
+RP=$(cat "$ROOT/skills/review/prd.md")
+assert_match "review PRD mode pins a freshly fetched default branch" "$RP" 'REVIEW_SHA=$(bash ../../scripts/base-ref.sh integration_base --fetch)'
+assert_match "and diffs the delivered code up to it" "$RP" 'git diff "$PRD_BASE..$REVIEW_SHA"'
+assert_match "and records it as reviewed-at" "$RP" 'reviewed-at="<REVIEW_SHA>"'
+assert_nomatch "never the checkout's HEAD" "$RP" 'PRD_BASE..HEAD'
+assert_match "its proofs run at that SHA" "$RP" 'REVIEWED_SHA=$REVIEW_SHA'
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

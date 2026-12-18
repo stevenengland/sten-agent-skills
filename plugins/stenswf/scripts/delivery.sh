@@ -134,6 +134,7 @@ delivery_state() {
     | {default_branch: $def,
        parent: (if $pj == null then null else ($pj.number) as $p | {
          number: $p, html_url: $pj.html_url, state: $pj.state, state_reason: $pj.state_reason,
+         prd_base_sha: (($pj.body // "") | capture("(?m)^prd_base_sha: *(?<s>[0-9a-f]+)").s // null),
          type: (($pj.body // "") | capture("(?m)^type: *(?<t>.*)$").t // "" | gsub(" +$"; "")
                 | if . == "PRD" then "prd" elif . == "bug-brief" then "bug-brief" else . end),
          prd_scope_pr: ([$into[] | select((.headRefName | startswith("impl/\($p)-"))
@@ -144,6 +145,29 @@ delivery_state() {
                 merged_by: (.merged_by // null)}
          + (if ($mine | length) > 1 then {several_prs: [$mine[].url]} else {} end)],
        others: $others}'
+}
+
+# The capstone review is fresh when its <prd-review> is for <prd>, from the
+# PRD's prd_base_sha, and reviewed at a commit that holds every merged slice
+# PR's merge commit, as this clone knows them (an unknown commit is not
+# held). Exit 1 naming why, on stderr, when it is stale or missing.
+capstone_fresh() {
+  local p=${1:?usage: capstone_fresh <prd> <review-xml> [<state-json>]} x=${2:?usage: capstone_fresh <prd> <review-xml> [<state-json>]}
+  local st=${3:-} head at base m
+  [ -s "$x" ] || { echo "capstone review is stale: there is none" >&2; return 1; }
+  head=$(grep -m1 -o '<prd-review[^>]*>' "$x")
+  at=$(sed -n 's/.*reviewed-at="\([0-9a-f]*\)".*/\1/p' <<<"$head")
+  base=$(sed -n 's/.* base="\([0-9a-f]*\)".*/\1/p' <<<"$head")
+  [[ $head == *"for=\"#$p\""* ]] \
+    || { echo "capstone review is stale: it reviews $(sed -n 's/.*for="\([^"]*\)".*/\1/p' <<<"$head"), not #$p" >&2; return 1; }
+  [ -n "$st" ] || st=$(delivery_state "$p") || return 1
+  [ -n "$base" ] && [ "$base" = "$(jq -r '.parent.prd_base_sha // empty' <<<"$st")" ] \
+    || { echo "capstone review is stale: its base is not #$p's prd_base_sha" >&2; return 1; }
+  while read -r m; do
+    set -- $m
+    { [ -n "$at" ] && git merge-base --is-ancestor "$3" "$at" 2>/dev/null; } \
+      || { echo "capstone review is stale: #$1's PR #$2 merged after it" >&2; return 1; }
+  done < <(jq -r '.slices[] | select(.member and .merged_by) | "\(.number) \(.merged_by.number) \(.merged_by.merge_sha)"' <<<"$st")
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then

@@ -33,8 +33,9 @@ became one, every slice of it.
   `<sha>` in the driver's run, then route the entry again, with no envelope
   ([Settled](#settled)).
 - `CLOSE <N> — <reason>` — close bug brief N as completed, with a comment
-  naming its merged slices, as run effects; then route the entry again, with
-  no envelope ([Capstone](#capstone)).
+  naming each slice and the PR that merged it, as the reason lists them, as
+  run effects; then route the entry again, with no envelope
+  ([Capstone](#capstone)).
 - `HANDBACK <kind> <url>` — stop; a reason may follow after ` — `.
 
 Every call takes one observation of the parent's
@@ -166,15 +167,22 @@ the PRD-mode capstone; the first that fits decides:
   then `HANDBACK merge <cleanup-pr-url>`;
 - an open `review` or `apply` run on the PRD (`run_find`): that worker
   resumes;
-- no `.stenswf/<PRD>/review/prd-review.xml`: `DISPATCH review <PRD>`, whose
-  coordinated end names `apply`;
-- otherwise `DISPATCH apply <PRD>`. With findings it opens the cleanup PR;
-  with none it closes the PRD with no PR and ends `DONE:`, which gives
-  `HANDBACK done`.
+- no fresh capstone review on disk: `DISPATCH review <PRD>`, whose
+  coordinated end names `apply`. A review is fresh (`capstone_fresh`,
+  [delivery](#delivery)) when its `.stenswf/<PRD>/review/prd-review.xml` is
+  for this PRD, from its `prd_base_sha`, and reviewed at a commit that holds
+  every merged slice PR's merge commit. The review pins that commit itself:
+  a freshly fetched `origin/<default>`, never the checkout's `HEAD`;
+- otherwise `DISPATCH apply <PRD> @<default>`. With findings it opens the
+  cleanup PR; with none it checks freshness again, then closes the PRD with
+  no PR and ends `DONE:`, which gives `HANDBACK done`. Stale by then, it ends
+  `BLOCKED:` and closes nothing; the next route reviews again.
 
-A bug brief has no capstone. Once every slice of it is closed as completed,
-`CLOSE <N>`: the driver closes it, and the next route gives `HANDBACK done`.
-A slice closed as not planned leaves that to the owner: `HANDBACK blocked`.
+A bug brief has no capstone. Once every slice of it is closed as completed
+by a merged PR (its `merged_by`), `CLOSE <N>`: the driver closes it, its
+comment naming each merged PR, and the next route gives `HANDBACK done`. A
+slice closed as not planned, or closed as completed by hand with no merged
+PR, leaves that to the owner: `HANDBACK blocked`, naming it.
 
 A closed PRD or bug brief whose slices are all closed gives
 `HANDBACK done`. In PRD scope the capstone is never routed: the PR's
