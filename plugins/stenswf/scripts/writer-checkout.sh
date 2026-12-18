@@ -17,7 +17,8 @@
 #                     exit 0 when the checkout is on <branch>; else print
 #                     `BLOCKED: <reason>` and exit 1 (a worker's intake
 #                     check of its brief's `Branch:` line)
-#   writer_fetch      fetch origin/<default> (the driver's step 1)
+#   writer_fetch      fetch origin's current default branch (fetch_default;
+#                     the driver's step 1)
 #
 # The router names the branch in each writer's DISPATCH step (`@<branch>`):
 # the default branch for a new slice or the capstone's apply, the slice's
@@ -29,9 +30,8 @@
 _wc_blocked() { printf 'BLOCKED: %s\n' "$1"; return 1; }
 
 writer_fetch() {
-  local d
-  d=$(default_branch) || { _wc_blocked "cannot resolve the default branch"; return 1; }
-  git fetch -q origin "$d" || _wc_blocked "cannot fetch origin/$d"
+  local e
+  e=$(fetch_default 2>&1 >/dev/null) || _wc_blocked "${e#base_ref: }"
 }
 
 writer_checkout() {

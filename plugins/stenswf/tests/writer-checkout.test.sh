@@ -103,6 +103,19 @@ assert_eq "the checkout is untouched" "$(on)" "$B"
 git -C "$WORK/other" push -q origin "HEAD:refs/heads/impl/13-elsewhere"
 assert_eq "a branch only on origin: checked out from there" "$(wc_ writer_checkout impl/13-elsewhere; on)" "impl/13-elsewhere"$'\n'"impl/13-elsewhere"
 
+# --- the driver's step-1 fetch ----------------------------------------------------------
+git -C "$WORK/other" checkout -q master && git -C "$WORK/other" pull -q --ff-only origin master
+commit "$WORK/other" m2; git -C "$WORK/other" push -q origin master
+assert_eq "the owner's second merge reached origin, unfetched here" \
+  "$(git -C "$WORK/origin.git" rev-parse master) $(git -C "$ME" rev-parse origin/master)" \
+  "$(git -C "$WORK/other" rev-parse HEAD) $(git -C "$WORK/other" rev-parse HEAD~1)"
+assert_eq "writer_fetch: origin's default branch, fetched" "$(wc_ writer_fetch; echo "rc=$?"; git -C "$ME" rev-parse origin/master)" \
+  "rc=0"$'\n'"$(git -C "$WORK/origin.git" rev-parse master)"
+git -C "$ME" remote set-url origin "$WORK/gone.git"
+assert_eq "writer_fetch: a fetch that fails is BLOCKED, naming it" "$(wc_ writer_fetch; echo "rc=$?")" \
+  "BLOCKED: cannot fetch origin/master"$'\n'"rc=1"
+git -C "$ME" remote set-url origin "$WORK/origin.git"
+
 # --- the worker's intake check of its brief's Branch: ----------------------------------
 assert_eq "writer_on: on the named branch" "$(wc_ writer_on impl/13-elsewhere; echo "rc=$?")" "rc=0"
 assert_match "writer_on: on another branch, blocked" "$(wc_ writer_on "$A")" "BLOCKED: on impl/13-elsewhere, but the brief names Branch: $A"

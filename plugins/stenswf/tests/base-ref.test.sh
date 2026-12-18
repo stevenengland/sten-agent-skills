@@ -111,6 +111,16 @@ git -C "$C" remote set-url origin "$WORK/origin.git"
 assert_eq "integration_base --fetch: the capstone review's head, fetched" "$(br integration_base --fetch)" \
   "$(git -C "$WORK/origin.git" rev-parse main)"
 MAIN=$(git -C "$C" rev-parse origin/main)
+# The owner renamed the default branch on origin and kept the old one: the
+# clone's cached origin/HEAD still names main. A fetch follows origin's
+# current default, so the capstone never reviews the old branch.
+( cd "$WORK/seed" && git checkout -qb trunk && echo t > t && git add t && git commit -qm trunk \
+  && git push -q "$WORK/origin.git" trunk && git checkout -q main )
+git -C "$WORK/origin.git" symbolic-ref HEAD refs/heads/trunk
+assert_eq "integration_base --fetch follows origin's current default branch" "$(br integration_base --fetch)" \
+  "$(git -C "$WORK/origin.git" rev-parse trunk)"
+assert_eq "and the clone's default branch is that one afterwards" "$(br default_branch)" "trunk"
+git -C "$WORK/origin.git" symbolic-ref HEAD refs/heads/main; git -C "$C" remote set-head origin main
 git -C "$C" config stenswf.baseRef origin/impl/53-prd
 
 # --- integration_base ignores the read ref and the tracking branch ---------------
