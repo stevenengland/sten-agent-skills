@@ -140,7 +140,11 @@ on another.
   transitively; the rest goes on. With no slice PR open yet, the reason is
   the one that stops it, as above.
 - **The owner merges, then re-runs the same command.** The next invocation
-  goes on from there: planners read the merged code.
+  goes on from there: planners read the merged code. The driver fetches the
+  default branch at the start of each invocation, and a new planner run
+  fetches it again before it pins its read SHA (`base_ref`); a resumed
+  planner keeps the SHA it recorded, and an explicit read ref
+  (`STENSWF_BASE_REF`, `stenswf.baseRef`, a named ref) is never fetched over.
 - **Started on one slice,** the driver drives that slice alone, to its own
   PR; a blocker not merged gives `HANDBACK blocked`, naming it.
 - **An open PRD-scope PR** (an `impl/<PRD>-*` branch) gives

@@ -31,8 +31,10 @@ printf '[user]\n\tname = Route Test\n\temail = route@test.invalid\n' > "$GIT_CON
 export STENSWF_PR_SCOPE=prd
 
 . "$HERE/lib/fake-gh.sh"
-# The sandbox repo is the driver's checkout; prd_target reads its origin.
+# The sandbox repo is the driver's checkout; prd_target reads its origin,
+# and the driver's first step fetches its default branch.
 git init -q --bare "$WORK/sandbox-origin.git" && git remote add origin "$WORK/sandbox-origin.git"
+git commit -q --allow-empty -m init && git push -q origin HEAD:master 2>/dev/null
 prd 107   # the tracer's PRD lists no slices
 issue 108 "slice — AFK" true 107
 
@@ -834,6 +836,33 @@ assert_eq "a planner writes no git state: no branch" "$(rm .stenswf/722/manifest
 assert_eq "a NEXT_STEP to a shipper names its branch too" \
   "$(STENSWF_ROUTE_ENTRY=108 route_next 108 "$(env_file "NEXT_STEP: /stenswf:ship-light 108")")" "DISPATCH ship-light 108 @master"
 dropr 731
+
+# --- dependencies and recovery (#126 review, finding 2) -----------------------------
+# The driver's first step fetches the default branch, so GitHub's view and the
+# clone's origin/<default> agree before it routes; each new planner then pins
+# that fresh code (base_ref, tests/base-ref.test.sh).
+git clone -q "$WORK/sandbox-origin.git" "$WORK/owner" 2>/dev/null
+( cd "$WORK/owner" && git commit -q --allow-empty -m "merge A" && git push -q origin HEAD:master 2>/dev/null )
+prd 740; issue 741 "slice — AFK" true 740; issue 742 "slice — AFK" true 740; issue 743 "slice — AFK" true 740 "blocked_by: 741"
+set_issue 740 '.sub_issues = [741, 742, 743]'
+RUN740=$(driver_entry 740)
+assert_eq "the driver's first step fetched the owner's merge" "$(git rev-parse origin/master)" "$(git -C "$WORK/owner" rev-parse HEAD)"
+assert_eq "an interrupted driver run on the PRD: its restart finds it" "$(driver_entry 740)" "$RUN740"
+x() { STENSWF_ROUTE_ENTRY=740 route_next "$@"; }
+plan_lite 741; plan_lite 742
+slicepr 751 741 "$HA"
+assert_eq "a pair interrupted before its envelope: re-entry runs it again" "$(x 740)" \
+  "DISPATCH review-loop+apply-loop https://github.com/o/r/pull/751 @impl/741-x"
+converged 751 "$HA" test:SUCCESS; slicepr 752 742 "$HB"; converged 752 "$HB" test:FAILURE
+assert_eq "mixed: A ready, B red, C waits on A: blocked" "$(x 740)" "HANDBACK blocked $U/740 — 1 PR ready, 1 PR blocked, 1 slice waits"
+dropr 751; mergedpr 761 741 5e41eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+assert_eq "the owner merged A, B still red: the re-run plans C, which A held" "$(x 740)" "DISPATCH plan-light 743"
+plan_lite 743
+assert_eq "C planned: its shipper starts from the default branch" "$(x 740)" "DISPATCH ship-light 743 @master"
+mkrun ship-light-20261211T000000Z phase-2 743
+assert_eq "C's shipper interrupted (its run open): the route gives it again, the driver resumes its run" "$(x 740)" \
+  "DISPATCH ship-light 743 @master"
+rm -rf .stenswf/_runs/ship-light-20261211T000000Z; dropr 752
 
 # --- slice scope: the PRD capstone, once every slice is closed (#126) ------------
 # Slice PRs close only their slice, so the PRD stays open: the driver routes

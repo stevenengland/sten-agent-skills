@@ -239,7 +239,10 @@ source ../../scripts/base-ref.sh
 REF=$(prd_read_ref <N>) && READ_SHA=$(base_ref "$RUN" "$REF") && CODE_ROOT=$(base_tree "$READ_SHA")
 ```
 
-Other skills pass no ref. An explicit ref re-pins the run. The git writer
+Other skills pass no ref. An explicit ref re-pins the run. With no ref, no
+recorded SHA and no configured one, `base_ref` fetches `origin/<default>`
+before it pins, so a planner started right after the owner merged a blocker
+reads the merged code; a fetch that fails fails, never reads the stale ref. The git writer
 (ship, ship-light) reads its own checkout and pins nothing; review and apply,
 loops included, read the PR head they fetch, not `base_ref`.
 

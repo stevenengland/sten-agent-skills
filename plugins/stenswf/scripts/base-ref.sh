@@ -7,8 +7,9 @@
 #   base_ref [<run> [<ref>]]
 #                     print the read SHA: <ref>'s, else the run's recorded one,
 #                     else STENSWF_BASE_REF's, else stenswf.baseRef's, else
-#                     origin/<default-branch>'s; recorded in the run, so an
-#                     explicit <ref> re-pins it; exit 1 naming a missing ref
+#                     origin/<default-branch>'s, fetched first; recorded in
+#                     the run, so an explicit <ref> re-pins it; exit 1 naming
+#                     a missing ref or a failed fetch
 #   prd_read_ref <slice>
 #                     print origin/<branch> of the open PR of the slice's PRD
 #                     (prScope=prd), fetched; nothing without one
@@ -42,9 +43,19 @@ base_ref() {
   [ -n "$ref" ] || [ -z "$run" ] || sha=$(bash "$BR_HOME/run-record.sh" run_read_sha "$run") || return 1
   [ -z "$sha" ] || { printf '%s\n' "$sha"; return; }
   [ -n "$ref" ] || ref=$(bash "$BR_HOME/config.sh" baseRef) || return 1
-  if [ -n "$ref" ]; then sha=$(_br_sha "$ref"); else sha=$(integration_base); fi || return 1
+  if [ -n "$ref" ]; then sha=$(_br_sha "$ref"); else sha=$(_br_fresh_base); fi || return 1
   [ -z "$run" ] || bash "$BR_HOME/run-record.sh" run_read_sha "$run" "$sha" || return 1
   printf '%s\n' "$sha"
+}
+
+# integration_base after a fetch of origin/<default>, so a read pinned now
+# sees what was merged on GitHub; a failed fetch fails, never reads the
+# stale ref.
+_br_fresh_base() {
+  local d
+  d=$(default_branch) || return 1
+  git fetch -q origin "$d" 2>/dev/null || { echo "base_ref: cannot fetch origin/$d" >&2; return 1; }
+  _br_sha "origin/$d"
 }
 
 prd_read_ref() {

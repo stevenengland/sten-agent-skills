@@ -134,6 +134,7 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
    source ../../scripts/route.sh
    SCOPE=$(bash ../../scripts/config.sh prScope) || exit 1   # an invalid value stops here, naming it
    export STENSWF_PR_SCOPE=$SCOPE
+   bash ../../scripts/writer-checkout.sh writer_fetch || exit 1   # GitHub's view and origin/<default> agree
    GOAL=$(route_goal <issue>) && RUN=$(route_run <issue>) || exit 1
    [ -n "$RUN" ] || RUN=$(bash ../../scripts/run-record.sh run_start coordinate)
    bash ../../scripts/run-record.sh run_goal "$RUN" $GOAL || exit 1
