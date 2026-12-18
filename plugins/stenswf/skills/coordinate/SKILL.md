@@ -133,13 +133,14 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
    [ -n "$RUN" ] || RUN=$(bash ../../scripts/run-record.sh run_start coordinate)
    bash ../../scripts/run-record.sh run_goal "$RUN" $GOAL || exit 1
    bash ../../scripts/run-record.sh run_settled "$RUN" -   # settled verdicts hold for one invocation
-   export STENSWF_ROUTE_ENTRY=<issue>
+   export STENSWF_ROUTE_ENTRY=<issue> STENSWF_ROUTE_REPORT=.stenswf/_runs/$RUN/report.txt
    bash ../../scripts/run-record.sh run_issues "$RUN" $(route_issues <issue>)
    route_next <issue>
    ```
 
    Every later shell that routes sources `route.sh` and sets `RUN`,
-   `STENSWF_PR_SCOPE` and `STENSWF_ROUTE_ENTRY` to the same values again.
+   `STENSWF_PR_SCOPE`, `STENSWF_ROUTE_ENTRY` and `STENSWF_ROUTE_REPORT` to
+   the same values again.
 
 2. Act on the line it prints, then route again with
    `route_next <the worker's issue> .stenswf/_runs/$RUN/envelope.txt`:
@@ -213,7 +214,8 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
    - the [friction report](../../references/coordination-route.md#friction-report).
 
    For a PRD or bug brief driven in slice scope, take each slice PR's verdict
-   and what waits from `route_report <issue>`
+   and what waits from `$STENSWF_ROUTE_REPORT`, which the route wrote with
+   its hand-back, from the same observation
    ([hand-back](../../references/coordination-route.md#hand-back)), with the
    same blocks for `blocked` and `capped`.
 

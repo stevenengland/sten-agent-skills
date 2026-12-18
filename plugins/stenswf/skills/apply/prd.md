@@ -29,17 +29,16 @@ on an old PRD whose children have since drifted back to open
 (reverted, reopened, or new follow-up slices linked to the same PRD):
 
 ```bash
-OPEN=$(gh issue list --state open \
-  --search "in:body \"Parent PRD\" \"#$ARGUMENTS\"" \
-  --json number,title)
-
-if [ "$(printf '%s' "$OPEN" | jq 'length')" -gt 0 ]; then
-  echo "PRD-apply blocked: slices still open:" >&2
-  printf '%s' "$OPEN" | jq -r '.[] | "  #\(.number) \(.title)"' >&2
+OPEN=$(bash ../../scripts/delivery.sh delivery_members "$ARGUMENTS" open) || exit 1
+if [ -n "$OPEN" ]; then
+  echo "PRD-apply blocked: slices still open: $(printf '#%s ' $OPEN)" >&2
   echo "Ship them first or close abandoned ones with: gh issue close <N> --reason \"not planned\"" >&2
   exit 1
 fi
 ```
+
+Its slices are its sub-issues and the slices its manifest lists, as the
+driver counts them ([delivery](../../references/coordination-route.md#delivery)).
 
 [Coordinated](../../references/coordination.md), end
 `BLOCKED: PRD-apply blocked: slices still open (#A, #B, …)` instead.

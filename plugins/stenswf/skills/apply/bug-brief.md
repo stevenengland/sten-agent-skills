@@ -14,12 +14,10 @@ Apply behavior:
 Refuse to run while any slice of this bug-brief is still open:
 
 ```bash
-gh issue list --state open \
-  --search "in:body \"Parent PRD\" \"#$ARGUMENTS\"" \
-  --json number,title
+OPEN=$(bash ../../scripts/delivery.sh delivery_members "$ARGUMENTS" open) || exit 1
 ```
 
-If any rows return, stop:
+If any are listed, stop:
 
 > Bug-brief-apply blocked: slices still open (#A, #B, …). Ship them first.
 
@@ -28,9 +26,7 @@ If any rows return, stop:
 Only children that have a `review/slice.md` artifact are eligible:
 
 ```bash
-CHILDREN=$(gh issue list --state closed \
-  --search "in:body \"Parent PRD\" \"#$ARGUMENTS\"" \
-  --json number -q '.[].number')
+CHILDREN=$(bash ../../scripts/delivery.sh delivery_members "$ARGUMENTS" closed) || exit 1
 
 ELIGIBLE=""
 for C in $CHILDREN; do

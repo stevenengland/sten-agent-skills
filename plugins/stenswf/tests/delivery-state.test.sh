@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# Behavior tests for delivery discovery (scripts/delivery.sh): which slices a
+# PRD or bug brief has, where each one stands, and which PR delivers it, read
+# once from GitHub (a fake `gh`) and .stenswf/. One definition of each: the
+# router, the capstone gates and the driver all read it here (#126 review,
+# finding 6). A read that fails fails the whole call: never a partial view.
+#
+# Run: bash plugins/stenswf/tests/delivery-state.test.sh
+set -uo pipefail
+
+HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+. "$HERE/lib/sandbox.sh"
+. "$HERE/lib/assert.sh"
+ROOT=$(CDPATH= cd -- "$HERE/.." && pwd)
+DL="$ROOT/scripts/delivery.sh"
+
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+. "$HERE/lib/fake-gh.sh"
+dl() { bash "$DL" "$@"; }
+# st <issue> <jq>: one value of delivery_state <issue>.
+st() { dl delivery_state "$1" | jq -c "$2"; }
+
+# PRD 10: 11 (lite, planned), 12 (heavy, blocked by 11 and by 90 of another
+# PRD), 13 only in the manifest (triage's one slice is no sub-issue).
+prd 10; issue 11 "slice — AFK" true 10; issue 12 "slice — AFK" false 10 "blocked_by: 11 90"
+issue 13 "slice — HITL" true 10; issue 90 "slice — AFK" true 80
+set_issue 10 '.sub_issues = [12, 11]'
+mkdir -p .stenswf/10 .stenswf/11 && echo '{"slices": [13]}' > .stenswf/10/manifest.json && echo plan > .stenswf/11/plan-light.md
+
+# --- membership --------------------------------------------------------------------
+assert_eq "members: the sub-issues and the manifest's slices, in issue order" "$(dl delivery_members 10 | paste -sd' ' -)" "11 12 13"
+set_issue 11 '.state = "closed" | .state_reason = "completed"'
+assert_eq "members open: only the open ones" "$(dl delivery_members 10 open | paste -sd' ' -)" "12 13"
+assert_eq "members closed: only the closed ones" "$(dl delivery_members 10 closed | paste -sd' ' -)" "11"
+set_issue 11 '.state = "open" | .state_reason = null'
+: > "$WORK/sub-issues-fail-once"
+assert_eq "members: a sub-issue read that fails fails, naming the parent" "$(dl delivery_members 10 2>&1; echo "rc=$?")" \
+  "delivery: cannot read the slices of #10"$'\n'"rc=1"
+prd 20
+assert_eq "members: a parent with no slices prints nothing" "$(dl delivery_members 20; echo "rc=$?")" "rc=0"
+
+# --- one observation -----------------------------------------------------------------
+assert_eq "the parent: number, type, state" "$(st 10 '.parent | [.number, .type, .state, .state_reason]')" '[10,"prd","open",null]'
+assert_eq "each member slice, in issue order" "$(st 10 '[.slices[] | .number]')" '[11,12,13]'
+assert_eq "a slice's blockers, plans and eligibility" "$(st 10 '.slices[1] | [.blocked_by, .plans, .lite_eligible]')" '[[11,90],"none",false]'
+assert_eq "a planned slice's plans" "$(st 10 '.slices[0].plans')" '"lite"'
+assert_eq "an unresolved HITL slice" "$(st 10 '.slices[2].hitl')" '"open"'
+assert_eq "a blocker of another PRD is read too, its state only" "$(st 10 '.others')" '[{"number":90,"state":"open","state_reason":null}]'
+assert_eq "no PR yet: none" "$(st 10 '[.slices[].pr, .parent.prd_scope_pr, .parent.cleanup_pr]')" '[null,null,null,null,null]'
+assert_eq "the default branch" "$(st 10 '.default_branch')" '"master"'
+
+# --- PR identity -----------------------------------------------------------------------
+# A slice PR: the open PR into the default branch that closes the slice.
+H=5a11aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+slicepr 111 11 "$H"
+assert_eq "a slice's own PR: number, url, branch, head, base" "$(st 10 '.slices[0].pr | [.number, .url, .branch, .head, .base]')" \
+  "[111,\"https://github.com/o/r/pull/111\",\"impl/11-x\",\"$H\",\"master\"]"
+jq '.pulls["111"].baseRefName = "impl/12-x"' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+assert_eq "a PR into another branch is no slice PR (no stacking)" "$(st 10 '.slices[0].pr')" "null"
+jq '.pulls["111"].baseRefName = "master"' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+slicepr 112 11 "$H"
+assert_eq "several open PRs for one slice: none chosen, both named" "$(st 10 '.slices[0] | [.pr, .several_prs]')" \
+  '[null,["https://github.com/o/r/pull/111","https://github.com/o/r/pull/112"]]'
+dropr 112
+# The PRD-scope PR: prd_target's, an impl/<PRD>-* PR into the default branch
+# that closes the PRD or one of its slices.
+jq '.pulls["150"] = {number: 150, url: "https://github.com/o/r/pull/150", state: "OPEN", headRefName: "impl/10-dark-mode",
+  baseRefName: "master", headRefOid: "5c00000000000000000000000000000000000000", closingIssuesReferences: [{number: 12}]}' \
+  "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+assert_eq "the PRD-scope PR" "$(st 10 '.parent.prd_scope_pr | [.number, .branch]')" '[150,"impl/10-dark-mode"]'
+dropr 150
+# The cleanup PR: the open prd/<N>-cleanup PR that closes the parent.
+jq '.pulls["160"] = {number: 160, url: "https://github.com/o/r/pull/160", state: "OPEN", headRefName: "prd/10-cleanup",
+  baseRefName: "master", headRefOid: "5d00000000000000000000000000000000000000", closingIssuesReferences: [{number: 10}]}' \
+  "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+assert_eq "the cleanup PR" "$(st 10 '.parent.cleanup_pr | [.number, .branch]')" '[160,"prd/10-cleanup"]'
+jq '.pulls["160"].headRefName = "fix/10-other"' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+assert_eq "another PR that closes the parent is no cleanup PR" "$(st 10 '.parent.cleanup_pr')" "null"
+dropr 160
+# The merged PR that closed a slice: the delivery claim needs it; closed as
+# completed by hand has none.
+dropr 111; mergedpr 211 11 5e11eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+assert_eq "a slice a merged PR closed: that PR and its merge commit" "$(st 10 '.slices[0] | [.state, .state_reason, .merged_by]')" \
+  '["closed","completed",{"number":211,"url":"https://github.com/o/r/pull/211","merge_sha":"5e11eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}]'
+set_issue 13 '.state = "closed" | .state_reason = "completed"'
+assert_eq "a slice closed as completed by hand: no merged PR" "$(st 10 '.slices[2].merged_by')" "null"
+set_issue 13 '.state = "open" | .state_reason = null'
+
+# --- a slice's view ----------------------------------------------------------------------
+issue 14 "slice — AFK" true 10
+assert_eq "from a slice: its parent, every member, and the slice itself" "$(st 14 '[.parent.number, [.slices[] | [.number, .member]]]')" \
+  '[10,[[11,true],[12,true],[13,true],[14,false]]]'
+issue 15 "slice — AFK" true 10; set_issue 15 '.body |= sub("prd_ref: 10\n"; "") | del(.parent_issue_url)'
+assert_eq "a slice with no PRD: itself alone" "$(st 15 '[.parent, [.slices[].number]]')" '[null,[15]]'
+issue 16 "slice — AFK" true 10 "disqualifier: hitl-cat3"
+assert_eq "invalid HITL front-matter is said so" "$(st 16 '.slices[] | select(.number == 16) | .hitl' 2>/dev/null)" '"invalid"'
+
+# --- a read that fails fails the whole call --------------------------------------------------
+fails() { local out; out=$(dl delivery_state "$1" 2>&1 >/dev/null); printf '%s rc=%s' "$out" "$?"; }
+: > "$WORK/sub-issues-fail-once"
+assert_eq "the slices cannot be read: fails, naming the parent" "$(fails 10)" "delivery: cannot read the slices of #10 rc=1"
+echo '{"slices": [13, 999]}' > .stenswf/10/manifest.json
+assert_eq "a slice cannot be read: fails, naming it" "$(fails 10)" "delivery: cannot read slice #999 rc=1"
+echo '{"slices": [13]}' > .stenswf/10/manifest.json
+echo 90 > "$WORK/fail-state"
+assert_eq "a blocker's state cannot be read: fails" "$(fails 10)" "delivery: cannot read #90 rc=1"
+rm "$WORK/fail-state"
+printf '#!/usr/bin/env bash\ncase "$1 $2" in "pr list") echo "HTTP 502" >&2; exit 1 ;; esac\nexec %s "$@"\n' "$WORK/bin/gh" > "$WORK/gh-prfail"
+mkdir -p "$WORK/prfail" && cp "$WORK/gh-prfail" "$WORK/prfail/gh" && chmod +x "$WORK/prfail/gh"
+assert_eq "the open PRs cannot be read: fails" "$(PATH="$WORK/prfail:$PATH" fails 10)" "delivery: cannot read the open PRs rc=1"
+assert_eq "an issue that cannot be read: fails" "$(fails 998)" "delivery: cannot read #998 rc=1"
+
+# --- wiring: every membership reader uses delivery_members ---------------------------------
+for f in skills/review/prd.md skills/apply/prd.md skills/review/bug-brief.md skills/apply/bug-brief.md skills/apply/decisions-excerpt.md; do
+  body=$(cat "$ROOT/$f")
+  assert_nomatch "$f searches no issue bodies for its slices" "$body" 'in:body \"Parent PRD\"'
+  assert_match "$f reads its slices with delivery_members" "$body" "bash ../../scripts/delivery.sh delivery_members"
+done
+assert_match "the router reads delivery state" "$(cat "$ROOT/scripts/route.sh")" "delivery_state"
+
+printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ]

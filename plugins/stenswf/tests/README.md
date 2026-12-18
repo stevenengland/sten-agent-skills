@@ -53,6 +53,7 @@ Dev-only. Not packaged for end users.
   plan review: gated on the driver's `Plan review: required` brief line, run
   before each planner's handoff, a failure ending `BLOCKED: plan review
   failed`, owner questions before any edit, and a changed slice set re-quizzed.
+- [`delivery-state.test.sh`](delivery-state.test.sh) — delivery discovery (`scripts/delivery.sh`), on a fake `gh`: a parent's members (sub-issues and manifest slices, open or closed), one observation of each slice's state, blockers, plans and HITL, the one definition of a slice PR (no stacked PR counts), the PRD-scope PR, the cleanup PR and the merged PR that closed a slice; a read that fails fails the whole call; and the capstone gates read members here, never by searching issue bodies.
 - [`route.test.sh`](route.test.sh) — the driver's routing (`scripts/route.sh`) on real git with a fake `gh`, from any entry point and on re-entry, plus replays of real worker output to the hand-back, every terminal line also under `bash -e`. A PR GitHub reports as conflicting never gets the merge hand-back, whatever its checks; mergeability not computed yet is read again.
 - Read-only skills under a coordinator — checked by [`scenarios/coordinated-runs.md`](scenarios/coordinated-runs.md), not a shell test.
 - Full PRD dry runs through every workflow skill, attended and coordinated (#86) — recorded in [`scenarios/full-prd-runs.md`](scenarios/full-prd-runs.md), with the evidence in [`scenarios/full-prd-runs/`](scenarios/full-prd-runs/).
@@ -252,6 +253,7 @@ bash plugins/stenswf/tests/repo-root.test.sh
 bash plugins/stenswf/tests/plan-self-review.test.sh
 bash plugins/stenswf/tests/coordination.test.sh
 bash plugins/stenswf/tests/route.test.sh
+bash plugins/stenswf/tests/delivery-state.test.sh
 bash plugins/stenswf/tests/skill-arguments.test.sh
 bash plugins/stenswf/tests/show-me.test.sh
 bash plugins/stenswf/tests/visual-pr.test.sh

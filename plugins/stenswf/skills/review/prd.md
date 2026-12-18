@@ -45,15 +45,15 @@ findings otherwise run as written.
 
 ## Step 0 — Strict gating
 
-Refuse to run while any slice of this PRD is still open:
+Refuse to run while any slice of this PRD is still open. Its slices are its
+sub-issues and the slices its manifest lists, as the driver counts them
+([delivery](../../references/coordination-route.md#delivery)):
 
 ```bash
-gh issue list --state open \
-  --search "in:body \"Parent PRD\" \"#$ARGUMENTS\"" \
-  --json number,title
+OPEN=$(bash ../../scripts/delivery.sh delivery_members "$ARGUMENTS" open) || exit 1
 ```
 
-If any rows return, stop:
+If any are listed, stop:
 
 > PRD-review blocked: slices still open (#A, #B, …). Ship them first.
 
@@ -120,9 +120,7 @@ without a proof is dropped. Still blocked by the environment after the
 from all slice anchors (live or archived):
 
 ```bash
-for S in $(gh issue list --state closed \
-            --search "in:body \"Parent PRD\" \"#$ARGUMENTS\"" \
-            --json number -q '.[].number'); do
+for S in $(bash ../../scripts/delivery.sh delivery_members "$ARGUMENTS" closed); do
   ANCHOR=".stenswf/$S/decisions.md"
   [ ! -s "$ANCHOR" ] && ANCHOR=$(ls -1 .stenswf/.archive/$S-*/decisions.md 2>/dev/null | head -1)
   [ -n "$ANCHOR" ] && [ -s "$ANCHOR" ] && grep -hE '^### D[0-9]+ ' "$ANCHOR"

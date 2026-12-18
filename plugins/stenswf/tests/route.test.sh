@@ -23,7 +23,6 @@ source "$ROOT/scripts/route.sh"
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
-GH="$WORK/gh.json"   # {issues: {<n>: <REST issue>}, pulls: {<number>: <PR>}}
 # The PR scope comes from stenswf_config prScope: isolate it from the
 # developer's own git config. PRD scope until the slice-scope sections, which
 # unset it; a test that needs one scope names it.
@@ -31,96 +30,9 @@ export GIT_CONFIG_GLOBAL="$WORK/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
 printf '[user]\n\tname = Route Test\n\temail = route@test.invalid\n' > "$GIT_CONFIG_GLOBAL"
 export STENSWF_PR_SCOPE=prd
 
-# --- fake gh ------------------------------------------------------------------
-# Answers the forms route.sh and the pr-threads.sh functions it calls use:
-# issues, their comments and sub-issues through the REST API (with -q/--jq),
-# open and merged PRs, a PR by number or URL (mergeable unless it says
-# otherwise), its checks, and the default
-# branch and issue title that ship-light's branch block reads. A query runs
-# on the whole object, as --json would select it. Anything else fails loudly.
-mkdir "$WORK/bin"
-cat > "$WORK/bin/gh" <<GHEOF
-#!/usr/bin/env bash
-GH="$GH"
-q() { local p="" a; for a in "\$@"; do case "\$p" in -q|--jq) printf '%s' "\$a"; return;; esac; p="\$a"; done; echo .; }
-path() { local a; for a in "\$@"; do case "\$a" in repos/*) printf '%s' "\$a"; return;; esac; done; }
-flag() { local f=\$1 p="" a; shift; for a in "\$@"; do [ "\$p" = "\$f" ] && { printf '%s' "\$a"; return; }; p="\$a"; done; }
-case "\$1" in
-  api)
-    P=\$(path "\$@"); P=\${P#repos/\{owner\}/\{repo\}/issues/}; n=\${P%%/*}
-    jq -e --arg n "\$n" '.issues[\$n]' "\$GH" >/dev/null || { echo "HTTP 404: Not Found" >&2; exit 1; }
-    # A state read that fails, on demand: $WORK/fail-state names the issue.
-    [ "\$P" != "\$n" ] || [ "\$(cat "$WORK/fail-state" 2>/dev/null)" != "\$n" ] || case "\$(q "\$@")" in
-      *.state*) echo "HTTP 502: Bad Gateway" >&2; exit 1 ;; esac
-    case "\$P" in
-      */comments)   jq -r --arg n "\$n" "[.issues[\\\$n].comments // [] | .[]] | \$(q "\$@")" "\$GH" ;;
-      */sub_issues) # A transient failure: the next sub-issue lookup fails, once.
-                    [ ! -f "$WORK/sub-issues-fail-once" ] || { rm -f "$WORK/sub-issues-fail-once"; echo "HTTP 502: Bad Gateway" >&2; exit 1; }
-                    jq -r --arg n "\$n" ". as \\\$S | [.issues[\\\$n].sub_issues // [] | .[] | tostring | \\\$S.issues[.]] | \$(q "\$@")" "\$GH" ;;
-      *)            jq -r --arg n "\$n" ".issues[\\\$n] | \$(q "\$@")" "\$GH" ;;
-    esac ;;
-  pr)
-    case "\$2" in
-      list)
-        st=\$(flag --state "\$@"); hd=\$(flag --head "\$@")
-        jq -r --arg st "\$(tr a-z A-Z <<<"\$st")" --arg hd "\$hd" "[.pulls[] | select(.state == \\\$st and (\\\$hd == \"\" or .headRefName == \\\$hd))] | \$(q "\$@")" "\$GH" ;;
-      view)
-        u=\${3##*/}
-        jq -e --arg u "\$u" '.pulls[\$u]' "\$GH" >/dev/null || { echo "no pull requests found" >&2; exit 1; }
-        # Mergeability GitHub has not computed yet: $WORK/mergeable-unknown
-        # holds how many more reads of it say UNKNOWN.
-        k=0; case "\$(q "\$@")" in *mergeable*) k=\$(cat "$WORK/mergeable-unknown" 2>/dev/null || echo 0) ;; esac
-        [ "\$k" -eq 0 ] || echo \$((k - 1)) > "$WORK/mergeable-unknown"
-        jq -r --arg u "\$u" --argjson k "\$k" ".pulls[\\\$u] | .mergeable = (if \\\$k > 0 then \"UNKNOWN\" else .mergeable // \"MERGEABLE\" end)
-          | .baseRefName //= \"master\" | .headRefName //= \"impl/\(.number)-x\" | \$(q "\$@")" "\$GH" ;;
-      checks)
-        u=\${3##*/}
-        # A push lands while the checks are read: the head moves on.
-        [ ! -f "$WORK/push-during-checks" ] || jq --arg u "\$u" '.pulls[\$u].headRefOid = "5ccccccccccccccccccccccccccccccccccccccc"' \
-          "\$GH" > "\$GH.t" && mv "\$GH.t" "\$GH"
-        [ ! -f "$WORK/checks-raw" ] || { cat "$WORK/checks-raw"; exit 0; }
-        case "\$*" in *--required*) r=true; what="required checks" ;; *) r=false; what=checks ;; esac
-        c=\$(jq -c --arg u "\$u" --argjson r \$r '[.pulls[\$u].checks // [] | .[] | select((\$r | not) or .required) | {name, state}]' "\$GH")
-        [ "\$c" != "[]" ] || { echo "no \$what reported on the 'impl/108-x' branch" >&2; exit 1; }
-        printf '%s\n' "\$c" ;;
-      *) echo "fake gh: unhandled: \$*" >&2; exit 3 ;;
-    esac ;;
-  repo) jq -nr --arg d "\$(cat "$WORK/default-branch")" "{defaultBranchRef: {name: \\\$d}} | \$(q "\$@")" ;;
-  issue) echo "Route test" ;;
-  *) echo "fake gh: unhandled: \$*" >&2; exit 3 ;;
-esac
-GHEOF
-chmod +x "$WORK/bin/gh"
-PATH="$WORK/bin:$PATH"
-echo master > "$WORK/default-branch"
+. "$HERE/lib/fake-gh.sh"
 # The sandbox repo is the driver's checkout; prd_target reads its origin.
 git init -q --bare "$WORK/sandbox-origin.git" && git remote add origin "$WORK/sandbox-origin.git"
-
-# issue <n> <type> <lite> <prd> [<extra front-matter line>]: a slice (or any
-# typed issue) in the state, open, its parent <prd>.
-issue() {
-  local body
-  body=$(printf '<!-- stenswf:v1\ntype: %s\nlite_eligible: %s\nprd_ref: %s\n%s-->\n\n## Acceptance criteria\n\n- [ ] (behavior) it works.\n' \
-    "$2" "$3" "$4" "${5:+$5$'\n'}")
-  jq --arg n "$1" --arg b "$body" --argjson p "$4" '.issues[$n] = {number: ($n | tonumber), title: ("Issue " + $n),
-    body: $b, state: "open", state_reason: null, html_url: ("https://github.com/o/r/issues/" + $n),
-    parent_issue_url: ("https://api.github.com/repos/o/r/issues/" + ($p | tostring))}' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
-}
-# prd <n> [<type>]: a PRD (or bug brief) with no slices yet.
-prd() {
-  jq --arg n "$1" --arg b "$(printf '<!-- stenswf:v1\ntype: %s\nclass: capability\n-->\n\n## Problem Statement\n' "${2:-PRD}")" \
-    '.issues[$n] = {number: ($n | tonumber), title: "Dark mode", body: $b, state: "open", state_reason: null,
-    html_url: ("https://github.com/o/r/issues/" + $n), sub_issues: []}' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
-}
-# raw <n> [<comment>]: an issue with no front-matter, optionally commented.
-raw() {
-  jq --arg n "$1" --arg c "${2:-}" '.issues[$n] = {number: ($n | tonumber), title: "A request", body: "a raw request",
-    state: "open", state_reason: null, html_url: ("https://github.com/o/r/issues/" + $n),
-    comments: (if $c == "" then [] else [{body: $c}] end)}' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
-}
-# set_issue <n> <jq assignment>: change one issue.
-set_issue() { jq --arg n "$1" ".issues[\$n] |= ($2)" "$GH" > "$GH.t" && mv "$GH.t" "$GH"; }
-echo '{"issues": {}, "pulls": {}}' > "$GH"
 prd 107   # the tracer's PRD lists no slices
 issue 108 "slice — AFK" true 107
 
@@ -711,13 +623,12 @@ prd 600
 issue 601 "slice — AFK" true 600; issue 602 "slice — AFK" true 600; issue 603 "slice — AFK" true 600 "blocked_by: 601"
 set_issue 600 '.sub_issues = [601, 602, 603]'
 drive() { STENSWF_ROUTE_ENTRY=600 route_next "$@"; }
-report() { STENSWF_ROUTE_ENTRY=600 route_report 600; }
+# The report comes from the same call as the hand-back: route_next writes it
+# to STENSWF_ROUTE_REPORT, from the observation it routed.
+REPORT="$WORK/report.txt"
+report() { STENSWF_ROUTE_ENTRY=600 STENSWF_ROUTE_REPORT="$REPORT" route_next 600 >/dev/null; cat "$REPORT"; }
 HA=5a01aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; HB=5b02bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 PA=https://github.com/o/r/pull/611; PB=https://github.com/o/r/pull/612
-# slicepr <pr> <slice> <head>: the slice's own open PR, closing that slice only.
-slicepr() { jq --arg n "$1" --argjson s "$2" --arg h "$3" '.pulls[$n] = {number: ($n | tonumber),
-  url: ("https://github.com/o/r/pull/" + $n), state: "OPEN", headRefName: "impl/\($s)-x", baseRefName: "master",
-  headRefOid: $h, closingIssuesReferences: [{number: $s}], comments: [], checks: []}' "$GH" > "$GH.t" && mv "$GH.t" "$GH"; }
 # converged <pr> <head> [<check>:<STATE>...]: the pair converged on <head>, with those checks.
 converged() { local n=$1 h=$2 c; shift 2
   c=$(for x in "$@"; do jq -nc --arg n "${x%%:*}" --arg s "${x#*:}" '{name: $n, state: $s, required: true}'; done | jq -sc .)
@@ -725,7 +636,6 @@ converged() { local n=$1 h=$2 c; shift 2
 
 <!-- stenswf-converged: $h -->" --argjson c "$c" '.pulls[$n].comments = [{body: $m}] | .pulls[$n].checks = $c' \
   "$GH" > "$GH.t" && mv "$GH.t" "$GH"; }
-dropr() { jq --arg n "$1" 'del(.pulls[$n])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"; }
 
 assert_eq "slice scope, nothing set: a multi-slice PRD is routed, not refused: the ready slices' planners" \
   "$(drive 600)" "DISPATCH plan-light 601 & plan-light 602"
@@ -815,7 +725,8 @@ assert_eq "unattended: a parked slice beside a ready PR: parked wins" "$(STENSWF
 assert_eq "attended: the parked worker resumes" "$(drive 600)" "DISPATCH plan-light 603"
 bash "$RR" checkpoint_answer "$P603" "yes" "Human (via coordinator): owner answered" >/dev/null
 assert_eq "no report outside slice scope" "$(STENSWF_PR_SCOPE=prd report)" ""
-assert_eq "no report for a slice driven alone" "$(STENSWF_ROUTE_ENTRY=602 route_report 602)" ""
+assert_eq "no report for a slice driven alone" \
+  "$(STENSWF_ROUTE_ENTRY=602 STENSWF_ROUTE_REPORT="$REPORT" route_next 602 >/dev/null; cat "$REPORT")" ""
 # Slice entry drives that slice only.
 assert_eq "slice entry, its own PR ready: that PR's merge hand-back, nothing else" \
   "$(STENSWF_ROUTE_ENTRY=602 route_next 602)" "HANDBACK merge $PB"
@@ -841,6 +752,37 @@ slicepr 643 642 "$HA"; converged 643 "$HA" test:SUCCESS
 assert_eq "slice scope, a PR ready and a slice no slice ships: blocked" "$(STENSWF_ROUTE_ENTRY=640 route_next 640)" \
   "HANDBACK blocked $U/640 — 1 PR ready, 1 slice blocked"
 dropr 643
+
+# --- one observation per call (#126 review, finding 6) ---------------------------
+# The route reads the parent's delivery once (delivery_state) and decides from
+# that read alone: one read of the open PRs, one of the sub-issues. A read
+# that fails hands back blocked, never routes a partial view; the hand-back's
+# report comes from the same observation.
+mkdir -p "$WORK/count"; : > "$WORK/gh-calls"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s"\nexec %s "$@"\n' "$WORK/gh-calls" "$WORK/bin/gh" > "$WORK/count/gh"
+chmod +x "$WORK/count/gh"
+calls() { grep -c -- "$1" "$WORK/gh-calls"; }
+PATH="$WORK/count:$PATH" drive 600 >/dev/null
+assert_eq "one route call reads the open PRs once" "$(calls 'pr list --state open')" "1"
+assert_eq "and the parent's sub-issues once" "$(calls '/sub_issues')" "1"
+: > "$WORK/sub-issues-fail-once"
+assert_eq "the slices cannot be read: blocked, naming it" "$(STENSWF_ROUTE_REPORT="$REPORT" drive 600)" \
+  "HANDBACK blocked $U/600 — cannot read the slices of #600"
+assert_eq "and no report is written from a partial view" "$(cat "$REPORT")" ""
+prd 670 bug-brief; issue 671 "slice — AFK" true 670; set_issue 670 '.sub_issues = [671]'
+set_issue 671 '.state = "closed" | .state_reason = "completed"'
+mkdir -p .stenswf/670 && echo '{"issue": 670, "kind": "bug-brief", "slices": [672]}' > .stenswf/670/manifest.json
+assert_eq "a bug brief whose open slice cannot be read: blocked, never closed" "$(STENSWF_ROUTE_ENTRY=670 route_next 670)" \
+  "HANDBACK blocked $U/670 — cannot read slice #672"
+rm -rf .stenswf/670
+# The PRD-scope PR guard holds from every entry, a slice entry included.
+jq '.pulls["681"] = {number: 681, url: "https://github.com/o/r/pull/681", state: "OPEN", headRefName: "impl/640-dark-mode",
+  baseRefName: "master", headRefOid: "5c01000000000000000000000000000000000000", closingIssuesReferences: [{number: 642}], comments: [], checks: []}' \
+  "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+assert_eq "slice entry on a PRD with an open PRD-scope PR: stopped, naming it, nothing driven" \
+  "$(STENSWF_ROUTE_ENTRY=642 route_next 642)" \
+  "HANDBACK stopped $U/640 — #640 has an open PRD-scope PR (https://github.com/o/r/pull/681): finish it with prScope=prd, or close it"
+dropr 681
 
 # --- orchestration identity (#126 review, finding 4) ---------------------------
 # A driver run records its goal: a parent (the PRD or bug brief) or, for a

@@ -31,13 +31,40 @@ became one, every slice of it.
   no envelope ([Capstone](#capstone)).
 - `HANDBACK <kind> <url>` — stop; a reason may follow after ` — `.
 
-Every call reads GitHub and the `.stenswf/` files of the route's issues
-again; nothing is stored. So a re-run after an interruption gives the next
-undone step and never repeats a done one. The PR scope is
+Every call takes one observation of the parent's
+[delivery](#delivery) and decides from it alone; nothing is stored. So a
+re-run after an interruption gives the next undone step and never repeats a
+done one. The PR scope is
 `stenswf_config prScope` ([scripts/config.sh](../scripts/config.sh): env,
 the clone's git config, the global one, then `slice`), as the driver's
 [brief](../skills/coordinate/SKILL.md#brief) names it. An invalid value
 gives `HANDBACK blocked`, naming it.
+
+## Delivery
+
+Delivery is its own concept, owned by
+[scripts/delivery.sh](../scripts/delivery.sh), independent of the PR scope.
+The route, the capstone gates of `review` and `apply`, and the driver read
+it there, so each fact has one definition:
+
+- **Members:** a PRD's or bug brief's slices are its sub-issues and the
+  slices its manifest lists (`delivery_members <parent> [open|closed]`).
+- **A slice PR:** the open PR into the default branch whose closing
+  references include the slice. No PR is stacked on another.
+- **The PRD-scope PR:** an `impl/<PRD>-*` PR into the default branch that
+  closes the PRD or a slice of it (`prd_target`'s).
+- **The cleanup PR:** the open `prd/<N>-cleanup` PR that closes the parent.
+- **Merged by:** for a slice closed as completed, the merged PR into the
+  default branch that closes it, or none when it was closed by hand.
+
+`delivery_state <issue>` prints one observation of all of it as JSON: the
+parent (state, type, its PRD-scope and cleanup PRs) and each slice (state,
+blockers, plans, `lite_eligible`, HITL, its PR, `merged_by`), plus the state
+of each blocker outside the parent. From a slice it covers the slice's
+parent and every member. A read that fails fails the whole call: the route
+hands back `blocked`, naming what could not be read, and never routes a
+partial view. Dependencies still count a slice closed as completed as met;
+only completion claims (a bug brief's close) need `merged_by`.
 
 ## Entry
 
@@ -114,8 +141,9 @@ on another.
 - **Started on one slice,** the driver drives that slice alone, to its own
   PR; a blocker not merged gives `HANDBACK blocked`, naming it.
 - **An open PRD-scope PR** (an `impl/<PRD>-*` branch) gives
-  `HANDBACK stopped`: finish it with `prScope=prd`, or close it. The driver
-  never converts one scope into the other.
+  `HANDBACK stopped`, from any entry, a slice entry included: finish it with
+  `prScope=prd`, or close it. The driver never converts one scope into the
+  other.
 
 ### Capstone
 
@@ -174,11 +202,14 @@ PR's pair afresh.
 
 ## Hand-back
 
-`route_next` prints one line. For a PRD or bug brief driven in slice scope,
-`route_report <issue>` prints the detail of its hand-back from the same
-derivation: a line per slice PR, `#<slice> <pr-url> at <head>: <verdict>`,
-then each slice that waits and what must happen first, such as
+`route_next` prints one line. When it hands back a PRD or bug brief driven in
+slice scope, it also writes the detail of that hand-back to the file
+`STENSWF_ROUTE_REPORT` names, from the same observation: a line per slice
+PR, `#<slice> <pr-url> at <head>: <verdict>`, then each slice that waits and
+what must happen first, such as
 `#13 blocked by #11 → merge <pr-url>, then re-run /stenswf:coordinate 10`.
+Every call empties the file first, so it never holds an older call's
+detail.
 
 ## Run goal
 
