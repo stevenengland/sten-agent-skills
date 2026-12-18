@@ -174,16 +174,17 @@ the PRD-mode capstone; the first that fits decides:
 - an open PR that closes the PRD (the cleanup PR, `prd/<PRD>-cleanup`): its
   loop pair, then its [checks](#checks) and [merge check](#merge-check),
   then `HANDBACK merge <cleanup-pr-url>`;
-- an open `review` or `apply` run on the PRD (`run_find`): that worker
-  resumes;
+- an open `review` run on the PRD (`run_find`): that worker resumes;
 - no fresh capstone review on disk: `DISPATCH review <PRD>`, whose
-  coordinated end names `apply`. A review is fresh (`capstone_fresh`,
+  coordinated end names `apply`. So too while an `apply` run is open: a
+  stale review is never applied. A review is fresh (`capstone_fresh`,
   [delivery](#delivery)) when its `.stenswf/<PRD>/review/prd-review.xml` is
   for this PRD, from its `prd_base_sha`, and reviewed at a commit that holds
   every merged slice PR's merge commit. The review pins that commit itself:
   a freshly fetched `origin/<default>`, never the checkout's `HEAD`;
-- otherwise `DISPATCH apply <PRD> @<default>`. With findings it opens the
-  cleanup PR; with none it checks freshness again, then closes the PRD with
+- otherwise `DISPATCH apply <PRD> @<default>`, which resumes an open
+  `apply` run. With findings it opens the cleanup PR; with none it checks
+  freshness again, then closes the PRD with
   no PR and ends `DONE:`, which gives `HANDBACK done`. Stale by then, it ends
   `BLOCKED:` and closes nothing; the next route reviews again.
 
@@ -253,8 +254,10 @@ slice scope, it also writes the detail of that hand-back to the file
 PR, `#<slice> <pr-url> at <head>: <verdict>`, then each slice that waits and
 what must happen first, such as
 `#13 blocked by #11 → merge <pr-url>, then re-run /stenswf:coordinate 10`.
-Every call empties the file first, so it never holds an older call's
-detail.
+When the survey stops at a slice (several open PRs, say), the report keeps
+what it saw before, and names each open slice it never reached
+(`#<slice> not inspected: the route stopped first`). Every call empties the
+file first, so it never holds an older call's detail.
 
 ## Branch transitions
 

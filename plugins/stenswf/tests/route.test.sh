@@ -709,6 +709,19 @@ jq '.pulls["612"].mergeable = "CONFLICTING"' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 assert_eq "a conflicting slice PR: blocked too" "$(report | sed -n 2p)" \
   "#602 $PB at $HB: blocked — the PR conflicts with master: merge origin/master into impl/602-x, push, then re-run the driver"
 jq '.pulls["612"].mergeable = "MERGEABLE"' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+# The survey stops at a later slice: the report still gives what it saw.
+slicepr 613 603 "$HA"; slicepr 614 603 "$HA"
+assert_eq "several PRs for a later slice: blocked, naming it" "$(drive 600)" "HANDBACK blocked $U/603 — #603 has several open PRs"
+assert_eq "the report keeps the verdicts observed before it, and names the slice not inspected" "$(report)" \
+"#601 $PA at $HA: ready
+#602 $PB at $HB: ready
+#603 not inspected: the route stopped first"
+dropr 613; dropr 614
+# A shipper whose branch cannot be told is never dispatched.
+assert_eq "a ready shipper whose branch cannot be read: blocked, naming the branch lookup" \
+  "$(_route_at() { return 1; }; plan_lite 699; issue 699 "slice — AFK" true 600; STENSWF_ROUTE_ENTRY=699 route_next 699)" \
+  "HANDBACK blocked $U/699 — cannot tell which branch ship-light 699 starts on"
+rm -rf .stenswf/699
 # Settled verdicts: a capped loop or a spent CI budget is known from the
 # envelope alone. In a driven PRD the route asks the driver to record it in
 # its run (SETTLE), then routes the PRD again; the record holds for that
@@ -942,6 +955,10 @@ mkrun review-20261210T000000Z step-4 650
 assert_eq "a capstone review whose run is still open: resume it" "$(cap 650)" "DISPATCH review 650"
 rm -rf .stenswf/_runs/review-20261210T000000Z; mkrun apply-20261210T000000Z phase-2 650
 assert_eq "an apply whose run is still open: resume it" "$(cap 650)" "DISPATCH apply 650 @master"
+capstone "$B650"
+assert_eq "an apply whose run is still open, its review stale: review again first, never apply stale findings" \
+  "$(cap 650)" "DISPATCH review 650"
+capstone "$M651"
 rm -rf .stenswf/_runs/apply-20261210T000000Z
 APPLIED=$(awk '/^## Coordinated end/ { on = 1 } on' "$ROOT/skills/apply/prd.md" | tr -s '[:space:]' ' ')
 assert_match "apply's coordinated end with a cleanup PR: PR_OPENED, then review" "$APPLIED" \

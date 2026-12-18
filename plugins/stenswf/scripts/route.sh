@@ -322,7 +322,7 @@ _route_record() {
   if [ -n "$b" ]; then printf 'wait\t%s\t%s\n' "$s" "$b"
   elif [ "$plans" = none ] && [ "$(cut -f2 <<<"$r")" = open ]; then printf 'hitl\t%s\n' "$s"
   elif b=$(_route_step "$s" "$plans" "$(cut -f3 <<<"$r")"); then printf 'step\t%s\t%s\n' "$s" "$b"
-  else printf 'stop\t%s\n' "$(_route_handback blocked "$s" "cannot read the planner runs of #$s")"; return 1; fi
+  else printf 'stop\t%s\n' "$(_route_handback blocked "$s" "$b")"; return 1; fi
 }
 
 # The one DISPATCH line of a survey, or nothing: a parked worker's shipper
@@ -472,7 +472,7 @@ _route_each() {
   _ROUTE_SETTLED=$(_route_settled) || { _route_handback blocked "$p" "cannot read the driver's run"; return 0; }
   sv=$(_route_survey)
   w=$(awk -F '\t' '$1 == "stop" { print $2; exit }' <<<"$sv")
-  [ -z "$w" ] || { printf '%s\n' "$w"; return 0; }
+  [ -z "$w" ] || { printf '%s\n' "$w"; _route_report_to "$p" "$sv" "$w"; return 0; }
   w=$(awk -F '\t' '$1 == "resume" && $2 ~ /^ship/' <<<"$sv")
   [ -z "$w" ] || { _route_line "$sv"; return 0; }   # a parked shipper resumes first
   for w in pair wait verify; do   # depth first: an open slice PR that needs work
@@ -483,18 +483,30 @@ _route_each() {
   [ -z "$w" ] || { printf '%s\n' "$w"; return 0; }
   if grep -qv '^closed' <<<"$sv"; then w=$(_route_each_handback "$p" "$sv"); else w=$(_route_finish "$p"); fi
   printf '%s\n' "$w"
-  [ -z "${STENSWF_ROUTE_REPORT:-}" ] || [[ $w != HANDBACK* ]] || _route_report "$p" "$sv" > "$STENSWF_ROUTE_REPORT"
+  _route_report_to "$p" "$sv" "$w"
+}
+
+# A hand-back's detail, to STENSWF_ROUTE_REPORT: the survey's report, then
+# each open slice a stopped survey never reached.
+#   _route_report_to <prd> <survey> <action>
+_route_report_to() {
+  local s
+  [ -n "${STENSWF_ROUTE_REPORT:-}" ] && [[ $3 == HANDBACK* ]] || return 0
+  { _route_report "$1" "$2"
+    for s in $(_route_s '.slices[] | select(.member and .state != "closed") | .number'); do
+      cut -f2 <<<"$2" | grep -qxF -- "$s" || echo "#$s not inspected: the route stopped first"
+    done; } > "$STENSWF_ROUTE_REPORT"
 }
 
 # Every slice of <prd> is closed. A PRD gets its capstone: its open cleanup
-# PR gets the pair and the checks; else an open review or apply run resumes;
-# else apply once a fresh capstone review is on disk (capstone_fresh), else
-# review. A bug brief has no capstone: once every slice is closed as
+# PR gets the pair and the checks; else an open review run resumes; else
+# apply, which resumes an open apply run, once a fresh capstone review is on
+# disk (capstone_fresh), else review: a stale review is never applied. A bug brief has no capstone: once every slice is closed as
 # completed by a merged PR, CLOSE asks the driver to close it; a slice closed
 # by hand leaves that to the owner. A closed PRD or bug brief is done.
 #   _route_finish <prd>
 _route_finish() {
-  local p=$1 u r x
+  local p=$1 u x
   u=$(_route_s '.parent.cleanup_pr.url // empty')
   [ -z "$u" ] || { _route_on_pr "$u"; return 0; }
   [ "$(_route_s .parent.state)" != closed ] || { _route_handback done "$p" "#$p is closed, and every slice of it"; return 0; }
@@ -507,11 +519,9 @@ _route_finish() {
       printf 'CLOSE %s — every slice of bug brief #%s has merged: %s\n' "$p" "$p" \
         "$(_route_s '[.slices[] | select(.member) | "#\(.number) by \(.merged_by.url)"] | join(", ")')" ;;
     prd)
-      for r in review apply; do
-        u=$(bash "$ROUTE_HOME/run-record.sh" run_find "$r" "$p") \
-          || { _route_handback blocked "$p" "cannot read the $r runs of #$p"; return 0; }
-        [ -z "$u" ] || { _route_dispatch "$r" "$p"; return 0; }
-      done
+      u=$(bash "$ROUTE_HOME/run-record.sh" run_find review "$p") \
+        || { _route_handback blocked "$p" "cannot read the review runs of #$p"; return 0; }
+      [ -z "$u" ] || { _route_dispatch review "$p"; return 0; }
       x="$STENSWF_TOP/.stenswf/$p/review/prd-review.xml"
       if capstone_fresh "$p" "$x" "$_ROUTE_S" 2>/dev/null; then _route_dispatch apply "$p"
       else printf 'DISPATCH review %s\n' "$p"; fi ;;
@@ -676,19 +686,22 @@ _route_both() {
 }
 
 # The step that comes next for a ready slice: its planner, by lite_eligible,
-# or the shipper its plan names. A plan whose planner's run is still open is
-# a draft (its plan review may not have run): the planner resumes. Fails when
-# the runs cannot be read.
+# or the shipper its plan names, on its branch. A plan whose planner's run is
+# still open is a draft (its plan review may not have run): the planner
+# resumes. Fails, printing why, when the runs or the shipper's branch cannot
+# be read.
 #   _route_step <slice> <plans> <lite_eligible>
 _route_step() {
-  local r
+  local r p s at
   case $2 in
-    lite)  r=$(bash "$ROUTE_HOME/run-record.sh" run_find plan-light "$1") || return 1
-           if [ -n "$r" ]; then echo "plan-light $1"; else echo "ship-light $1$(_route_at ship-light "$1")"; fi ;;
-    heavy) r=$(bash "$ROUTE_HOME/run-record.sh" run_find plan "$1") || return 1
-           if [ -n "$r" ]; then echo "plan $1"; else echo "ship $1$(_route_at ship "$1")"; fi ;;
-    *)     if [ "$3" = true ]; then echo "plan-light $1"; else echo "plan $1"; fi ;;
+    lite)  p=plan-light s=ship-light ;;
+    heavy) p=plan s=ship ;;
+    *)     if [ "$3" = true ]; then echo "plan-light $1"; else echo "plan $1"; fi; return 0 ;;
   esac
+  r=$(bash "$ROUTE_HOME/run-record.sh" run_find "$p" "$1") || { echo "cannot read the planner runs of #$1"; return 1; }
+  [ -z "$r" ] || { echo "$p $1"; return 0; }
+  at=$(_route_at "$s" "$1") || { echo "cannot tell which branch $s $1 starts on"; return 1; }
+  echo "$s $1$at"
 }
 
 # What a worker's terminal line means: the terminal mapping.
