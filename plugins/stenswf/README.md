@@ -757,7 +757,11 @@ slices, in a run of its own. With `prScope=prd`
 (`STENSWF_PR_SCOPE=prd` or `git config stenswf.prScope prd`), the manual
 override, a PRD's slices ship into one PR instead.
 
-After an interruption, the same command on any issue of the run resumes it.
+After an interruption, the same command resumes it: on the issue you
+started it on, or on another that leads to the same goal (the request, or
+the PRD or bug brief it became). Started on a slice in slice scope, a run
+drives that slice alone, so re-entering on a slice never resumes its
+PRD's run.
 Started with `STENSWF_UNATTENDED`, it parks the owner's questions on their
 issues and goes on ([unattended](references/coordination-route.md#unattended)).
 For one slice unattended, start `/stenswf:coordinate <slice>` with

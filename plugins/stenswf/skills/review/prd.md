@@ -38,6 +38,9 @@ findings otherwise run as written.
   `jq -r '.slices[] | select(.status == "not-in-pr") | .number'` is a
   **High** alignment finding. Null `.slices` (slices unknown) is itself a
   **High** finding, "slices unknown".
+- **Reads.** Ranged reads are at the fetched PR head:
+  `git show "$HEAD_SHA:<path>"`, never `$REVIEW_SHA`, which only the
+  capstone sets.
 - **Output.** The PR threads are the record: Step 5 writes no
   `prd-review.xml`, which neither loop reads.
 - **Decisions.** Axis 1 reads the anchors of
@@ -197,7 +200,8 @@ awk '/^diff --git .*<path>/{p=1} p{print} /^diff --git/ && !/<path>/ && p{exit}'
   "$DIFF_PATH"
 ```
 
-Or ranged reads at `$REVIEW_SHA` (`git show "$REVIEW_SHA:<path>"`). Never
+Or ranged reads at `$REVIEW_SHA` (`git show "$REVIEW_SHA:<path>"`; in
+`review-loop`, `$HEAD_SHA`, per [PR scope](#pr-scope-review-loop)). Never
 full files/patches.
 
 ## Step 5 — Output
