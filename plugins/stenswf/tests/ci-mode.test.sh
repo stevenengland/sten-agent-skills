@@ -87,6 +87,30 @@ checks lint:SUCCESS; run actionlint
 assert_eq "but not while a deferred check is unconfirmed" "$RC:$OUT" "4:ci-unconfirmed sha-conv actionlint: missing"
 rm "$WORK/read-err"
 
+# --- verification evidence (#126 review, finding 5) -----------------------------
+# A final-only verification that passed holds until the PR's head or ciMode
+# changes, not for one driver invocation: final_checks_save keeps its outcome
+# outside any run, and final_checks_evidence reads it back for that head and
+# mode only.
+export STENSWF_CI_MODE=final-only
+checks lint:SUCCESS:req
+OUT=$(final_checks_save 7 sha-conv); RC=$?
+assert_eq "final_checks_save prints and returns what final_checks does" "$RC:$OUT" "0:ci-green sha-conv"
+assert_eq "and keeps it for that PR, head and ciMode" "$(final_checks_evidence 7 sha-conv)" "ci-green sha-conv"
+assert_eq "a PR URL names the same PR" "$(final_checks_evidence https://github.com/o/r/pull/7 sha-conv)" "ci-green sha-conv"
+assert_file "outside any run" "$STENSWF_TOP/.stenswf/_checks/7"
+assert_eq "evidence for another head does not count" "$(final_checks_evidence 7 sha-other)" ""
+assert_eq "evidence under another ciMode does not count" "$(STENSWF_CI_MODE=watch final_checks_evidence 7 sha-conv)" ""
+checks lint:SUCCESS:req test:FAILURE:req
+final_checks_save 7 sha-conv >/dev/null
+assert_eq "a failed outcome is kept too, as it is" "$(final_checks_evidence 7 sha-conv)" "ci-failed sha-conv test"
+touch "$WORK/push-during-watch"
+OUT=$(final_checks_save 7 sha-conv); RC=$?
+assert_eq "a discarded result is printed" "$RC:$OUT" "2:ci-discarded sha-conv head moved to sha-new"
+assert_eq "but never kept" "$(final_checks_evidence 7 sha-conv)" "ci-failed sha-conv test"
+rm "$WORK/push-during-watch"; echo sha-conv > "$WORK/head"
+unset STENSWF_CI_MODE
+
 # --- Wiring ------------------------------------------------------------------
 MODE=$(between '^## CI mode' "$ROOT/references/pr-ci-merge.md" '^## CI loop' | tr -s '[:space:]' ' ')
 for m in '`watch`' '`final-only`' '`skip`' 'final_checks' 'stenswf_config ciMode'; do
@@ -95,8 +119,8 @@ done
 for f in skills/ship-light/SKILL.md skills/ship/post-dispatch.md skills/apply-loop/SKILL.md; do
   assert_match "$f links the CI mode rules" "$(read_file "$ROOT/$f")" "pr-ci-merge.md#ci-mode"
 done
-assert_match "apply-loop runs final_checks after convergence" \
-  "$(read_file "$ROOT/skills/apply-loop/SKILL.md")" 'final_checks "$PR"'
+assert_match "apply-loop runs final_checks after convergence and keeps its outcome" \
+  "$(read_file "$ROOT/skills/apply-loop/SKILL.md")" 'final_checks_save "$PR"'
 
 CANCEL=$(grep -rnE 'gh run cancel|actions/runs/[^ ]*/cancel' "$ROOT/skills" "$ROOT/references" "$ROOT/scripts" || true)
 assert_eq "no skill, reference or script cancels a workflow run" "$CANCEL" ""

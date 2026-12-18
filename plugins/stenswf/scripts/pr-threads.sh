@@ -1127,6 +1127,32 @@ final_checks() {
   esac
 }
 
+# final_checks, its outcome kept as the PR's verification evidence: one line,
+# `<pr-number> <sha> <ciMode> <outcome line>`, in .stenswf/_checks/<pr-number>,
+# outside any run. It holds until the PR's head or ciMode changes
+# (final_checks_evidence). A discarded result (the head moved) is not kept.
+# Prints and returns what final_checks does.
+#   final_checks_save <pr> <sha> [<deferred-check>...]
+final_checks_save() {
+  local pr=${1##*/} line rc dir mode
+  line=$(final_checks "$@"); rc=$?
+  printf '%s\n' "$line"
+  [ "$rc" -ne 2 ] || return 2
+  mode=$(stenswf_config ciMode) && dir=$(bash "$(dirname -- "${BASH_SOURCE[0]}")/ensure-stenswf-dir.sh" _checks) \
+    && printf '%s %s %s %s\n' "$pr" "$2" "$mode" "$line" > "$dir/$pr" || return 1
+  return "$rc"
+}
+
+# The outcome final_checks_save kept for <pr> at <sha> under the current
+# ciMode, or nothing: evidence for another head or mode does not count.
+#   final_checks_evidence <pr> <sha>
+final_checks_evidence() {
+  local f="$STENSWF_TOP/.stenswf/_checks/${1##*/}" mode
+  [ -f "$f" ] || return 0
+  mode=$(stenswf_config ciMode) || return 1
+  awk -v s="$2" -v m="$mode" '$2 == s && $3 == m { sub(/^[^ ]+ [^ ]+ [^ ]+ /, ""); print }' "$f"
+}
+
 # Where a PR's first review pass starts: the merge-base of its base and head
 # SHAs (pr_context's `.base`, `.head`), fetching the base when it is missing,
 # so commits merged into the base since the PR branched stay out.

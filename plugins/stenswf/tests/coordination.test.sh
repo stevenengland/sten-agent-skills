@@ -246,6 +246,13 @@ assert_nomatch "coordinate no longer runs a PRD's planners all in parallel" "$(f
 has "coordinate links the scheduling rules, never restates them" "$ENVS" \
   "(../../references/coordination-route.md#a-prds-slices)"
 assert_nomatch "the scheduling rules live in coordination-route.md alone" "$(flat "$ENVS")" "just in time"
+# Verification lifecycle (#126 review, finding 5): the driver regenerates a
+# missing final-only verification, and closes its run only after the
+# hand-back's summary is written from the route's report.
+has "coordinate driver VERIFY" "$DRIVER" '`VERIFY <pr-url> <sha>`' 'final_checks_save <pr-url> <sha>'
+HB3=$(between '^3[.] Hand back' "$CO" '^## ')
+has "the driver closes its run after the summary" "$HB3" 'run_close "$RUN"' "after the summary"
+assert_nomatch "never before it" "$(between '^   - `HANDBACK <kind> <url>`' "$CO" '^   Before each wait')" 'run_close "$RUN"` first'
 has "coordinate driver run goal" "$DRIVER" 'GOAL=$(route_goal <issue>)' 'run_goal "$RUN" $GOAL' "(../../references/coordination-route.md#run-goal)"
 has "coordinate driver re-entry" "$DRIVER" 'RUN=$(route_run <issue>) || exit 1' 'run_issues "$RUN" $(route_issues <issue>)' \
   "(../../references/coordination-recovery.md#re-entry)" \
@@ -346,7 +353,7 @@ assert_eq "a first confirmed death: the replacement is recorded, then dispatched
   "$(step dead)" "dispatch Run ID: $SRUN"
 assert_eq "a second confirmed death: refused, handed back, nothing dispatched" "$(step dead)" "HANDBACK blocked"
 assert_eq "one replacement recorded in the driver's run" "$(grep -c "^restart: $SRUN\$" ".stenswf/_runs/$DRUN/state.md")" "1"
-in_file "$ROUTE" "a re-run after \`capped\` starts a fresh pair" "until a new head lands"
+in_file "$ROUTE" "a re-run after \`capped\` starts a fresh pair" "never left blocked for want of evidence"
 has "coordinate defines the routed issues where the summary uses them" "$DRIVER" "The routed issues are those"
 # The route links a request to its PRD or bug brief by the `Triaged →` line
 # the skills print: each template, its variables filled, matches its regex.

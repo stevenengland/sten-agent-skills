@@ -7,9 +7,9 @@
 #                          print the one action that comes next for <issue>:
 #                          DISPATCH <skill> <args>[ @<branch>][ & ...], a
 #                          git writer's step naming the branch it starts on,
-#                          WAIT <what>, SETTLE <pr-url> <sha> <kind>
-#                          [— <reason>], CLOSE <issue> — <reason> or
-#                          HANDBACK <kind> <url> [— <reason>].
+#                          WAIT <what>, VERIFY <pr-url> <sha>, SETTLE <pr-url>
+#                          <sha> <kind> [— <reason>], CLOSE <issue> — <reason>
+#                          or HANDBACK <kind> <url> [— <reason>].
 #                          STENSWF_ROUTE_ENTRY names the issue the driver was
 #                          started on (default <issue>). A hand-back for a
 #                          parent driven in slice scope also writes its
@@ -468,6 +468,8 @@ _route_each() {
   [ -z "$w" ] || { _route_dispatch review-loop "$w"; return 0; }
   w=$(awk -F '\t' '$1 == "pr" && $5 == "wait" { print $3; exit }' <<<"$sv")
   [ -z "$w" ] || { printf 'WAIT checks %s\n' "$w"; return 0; }
+  w=$(awk -F '\t' '$1 == "pr" && $5 ~ /^verify / { print $3 " " $4; exit }' <<<"$sv")
+  [ -z "$w" ] || { printf 'VERIFY %s\n' "$w"; return 0; }
   w=$(_route_line "$sv")
   [ -z "$w" ] || { printf '%s\n' "$w"; return 0; }
   if grep -qv '^closed' <<<"$sv"; then w=$(_route_each_handback "$p" "$sv"); else w=$(_route_finish "$p" "$sv"); fi
@@ -624,7 +626,8 @@ _route_verdict() {
 }
 
 # A verdict as the route's action on that PR: pair → the loop pair, wait →
-# WAIT checks, ready → HANDBACK merge, blocked or capped → that hand-back.
+# WAIT checks, verify → VERIFY (the driver regenerates the final-only
+# verification), ready → HANDBACK merge, blocked or capped → that hand-back.
 #   _route_act <pr-url> <verdict>
 _route_act() {
   local url=$1 v=$2 why=""
@@ -632,6 +635,7 @@ _route_act() {
   case ${v%% *} in
     pair)  _route_dispatch review-loop "$url" ;;
     wait)  printf 'WAIT checks %s\n' "$url" ;;
+    verify) printf 'VERIFY %s %s\n' "$url" "${v#verify }" ;;
     ready) printf 'HANDBACK merge %s%s\n' "$url" "${why:+ — $why}" ;;
     *)     printf 'HANDBACK %s %s%s\n' "${v%% *}" "$url" "${why:+ — $why}" ;;
   esac
@@ -693,7 +697,7 @@ _route_terminal() {
     "LOOP_CONVERGED "*|"LOOP_CAPPED "*|"CI_BLOCKER "*)
       read -r _ url sha _ <<<"$last"
       prd=$(_route_driven) || { _route_handback blocked "$n" "cannot read #$_ROUTE_E to tell what this run drives"; return 0; }
-      if [ -n "$prd" ]; then _route_settle "$prd" "$last" "$2"; return 0; fi
+      if [ -n "$prd" ]; then _route_settle "$prd" "$last"; return 0; fi
       case $last in
         LOOP_CONVERGED*) _route_checks "$url" "$sha" "$2" ;;
         LOOP_CAPPED*)    printf 'HANDBACK capped %s\n' "$url" ;;
@@ -710,27 +714,21 @@ _route_terminal() {
 }
 
 # The pair's or a shipper's outcome on a PR of a PRD driven in slice scope.
-# What only the envelope tells is settled first: SETTLE asks the driver to
-# record it (run_settled) and route its entry again, so the PRD's route
-# reads it as that PR's verdict at that head. The rest is derived: the
-# PRD's route.
-#   _route_settle <prd> <terminal-line> <envelope>
+# A spent budget only the envelope tells is settled first, at the head the
+# envelope names: SETTLE asks the driver to record it (run_settled) for this
+# invocation and route its entry again. A CI_BLOCKER that names no head (an
+# older worker) settles nothing: that PR is handed back. The rest is
+# derived: the PRD's route.
+#   _route_settle <prd> <terminal-line>
 _route_settle() {
-  local p=$1 url sha w
+  local url sha
   read -r _ url sha _ <<<"$2"
   case $2 in
     LOOP_CAPPED*) printf 'SETTLE %s %s capped\n' "$url" "$sha" ;;
     CI_BLOCKER*)
-      sha=$(gh pr view "$url" --json headRefOid -q .headRefOid 2>/dev/null) && [ -n "$sha" ] \
-        || { printf "HANDBACK blocked %s — cannot read the PR's head\n" "$url"; return 0; }
-      printf 'SETTLE %s %s blocked — CI_BLOCKER: the CI budget is spent\n' "$url" "$sha" ;;
-    *) if [ "$(stenswf_config ciMode 2>/dev/null)" = final-only ]; then
-         w=$(_route_writer "$3")
-         case $w in
-           "ci-green $sha"|"ci-no-checks $sha") printf 'SETTLE %s %s green\n' "$url" "$sha" ;;
-           *) printf "SETTLE %s %s blocked — the writer's final checks: %s\n" "$url" "$sha" "${w:-none reported}" ;;
-         esac
-       else _route_prd "$p"; fi ;;
+      if [ -n "$sha" ]; then printf 'SETTLE %s %s blocked — CI_BLOCKER: the CI budget is spent\n' "$url" "$sha"
+      else printf 'HANDBACK blocked %s — CI_BLOCKER names no head: the CI budget is spent; re-run the driver to start its pair afresh\n' "$url"; fi ;;
+    *) _route_prd "$1" ;;
   esac
 }
 
@@ -810,13 +808,15 @@ _route_body() {
 # After convergence: the checks at the converged head decide, read once by
 # ci_snapshot (pr-threads.sh) so a newer head's checks never count. A head
 # that moved past it was never reviewed, so the pair runs again. In
-# final-only, the writer's own outcome line in the envelope (or its settled
-# green, _route_settle) must be green too. Then _route_merge decides; with
-# no checks at all, its hand-back says so.
+# final-only, the writer's final_checks outcome for that head must be green
+# too: its line in the envelope, else the verification it kept
+# (final_checks_evidence); with neither, `verify <sha>` asks the driver to
+# regenerate it. Then _route_merge decides; with no checks at all, its
+# hand-back says so.
 _route_checks() { _route_act "$1" "$(_route_ci_verdict "$1" "$2" "$3")"; }
 
-# The verdict behind _route_checks, one line: pair, wait, ready[ — <note>]
-# or blocked — <reason>.
+# The verdict behind _route_checks, one line: pair, wait, verify <sha>,
+# ready[ — <note>] or blocked — <reason>.
 #   _route_ci_verdict <pr-url> <sha> <envelope>
 _route_ci_verdict() {
   local url=$1 sha=$2 env=$3 mode snap verdict writer none=""
@@ -847,11 +847,11 @@ _route_ci_verdict() {
   esac
   if [ "$mode" = final-only ]; then
     writer=$(_route_writer "$env")
-    [ -n "$writer" ] || [ "$(_route_settled_at "$url" "$sha")" != green ] || writer="ci-green $sha"
+    [ -n "$writer" ] || writer=$(final_checks_evidence "$url" "$sha") || writer=""
     case $writer in
       "ci-green $sha"|"ci-no-checks $sha") ;;
-      *) [ -n "$writer$env" ] || writer="none on re-entry; a re-run gives this hand-back until a new head lands"
-         printf "blocked — the writer's final checks: %s\n" "${writer:-none reported}"; return 0 ;;
+      "") echo "verify $sha"; return 0 ;;
+      *) printf "blocked — the writer's final checks: %s\n" "$writer"; return 0 ;;
     esac
   fi
   [ "$verdict" = green ] || none="no checks reported at $sha"

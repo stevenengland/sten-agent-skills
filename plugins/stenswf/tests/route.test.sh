@@ -185,8 +185,15 @@ pr "$H" lint:SUCCESS:req
 assert_eq "final-only: the writer's deferred job missing: blocked, quoting it" \
   "$(STENSWF_CI_MODE=final-only route_next 108 "$(env_file "CI: ci-unconfirmed $H actionlint: missing" "LOOP_CONVERGED $PR $H")")" \
   "HANDBACK blocked $PR — the writer's final checks: ci-unconfirmed $H actionlint: missing"
-assert_eq "final-only: no outcome from the writer: blocked" \
-  "$(STENSWF_CI_MODE=final-only route_next 108 "$CONV")" "HANDBACK blocked $PR — the writer's final checks: none reported"
+# evidence <pr-number> <sha> <outcome line>: a final-only verification kept
+# for that PR and head (final_checks_save, scripts/pr-threads.sh).
+evidence() { mkdir -p .stenswf/_checks && printf '%s %s final-only %s\n' "$1" "$2" "$3" > ".stenswf/_checks/$1"; }
+assert_eq "final-only: no outcome from the writer, none kept: the driver regenerates it" \
+  "$(STENSWF_CI_MODE=final-only route_next 108 "$CONV")" "VERIFY $PR $H"
+evidence 130 "$H" "ci-green $H"
+assert_eq "final-only: the kept verification, green at this head: the merge hand-back" \
+  "$(STENSWF_CI_MODE=final-only route_next 108 "$CONV")" "HANDBACK merge $PR"
+rm -rf .stenswf/_checks
 assert_eq "final-only: the writer's checks green at this head: the merge hand-back" \
   "$(STENSWF_CI_MODE=final-only route_next 108 "$(env_file "ci-green $H" "LOOP_CONVERGED $PR $H")")" "HANDBACK merge $PR"
 pr "$H" lint:FAILURE:req
@@ -194,7 +201,8 @@ assert_eq "skip: CI is left to the caller, said so, and not read" \
   "$(STENSWF_CI_MODE=skip route_next 108 "$CONV")" "HANDBACK merge $PR — CI not checked: ciMode=skip leaves it to the caller"
 assert_eq "LOOP_CAPPED: capped, to the owner" "$(route_next 108 "$(env_file "LOOP_CAPPED $PR $H")")" "HANDBACK capped $PR"
 assert_eq "CI_BLOCKER, as a shipper ends it: blocked, to the owner" \
-  "$(route_next 108 "$(env_file "Posted CI_BLOCKER (ship-light cap reached) on the PR." "CI_BLOCKER $PR")")" "HANDBACK blocked $PR"
+  "$(route_next 108 "$(env_file "Posted CI_BLOCKER (ship-light cap reached) on the PR." "CI_BLOCKER $PR $H")")" "HANDBACK blocked $PR"
+assert_eq "an older CI_BLOCKER with no head: the same" "$(route_next 108 "$(env_file "CI_BLOCKER $PR")")" "HANDBACK blocked $PR"
 assert_match "apply-loop puts final_checks' outcome line in its summary as printed" \
   "$(tr -s '[:space:]' ' ' < "$ROOT/skills/apply-loop/SKILL.md")" "put its outcome line, as printed, in the summary"
 for f in references/pr-ci-merge.md skills/ship-light/SKILL.md; do
@@ -349,8 +357,17 @@ set_issue 300 '.' ; jq --arg m "reviewer loop: nothing more to say
 at "converged on the PR's head, a check running: wait for the checks" "WAIT checks $PR3" 300 302
 jq '.pulls["310"].checks = [{name: "test", state: "SUCCESS", required: true}]' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 at "converged, checks green: the merge hand-back" "HANDBACK merge $PR3" 300
-assert_eq "final-only re-entry has no writer's line: blocked, saying what unblocks it" "$(STENSWF_CI_MODE=final-only route_next 300)" \
-  "HANDBACK blocked $PR3 — the writer's final checks: none on re-entry; a re-run gives this hand-back until a new head lands"
+# A green PR is never left blocked for want of evidence (#126 review,
+# finding 5): re-entry with no verification kept for the converged head
+# asks the driver to regenerate it.
+assert_eq "final-only re-entry, no verification kept for the converged head: the driver regenerates it" \
+  "$(STENSWF_CI_MODE=final-only route_next 300)" "VERIFY $PR3 $H3"
+evidence 310 "$H3" "ci-green $H3"
+assert_eq "final-only re-entry reads the kept verification: the merge hand-back" "$(STENSWF_CI_MODE=final-only route_next 300)" "HANDBACK merge $PR3"
+evidence 310 "$H3" "ci-unconfirmed $H3 actionlint: missing"
+assert_eq "a kept verification that is not green: blocked, quoting it" "$(STENSWF_CI_MODE=final-only route_next 300)" \
+  "HANDBACK blocked $PR3 — the writer's final checks: ci-unconfirmed $H3 actionlint: missing"
+rm -rf .stenswf/_checks
 jq '.pulls["310"].headRefOid = "5ddddddddddddddddddddddddddddddddddddddd"' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 at "the head moved past the convergence: the pair again" "DISPATCH review-loop+apply-loop $PR3 @impl/300-dark-mode" 300
 assert_eq "the capstone review and apply are never dispatched" "$(grep -E '(DISPATCH| &) (review|apply) ' <<<"$SEEN")" ""
@@ -682,13 +699,20 @@ jq '.pulls["612"].mergeable = "MERGEABLE"' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 # its run (SETTLE), then routes the PRD again; the record holds for that
 # head, in this invocation only.
 assert_eq "LOOP_CAPPED of a driven slice: settle it, capped" "$(drive 602 "$(env_file "LOOP_CAPPED $PB $HB")")" "SETTLE $PB $HB capped"
-assert_eq "CI_BLOCKER of a driven slice: settle it at its head, blocked" "$(drive 602 "$(env_file "CI_BLOCKER $PB")")" \
+# A spent CI budget is bound to the head the worker reports (#126 review,
+# finding 5): a push that lands after it never takes the verdict.
+assert_eq "CI_BLOCKER of a driven slice: settled at the head the worker reports" "$(drive 602 "$(env_file "CI_BLOCKER $PB $HB")")" \
   "SETTLE $PB $HB blocked — CI_BLOCKER: the CI budget is spent"
-assert_eq "final-only: the writer's green checks are settled with the convergence" \
-  "$(STENSWF_CI_MODE=final-only drive 602 "$(env_file "ci-green $HB" "LOOP_CONVERGED $PB $HB")")" "SETTLE $PB $HB green"
-assert_eq "final-only: anything else from the writer settles it blocked, quoting it" \
-  "$(STENSWF_CI_MODE=final-only drive 602 "$(env_file "LOOP_CONVERGED $PB $HB")")" \
-  "SETTLE $PB $HB blocked — the writer's final checks: none reported"
+jq '.pulls["612"].headRefOid = "5b03cccccccccccccccccccccccccccccccccccc"' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+assert_eq "a push landed since: still settled at the reported head, so the new head gets the pair" \
+  "$(drive 602 "$(env_file "CI_BLOCKER $PB $HB")")" "SETTLE $PB $HB blocked — CI_BLOCKER: the CI budget is spent"
+jq --arg h "$HB" '.pulls["612"].headRefOid = $h' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+assert_eq "an older CI_BLOCKER naming no head: nothing settled, that PR handed back blocked for this invocation" \
+  "$(drive 602 "$(env_file "CI_BLOCKER $PB")")" "HANDBACK blocked $PB — CI_BLOCKER names no head: the CI budget is spent; re-run the driver to start its pair afresh"
+# A final-only verification is evidence, not an invocation's record: the
+# writer keeps it outside the run, and the route regenerates a missing one.
+assert_eq "final-only: the convergence routes the PRD, which regenerates the verification no one kept" \
+  "$(STENSWF_CI_MODE=final-only drive 602 "$(env_file "ci-green $HB" "LOOP_CONVERGED $PB $HB")")" "VERIFY $PA $HA"
 assert_eq "a slice driven alone: LOOP_CAPPED still hands back at once" \
   "$(STENSWF_ROUTE_ENTRY=602 route_next 602 "$(env_file "LOOP_CAPPED $PB $HB")")" "HANDBACK capped $PB"
 SRUN=$(driver_entry 600)
@@ -697,10 +721,10 @@ settle "$PB" "$HB" capped
 assert_eq "a settled capped PR, the rest ready: capped" "$(drive 600)" \
   "HANDBACK capped $U/600 — 1 PR ready, 1 PR capped, 1 slice waits"
 assert_eq "the report says capped" "$(report | sed -n 2p)" "#602 $PB at $HB: capped"
-assert_eq "final-only, no writer's line on re-entry: blocked" "$(STENSWF_CI_MODE=final-only report | sed -n 1p)" \
-  "#601 $PA at $HA: blocked — the writer's final checks: none on re-entry; a re-run gives this hand-back until a new head lands"
-settle "$PA" "$HA" green
-assert_eq "final-only: re-entry reads the writer's settled green" "$(STENSWF_CI_MODE=final-only drive 600)" \
+assert_eq "final-only, no verification kept on re-entry: regenerated before any hand-back" "$(STENSWF_CI_MODE=final-only drive 600)" \
+  "VERIFY $PA $HA"
+evidence 611 "$HA" "ci-green $HA"
+assert_eq "final-only: re-entry reads the kept verification" "$(STENSWF_CI_MODE=final-only drive 600)" \
   "HANDBACK capped $U/600 — 1 PR ready, 1 PR capped, 1 slice waits"
 converged 611 "$HA" test:FAILURE
 assert_eq "capped and blocked: blocked wins" "$(drive 600)" \
@@ -716,6 +740,9 @@ assert_eq "the owner pushed a new head: the settled record no longer holds, the 
 jq --arg h "$HB" '.pulls["612"].headRefOid = $h' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 assert_eq "the driver's next invocation clears its settled records" "$(driver_entry 600 >/dev/null; bash "$RR" run_settled "$SRUN")" ""
 assert_eq "cleared: the verdict is derived again" "$(report | sed -n 2p)" "#602 $PB at $HB: ready"
+assert_eq "a kept verification outlives the invocation: only the PR without one is verified" \
+  "$(STENSWF_CI_MODE=final-only drive 600)" "VERIFY $PB $HB"
+rm -rf .stenswf/_checks
 # A blocker on the route, in a driven PRD: the PRD's route decides.
 assert_eq "BLOCKED by a slice in a driven PRD: the PRD's route" \
   "$(drive 603 "$(env_file "BLOCKED: blocked by #601")")" "HANDBACK merge $U/600 — 2 PRs ready, 1 slice waits"

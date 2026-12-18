@@ -26,6 +26,9 @@ became one, every slice of it.
   that PR, `apply-loop` as the git writer, on the PR's head branch.
 - `WAIT checks <pr-url>` — checks still run: wait, then route the same
   envelope again.
+- `VERIFY <pr-url> <sha>` — in `final-only`, no verification is kept for the
+  converged head: run `final_checks_save`, which writes no git state, then
+  route the entry again, with no envelope ([Checks](#checks)).
 - `SETTLE <pr-url> <sha> <kind>[ — <reason>]` — record that PR's verdict at
   `<sha>` in the driver's run, then route the entry again, with no envelope
   ([Settled](#settled)).
@@ -191,12 +194,20 @@ that PR closes it:
 
 ## Settled
 
-What only an envelope tells about a slice PR: `LOOP_CAPPED`, `CI_BLOCKER`,
-and in `final-only` the writer's own checks. For a PR of a PRD driven in
-slice scope the route answers each with
-`SETTLE <pr-url> <sha> <kind>[ — <reason>]`: `capped`, `blocked` with its
-reason, or `green` (the writer's checks at `<sha>`). The driver records it
-and routes its entry again:
+Execution limits and verification evidence have different lifetimes and
+owners:
+
+| Record | Lifetime | Keyed by | Written by |
+|---|---|---|---|
+| Loop budget spent (`LOOP_CAPPED <pr-url> <sha>`) | the invocation | PR and the envelope's SHA | the driver (`SETTLE`) |
+| CI budget spent (`CI_BLOCKER <pr-url> <sha>`) | the invocation | PR and the SHA the worker reports | the driver (`SETTLE`) |
+| Final-only verification | until the PR's head or `ciMode` changes | PR, head and `ciMode` | whoever runs `final_checks_save` |
+
+A spent budget is known from the envelope alone. For a PR of a PRD driven in
+slice scope the route answers it with
+`SETTLE <pr-url> <sha> <kind>[ — <reason>]`, `capped` or `blocked` with its
+reason, at the SHA the envelope names, never at a head read afterwards. The
+driver records it and routes its entry again:
 
 ```bash
 bash ../../scripts/run-record.sh run_settled "$RUN" <pr-url> <sha> <kind> [— <reason>]
@@ -205,7 +216,14 @@ bash ../../scripts/run-record.sh run_settled "$RUN" <pr-url> <sha> <kind> [— <
 The record is that PR's verdict while its head is `<sha>`. A new head (the
 owner pushed) makes it stale, and the pair runs again. The driver clears its
 records at the start of every invocation, so a re-run starts each settled
-PR's pair afresh.
+PR's pair afresh. A `CI_BLOCKER` that names no head (an older worker)
+settles nothing: the route hands that PR back `blocked`.
+
+A final-only verification is evidence, not a limit: `final_checks_save`
+([scripts/pr-threads.sh](../scripts/pr-threads.sh)) keeps its outcome under
+`.stenswf/_checks/`, outside any run, and `final_checks_evidence` reads it
+back for that head and mode only. `apply-loop` writes it when it runs
+`final_checks`; the driver writes it on `VERIFY`.
 
 ## Hand-back
 
@@ -288,9 +306,9 @@ edge table; a test fails when it contradicts a skill's `NEXT_STEP` line.
 | Terminal line | Action |
 |---|---|
 | `NEXT_STEP` naming `<skill> <args>` | `DISPATCH <skill> <args>`. A planner (`plan`, `plan-light`) of a slice with a PRD, as slicing ends: [its PRD's slices](#a-prds-slices), as at entry. `review-loop` dispatches the pair, held in PRD scope while a slice of the PRD has not pushed: [its slices](#a-prds-slices) instead |
-| `LOOP_CONVERGED <pr-url> <sha>` | The [checks](#checks) at `<sha>` decide. For a PRD driven in slice scope, [its slices](#slice-scope) decide; in `final-only`, first `SETTLE` the writer's checks ([Settled](#settled)) |
+| `LOOP_CONVERGED <pr-url> <sha>` | The [checks](#checks) at `<sha>` decide. For a PRD driven in slice scope, [its slices](#slice-scope) decide |
 | `LOOP_CAPPED <pr-url> <sha>` | `HANDBACK capped <pr-url>`; a re-run after `capped` starts a fresh pair. For a PRD driven in slice scope, `SETTLE <pr-url> <sha> capped` |
-| `CI_BLOCKER <pr-url>` | `HANDBACK blocked <pr-url>`. For a PRD driven in slice scope, `SETTLE <pr-url> <head> blocked`, at the PR's head |
+| `CI_BLOCKER <pr-url> <sha>` | `HANDBACK blocked <pr-url>`. For a PRD driven in slice scope, `SETTLE <pr-url> <sha> blocked`, at the head the worker reports; with no `<sha>` (an older worker), `HANDBACK blocked <pr-url>` |
 | `ROUTE_HEAVY: <reason>` | `DISPATCH plan <N>` after the [re-route](#re-route) confirmation; an unresolved HITL slice, or a HITL status that cannot be read or validated, gives `HANDBACK blocked` |
 | `BLOCKED: blocked by #<n>` | In PRD scope, #n's entry action when #n is a slice of the same PRD and can start; once #n has pushed, its shipper's review is held and the blocked slice retried ([A PRD's slices](#a-prds-slices)). In slice scope, for a PRD the driver drives: [its slices](#slice-scope), where #n's own verdict says what waits. Otherwise (#n is met only once closed as completed), `HANDBACK blocked`, naming #n and what must happen before the slice is retried |
 | `BLOCKED: <reason>` | `HANDBACK blocked`, with the reason |
@@ -311,10 +329,12 @@ After `LOOP_CONVERGED <pr-url> <sha>`, by
 - Any check failed or cancelled: `HANDBACK blocked`, naming them.
 - Any check pending: `WAIT checks <pr-url>`.
 - A required check not successful (skipped, neutral): `HANDBACK blocked`.
-- `final-only`: the envelope must also carry `apply-loop`'s `final_checks`
-  line for `<sha>`, `ci-green` or `ci-no-checks`; any other, or none, gives
-  `HANDBACK blocked`, quoting it. Re-entry has no envelope, so the reason
-  says a re-run gives the same hand-back until a new head lands.
+- `final-only`: `apply-loop`'s `final_checks` outcome for `<sha>` must be
+  `ci-green` or `ci-no-checks`: its line in the envelope, else the
+  verification kept for that head ([Settled](#settled)). Any other gives
+  `HANDBACK blocked`, quoting it. With neither, `VERIFY <pr-url> <sha>`: the
+  driver regenerates it, so a green PR is never left blocked for want of
+  evidence.
 - Otherwise, the [merge check](#merge-check) decides. With no checks at
   all, its `HANDBACK merge` says `no checks reported at <sha>`.
 

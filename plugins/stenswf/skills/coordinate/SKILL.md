@@ -181,6 +181,16 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
      final output, then `review-loop`'s, to the envelope file.
    - `WAIT checks <pr-url>` — run `gh pr checks <pr-url> --watch`, then route
      the same envelope again.
+   - `VERIFY <pr-url> <sha>` — no `final-only` verification is kept for that
+     head: run it, with each deferred CI-only check named on a `tests:` line
+     of the PR's slices, as `apply-loop` does; it waits for the checks, keeps
+     its outcome and writes no git state
+     ([settled](../../references/coordination-route.md#settled)). Then
+     `route_next <issue>` again, with no envelope:
+
+     ```bash
+     source ../../scripts/pr-threads.sh && final_checks_save <pr-url> <sha> [<deferred-check>...]
+     ```
    - `SETTLE <pr-url> <sha> <kind>[ — <reason>]` — record it with
      `bash ../../scripts/run-record.sh run_settled "$RUN" <pr-url> <sha> <kind> [— <reason>]`,
      then `route_next <issue>` again, with no envelope
@@ -196,9 +206,9 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
 
      The comment names each slice and the PR that merged it. Then
      `route_next <issue>` again, with no envelope.
-   - `HANDBACK <kind> <url>` — stop routing and hand back. For `merge` and
-     `done`, run `bash ../../scripts/run-record.sh run_close "$RUN"` first;
-     any other kind leaves the run open, so the re-run after the owner acts
+   - `HANDBACK <kind> <url>` — stop routing and hand back (step 3). For
+     `merge` and `done` the run closes once the summary is written; any
+     other kind leaves the run open, so the re-run after the owner acts
      reuses it. After a close, the next invocation starts a new run.
 
    Before each wait on a worker or on checks, beat as `driver`, naming what
@@ -243,4 +253,12 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
 
    For any other kind, the summary gives the reason and what waits, and where;
    for `capped` it also ends with the friction report.
+
+   For `merge` and `done`, close the run only after the summary is written,
+   so nothing it reads from the run or the report is gone first:
+
+   ```bash
+   bash ../../scripts/run-record.sh run_close "$RUN"
+   ```
+
    You never merge: the merge is the owner's.

@@ -286,5 +286,5 @@ the driver hands the cleanup PR back. After `run_close "$RUN"` it ends:
   `NEXT_STEP: /stenswf:review-loop <pr-url>`;
 - zero findings, the PRD closed with no PR:
   `DONE: #$ARGUMENTS closed — the capstone review found nothing`;
-- the CI budget spent: `CI_BLOCKER <pr-url>`, per the
+- the CI budget spent: `CI_BLOCKER <pr-url> <sha>`, per the
   [envelope](../../references/pr-ci-merge.md#envelope-when-dispatched-as-a-subagent).

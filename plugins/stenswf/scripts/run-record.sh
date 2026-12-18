@@ -575,8 +575,9 @@ _rr_kv() {
 run_dispatch() { _rr_kv dispatch "${1:?usage: run_dispatch <run> [<dir>|-]}" "${@:2}"; }
 run_read_sha() { _rr_kv read_sha "${1:?usage: run_read_sha <run> [<sha>]}" "${@:2}"; }
 
-# What only an envelope can tell about a PR at one head (LOOP_CAPPED,
-# CI_BLOCKER, a final-only writer's checks), kept for one driver invocation.
+# A spent budget only an envelope can tell about a PR at one head
+# (LOOP_CAPPED, CI_BLOCKER), kept for one driver invocation. Verification
+# evidence is not kept here (final_checks_save, pr-threads.sh).
 run_settled() {
   local f u="usage: run_settled <run> [<pr-url> <sha> <kind> [— <reason>]|-]"
   f=$(_rr_file "${1:?$u}") || return 1

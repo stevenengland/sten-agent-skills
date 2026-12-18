@@ -542,7 +542,7 @@ Final line must be exactly one of:
 
 ```
 PR_OPENED <pr-url>
-CI_BLOCKER <pr-url>
+CI_BLOCKER <pr-url> <sha>
 PARKED: <one-sentence decision>
 ROUTE_HEAVY: <one-sentence reason>
 BLOCKED: blocked by #<n> — re-run once it is met
@@ -553,7 +553,9 @@ A failing tool or environment ends `BLOCKED: <reason>`, never `ROUTE_HEAVY` ([NE
 
 **[Coordinated](../../references/coordination.md):** after `PR_OPENED`, run
 `run_close "$RUN"` and end with `NEXT_STEP: /stenswf:review-loop <pr-url>`;
-after `CI_BLOCKER`, run `run_close "$RUN"` and end with it.
+after `CI_BLOCKER`, run `run_close "$RUN"` and end with it. `<sha>` is the
+head whose checks spent the budget
+([envelope](../../references/pr-ci-merge.md#envelope-when-dispatched-as-a-subagent)).
 
 `PARKED` — a heavy decision was hit while unattended; the tension is in
 a comment on the PR (or on the issue if no PR exists) and a pending `parked` anchor
