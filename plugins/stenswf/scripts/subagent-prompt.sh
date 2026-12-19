@@ -50,7 +50,7 @@
 # that is missing or names a skill this plugin lacks, or a gate that fails the
 # check; no prompt and no Gate: line is printed then.
 
-set -eu
+set -euo pipefail
 
 PLUGIN=$(CDPATH= cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P) \
   || { echo "subagent-prompt: cannot find the plugin root" >&2; exit 2; }
