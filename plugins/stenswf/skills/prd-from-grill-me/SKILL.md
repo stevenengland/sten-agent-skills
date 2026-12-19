@@ -319,11 +319,10 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
 
    ```bash
    if [ -n "${ORIG:-}" ]; then
-     EFFECT=(bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}")
      printf '%s\n' "Triaged → PRD #$N. The request is preserved here as the intake record;
 status updates will appear on the PRD and its slices." > "/tmp/intake-$ORIG.md"
-     "${EFFECT[@]}" issue_comment "intake-$ORIG" "$ORIG" "/tmp/intake-$ORIG.md" >/dev/null \
-       && "${EFFECT[@]}" issue_close "$ORIG" completed >/dev/null
+     bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_comment "intake-$ORIG" "$ORIG" "/tmp/intake-$ORIG.md" >/dev/null \
+       && bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_close "$ORIG" completed >/dev/null
    fi
    ```
 

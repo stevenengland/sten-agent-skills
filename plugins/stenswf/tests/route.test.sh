@@ -957,6 +957,23 @@ APPLY_CLOSE=$(between '^## Short-circuit: zero findings' "$ROOT/skills/apply/prd
 assert_match "apply checks the review is still fresh right before it closes the PRD" "$APPLY_CLOSE" \
   'bash "{plugin}/scripts/delivery.sh" capstone_fresh "$ARGUMENTS" .stenswf/$ARGUMENTS/review/prd-review.xml'
 assert_match "and a stale one ends BLOCKED, so the driver reviews again" "$APPLY_CLOSE" '`BLOCKED: capstone review is stale;'
+# A failed comment or close stops the zero-findings sequence before the PRD
+# state is archived. The comment-and-close block runs as written against a
+# stub run-record.sh (whose path holds a space) that fails the named effect.
+CLOSE_FX=$(awk '/^   ```bash$/ { n++; if (n == 1) { on = 1; next } } on && /^   ```$/ { exit } on' "$ROOT/skills/apply/prd.md")
+CLOSE_FX=${CLOSE_FX//\/tmp\//$WORK/}
+assert_match "apply's comment-and-close block is found" "$CLOSE_FX" 'issue_close "$ARGUMENTS" completed'
+STUB="$WORK/stub plugin"; mkdir -p "$STUB/scripts"
+printf '%s\n' 'case " $* " in *" $STUB_FAIL "*) exit 1 ;; esac; echo "$4" >> "$STUB_LOG"' > "$STUB/scripts/run-record.sh"
+for fx in issue_comment issue_close; do
+  : > "$WORK/fx.log"
+  OUT=$(cd "$WORK" && STUB_FAIL=$fx STUB_LOG="$WORK/fx.log" ARGUMENTS=651 bash -c "${CLOSE_FX//\{plugin\}/\$1}" _ "$STUB" 2>&1; echo "rc=$?")
+  assert_match "a failed $fx stops apply before the archive" "$OUT" "nothing archived"
+  assert_match "…with a failing exit" "$OUT" "rc=1"
+done
+OUT=$(cd "$WORK" && STUB_FAIL=none STUB_LOG="$WORK/fx.log" ARGUMENTS=651 bash -c "${CLOSE_FX//\{plugin\}/\$1}" _ "$STUB" 2>&1; echo "rc=$?")
+assert_eq "both effects succeeding: apply goes on to the archive" "$OUT" "rc=0"
+assert_match "the archive step waits for both effects" "$APPLY_CLOSE" "Archive, only once both effects succeeded"
 mkrun review-20261210T000000Z step-4 650
 assert_eq "a capstone review whose run is still open: resume it" "$(cap 650)" "DISPATCH review 650"
 rm -rf .stenswf/_runs/review-20261210T000000Z; mkrun apply-20261210T000000Z phase-2 650
@@ -1005,8 +1022,8 @@ assert_eq "a bug brief, every slice merged: close it, naming each merged PR" "$(
 assert_eq "the same after the last slice's pair converged" "$(bb 661 "$(env_file "BLOCKED: blocked by #662")")" \
   "CLOSE 660 — every slice of bug brief #660 has merged: #661 by https://github.com/o/r/pull/6610, #662 by https://github.com/o/r/pull/6620"
 CLOSE_BLOCK=$(between '^   - `CLOSE <N>' "$ROOT/skills/coordinate/SKILL.md" '^   - `HANDBACK')
-assert_match "coordinate's CLOSE block comments first" "$CLOSE_BLOCK" '"${EFFECT[@]}" issue_comment "close-<N>" <N>'
-assert_match "and closes only once the comment is on the issue" "$CLOSE_BLOCK" '&& "${EFFECT[@]}" issue_close <N> completed'
+assert_match "coordinate's CLOSE block comments first" "$CLOSE_BLOCK" 'bash "{plugin}/scripts/run-record.sh" run_effect "$RUN" issue_comment "close-<N>" <N>'
+assert_match "and closes only once the comment is on the issue" "$CLOSE_BLOCK" '&& bash "{plugin}/scripts/run-record.sh" run_effect "$RUN" issue_close <N> completed'
 set_issue 660 '.state = "closed" | .state_reason = "completed"'
 assert_eq "routed again once closed: done" "$(bb 660)" "HANDBACK done $U/660 — #660 is closed, and every slice of it"
 set_issue 660 '.state = "open" | .state_reason = null'; set_issue 662 '.state = "closed" | .state_reason = "not_planned"'
@@ -1046,14 +1063,14 @@ assert_eq "ship-light: a failed phase-1 gate, replayed, hands back blocked (its 
   "$(replay 108 "$(out_block "$GATE_BLOCK" BR=impl/108-route-test DEFAULT=master)")" \
   "HANDBACK blocked $U/108 — phase 1 gate failed (on=master, ahead=0) — recover with the command above"
 PUSH_BLOCK=$(fenced_bash 'When `$PR_URL` is still empty:' "$ROOT/references/pr-ci-merge.md")
-assert_match "the shared push block is found" "$PUSH_BLOCK" '"${EFFECT[@]}" push "$BR"'
+assert_match "the shared push block is found" "$PUSH_BLOCK" 'bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" push "$BR"'
 git -C "$SHIP" checkout -q -b impl/108-route-test-2
 git -C "$SHIP" remote set-url origin "$WORK/no-such-remote.git"
 assert_eq "the shared push block, remote unavailable, replayed: blocked, not re-planned" \
   "$(replay 108 "$(out_block "$PUSH_BLOCK" ARGUMENTS=108 PR_TITLE=t PR_BODY_FILE=/dev/null)")" \
   "HANDBACK blocked $U/108 — git push failed (network or branch protection rejected)"
-# The same with a plugin root that holds a space: the quoted path and the
-# effect array keep it one word, so the failure is still the push's own.
+# The same with a plugin root that holds a space: the quoted path keeps it
+# one word, so the failure is still the push's own.
 ln -s "$ROOT" "$WORK/plug in"
 SPACED=${PUSH_BLOCK//\{plugin\}/$WORK/plug in}
 assert_eq "the shared push block, plugin root with a space, replayed: still the push's own failure" \

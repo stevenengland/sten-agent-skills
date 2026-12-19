@@ -254,12 +254,11 @@ BR=$(git branch --show-current)
   echo "BLOCKED: refusing to push to default branch ($DEFAULT)"
   exit 1
 }
-EFFECT=(bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}")
-"${EFFECT[@]}" push "$BR" >/dev/null || {
+bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" push "$BR" >/dev/null || {
   echo "BLOCKED: git push failed (network or branch protection rejected)"
   exit 1
 }
-"${EFFECT[@]}" pr_open "$BR" "$DEFAULT" "$PR_TITLE" "$PR_BODY_FILE" >/dev/null || {
+bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" pr_open "$BR" "$DEFAULT" "$PR_TITLE" "$PR_BODY_FILE" >/dev/null || {
   echo "BLOCKED: gh pr create failed"
   exit 1
 }

@@ -307,9 +307,9 @@ never loop forever.
 the converged and the cap-reached path:
 
 ```bash
-EFFECT=(bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}")   # effects: coordination.md#intake
-"${EFFECT[@]}" publish_pr "$ISSUE" "$PR"
-"${EFFECT[@]}" publish_issue "$ISSUE"
+# effects: coordination.md#intake
+bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" publish_pr "$ISSUE" "$PR"
+bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" publish_issue "$ISSUE"
 ```
 
 The PR body is refreshed only when the PR closes `$ISSUE` alone:

@@ -204,9 +204,8 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
      driver posts the comment and closes the issue as run effects:
 
      ```bash
-     EFFECT=(bash "{plugin}/scripts/run-record.sh" run_effect "$RUN")
-     "${EFFECT[@]}" issue_comment "close-<N>" <N> <comment-file> >/dev/null \
-       && "${EFFECT[@]}" issue_close <N> completed >/dev/null
+     bash "{plugin}/scripts/run-record.sh" run_effect "$RUN" issue_comment "close-<N>" <N> <comment-file> >/dev/null \
+       && bash "{plugin}/scripts/run-record.sh" run_effect "$RUN" issue_close <N> completed >/dev/null
      ```
 
      The comment names each slice and the PR that merged it, as the reason

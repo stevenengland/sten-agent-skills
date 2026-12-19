@@ -930,7 +930,7 @@ cp "$WORK/gh.real" "$WORK/gh"
 # publishes nothing. A skill calls it directly or as the run effect of the
 # same name (publish_issue, publish_pr), whose handler runs it.
 # calls <file> <sub>: the file runs `publish-decisions.sh <sub>` or its effect.
-calls() { grep -qE "publish-decisions\.sh\"? $2|(run_effect.*|\"\\\$\{EFFECT\[@\]\}\") publish_$2 " "$ROOT/$1"; }
+calls() { grep -qE "publish-decisions\.sh\"? $2|run_effect.* publish_$2 " "$ROOT/$1"; }
 
 for F in skills/plan/SKILL.md skills/plan-light/SKILL.md \
          skills/ship-light/SKILL.md skills/ship/post-dispatch.md \

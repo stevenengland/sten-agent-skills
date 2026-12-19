@@ -68,12 +68,15 @@ driver reviews again on its next route.
 1. Post `No cleanup needed — capstone review returned zero findings.` and
    close the PRD issue, both [effects](../../references/coordination.md#intake):
    ```bash
-   EFFECT=(bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}")
    echo "No cleanup needed — capstone review returned zero findings." > /tmp/prd-$ARGUMENTS-clean.md
-   "${EFFECT[@]}" issue_comment "prd-$ARGUMENTS-clean" "$ARGUMENTS" /tmp/prd-$ARGUMENTS-clean.md >/dev/null \
-     && "${EFFECT[@]}" issue_close "$ARGUMENTS" completed >/dev/null
+   bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_comment "prd-$ARGUMENTS-clean" "$ARGUMENTS" /tmp/prd-$ARGUMENTS-clean.md >/dev/null \
+     && bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_close "$ARGUMENTS" completed >/dev/null \
+     || { echo "PRD #$ARGUMENTS: the comment or the close failed; nothing archived" >&2; exit 1; }
    ```
-2. Archive:
+   If either effect fails, stop here and archive nothing: the PRD state stays
+   where it is, so a re-run finds it. Coordinated, end
+   `BLOCKED: PRD #<N> comment or close failed; nothing archived`.
+2. Archive, only once both effects succeeded:
    ```bash
    DATE=$(date +%Y-%m-%d)
    mkdir -p .stenswf/.archive

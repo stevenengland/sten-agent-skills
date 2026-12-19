@@ -398,11 +398,10 @@ key names the outcome ([one decision per key](../../references/coordination-reco
 and the close runs only for `R-dup` and `R-oos`, once the comment is on the issue:
 
 ```bash
-EFFECT=(bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}")
 OUTCOME=R-dup   # R-dup | R-oos | R-info
-"${EFFECT[@]}" issue_comment "triage-$ARGUMENTS-$OUTCOME" "$ARGUMENTS" "/tmp/triage-$ARGUMENTS-outcome.md" >/dev/null \
+bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_comment "triage-$ARGUMENTS-$OUTCOME" "$ARGUMENTS" "/tmp/triage-$ARGUMENTS-outcome.md" >/dev/null \
   && case "$OUTCOME" in
-       R-dup|R-oos) "${EFFECT[@]}" issue_close "$ARGUMENTS" "not planned" >/dev/null ;;
+       R-dup|R-oos) bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_close "$ARGUMENTS" "not planned" >/dev/null ;;
      esac
 ```
 
@@ -499,9 +498,8 @@ Issue creates and comments from here on are
 [effects](../../references/coordination.md#intake):
 
 ```bash
-EFFECT=(bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}")
 BB_TITLE="bug-brief: <one-line summary derived from the original title>"
-BB_URL=$("${EFFECT[@]}" issue_create "triage-$ARGUMENTS-brief" "$BB_TITLE" \
+BB_URL=$(bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_create "triage-$ARGUMENTS-brief" "$BB_TITLE" \
   /tmp/triage-$ARGUMENTS-brief.md)
 BB_NUM=$(basename "$BB_URL")
 echo "triage: bug-brief = #$BB_NUM"
@@ -636,7 +634,7 @@ Body sections:
 Create:
 
 ```bash
-SLICE_URL=$("${EFFECT[@]}" issue_create "triage-$ARGUMENTS-slice" "<slice title derived from bug>" \
+SLICE_URL=$(bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_create "triage-$ARGUMENTS-slice" "<slice title derived from bug>" \
   /tmp/triage-$ARGUMENTS-slice.md)
 SLICE_NUM=$(basename "$SLICE_URL")
 echo "triage: slice = #$SLICE_NUM"
@@ -687,8 +685,8 @@ reference `$SLICE_NUM`, which is only set on the single-slice path.
 ```bash
 printf 'Slice: #%s. Original bug report: #%s.\n' "$SLICE_NUM" "$ARGUMENTS" > /tmp/triage-$ARGUMENTS-xl-bb.md
 printf 'Bug-brief: #%s. Original bug report: #%s.\n' "$BB_NUM" "$ARGUMENTS" > /tmp/triage-$ARGUMENTS-xl-slice.md
-"${EFFECT[@]}" issue_comment "triage-$ARGUMENTS-xl-bb" "$BB_NUM" /tmp/triage-$ARGUMENTS-xl-bb.md >/dev/null
-"${EFFECT[@]}" issue_comment "triage-$ARGUMENTS-xl-slice" "$SLICE_NUM" /tmp/triage-$ARGUMENTS-xl-slice.md >/dev/null
+bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_comment "triage-$ARGUMENTS-xl-bb" "$BB_NUM" /tmp/triage-$ARGUMENTS-xl-bb.md >/dev/null
+bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_comment "triage-$ARGUMENTS-xl-slice" "$SLICE_NUM" /tmp/triage-$ARGUMENTS-xl-slice.md >/dev/null
 ```
 
 ### 5.8 Close the original (`C-1` only, LAST)
@@ -699,8 +697,8 @@ Only after both derived artifacts exist:
 printf '%s\n' "Triaged → bug-brief #$BB_NUM, slice #$SLICE_NUM.
 The original report is preserved here as the durable intake record.
 Status updates will appear on the slice." > /tmp/triage-$ARGUMENTS-closed.md
-"${EFFECT[@]}" issue_comment "triage-$ARGUMENTS-closed" "$ARGUMENTS" /tmp/triage-$ARGUMENTS-closed.md >/dev/null \
-  && "${EFFECT[@]}" issue_close "$ARGUMENTS" completed >/dev/null
+bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_comment "triage-$ARGUMENTS-closed" "$ARGUMENTS" /tmp/triage-$ARGUMENTS-closed.md >/dev/null \
+  && bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_close "$ARGUMENTS" completed >/dev/null
 ```
 
 ---

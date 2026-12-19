@@ -202,9 +202,9 @@ strikethrough the old header per
   # verbatim, so it would silently address the PR whose number happens to
   # equal the issue number.
   PR=$(resolve_pr) || PR=""
-  EFFECT=(bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}")   # effects: coordination.md#intake
-  [ -n "$PR" ] && "${EFFECT[@]}" publish_pr "$ARGUMENTS" "$PR"
-  "${EFFECT[@]}" publish_issue "$ARGUMENTS"
+  # effects: coordination.md#intake
+  [ -n "$PR" ] && bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" publish_pr "$ARGUMENTS" "$PR"
+  bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
   ```
 
   Both upserts replace their existing block in place, so the superseded

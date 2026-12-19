@@ -238,9 +238,8 @@ Post it, then upsert the issue's **separate** decisions comment — the one
 [effects](../../references/coordination.md#intake):
 
 ```bash
-EFFECT=(bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}")
-"${EFFECT[@]}" issue_comment "wrap-up-$ARGUMENTS" "$ARGUMENTS" ".stenswf/$ARGUMENTS/wrap-up.md" >/dev/null
-"${EFFECT[@]}" publish_issue "$ARGUMENTS"
+bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_comment "wrap-up-$ARGUMENTS" "$ARGUMENTS" ".stenswf/$ARGUMENTS/wrap-up.md" >/dev/null
+bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
 ```
 
 Decisions get their own comment rather than riding in the wrap-up prose
