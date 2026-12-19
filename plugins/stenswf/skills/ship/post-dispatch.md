@@ -20,6 +20,10 @@ PR state.
 
 Runs in a **fresh session**, not the orchestrator parent. If your
 harness cannot spawn one, `/clear` (or equivalent) and reload manually.
+Either way, open the fresh session with: "Read `{plugin}/skills/ship/SKILL.md`
+and run Phase 2 of its post-dispatch for #<N>.", `{plugin}` written out as
+the absolute path: the fresh session has no skill loaded, and takes
+`{plugin}` from that path.
 **[Coordinated](../../references/coordination.md):** it runs inline in this session, the run's one git writer.
 
 **Inputs:**
@@ -75,7 +79,8 @@ checks the whole candidate before the push.
 
 ```bash
 git add <every intended path, new files included>
-DEC=$(bash {plugin}/scripts/publish-decisions.sh trailer "$ARGUMENTS")
+DEC=$(bash {plugin}/scripts/publish-decisions.sh trailer "$ARGUMENTS") \
+  || { echo "decision trailer failed for #$ARGUMENTS; nothing committed" >&2; exit 1; }
 git commit -m "refactor(<scope>): post-implementation refactor for #$ARGUMENTS" \
            -m "$(printf 'Refs: #%s\n%s' "$ARGUMENTS" "$DEC")"
 ```

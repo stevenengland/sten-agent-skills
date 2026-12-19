@@ -127,6 +127,13 @@ assert_eq "K3 replay: a later ship-light start sweeps the same way" "$(cd "$R/.s
 for f in skills/ship/post-dispatch.md skills/ship-light/SKILL.md; do
   assert_match "$f runs the last-slice check" "$(cat "$HERE/../$f")" "pr-ci-merge.md#last-slice-of-a-prd"
 done
+# The refactor pass runs in a fresh session with no skill loaded: the handoff
+# names ship's SKILL.md by absolute path, and a failed trailer commits nothing.
+PD=$(tr -s '[:space:]' ' ' < "$HERE/../skills/ship/post-dispatch.md")
+assert_match "the fresh session reopens ship's SKILL.md by absolute path" "$PD" \
+  'open the fresh session with: "Read `{plugin}/skills/ship/SKILL.md`'
+assert_match "the refactor commit stops when the trailer fails" "$PD" \
+  'trailer "$ARGUMENTS") \ || { echo "decision trailer failed for #$ARGUMENTS; nothing committed" >&2; exit 1; }'
 # Its logic is last_slice_hint in scripts/pr-threads.sh, tested by behaviour in
 # pr-threads.test.sh (a sibling left, all covered, failed lookups); the
 # reference calls it rather than an inline search that read "unknown" as
