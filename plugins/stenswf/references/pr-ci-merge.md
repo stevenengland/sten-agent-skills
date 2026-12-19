@@ -31,6 +31,7 @@ Every caller appends the rendered decision block to `$PR_BODY_FILE`
 from the first render instead of needing a follow-up edit:
 
 ```bash
+PR_BODY_FILE=<the body file the caller built>
 bash "{plugin}/scripts/publish-decisions.sh" pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
 ```
 
@@ -191,6 +192,7 @@ run can end in a PR that conflicts with it. The driver then hands back
 ([merge check](coordination-route.md#merge-check)):
 
 ```bash
+DEFAULT=$(bash "{plugin}/scripts/base-ref.sh" default_branch) || exit 1
 source "{plugin}/scripts/pr-threads.sh"
 T=$(prd_scope "$ARGUMENTS") || exit 1
 [ -z "$T" ] || { BR=$(jq -r .branch <<<"$T") && prd_checkout "$T" "$DEFAULT"; } || exit 1
@@ -225,12 +227,15 @@ PR, builds `PR_BODY_FILE` but appends no decision block either.
 ## Push and open PR
 
 Pass the [delivery checkpoint](#delivery-checkpoint) first. In
-[PRD scope](#prd-scope), re-run the `T=` line above first (it is
+[PRD scope](#prd-scope), the block re-runs the `T=` line above (it is
 idempotent); with an open PR, `prd_push` pushes, runs `prd_pr_close` and
 prints the PR's URL. The push, the PR and the body edits are the run's
 [effects](coordination.md#intake) (`$RUN` is empty outside a coordinated run):
 
 ```bash
+source "{plugin}/scripts/pr-threads.sh"
+RUN=<run ID, empty when uncoordinated>
+T=$(prd_scope "$ARGUMENTS") || exit 1
 PR_URL=""; [ -z "${T:-}" ] || PR_URL=$(prd_push "$T" "$ARGUMENTS" ".stenswf/$ARGUMENTS/pr-evidence.md" "${RUN:-}") || exit 1
 ```
 
@@ -240,6 +245,9 @@ compose (`prd_push` already added the evidence). The refresh keeps every
 evidence block and `Closes` line, and saves the PR body as `pr-description.md`:
 
 ```bash
+source "{plugin}/scripts/pr-threads.sh"
+RUN=<run ID, empty when uncoordinated> PR_URL=<the URL prd_push printed, empty when none>
+T=$(prd_scope "$ARGUMENTS") || exit 1
 [ -z "$PR_URL" ] || bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" pr_region "$(jq -r .pr <<<"$T")" \
   ".stenswf/$ARGUMENTS/pr-region.md" ".stenswf/$ARGUMENTS/pr-description.md" >/dev/null || exit 1
 ```
@@ -247,6 +255,8 @@ evidence block and `Closes` line, and saves the PR body as `pr-description.md`:
 When `$PR_URL` is still empty:
 
 ```bash
+RUN=<run ID, empty when uncoordinated>
+PR_TITLE="<the PR title from the caller>" PR_BODY_FILE=<the body file the caller built>
 set -euo pipefail
 DEFAULT=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)
 BR=$(git branch --show-current)
@@ -276,6 +286,7 @@ Never re-derive from stderr or `git` output.
 Record the PR URL in manifest when a manifest exists:
 
 ```bash
+D=.stenswf/$ARGUMENTS PR_URL=<the PR URL>
 jq --arg u "$PR_URL" '.pr.status="open" | .pr.url=$u' \
   "$D/manifest.json" > /tmp/m.json && mv /tmp/m.json "$D/manifest.json"
 ```
@@ -318,6 +329,7 @@ On red, run up to `$CI_MAX_CYCLES` cycles. Each cycle:
 1. Fetch failing log to a scratch file — **never `cat` CI logs**:
 
    ```bash
+   N=<cycle number>
    gh run view --log-failed > /tmp/ci-fail-$ARGUMENTS-cycle$N.log
    wc -l /tmp/ci-fail-$ARGUMENTS-cycle$N.log
    ```
@@ -325,6 +337,7 @@ On red, run up to `$CI_MAX_CYCLES` cycles. Each cycle:
 2. Diagnose via `tail`/`grep` extracts only:
 
    ```bash
+   N=<cycle number>
    tail -200 /tmp/ci-fail-$ARGUMENTS-cycle$N.log
    grep -nE 'FAIL|Error|^E |Traceback|##\[error\]|panic:' \
      /tmp/ci-fail-$ARGUMENTS-cycle$N.log | tail -60
@@ -372,14 +385,18 @@ A [coordinated](coordination.md) run never waits, in either PR scope: the
 coordinator owns the hand-back, so the run returns `PR_OPENED`. In
 [PRD scope](#prd-scope), only the slice whose PR closes the PRD or now
 closes ten issues waits; any other slice returns `PR_OPENED` and leaves its
-plan tree to the [archive sweep](#archive). Re-run the `T=` line first, then:
+plan tree to the [archive sweep](#archive). The first block re-runs the `T=` line:
 
 ```bash
+source "{plugin}/scripts/pr-threads.sh"
+RUN=<run ID, empty when uncoordinated>
+T=$(prd_scope "$ARGUMENTS") || exit 1
 [ -z "${RUN:-}" ] || WAIT_FOR_MERGE=no
 [ -z "${T:-}" ] || prd_waits "$T" || WAIT_FOR_MERGE=no
 ```
 
 ```bash
+D=.stenswf/$ARGUMENTS
 while true; do
   state=$(gh pr view --json state -q .state)
   [ "$state" = "MERGED" ] && break

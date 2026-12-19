@@ -69,6 +69,7 @@ driver reviews again on its next route.
 1. Post `No cleanup needed — capstone review returned zero findings.` and
    close the PRD issue, both [effects](../../references/coordination.md#intake):
    ```bash
+   RUN=<run ID, empty when uncoordinated>
    echo "No cleanup needed — capstone review returned zero findings." > /tmp/prd-$ARGUMENTS-clean.md
    bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_comment "prd-$ARGUMENTS-clean" "$ARGUMENTS" /tmp/prd-$ARGUMENTS-clean.md >/dev/null \
      && bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_close "$ARGUMENTS" completed >/dev/null \

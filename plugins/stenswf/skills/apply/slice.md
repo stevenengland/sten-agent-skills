@@ -78,6 +78,7 @@ For each numbered suggestion:
    [SKILL.md](SKILL.md)):
 
    ```bash
+   N=<suggestion number>
    export STENSWF_SKILL=apply STENSWF_ISSUE=$ARGUMENTS
    ID="S$N"
    STATUS="approved"   # or "skipped" with a reason
@@ -198,6 +199,7 @@ strikethrough the old header per
   the existing block in place and preserves everything around it:
 
   ```bash
+  RUN=<run ID, empty when uncoordinated>
   source "{plugin}/scripts/pr-threads.sh"
   # No-arg resolve_pr = the current branch's PR, which is where slice-mode
   # already is. Never pass $ARGUMENTS: resolve_pr returns a numeric argument

@@ -288,6 +288,8 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
    mkdir -p ".stenswf/$N"
    gh issue view "$N" --json body -q .body > ".stenswf/$N/concept.md"
    CONCEPT_SHA=$(sha256sum ".stenswf/$N/concept.md" | cut -d' ' -f1)
+   source "{plugin}/scripts/extractors.sh"
+   PRD_BASE=$(get_fm prd_base_sha ".stenswf/$N/concept.md")   # embedded above
    CLAUDE_SHA=$(git log -1 --format=%H -- CLAUDE.md AGENTS.md 2>/dev/null | head -1)
    cat > ".stenswf/$N/manifest.json" <<EOF
    {
@@ -318,6 +320,8 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
    are [effects](../../references/coordination.md#intake):
 
    ```bash
+   RUN=<run ID, empty when uncoordinated>
+   N=<issue-number> ORIG=<the original issue number, empty for an inline brief>
    if [ -n "${ORIG:-}" ]; then
      printf '%s\n' "Triaged → PRD #$N. The request is preserved here as the intake record;
 status updates will appear on the PRD and its slices." > "/tmp/intake-$ORIG.md"

@@ -55,6 +55,7 @@ block. For such a plan only, compute the block once, before the first
 dispatch, and paste the same text into every tail:
 
 ```bash
+D=.stenswf/$ARGUMENTS
 grep -q '^STRUCTURAL COMPLETION' "$D/stable-prefix.md" || SC=$(
   source "{plugin}/scripts/extractors.sh"
   extract_section 'Structural completion' "{plugin}/references/behavior-change-signal.md"
@@ -66,6 +67,7 @@ lacks it too, and its house rules still say to pause on any conflict with
 the codebase. Compute it the same way:
 
 ```bash
+D=.stenswf/$ARGUMENTS
 grep -q '^DRIFT RULE' "$D/stable-prefix.md" || DR=$(
   source "{plugin}/scripts/extractors.sh"
   extract_section 'Code drift' "{plugin}/references/drift-check.md")
@@ -233,6 +235,7 @@ only record of progress. `WORKED` counts the tasks this worker has committed,
 cross-task seam reflection adds one:
 
 ```bash
+RUN=<run ID> BATCH=<the batch size it printed> WORKED=<tasks this worker committed>
 M=.stenswf/$ARGUMENTS/manifest.json
 while :; do
   NEXT=$(jq -er 'first(.tasks[] | select(.status != "done") | .id) // ""' "$M") \
@@ -279,6 +282,7 @@ It prints one of:
 - [ ] **On `DONE`** — a commit was made and the reported SHA matches `HEAD_SHA`:
 
   ```bash
+  BASE_SHA=<HEAD before this task>
   TASK_SHA=
   HEAD_SHA=$(git rev-parse HEAD)
   [ "$HEAD_SHA" != "$BASE_SHA" ] && TASK_SHA=$HEAD_SHA || { echo "FAIL — no commit"; }
@@ -294,6 +298,11 @@ It prints one of:
   ([Missed-RED recovery](../../references/behavior-change-signal.md#missed-red-recovery)):
 
   ```bash
+  D=.stenswf/$ARGUMENTS BASE_SHA=<HEAD before this task> REPORTED=<the reported SHA>
+  REPORT=$(cat <<'END_REPORT'
+  <the task report, verbatim>
+  END_REPORT
+  )
   TASK_SHA=
   HEAD_SHA=$(git rev-parse HEAD)
   if git merge-base --is-ancestor "$REPORTED" "$BASE_SHA" 2>/dev/null \
@@ -361,6 +370,7 @@ It prints one of:
 ## 1c. Update manifest
 
 ```bash
+D=.stenswf/$ARGUMENTS TASK_SHA=<the SHA 1b accepted> ADAPTED="<ADAPTED from 1b, empty when none>"
 jq --arg id "T<id>" --arg sha "$TASK_SHA" --arg adapted "${ADAPTED:-}" \
   '(.tasks[] | select(.id==$id)) |= (.status="done" | .sha=$sha
      | if $adapted != "" then .adapted=$adapted else . end)' \

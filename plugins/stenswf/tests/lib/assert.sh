@@ -24,3 +24,16 @@ fenced_bash() { awk -v h="$1" '$0 == h { s = 1; next }
   s && $0 == "```bash" { on = 1; next }
   on && $0 == "```" { exit }
   on { print }' "$2" 2>/dev/null; }
+# Block $1 with its own setting of each name $2… dropped, so the value the
+# caller passes in the environment stands in for what an agent writes there
+# (references/paths.md#state-across-shell-calls): a placeholder `NAME=<…>` or
+# `NAME="<…>"`, `NAME=$(cat <<'X'` … `)` around one, or a line that only
+# recomputes it, `NAME=$(…)` with an optional `|| exit 1`.
+given() { local b=$1; shift; printf '%s\n' "$b" | awk -v names="$*" '
+  BEGIN { n = split(names, nm, " ") }
+  skip { if ($0 ~ /^[[:space:]]*\)[[:space:]]*$/) skip = 0; next }
+  { for (i = 1; i <= n; i++) {
+      if ($0 ~ "^[[:space:]]*" nm[i] "=[$][(]cat <<") { skip = 1; next }
+      if ($0 ~ "^[[:space:]]*" nm[i] "=[$][(][^)]*[)]( [|][|] exit 1)?[[:space:]]*$") next
+      gsub("(^|[[:space:]])" nm[i] "=\"?<[^>]*>\"?", "") } }
+  { print }'; }

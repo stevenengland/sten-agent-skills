@@ -76,6 +76,7 @@ Craft skills
 its run's trace:
 
 ```bash
+RUN=<driver run ID>
 STENSWF_SKILL=coordinate STENSWF_ISSUE=<issue> STENSWF_TRACE="${RUN:-}" \
   bash "{plugin}/scripts/log-issue.sh" <category> "<summary>" "<evidence>"
 ```

@@ -60,6 +60,7 @@ First record the replacement in the driver's run. It allows `RR_RESTARTS`
 (one) replacement per worker run:
 
 ```bash
+RUN=<driver run ID>
 bash "{plugin}/scripts/run-record.sh" run_restart "$RUN" <run>
 ```
 
