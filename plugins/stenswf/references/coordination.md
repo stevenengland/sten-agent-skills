@@ -241,7 +241,9 @@ loops included, read the PR head they fetch, not `base_ref`.
 The parent reads code under `$CODE_ROOT`, and every Explore, lens, thermo or
 deepening prompt starts: "Code root: `<CODE_ROOT>` (snapshot of
 `<READ_SHA>`); read code there, not in the working tree. Working directory
-(repo root): `<repo root>`." Issue, `.stenswf/` and dispatch paths stay put.
+(repo root): `<repo root>`." For a lens, thermo or deepening prompt,
+[scripts/subagent-prompt.sh](../scripts/subagent-prompt.sh)'s
+`--code-root <CODE_ROOT> <READ_SHA>` writes that line. Issue, `.stenswf/` and dispatch paths stay put.
 `prd_base_sha` and triage's base are always `integration_base`
 (origin/<default-branch>), never the read SHA.
 

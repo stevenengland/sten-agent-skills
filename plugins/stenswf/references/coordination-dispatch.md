@@ -16,8 +16,11 @@ this at a request site.
    bash {plugin}/scripts/run-record.sh run_dispatch "$RUN" "$DIR"
    ```
 
-2. Write each item's prompt to `<dir>/<name>.prompt.md`: the site's usual
-   dispatch message, ending: "Write your full return to
+2. Write each item's prompt to `<dir>/<name>.prompt.md`. A lens, thermo or
+   deepening prompt is built by
+   [scripts/subagent-prompt.sh](../scripts/subagent-prompt.sh) with
+   `--file-mode`, which adds the ending below. Any other item's prompt is the
+   site's usual dispatch message, ending: "Write your full return to
    `<dir>/<name>.out.md.tmp`, rename it to `<dir>/<name>.out.md`, and reply
    with only that path, your return's summary line if it has one, and at most
    five bullets." It names each skill to load by its absolute SKILL.md path

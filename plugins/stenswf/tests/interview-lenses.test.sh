@@ -8,7 +8,8 @@
 # decision-escalation carries its PRD-stage reading. Since #76 it also pins the
 # gate that decides settled questions before dispatch, the angle-to-lens
 # routing table, depth as a ceiling, and the Explore briefs' settling evidence.
-# Since #86 it runs scripts/lens-prompt.sh, which assembles a lens prompt.
+# Since #86 it runs the prompt builder (scripts/subagent-prompt.sh since
+# #127), which assembles a lens prompt into a file.
 # Since #122 it pins the one business-intent definition in decision-escalation
 # and the links to it from the lens pass and plan-light.
 #
@@ -305,7 +306,7 @@ assert_nomatch "the gate offers no partial technical settlement" "$GATE" "settle
 # The gate leaves an artifact dispatch needs, and a visible line.
 assert_match "the gate writes gate.md" "$GATE" "gate.md"
 assert_match "dispatch builds no prompt without the gate" "$GATE" "builds no lens prompt without a valid gate line"
-assert_match "the gate is checked by the script" "$GATE" 'bash {plugin}/scripts/lens-prompt.sh gate "$DIR"'
+assert_match "the gate is checked by the script" "$GATE" 'bash {plugin}/scripts/subagent-prompt.sh gate "$DIR"'
 assert_match "the gate line is shown before the first dispatch" "$GATE" "verbatim before the first dispatch"
 assert_match "the gate shows its summary format" "$GATE" "Gate: 14 drafted, 6 settled via orientation, 8 routed"
 assert_match "an uncoordinated lens directory lives under .stenswf" "$GATE" "/lens.XXXXXX"
@@ -392,10 +393,11 @@ for rule in "**Reversible** —" "A tiebreaker exists" "**Irreversible** —" "*
 done
 
 # --- 12. Lens prompts are assembled from a checked gate (#86 K64, #128) ----
-# lens-prompt.sh reads one lens directory: questions.md from drafting, gate.md
-# from the gate, plus orientation.md and pinned.md. No prompt exists unless
-# every drafted question has exactly one valid gate line.
-LP="$ROOT/scripts/lens-prompt.sh"
+# subagent-prompt.sh reads one lens directory: questions.md from drafting,
+# gate.md from the gate, plus orientation.md and pinned.md, and writes the
+# lens's prompt to <name>.prompt.md there (#127). No prompt exists unless every
+# drafted question has exactly one valid gate line.
+LP="$ROOT/scripts/subagent-prompt.sh"
 LW=$(mktemp -d)
 printf 'orientation line\n' > "$LW/orientation.md"; printf 'none\n' > "$LW/pinned.md"
 cat > "$LW/questions.md" <<'Q'
@@ -413,45 +415,49 @@ Q4 heavy (business-intent) → ownership, prior-art
 G
 LERR=$(mktemp)
 GATE_OUT=$(bash "$LP" gate "$LW" 2>"$LERR"); GATE_RC=$?
-assert_eq "lens-prompt gate accepts a complete gate" "$GATE_RC" "0"
+assert_eq "the builder gate accepts a complete gate" "$GATE_RC" "0"
 GATE_LINE="Gate: 4 drafted, 2 settled via orientation, 2 routed (design 1, strategy 1, precedent 1)"
-assert_eq "lens-prompt gate prints the summary line on stdout" "$GATE_OUT" "$GATE_LINE"
-assert_eq "lens-prompt gate prints nothing on stderr" "$(cat "$LERR")" ""
-MSG=$(bash "$LP" precedent '#7' "$LW" 2>"$LERR"); MSG_RC=$?
-assert_eq "lens-prompt builds a prompt for a routed lens" "$MSG_RC" "0"
+assert_eq "the builder gate prints the summary line on stdout" "$GATE_OUT" "$GATE_LINE"
+assert_eq "the builder gate prints nothing on stderr" "$(cat "$LERR")" ""
+MSG_PATH=$(bash "$LP" precedent '#7' "$LW" 2>"$LERR"); MSG_RC=$?
+assert_eq "the builder builds a prompt for a routed lens" "$MSG_RC" "0"
+assert_eq "the builder prints the prompt file's path" "$MSG_PATH" "$LW/precedent.prompt.md"
+MSG=$(cat "$LW/precedent.prompt.md" 2>/dev/null)
 assert_eq "lens mode prints the Gate line on stderr" "$(cat "$LERR")" "$GATE_LINE"
-assert_eq "lens-prompt starts with the lens block" "$(head -1 <<<"$MSG")" "SKILLS TO LOAD: brevity"
+assert_eq "the builder starts with the lens block" "$(head -1 <<<"$MSG")" "SKILLS TO LOAD: brevity"
 assert_nomatch "lens mode keeps the Gate line off the prompt" "$MSG" "Gate: "
-assert_match "lens-prompt fills the subject" "$MSG" "Read-only Precedent lens for #7."
-assert_match "lens-prompt pastes the orientation" "$MSG" $'ORIENTATION (from the caller\'s Explore pass):\norientation line'
-assert_match "lens-prompt pastes a routed question verbatim" "$MSG" "Q4 [business] a & b by default?"
-assert_nomatch "lens-prompt leaves out a settled question" "$MSG" "Q1 Name the option"
-assert_nomatch "lens-prompt leaves out another lens's question" "$MSG" "Q3 Should the parser"
-assert_match "lens-prompt ends with the return format" "$(tail -1 <<<"$MSG")" "LENS_SUMMARY: <lens> answered=<n>"
+assert_match "the builder fills the subject" "$MSG" "Read-only Precedent lens for #7."
+assert_match "the builder pastes the orientation" "$MSG" $'ORIENTATION (from the caller\'s Explore pass):\norientation line'
+assert_match "the builder pastes a routed question verbatim" "$MSG" "Q4 [business] a & b by default?"
+assert_nomatch "the builder leaves out a settled question" "$MSG" "Q1 Name the option"
+assert_nomatch "the builder leaves out another lens's question" "$MSG" "Q3 Should the parser"
+assert_match "the builder ends with the return format" "$(tail -1 <<<"$MSG")" "LENS_SUMMARY: <lens> answered=<n>"
 for slot in "<SUBJECT>" "<ORIENTATION>" "<QUESTIONS>" "<PINNED>"; do
-  assert_nomatch "lens-prompt leaves no $slot slot" "$MSG" "$slot"
+  assert_nomatch "the builder leaves no $slot slot" "$MSG" "$slot"
 done
-DMSG=$(bash "$LP" design s "$LW" 2>/dev/null)
-assert_match "lens-prompt takes the Design block for design" "$(head -1 <<<"$DMSG")" "SKILLS TO LOAD: codebase-design"
-assert_match "lens-prompt keeps a routed question's continuation lines" "$DMSG" \
+DMSG=$(bash "$LP" design s "$LW" >/dev/null 2>&1; cat "$LW/design.prompt.md" 2>/dev/null)
+assert_match "the builder takes the Design block for design" "$(head -1 <<<"$DMSG")" "SKILLS TO LOAD: codebase-design"
+assert_match "the builder keeps a routed question's continuation lines" "$DMSG" \
   $'Q3 Should the parser be a separate module?\n   It would own the grammar.'
 assert_nomatch "the design prompt holds only its routed question" "$DMSG" "Q4 [business]"
 printf 'Q1 settled — convention (README.md:40)\nQ2 settled — analog (scripts/base-ref.sh:80)\nQ3 heavy (no-tiebreaker) → seam\nQ4 heavy (business-intent) → ownership\n' > "$LW/gate.md"
+rm -f "$LW"/*.prompt.md
 out=$(bash "$LP" precedent s "$LW" 2>"$LERR"); rc=$?
-assert_eq "lens-prompt exits 3 for a lens with no routed question" "$rc" "3"
+assert_eq "the builder exits 3 for a lens with no routed question" "$rc" "3"
 assert_eq "an exit-3 lens prints no prompt" "$out" ""
+assert_eq "an exit-3 lens writes no prompt file" "$(ls "$LW" | grep -c prompt)" "0"
 assert_eq "an exit-3 lens still prints the Gate line first on stderr" "$(head -1 "$LERR")" \
   "Gate: 4 drafted, 2 settled via orientation, 2 routed (design 1, strategy 1)"
-bash "$LP" nosuch s "$LW" >/dev/null 2>&1; assert_eq "lens-prompt refuses an unknown lens" "$?" "2"
-bash "$LP" gate >/dev/null 2>&1; assert_eq "lens-prompt gate needs a directory" "$?" "2"
+bash "$LP" nosuch s "$LW" >/dev/null 2>&1; assert_eq "the builder refuses an unknown lens" "$?" "2"
+bash "$LP" gate >/dev/null 2>&1; assert_eq "the builder gate needs a directory" "$?" "2"
 mv "$LW/pinned.md" "$LW/pinned.bak"
-bash "$LP" design s "$LW" >/dev/null 2>&1; assert_eq "lens-prompt refuses a missing input file" "$?" "2"
+bash "$LP" design s "$LW" >/dev/null 2>&1; assert_eq "the builder refuses a missing input file" "$?" "2"
 mv "$LW/pinned.bak" "$LW/pinned.md"
 # A gate that fails the check builds no prompt and prints no Gate line, in
 # either mode: each case replaces gate.md. An optional third argument must
 # appear in the refusal.
 bad_gate() { # <name> <gate.md content> [<stderr text>]
-  printf '%s\n' "$2" > "$LW/gate.md"
+  printf '%s\n' "$2" > "$LW/gate.md"; rm -f "$LW"/*.prompt.md
   local mode out rc
   for mode in gate design; do
     if [ "$mode" = gate ]; then out=$(bash "$LP" gate "$LW" 2>"$LERR"); rc=$?
@@ -461,6 +467,7 @@ bad_gate() { # <name> <gate.md content> [<stderr text>]
     assert_nomatch "a refused gate prints no Gate line in $mode mode: $1" "$(cat "$LERR")" "Gate: "
     [ -z "${3:-}" ] || assert_match "the refusal names it in $mode mode: $1" "$(cat "$LERR")" "$3"
   done
+  assert_eq "a refused gate writes no prompt file: $1" "$(ls "$LW" | grep -c prompt)" "0"
 }
 OK12=$'Q1 settled — convention (a:1)\nQ2 settled — analog (a:1)'
 OK3='Q3 heavy (no-tiebreaker) → seam'
@@ -503,7 +510,7 @@ printf '%s\n' "Q1 settled — convention (a:1)" "Q2 settled — analog (a:1)" \
 assert_eq "two Design angles count Design once" "$(bash "$LP" gate "$LW" 2>&1)" \
   "Gate: 4 drafted, 2 settled via orientation, 2 routed (design 1, strategy 1)"
 assert_eq "two Design angles send the question once" \
-  "$(bash "$LP" design s "$LW" 2>/dev/null | grep -c '^Q3 Should the parser')" "1"
+  "$(bash "$LP" design s "$LW" >/dev/null 2>&1; grep -c '^Q3 Should the parser' "$LW/design.prompt.md")" "1"
 printf 'Q1 settled — convention (a:1)\nQ2 settled — analog (a:1)\nQ3 settled — anchor (#40/D7)\nQ4 heavy (business-intent) → prior-art\n' > "$LW/gate.md"
 assert_eq "a gate with one routed question names only that lens" "$(bash "$LP" gate "$LW" 2>&1)" \
   "Gate: 4 drafted, 3 settled via orientation, 1 routed (precedent 1)"
@@ -531,11 +538,11 @@ for sep in '  ' $'\t'; do
   bash "$LP" gate "$LW" >/dev/null 2>&1; rc=$?
   assert_eq "$name before [business] still tags it: a business-intent line is accepted" "$rc" "0"
   assert_match "$name before [business]: the question reaches its lens verbatim" \
-    "$(bash "$LP" strategy s "$LW" 2>/dev/null)" "Q1${sep}[business] x?"
+    "$(cat "$(bash "$LP" strategy s "$LW" 2>/dev/null)")" "Q1${sep}[business] x?"
 done
 rm -f "$LERR"
 rm -rf "$LW"
-assert_match "the dispatch section names the helper" "$DISPATCH" "bash {plugin}/scripts/lens-prompt.sh"
+assert_match "the dispatch section names the helper" "$DISPATCH" "bash {plugin}/scripts/subagent-prompt.sh"
 assert_nomatch "verdicts are no longer said never to persist" "$WHEN" "never persisted"
 assert_match "a coordinated run keeps the lens directory until the approval is answered" \
   "$(tr '\n' ' ' <<<"$DISPATCH" | tr -s ' ')" "until the caller's approval is answered"

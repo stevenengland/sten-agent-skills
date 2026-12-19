@@ -187,9 +187,9 @@ Dev-only. Not packaged for end users.
   `prd-from-grill-me` run the pass in the right place and no longer confirm
   settled decisions unconditionally, `decision-weighting` carries the
   business-logic question, and out-of-scope files stay off it. Also runs
-  `scripts/lens-prompt.sh`: its gate check refuses a `gate.md` that misses a
-  drafted question, settles a `[business]` one or routes an angle to the
-  wrong lens, prints the `Gate:` line, and assembles a lens dispatch message
+  `scripts/subagent-prompt.sh`: its gate check refuses a `gate.md` that
+  misses a drafted question, settles a `[business]` one or routes an angle to
+  the wrong lens, prints the `Gate:` line, and writes a lens prompt file
   from the reference's blocks with only that lens's routed questions. It pins the one definition of business intent in
   `decision-escalation` (owner-facing defaults, kept automatic behaviour) that
   the lens pass and `plan-light` link to.
@@ -199,6 +199,14 @@ Dev-only. Not packaged for end users.
   acceptance-criteria phrases are pinned on purpose; the rest of the wording
   is free. A green run says the lens pass is wired up, never that
   its verdicts are right.
+- [`subagent-prompt.test.sh`](subagent-prompt.test.sh) — the prompt builder
+  (`scripts/subagent-prompt.sh`, #127): the thermo and deepening prompts are
+  their reference's template block with every slot filled and nothing else,
+  written to `<dir>/<name>.prompt.md` with the path printed; an unknown site,
+  a bad argument or a missing input is refused with no file written;
+  `--file-mode` adds the coordinated file-mode ending and `--code-root` the
+  code-root line; and the lens, thermo and deepening references dispatch with
+  "Read `<path>` and follow it exactly", never by pasting.
 - [`subagent-tiers.test.sh`](subagent-tiers.test.sh) — structural smoke
   check for subagent tiers: the shared reference's rules and the tier link at
   each dispatch point. Whether callers pick sensible tiers, and whether
@@ -281,6 +289,7 @@ bash plugins/stenswf/tests/issue-comments.test.sh
 bash plugins/stenswf/tests/deepening-trigger.test.sh
 bash plugins/stenswf/tests/codebase-design.test.sh
 bash plugins/stenswf/tests/interview-lenses.test.sh
+bash plugins/stenswf/tests/subagent-prompt.test.sh
 bash plugins/stenswf/tests/subagent-tiers.test.sh
 bash plugins/stenswf/tests/feedback-isolation.test.sh
 bash plugins/stenswf/tests/delivery.test.sh

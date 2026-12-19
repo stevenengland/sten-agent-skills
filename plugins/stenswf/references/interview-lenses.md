@@ -53,7 +53,7 @@ angle fits — typically a `[business]` question only the owner can answer —
 route it to `prior-art`: the Precedent lens checks for an applicable recorded
 decision; verify it under §4 and classify it under §5; if the intent stays
 unresolved, ask the owner or park the question.
-[scripts/lens-prompt.sh](../scripts/lens-prompt.sh) reads the angles from this
+[scripts/subagent-prompt.sh](../scripts/subagent-prompt.sh) reads the angles from this
 table.
 
 On a resumed run (`plan --resume`, or a parked run re-invoked), pin only the
@@ -149,12 +149,12 @@ dispatch (§3), and route the rest. The gate writes the file dispatch needs:
    `uncertain: <what>` last. A `[business]` question names `business-intent`,
    and no other question does; the `[business]` tag lives in `questions.md`,
    never in a gate line. Angles are one or more tokens from the routing table
-   (`## When to run`). [scripts/lens-prompt.sh](../scripts/lens-prompt.sh)
+   (`## When to run`). [scripts/subagent-prompt.sh](../scripts/subagent-prompt.sh)
    reads the triggers from this table.
 4. **Check the gate and show its line.**
 
    ```bash
-   bash {plugin}/scripts/lens-prompt.sh gate "$DIR"
+   bash {plugin}/scripts/subagent-prompt.sh gate "$DIR"
    ```
 
    The script names any line that fails the check; fix `gate.md` and run it
@@ -175,21 +175,28 @@ at `standard/medium`, Design and Strategy at `strong/medium`. Do not choose a
 model; pass the run's policy through when it sets one
 ([coordination.md](coordination.md#model-precedence)).
 
-Each dispatch message is three parts pasted verbatim in order — the lens block,
-the shared context block, the return format — with the `<…>` slots
-substituted. [scripts/lens-prompt.sh](../scripts/lens-prompt.sh) assembles
-one from this file and the lens directory (§2): it checks the gate again, and
+Each lens prompt is three parts in order — the lens block, the shared context
+block, the return format — with the `<…>` slots filled.
+[scripts/subagent-prompt.sh](../scripts/subagent-prompt.sh) builds it from
+this file and the lens directory (§2) and writes it to
+`$DIR/<lens>.prompt.md`, printing that path: it checks the gate again, and
 `orientation.md`, the lens's routed questions and `pinned.md` replace their
-slot lines. It also prints the `Gate:` line on stderr. It exits 3, printing no
+slot lines. It also prints the `Gate:` line on stderr. It exits 3, writing no
 prompt, for a lens the gate routed no question to; do not dispatch that lens.
 
 ```bash
-bash {plugin}/scripts/lens-prompt.sh <design|strategy|precedent> "<subject>" "$DIR"
+bash {plugin}/scripts/subagent-prompt.sh <design|strategy|precedent> "<subject>" "$DIR"
 ```
 
-When reads are pinned
-([coordination.md](coordination.md#base-ref)), the message starts with the
-code-root line.
+Coordinated, put `--file-mode` before the lens: the prompt then ends with the
+file-mode ending (below). When reads are pinned
+([coordination.md](coordination.md#base-ref)), put
+`--code-root <CODE_ROOT> <READ_SHA>` before it, written out: the prompt then
+starts with the code-root line.
+
+The dispatch message is only: "Read `<path>` and follow it exactly." The file
+is the whole prompt, so no part of it is retyped. Uncoordinated, the lens
+replies with its full return inline.
 
 **Coordinated.** A checkpoint can end the worker, so the verdict files are the
 run's copy of the research: keep the lens site's dispatch directory, and send
@@ -304,7 +311,8 @@ End with exactly one line:
 **File mode.** A lens dispatched through `SUBAGENT_REQUEST`
 ([coordination.md](coordination.md#subagent_request)) publishes the full
 return above to its output file by atomic rename and replies with only that
-path, its `LENS_SUMMARY:` line and at most five bullets. A `<name>.failed`
+path, its `LENS_SUMMARY:` line and at most five bullets. Its prompt, built
+with `--file-mode`, ends with that instruction. A `<name>.failed`
 is a lens that failed (§3).
 
 ## 4. Verify the verdicts

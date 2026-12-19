@@ -67,6 +67,14 @@ as `{plugin}/skills/<name>/SKILL.md`. A worker briefed that way takes
 `ship` dispatches gets no script path at all: the orchestrator runs the
 scripts the task needs, such as the decision trailers, and pastes the result.
 
+A templated subagent prompt — the design, strategy and precedent lenses,
+thermo and deepening — is built into `<dir>/<name>.prompt.md` by
+[scripts/subagent-prompt.sh](../scripts/subagent-prompt.sh), and the dispatch
+message is only "Read `<path>` and follow it exactly." Uncoordinated, the
+subagent replies with its full return inline; coordinated, `--file-mode` adds
+the ending that has it write `<name>.out.md`
+([coordination.md](coordination.md#subagent_request)).
+
 **Exception.** `ship` pastes `stable-prefix.md` verbatim at the head of each
 task dispatch ([dispatch](../skills/ship/dispatch.md)). Read from a file, the
 prefix would follow a tool call whose ID differs per subagent, so the prompt

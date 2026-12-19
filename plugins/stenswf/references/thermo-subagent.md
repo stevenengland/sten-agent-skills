@@ -13,10 +13,30 @@ Module structure — whether an abstraction, wrapper or pass-through earns its k
 Each review dispatches it at most once. It starts at `strong/medium` per
 [subagent-tiers.md](subagent-tiers.md).
 
+## Dispatch
+
+Build the prompt into the review's dispatch directory with
+[scripts/subagent-prompt.sh](../scripts/subagent-prompt.sh). It copies the
+template below and fills `<DIFF_PATH>` (the already-computed diff for this
+review) and `<N>` (issue number). Uncoordinated, create the directory once per
+review, before this pass; the deepening pass builds into the same one.
+Coordinated, use the site's dispatch directory
+([dispatch](coordination-dispatch.md) step 1) and put `--file-mode` before
+`thermo`: the prompt then ends with the file-mode ending
+([coordination.md](coordination.md#subagent_request)).
+
+```bash
+DIR=$(bash {plugin}/scripts/dispatch.sh dispatch_dir <N>)
+bash {plugin}/scripts/subagent-prompt.sh thermo <N> <DIFF_PATH> "$DIR"
+```
+
+The script prints the prompt's path. The dispatch message is only: "Read
+`<path>` and follow it exactly." Uncoordinated, the subagent replies with its
+full return inline; once the review has merged the thermo and deepening
+returns, remove the directory with `rm -rf`.
+
 ## Dispatch message template
 
-Substitute `<DIFF_PATH>` (the already-computed diff for this review) and
-`<N>` (issue number). Paste verbatim:
 
 ```
 SKILLS TO LOAD: thermo-nuclear-code-quality-review, brevity

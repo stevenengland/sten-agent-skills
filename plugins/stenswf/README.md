@@ -385,7 +385,7 @@ answer each, and the user sees only what stays heavy, plus final approval.
 - **Gate.** Before any dispatch, the gate writes one line per drafted
   question to `gate.md`: settled from verified orientation evidence, or
   heavy, naming its trigger and the angles that route it to lenses.
-  `scripts/lens-prompt.sh` builds no lens prompt until every question has a
+  `scripts/subagent-prompt.sh` builds no lens prompt until every question has a
   valid line, and its `Gate:` summary line is shown before the first
   dispatch. Callers set no lens depth; a lens runs only when a question is
   routed to it, at most once per run, in parallel.

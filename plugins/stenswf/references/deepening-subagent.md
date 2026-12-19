@@ -17,10 +17,27 @@ critical-severity scope. It never interviews the user: grilling a candidate belo
 Each review dispatches it at most once. It starts at `strong/medium` per
 [subagent-tiers.md](subagent-tiers.md).
 
+## Dispatch
+
+Build the prompt with
+[scripts/subagent-prompt.sh](../scripts/subagent-prompt.sh) into the review's
+dispatch directory: the one the thermo pass built into
+([thermo-subagent.md](thermo-subagent.md#dispatch), `dispatch.sh dispatch_dir`).
+It copies the template below and fills `<DIFF_PATH>` (the already-computed
+diff for this review), `<N>` (issue number) and `<MODE>` (`slice` or `prd`).
+Coordinated, put `--file-mode` before `deepening`: the prompt then ends with
+the file-mode ending ([coordination.md](coordination.md#subagent_request)).
+
+```bash
+bash {plugin}/scripts/subagent-prompt.sh deepening <N> <MODE> <DIFF_PATH> <dir>
+```
+
+The script prints the prompt's path. The dispatch message is only: "Read
+`<path>` and follow it exactly." Uncoordinated, the subagent replies with its
+full return inline.
+
 ## Dispatch message template
 
-Substitute `<DIFF_PATH>` (the already-computed diff for this review), `<N>`
-(issue number) and `<MODE>` (`slice` or `prd`). Paste verbatim:
 
 ```
 SKILLS TO LOAD: codebase-design, brevity
