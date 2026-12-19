@@ -32,7 +32,7 @@ to write a test follows from the AC tag, not from this skill. See
 Coordinated runs only — open the run record:
 
 ```bash
-source {plugin}/scripts/run-record.sh
+source "{plugin}/scripts/run-record.sh"
 RUN=$(run_start prd-from-grill-me)   # a replacement worker: RUN=<run ID from its prompt>
 ```
 
@@ -44,7 +44,7 @@ This is the entry mode used when the user runs
 ```bash
 if printf '%s' "${ARGUMENTS:-}" | grep -Eq '^[0-9]+$'; then
   ORIG="$ARGUMENTS"
-  source {plugin}/scripts/extractors.sh
+  source "{plugin}/scripts/extractors.sh"
   gh issue view "$ORIG" --json title,body,state \
     -q '"# " + .title + "\n\n" + .body' > /tmp/req-$ORIG.md
   get_comments "$ORIG" >> /tmp/req-$ORIG.md
@@ -269,7 +269,7 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
 
    ```bash
    git fetch --quiet
-   PRD_BASE=$(bash {plugin}/scripts/base-ref.sh integration_base) || exit 1
+   PRD_BASE=$(bash "{plugin}/scripts/base-ref.sh" integration_base) || exit 1
    echo "PRD base SHA: $PRD_BASE"
    ```
 
@@ -319,11 +319,11 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
 
    ```bash
    if [ -n "${ORIG:-}" ]; then
-     EFFECT="bash {plugin}/scripts/run-record.sh run_effect ${RUN:--}"
+     EFFECT=(bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}")
      printf '%s\n' "Triaged → PRD #$N. The request is preserved here as the intake record;
 status updates will appear on the PRD and its slices." > "/tmp/intake-$ORIG.md"
-     $EFFECT issue_comment "intake-$ORIG" "$ORIG" "/tmp/intake-$ORIG.md" >/dev/null \
-       && $EFFECT issue_close "$ORIG" completed >/dev/null
+     "${EFFECT[@]}" issue_comment "intake-$ORIG" "$ORIG" "/tmp/intake-$ORIG.md" >/dev/null \
+       && "${EFFECT[@]}" issue_close "$ORIG" completed >/dev/null
    fi
    ```
 

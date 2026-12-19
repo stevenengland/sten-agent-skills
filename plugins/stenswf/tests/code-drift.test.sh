@@ -75,7 +75,7 @@ assert_match "…and still stop on a contradiction" "$HOUSE" "contradicts a task
 
 DSP=$(flat "$DISPATCH")
 assert_match "dispatch falls back for a prefix without the rule" "$DSP" "grep -q '^DRIFT RULE'"
-assert_match "…extracting the one copy" "$DSP" "extract_section 'Code drift' {plugin}/references/drift-check.md"
+assert_match "…extracting the one copy" "$DSP" "extract_section 'Code drift' \"{plugin}/references/drift-check.md\""
 assert_match "…into the tail" "$DSP" "--- DRIFT RULE ---"
 assert_match "the executor adapts per the DRIFT RULE" "$DSP" "adapted per the LIVE TAG RULE and the DRIFT RULE"
 assert_match "the success report allows an adapted: line" "$DSP" "BEHAVIOR_CHANGE_OVERRIDE: <ac> <old>→<new> <one-sentence reason> adapted: <one line>"

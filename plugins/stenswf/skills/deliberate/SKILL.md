@@ -30,7 +30,7 @@ record, and the code. B owns the argument against you.
 Write `tension.md` per the contract's schema, then:
 
 ```bash
-source {plugin}/scripts/deliberation.sh
+source "{plugin}/scripts/deliberation.sh"
 ISSUE=<the issue this session is working>
 DIR=$(delib_new "$ISSUE" tension.md) || exit 1
 delib_bootstrap "$DIR"        # print this for the user to start B with

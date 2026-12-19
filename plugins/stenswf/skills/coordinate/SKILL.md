@@ -49,7 +49,7 @@ Every brief carries it, so every worker ships in the driver's scope. This
 prints the line from the scope the driver resolved:
 
 ```bash
-S=$(bash {plugin}/scripts/config.sh prScope) && echo "Environment: STENSWF_PR_SCOPE=$S (export it in every shell you run)"
+S=$(bash "{plugin}/scripts/config.sh" prScope) && echo "Environment: STENSWF_PR_SCOPE=$S (export it in every shell you run)"
 ```
 
 `Branch:` is the driver's only, for a git writer: the branch its `DISPATCH`
@@ -135,17 +135,17 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
    ([re-entry](../../references/coordination-recovery.md#re-entry)):
 
    ```bash
-   source {plugin}/scripts/route.sh
-   SCOPE=$(bash {plugin}/scripts/config.sh prScope) || exit 1   # an invalid value stops here, naming it
+   source "{plugin}/scripts/route.sh"
+   SCOPE=$(bash "{plugin}/scripts/config.sh" prScope) || exit 1   # an invalid value stops here, naming it
    export STENSWF_PR_SCOPE=$SCOPE
-   bash {plugin}/scripts/writer-checkout.sh writer_fetch || exit 1   # GitHub's view and origin/<default> agree
+   bash "{plugin}/scripts/writer-checkout.sh" writer_fetch || exit 1   # GitHub's view and origin/<default> agree
    GOAL=$(route_goal <issue>) && RUN=$(route_run <issue>) || exit 1
-   [ -n "$RUN" ] || RUN=$(bash {plugin}/scripts/run-record.sh run_start coordinate)
-   bash {plugin}/scripts/run-record.sh run_goal "$RUN" $GOAL || exit 1
-   bash {plugin}/scripts/run-record.sh run_settled "$RUN" -   # settled verdicts hold for one invocation
+   [ -n "$RUN" ] || RUN=$(bash "{plugin}/scripts/run-record.sh" run_start coordinate)
+   bash "{plugin}/scripts/run-record.sh" run_goal "$RUN" $GOAL || exit 1
+   bash "{plugin}/scripts/run-record.sh" run_settled "$RUN" -   # settled verdicts hold for one invocation
    final_checks_drop_failed   # a final-only verification that did not pass is retried
    export STENSWF_ROUTE_ENTRY=<issue> STENSWF_ROUTE_REPORT=.stenswf/_runs/$RUN/report.txt
-   bash {plugin}/scripts/run-record.sh run_issues "$RUN" $(route_issues <issue>)
+   bash "{plugin}/scripts/run-record.sh" run_issues "$RUN" $(route_issues <issue>)
    route_next <issue>
    ```
 
@@ -172,7 +172,7 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
      hand-back: `HANDBACK blocked <issue-url>` with its `BLOCKED:` reason.
 
      ```bash
-     bash {plugin}/scripts/writer-checkout.sh writer_checkout <branch>
+     bash "{plugin}/scripts/writer-checkout.sh" writer_checkout <branch>
      ```
    - `DISPATCH <skill> <args> & <skill> <args>` — steps that can start
      together: dispatch each, and route each envelope as it comes back.
@@ -194,19 +194,19 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
      `route_next <issue>` again, with no envelope:
 
      ```bash
-     source {plugin}/scripts/pr-threads.sh && final_checks_save <pr-url> <sha> [<deferred-check>...]
+     source "{plugin}/scripts/pr-threads.sh" && final_checks_save <pr-url> <sha> [<deferred-check>...]
      ```
    - `SETTLE <pr-url> <sha> <kind>[ — <reason>]` — record it with
-     `bash {plugin}/scripts/run-record.sh run_settled "$RUN" <pr-url> <sha> <kind> [— <reason>]`,
+     `bash "{plugin}/scripts/run-record.sh" run_settled "$RUN" <pr-url> <sha> <kind> [— <reason>]`,
      then `route_next <issue>` again, with no envelope
      ([settled](../../references/coordination-route.md#settled)).
    - `CLOSE <N> — <reason>` — every slice of bug brief N has merged: the
      driver posts the comment and closes the issue as run effects:
 
      ```bash
-     EFFECT="bash {plugin}/scripts/run-record.sh run_effect $RUN"
-     $EFFECT issue_comment "close-<N>" <N> <comment-file> >/dev/null \
-       && $EFFECT issue_close <N> completed >/dev/null
+     EFFECT=(bash "{plugin}/scripts/run-record.sh" run_effect "$RUN")
+     "${EFFECT[@]}" issue_comment "close-<N>" <N> <comment-file> >/dev/null \
+       && "${EFFECT[@]}" issue_close <N> completed >/dev/null
      ```
 
      The comment names each slice and the PR that merged it, as the reason
@@ -220,13 +220,13 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
    you wait on (the worker's skill, or `checks`):
 
    ```bash
-   bash {plugin}/scripts/heartbeat.sh <issue> driver "$RUN" coordinate <skill-or-checks>
+   bash "{plugin}/scripts/heartbeat.sh" <issue> driver "$RUN" coordinate <skill-or-checks>
    ```
 
 3. Hand back. The first line is
    `HANDBACK <merge|parked|blocked|capped|stopped|done> <issue-or-pr-url>`: the
    `HANDBACK` line without its reason. The routed issues are those
-   `bash {plugin}/scripts/run-record.sh run_issues "$RUN"` prints: each issue the
+   `bash "{plugin}/scripts/run-record.sh" run_issues "$RUN"` prints: each issue the
    run entered or dispatched, with its PRD. For `merge`, the summary gives,
    per PR (for a PRD driven in slice scope, one block per slice PR):
    - the PR and head: its URL and the converged SHA;
@@ -263,7 +263,7 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
    so nothing it reads from the run or the report is gone first:
 
    ```bash
-   bash {plugin}/scripts/run-record.sh run_close "$RUN"
+   bash "{plugin}/scripts/run-record.sh" run_close "$RUN"
    ```
 
    You never merge: the merge is the owner's.

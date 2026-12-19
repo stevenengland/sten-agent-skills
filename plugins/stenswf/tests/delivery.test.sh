@@ -46,7 +46,7 @@ done
 # Every branch-naming site uses the script, not its own tr | cut pipeline.
 for f in skills/ship/SKILL.md skills/ship-light/SKILL.md; do
   body=$(cat "$HERE/../$f")
-  assert_match "$f names the branch with branch-slug.sh" "$body" "bash {plugin}/scripts/branch-slug.sh"
+  assert_match "$f names the branch with branch-slug.sh" "$body" "bash \"{plugin}/scripts/branch-slug.sh\""
   assert_nomatch "$f has no inline slug cut" "$body" "cut -c1-40"
 done
 
@@ -89,7 +89,7 @@ assert_eq "no .stenswf/ at all: nothing to do" "$RC:$OUT" "0:"
 
 # Every shipper sweeps, so a tree whose merge no run waited for is archived.
 for f in skills/ship/SKILL.md skills/ship/post-dispatch.md skills/ship-light/SKILL.md; do
-  assert_match "$f runs the archive sweep" "$(cat "$HERE/../$f")" "bash {plugin}/scripts/archive-closed.sh"
+  assert_match "$f runs the archive sweep" "$(cat "$HERE/../$f")" "bash \"{plugin}/scripts/archive-closed.sh\""
 done
 assert_nomatch "no slice defers its archive to a slice that may never wait" \
   "$(cat "$HERE/../references/pr-ci-merge.md")" "the slice that waits"
@@ -101,7 +101,7 @@ assert_nomatch "no slice defers its archive to a slice that may never wait" \
 # checklist and run as written, with {plugin} resolved to the plugin root.
 start_sweep() {   # start_sweep <skill>: run that shipper's start-of-run sweep in $R
   local line
-  line=$(grep -m1 -E '^ *bash \{plugin\}/scripts/archive-closed\.sh$' "$HERE/../skills/$1/SKILL.md") || return 1
+  line=$(grep -m1 -E '^ *bash "\{plugin\}/scripts/archive-closed\.sh"$' "$HERE/../skills/$1/SKILL.md") || return 1
   (cd "$R" && PATH="$WORK/bin:$PATH" eval "${line//\{plugin\}/$HERE/..}")
 }
 R="$WORK/k3"; git init -q "$R"
@@ -251,7 +251,7 @@ assert_match "and says why" "$OUT" "not inside a git repository"
 PCM="$HERE/../references/pr-ci-merge.md"
 CHK=$(between '^## Delivery checkpoint' "$PCM" '^## PRD scope')
 GATE_DOC=$(between '^### Clean-tree gate' "$PCM" '^## ')
-assert_match "the gate runs the script, the writing suite last" "$GATE_DOC" "bash {plugin}/scripts/clean-tree-gate.sh sh -c '<lint> && <each applicable check> && <suite>'"
+assert_match "the gate runs the script, the writing suite last" "$GATE_DOC" "bash \"{plugin}/scripts/clean-tree-gate.sh\" sh -c '<lint> && <each applicable check> && <suite>'"
 for l in "gate: restored" "gate: moved" "gate: saved" "gate: fail restore"; do
   assert_match "the gate section documents $l" "$GATE_DOC" "$l"
 done

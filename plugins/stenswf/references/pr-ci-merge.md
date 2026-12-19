@@ -31,7 +31,7 @@ Every caller appends the rendered decision block to `$PR_BODY_FILE`
 from the first render instead of needing a follow-up edit:
 
 ```bash
-bash {plugin}/scripts/publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
+bash "{plugin}/scripts/publish-decisions.sh" pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
 ```
 
 The block is short: one line per decision the slice made itself, and one
@@ -65,8 +65,8 @@ before composing, and a write-up before parking. The script path is relative
 to the shipper's skill folder; give file paths from the repo root:
 
 ```bash
-bash {plugin}/skills/visual-pr/scripts/pr-body.sh check evidence "$(git rev-parse --show-toplevel)/.stenswf/$ARGUMENTS/pr-evidence.md"
-bash {plugin}/skills/visual-pr/scripts/pr-body.sh check park <write-up-file>
+bash "{plugin}/skills/visual-pr/scripts/pr-body.sh" check evidence "$(git rev-parse --show-toplevel)/.stenswf/$ARGUMENTS/pr-evidence.md"
+bash "{plugin}/skills/visual-pr/scripts/pr-body.sh" check park <write-up-file>
 ```
 
 Rules for the evidence:
@@ -133,7 +133,7 @@ that will actually ship:
 ### Clean-tree gate
 
 ```bash
-bash {plugin}/scripts/clean-tree-gate.sh sh -c '<lint> && <each applicable check> && <suite>'
+bash "{plugin}/scripts/clean-tree-gate.sh" sh -c '<lint> && <each applicable check> && <suite>'
 ```
 
 Read-only checks come first and the suite, which may write, last, so
@@ -191,7 +191,7 @@ run can end in a PR that conflicts with it. The driver then hands back
 ([merge check](coordination-route.md#merge-check)):
 
 ```bash
-source {plugin}/scripts/pr-threads.sh
+source "{plugin}/scripts/pr-threads.sh"
 T=$(prd_scope "$ARGUMENTS") || exit 1
 [ -z "$T" ] || { BR=$(jq -r .branch <<<"$T") && prd_checkout "$T" "$DEFAULT"; } || exit 1
 ```
@@ -240,7 +240,7 @@ compose (`prd_push` already added the evidence). The refresh keeps every
 evidence block and `Closes` line, and saves the PR body as `pr-description.md`:
 
 ```bash
-[ -z "$PR_URL" ] || bash {plugin}/scripts/run-record.sh run_effect "${RUN:--}" pr_region "$(jq -r .pr <<<"$T")" \
+[ -z "$PR_URL" ] || bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" pr_region "$(jq -r .pr <<<"$T")" \
   ".stenswf/$ARGUMENTS/pr-region.md" ".stenswf/$ARGUMENTS/pr-description.md" >/dev/null || exit 1
 ```
 
@@ -254,12 +254,12 @@ BR=$(git branch --show-current)
   echo "BLOCKED: refusing to push to default branch ($DEFAULT)"
   exit 1
 }
-EFFECT="bash {plugin}/scripts/run-record.sh run_effect ${RUN:--}"
-$EFFECT push "$BR" >/dev/null || {
+EFFECT=(bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}")
+"${EFFECT[@]}" push "$BR" >/dev/null || {
   echo "BLOCKED: git push failed (network or branch protection rejected)"
   exit 1
 }
-$EFFECT pr_open "$BR" "$DEFAULT" "$PR_TITLE" "$PR_BODY_FILE" >/dev/null || {
+"${EFFECT[@]}" pr_open "$BR" "$DEFAULT" "$PR_TITLE" "$PR_BODY_FILE" >/dev/null || {
   echo "BLOCKED: gh pr create failed"
   exit 1
 }
@@ -400,7 +400,7 @@ A plan tree is archived once its issue is closed: `.stenswf/<n>/` moves to
 `.stenswf/.archive/<n>-<date>/`. One sweep does it for every closed issue:
 
 ```bash
-bash {plugin}/scripts/archive-closed.sh
+bash "{plugin}/scripts/archive-closed.sh"
 ```
 
 `ship` runs it after the merge wait, and `ship` and `ship-light` at their
@@ -422,7 +422,7 @@ in `ship`'s manifest, `prd_ref` in `ship-light`'s front-matter; none, no
 check:
 
 ```bash
-source {plugin}/scripts/pr-threads.sh
+source "{plugin}/scripts/pr-threads.sh"
 last_slice_hint "$PARENT" "$ARGUMENTS" || true
 ```
 

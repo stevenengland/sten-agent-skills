@@ -35,7 +35,7 @@ nothing, write `No changes.`
 ## After the review
 
 ```bash
-source {plugin}/scripts/dispatch.sh
+source "{plugin}/scripts/dispatch.sh"
 OUT=$(dispatch_output "$DIR" plan-review) || echo "BLOCKED: plan review failed"
 ```
 
@@ -54,5 +54,5 @@ OUT=$(dispatch_output "$DIR" plan-review) || echo "BLOCKED: plan review failed"
    `plan-light` publish again at once:
 
    ```bash
-   bash {plugin}/scripts/run-record.sh run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
+   bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
    ```

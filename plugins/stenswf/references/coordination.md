@@ -39,7 +39,7 @@ anything else the worker checks it, and on a mismatch ends with the
 `BLOCKED:` line it prints:
 
 ```bash
-bash {plugin}/scripts/writer-checkout.sh writer_on <branch> || exit 1
+bash "{plugin}/scripts/writer-checkout.sh" writer_on <branch> || exit 1
 ```
 
 Its own guards still hold: `ship` still refuses another issue's branch.
@@ -200,7 +200,7 @@ passing the pid (`$!`) of a backgrounded command it waits on; an empty or
 `-` run writes nothing:
 
 ```bash
-bash {plugin}/scripts/heartbeat.sh <N> <role> <run> <skill> <phase> [pid]
+bash "{plugin}/scripts/heartbeat.sh" <N> <role> <run> <skill> <phase> [pid]
 ```
 
 Roles: `planner`, `shipper`, `applier`, `reviewer`, `driver` (`coordinate`),
@@ -225,7 +225,7 @@ branch: in PRD scope, while the PRD has an open PR, the slice reads that PR's
 branch, where it will ship (`prd_read_ref` prints nothing otherwise):
 
 ```bash
-source {plugin}/scripts/base-ref.sh
+source "{plugin}/scripts/base-ref.sh"
 REF=$(prd_read_ref <N>) && READ_SHA=$(base_ref "$RUN" "$REF") && CODE_ROOT=$(base_tree "$READ_SHA")
 ```
 

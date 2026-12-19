@@ -120,9 +120,9 @@ git -C "$ME" remote set-url origin "$WORK/origin.git"
 assert_eq "writer_on: on the named branch" "$(wc_ writer_on impl/13-elsewhere; echo "rc=$?")" "rc=0"
 assert_match "writer_on: on another branch, blocked" "$(wc_ writer_on "$A")" "BLOCKED: on impl/13-elsewhere, but the brief names Branch: $A"
 COORD=$(tr -s '[:space:]' ' ' < "$ROOT/references/coordination.md")
-assert_match "coordination.md: a brief's Branch: line is checked at intake" "$COORD" 'bash {plugin}/scripts/writer-checkout.sh writer_on <branch>'
+assert_match "coordination.md: a brief's Branch: line is checked at intake" "$COORD" 'bash "{plugin}/scripts/writer-checkout.sh" writer_on <branch>'
 DRIVER=$(tr -s '[:space:]' ' ' < "$ROOT/skills/coordinate/SKILL.md")
-assert_match "the driver checks out the branch before each writer" "$DRIVER" 'bash {plugin}/scripts/writer-checkout.sh writer_checkout <branch>'
+assert_match "the driver checks out the branch before each writer" "$DRIVER" 'bash "{plugin}/scripts/writer-checkout.sh" writer_checkout <branch>'
 assert_match "and names it in the brief" "$DRIVER" 'Branch: <branch>'
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"

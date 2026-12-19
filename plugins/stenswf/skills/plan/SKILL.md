@@ -65,7 +65,7 @@ Fetch the issue and read front-matter via
 (canonical source: `{plugin}/scripts/extractors.sh`):
 
 ```bash
-source {plugin}/scripts/extractors.sh
+source "{plugin}/scripts/extractors.sh"
 gh issue view $ARGUMENTS --json body -q .body > /tmp/slice-$ARGUMENTS.md
 wc -l /tmp/slice-$ARGUMENTS.md   # confirm; do not cat
 get_comments $ARGUMENTS
@@ -319,7 +319,7 @@ anchor), task bodies, commands, file paths, or `review-step.md`.
 **Publish the interview decisions.** Last step of this phase:
 
 ```bash
-bash {plugin}/scripts/run-record.sh run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
+bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
 ```
 
 The plan tree is gitignored, so without this the Phase-1 interview
@@ -360,7 +360,7 @@ When invoked with `--resume`:
 After writing all files, run the externalized validator:
 
 ```bash
-bash {plugin}/skills/plan/scripts/plan-self-review.sh "$ARGUMENTS"
+bash "{plugin}/skills/plan/scripts/plan-self-review.sh" "$ARGUMENTS"
 ```
 
 Fix any failures and re-run until `OK`. Log `tool_failure` if the

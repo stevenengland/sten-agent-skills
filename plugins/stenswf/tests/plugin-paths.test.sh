@@ -3,7 +3,8 @@
 # references/paths.md): no skill or reference calls a script by a path
 # relative to the skill directory, every {plugin} path exists, and every
 # SKILL.md that runs a script, itself or through a reference it links,
-# opens with the one Paths header.
+# opens with the one Paths header. A {plugin} path that is a shell word is
+# quoted, so a plugin root holding a space stays one word.
 #
 # Run: bash plugins/stenswf/tests/plugin-paths.test.sh
 set -uo pipefail
@@ -37,8 +38,8 @@ for bad in 'bash ../../scripts/config.sh prScope' 'source ../../scripts/extracto
   'X=$(bash ../../scripts/config.sh ciMode)' '(`../../scripts/pr-threads.sh`)'; do
   assert_match "the detector flags: $bad" "$(printf '%s\n' "$bad" | relative_calls)" "1:"
 done
-for good in 'bash {plugin}/scripts/config.sh prScope' 'source {plugin}/scripts/extractors.sh' \
-  'bash {plugin}/skills/visual-pr/scripts/pr-body.sh pr 1' \
+for good in 'bash "{plugin}/scripts/config.sh" prScope' 'source "{plugin}/scripts/extractors.sh"' \
+  'bash "{plugin}/skills/visual-pr/scripts/pr-body.sh" pr 1' \
   'see [scripts/park.sh](../scripts/park.sh)' '[../../scripts/pr-threads.sh](../../scripts/pr-threads.sh)'; do
   assert_eq "the detector spares: $good" "$(printf '%s\n' "$good" | relative_calls)" ""
 done
@@ -53,6 +54,37 @@ assert_eq "CLAUDE.md's script rule names {plugin}" \
   "$(grep -c '{plugin}/scripts/' "$REPO/CLAUDE.md")" "1"
 assert_nomatch "CLAUDE.md no longer resolves scripts against the skill directory" \
   "$(cat "$REPO/CLAUDE.md")" "relative to the skill's directory"
+
+# --- every {plugin} shell word is quoted ---------------------------------------
+# Unquoted {plugin} paths in stdin, one "<line>: <text>" each: any {plugin}/ not
+# right after a double quote inside a bash or sh block, and anywhere a script
+# run, source or test operand that is not quoted.
+unquoted() {
+  awk '/^[[:space:]]*```/ { t = $0; sub(/^[[:space:]]*```/, "", t)
+         sh = !sh && (t == "bash" || t == "sh"); next }
+       { l = $0; bad = 0
+         if (sh) { while ((i = index(l, "{plugin}/")) > 0) { if (i == 1 || substr(l, i - 1, 1) != "\"") bad = 1; l = substr(l, i + 9) } }
+         if ($0 ~ /(bash|source|test -[a-z]|\[ -[a-z])[[:space:]]+\{plugin\}\//) bad = 1
+         if (bad) print NR ": " $0 }'
+}
+for bad in $'```bash\nbash {plugin}/scripts/config.sh prScope\n```' $'```bash\nX=$(bash {plugin}/scripts/config.sh ciMode)\n```' \
+  $'```bash\nextract_section \'Code drift\' {plugin}/references/drift-check.md\n```' \
+  $'```sh\ntest -f {plugin}/scripts/repo-root.sh\n```' 'run `source {plugin}/scripts/extractors.sh` first'; do
+  assert_match "the quoting check flags: $bad" "$(printf '%s\n' "$bad" | unquoted)" ": "
+done
+for good in $'```bash\nbash "{plugin}/scripts/config.sh" prScope\n```' \
+  $'```bash\nX=$(bash "{plugin}/scripts/config.sh" ciMode)\n```' \
+  $'```text\nREAD AND FOLLOW: {plugin}/skills/<skill>/SKILL.md\n```' 'the own script is `{plugin}/skills/<skill>/scripts/<name>.sh`'; do
+  assert_eq "the quoting check spares: $good" "$(printf '%s\n' "$good" | unquoted)" ""
+done
+bad=""
+while IFS= read -r f; do
+  hits=$(unquoted < "$f") && [ -n "$hits" ] && bad="$bad"$'\n'"${f#"$ROOT"/}:"$'\n'"$hits"
+done < <(agent_md; find "$ROOT/tests/harness" -name '*.md'; printf '%s\n' "$REPO/CLAUDE.md")
+assert_eq "every {plugin} shell word in a skill, reference or doc is quoted" "$bad" ""
+bad=$(grep -nE '^#.*(bash|source)[[:space:]]+\{plugin\}/' "$ROOT"/scripts/*.sh "$ROOT"/skills/*/scripts/*.sh 2>/dev/null)
+assert_eq "every usage comment in a script quotes its {plugin} path" "$bad" ""
+assert_match "paths.md states the quoting rule" "$(cat "$PATHS")" 'Every `{plugin}/…` path that is a shell word is quoted'
 
 # --- every {plugin} path exists ----------------------------------------------
 missing=""

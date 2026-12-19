@@ -20,7 +20,7 @@ already-computed diff for this review) and `<N>` (issue number), into the
 review's [dispatch directory](#dispatch-directory):
 
 ```bash
-bash {plugin}/scripts/subagent-prompt.sh thermo <N> <DIFF_PATH> "$DIR"
+bash "{plugin}/scripts/subagent-prompt.sh" thermo <N> <DIFF_PATH> "$DIR"
 ```
 
 The dispatch message is only: "Read `<path>` and follow it exactly."
@@ -29,7 +29,7 @@ The dispatch message is only: "Read `<path>` and follow it exactly."
 
 One rule for the thermo and deepening passes of a review. Before the first
 pass the review requests, take one directory: uncoordinated,
-`DIR=$(bash {plugin}/scripts/dispatch.sh dispatch_dir <N>)`; coordinated, the
+`DIR=$(bash "{plugin}/scripts/dispatch.sh" dispatch_dir <N>)`; coordinated, the
 site's dispatch directory ([dispatch](coordination-dispatch.md) step 1). Both
 passes build into it with
 [scripts/subagent-prompt.sh](../scripts/subagent-prompt.sh), never into the
@@ -40,7 +40,7 @@ work tree. Put these flags before the site:
 - `--code-root <CODE_ROOT> <SHA>`, when the review reads a fetched head
   rather than the working tree: `<SHA>` is that head — `review-loop`'s fetched
   PR head `$HEAD_SHA`, or the capstone's `$REVIEW_SHA` — and `<CODE_ROOT>` is
-  `$(bash {plugin}/scripts/base-ref.sh base_tree <SHA>)`
+  `$(bash "{plugin}/scripts/base-ref.sh" base_tree <SHA>)`
   ([base ref](coordination.md#base-ref)).
 
 Uncoordinated, each subagent replies with its full return inline. Once the

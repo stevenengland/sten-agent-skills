@@ -43,7 +43,7 @@ from review feedback or rollback decisions, both downstream.
 The canonical form, at every commit site:
 
 ```bash
-DEC=$(bash {plugin}/scripts/publish-decisions.sh trailer "$ARGUMENTS")
+DEC=$(bash "{plugin}/scripts/publish-decisions.sh" trailer "$ARGUMENTS")
 git commit -m "<type>(<scope>): <subject>" \
            -m "$(printf 'Refs: #%s\n%s' "$ARGUMENTS" "$DEC")"
 ```

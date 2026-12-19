@@ -319,14 +319,14 @@ file**.
    key is the ID step 2's pending anchor takes, `<issue>/D<n>`:
 
    ```bash
-   bash {plugin}/scripts/park.sh post pr <pr> <issue>/D<n> <write-up-file>    # or: post issue <issue> …
+   bash "{plugin}/scripts/park.sh" post pr <pr> <issue>/D<n> <write-up-file>    # or: post issue <issue> …
    ```
 
    The write-up goes in a comment of its own, never in the PR body. On a PR
    the body gets one line under `## Parked`, linking that comment. A rerun
    edits the same comment and line. A write-up over its cap is refused before
    anything is posted; shorten it and run again. Check it first with
-   `bash {plugin}/skills/visual-pr/scripts/pr-body.sh check park <write-up-file>`
+   `bash "{plugin}/skills/visual-pr/scripts/pr-body.sh" check park <write-up-file>`
    ([PR body budget](pr-ci-merge.md#pr-body-budget)).
 
 2. **Pending note → `decisions.md`.** Append a pending `decision` anchor
@@ -341,7 +341,7 @@ anchor, ASKs from what the tracker recorded (the write-up, alternatives and
 recommendation, in the comment the anchor points at), records the
 answer as a resolved `decision`, clears the `parked` status, and continues.
 On a PR, it then drops the body's line with
-`bash {plugin}/scripts/park.sh clear <pr> <issue>/D<n>`; the comment stays as
+`bash "{plugin}/scripts/park.sh" clear <pr> <issue>/D<n>`; the comment stays as
 the record.
 
 **Review.** `review` treats an unresolved `parked` anchor as **High /

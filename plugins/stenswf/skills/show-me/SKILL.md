@@ -119,14 +119,14 @@ function expandSkill(command: string): string {
 - For a visual UI, layout, state comparison, or concept too dense for Mermaid, write one focused HTML file — a diagram, an infographic, or a short slide deck, whichever fits the point. Match the product's colors, type, spacing, and components; use real labels and data; support desktop and mobile. Write it into the local state directory, creating it first — it is excluded from git for this clone, even where stenswf's bootstrap never ran. Outside a git repo the script refuses and the file goes to a temp folder instead:
 
 ```bash
-DIR=$(bash {plugin}/scripts/ensure-stenswf-dir.sh <N>) \
+DIR=$(bash "{plugin}/scripts/ensure-stenswf-dir.sh" <N>) \
   || { DIR=${TMPDIR:-/tmp}/stenswf-show-me; mkdir -p "$DIR"; }   # <N> = the issue in play, otherwise .show-me
 ```
 
 Name the file `show-me-{description}.html` in either directory. Then open it for the user:
 
 ```bash
-bash {plugin}/scripts/open-html.sh "$DIR/show-me-{description}.html"
+bash "{plugin}/scripts/open-html.sh" "$DIR/show-me-{description}.html"
 ```
 
 The script picks the right opener for macOS, Linux, and WSL, and prints the file's path — pass it on to the user when no browser opened.

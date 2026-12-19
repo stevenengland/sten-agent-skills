@@ -955,7 +955,7 @@ assert_eq "a review of another PRD: review again" "$(cap 650)" "DISPATCH review 
 capstone "$M651"
 APPLY_CLOSE=$(between '^## Short-circuit: zero findings' "$ROOT/skills/apply/prd.md" '^## Phase 1' | tr -s '[:space:]' ' ')
 assert_match "apply checks the review is still fresh right before it closes the PRD" "$APPLY_CLOSE" \
-  'bash {plugin}/scripts/delivery.sh capstone_fresh "$ARGUMENTS" .stenswf/$ARGUMENTS/review/prd-review.xml'
+  'bash "{plugin}/scripts/delivery.sh" capstone_fresh "$ARGUMENTS" .stenswf/$ARGUMENTS/review/prd-review.xml'
 assert_match "and a stale one ends BLOCKED, so the driver reviews again" "$APPLY_CLOSE" '`BLOCKED: capstone review is stale;'
 mkrun review-20261210T000000Z step-4 650
 assert_eq "a capstone review whose run is still open: resume it" "$(cap 650)" "DISPATCH review 650"
@@ -1005,8 +1005,8 @@ assert_eq "a bug brief, every slice merged: close it, naming each merged PR" "$(
 assert_eq "the same after the last slice's pair converged" "$(bb 661 "$(env_file "BLOCKED: blocked by #662")")" \
   "CLOSE 660 — every slice of bug brief #660 has merged: #661 by https://github.com/o/r/pull/6610, #662 by https://github.com/o/r/pull/6620"
 CLOSE_BLOCK=$(between '^   - `CLOSE <N>' "$ROOT/skills/coordinate/SKILL.md" '^   - `HANDBACK')
-assert_match "coordinate's CLOSE block comments first" "$CLOSE_BLOCK" '$EFFECT issue_comment "close-<N>" <N>'
-assert_match "and closes only once the comment is on the issue" "$CLOSE_BLOCK" '&& $EFFECT issue_close <N> completed'
+assert_match "coordinate's CLOSE block comments first" "$CLOSE_BLOCK" '"${EFFECT[@]}" issue_comment "close-<N>" <N>'
+assert_match "and closes only once the comment is on the issue" "$CLOSE_BLOCK" '&& "${EFFECT[@]}" issue_close <N> completed'
 set_issue 660 '.state = "closed" | .state_reason = "completed"'
 assert_eq "routed again once closed: done" "$(bb 660)" "HANDBACK done $U/660 — #660 is closed, and every slice of it"
 set_issue 660 '.state = "open" | .state_reason = null'; set_issue 662 '.state = "closed" | .state_reason = "not_planned"'
@@ -1046,11 +1046,18 @@ assert_eq "ship-light: a failed phase-1 gate, replayed, hands back blocked (its 
   "$(replay 108 "$(out_block "$GATE_BLOCK" BR=impl/108-route-test DEFAULT=master)")" \
   "HANDBACK blocked $U/108 — phase 1 gate failed (on=master, ahead=0) — recover with the command above"
 PUSH_BLOCK=$(fenced_bash 'When `$PR_URL` is still empty:' "$ROOT/references/pr-ci-merge.md")
-assert_match "the shared push block is found" "$PUSH_BLOCK" '$EFFECT push "$BR"'
+assert_match "the shared push block is found" "$PUSH_BLOCK" '"${EFFECT[@]}" push "$BR"'
 git -C "$SHIP" checkout -q -b impl/108-route-test-2
 git -C "$SHIP" remote set-url origin "$WORK/no-such-remote.git"
 assert_eq "the shared push block, remote unavailable, replayed: blocked, not re-planned" \
   "$(replay 108 "$(out_block "$PUSH_BLOCK" ARGUMENTS=108 PR_TITLE=t PR_BODY_FILE=/dev/null)")" \
+  "HANDBACK blocked $U/108 — git push failed (network or branch protection rejected)"
+# The same with a plugin root that holds a space: the quoted path and the
+# effect array keep it one word, so the failure is still the push's own.
+ln -s "$ROOT" "$WORK/plug in"
+SPACED=${PUSH_BLOCK//\{plugin\}/$WORK/plug in}
+assert_eq "the shared push block, plugin root with a space, replayed: still the push's own failure" \
+  "$(replay 108 "$(out_block "$SPACED" ARGUMENTS=108 PR_TITLE=t PR_BODY_FILE=/dev/null)")" \
   "HANDBACK blocked $U/108 — git push failed (network or branch protection rejected)"
 git -C "$SHIP" remote set-url origin "$WORK/origin.git"
 assert_eq "the shared push block, PR creation failing, replayed: blocked, not re-planned" \
@@ -1072,7 +1079,7 @@ HITL_BLOCK=$(fenced_bash "Gate:" "$PL")
 assert_match "plan-light's type block is found" "$HITL_BLOCK" "hitl_status"
 printf '<!-- stenswf:v1\ntype: slice — AFK\ndisqualifier: hitl-cat3\n-->\n' > "$WORK/slice-108.md"
 assert_eq "plan-light: invalid HITL front-matter ends BLOCKED" \
-  "$(run_block "source {plugin}/scripts/extractors.sh; TYPE='slice — AFK'; $HITL_BLOCK" ARGUMENTS=108)" \
+  "$(run_block "source \"{plugin}/scripts/extractors.sh\"; TYPE='slice — AFK'; $HITL_BLOCK" ARGUMENTS=108)" \
   "BLOCKED: invalid HITL front-matter — see log"
 assert_match "plan-light: a failed artifact write ends BLOCKED" \
   "$(tr -s '[:space:]' ' ' < "$PL")" \

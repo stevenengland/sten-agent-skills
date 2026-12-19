@@ -171,7 +171,7 @@ for f in interview-lenses thermo-subagent deepening-subagent; do
 done
 # Thermo and deepening share one directory rule; deepening links it.
 DD=$(flat "$(between '^## Dispatch directory' "$REF/thermo-subagent.md" '^## Dispatch message')")
-assert_match "the dispatch directory rule takes one dispatch_dir" "$DD" "dispatch.sh dispatch_dir <N>"
+assert_match "the dispatch directory rule takes one dispatch_dir" "$DD" 'dispatch.sh" dispatch_dir <N>'
 assert_match "…adds --file-mode when coordinated" "$DD" "--file-mode"
 assert_match "…pins a review's reads to the fetched PR head" "$DD" "'s fetched PR head \`\$HEAD_SHA\`"
 assert_match "…cleans up after every requested pass" "$DD" "every pass it requested"

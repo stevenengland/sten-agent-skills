@@ -98,7 +98,7 @@ dispatch (§3), and route the rest. The gate writes the file dispatch needs:
    is the issue `<N>`, or `.prd-from-grill-me` before a PRD issue exists):
 
    ```bash
-   PARENT=$(bash {plugin}/scripts/ensure-stenswf-dir.sh <sub>) || exit 1
+   PARENT=$(bash "{plugin}/scripts/ensure-stenswf-dir.sh" <sub>) || exit 1
    DIR=$(mktemp -d "$PARENT/lens.XXXXXX") || exit 1
    ```
 
@@ -156,7 +156,7 @@ dispatch (§3), and route the rest. The gate writes the file dispatch needs:
 4. **Check the gate and show its line.**
 
    ```bash
-   bash {plugin}/scripts/subagent-prompt.sh gate "$DIR"
+   bash "{plugin}/scripts/subagent-prompt.sh" gate "$DIR"
    ```
 
    The script names any line that fails the check; fix `gate.md` and run it
@@ -187,7 +187,7 @@ that lens. Its flags (`--file-mode` coordinated, `--code-root` when reads are
 [paths](paths.md#subagents-and-coordinated-briefs).
 
 ```bash
-bash {plugin}/scripts/subagent-prompt.sh <design|strategy|precedent> "<subject>" "$DIR"
+bash "{plugin}/scripts/subagent-prompt.sh" <design|strategy|precedent> "<subject>" "$DIR"
 ```
 
 The dispatch message is only: "Read `<path>` and follow it exactly."

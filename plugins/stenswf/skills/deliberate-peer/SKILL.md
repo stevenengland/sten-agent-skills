@@ -33,7 +33,7 @@ your own.
 `$ARGUMENTS` is the deliberation directory A handed you.
 
 ```bash
-source {plugin}/scripts/deliberation.sh
+source "{plugin}/scripts/deliberation.sh"
 DIR="$ARGUMENTS"
 [ "$(delib_status "$DIR")" != none ] || { echo "no deliberation at $DIR"; exit 1; }
 ```

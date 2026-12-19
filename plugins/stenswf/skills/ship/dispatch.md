@@ -38,9 +38,9 @@ result into the tail: if the call failed inside the subagent, the commit
 would still succeed with a bare `Refs:` and nobody would notice.
 
 ```bash
-DEC=$(bash {plugin}/scripts/publish-decisions.sh trailer "$ARGUMENTS")
+DEC=$(bash "{plugin}/scripts/publish-decisions.sh" trailer "$ARGUMENTS")
 REFS="Refs: #$ARGUMENTS T<id>"   # idLabels=false drops the task id
-[ "$(bash {plugin}/scripts/config.sh idLabels)" = false ] && REFS="Refs: #$ARGUMENTS"
+[ "$(bash "{plugin}/scripts/config.sh" idLabels)" = false ] && REFS="Refs: #$ARGUMENTS"
 ```
 
 Recompute per dispatch — task N+1 must not repeat what task N's commit
@@ -56,9 +56,9 @@ dispatch, and paste the same text into every tail:
 
 ```bash
 grep -q '^STRUCTURAL COMPLETION' "$D/stable-prefix.md" || SC=$(
-  source {plugin}/scripts/extractors.sh
-  extract_section 'Structural completion' {plugin}/references/behavior-change-signal.md
-  extract_section 'Coverage invariant'    {plugin}/references/behavior-change-signal.md)
+  source "{plugin}/scripts/extractors.sh"
+  extract_section 'Structural completion' "{plugin}/references/behavior-change-signal.md"
+  extract_section 'Coverage invariant'    "{plugin}/references/behavior-change-signal.md")
 ```
 
 A prefix generated before the [DRIFT RULE](../../references/drift-check.md#code-drift)
@@ -67,8 +67,8 @@ the codebase. Compute it the same way:
 
 ```bash
 grep -q '^DRIFT RULE' "$D/stable-prefix.md" || DR=$(
-  source {plugin}/scripts/extractors.sh
-  extract_section 'Code drift' {plugin}/references/drift-check.md)
+  source "{plugin}/scripts/extractors.sh"
+  extract_section 'Code drift' "{plugin}/references/drift-check.md")
 ```
 
 ```
@@ -239,7 +239,7 @@ while :; do
     || { echo "BLOCKED: cannot read $M"; exit 1; }
   [ -n "$NEXT" ] || { echo "all tasks done"; exit 0; }
   if [ "$WORKED" -ge "$BATCH" ]; then
-    bash {plugin}/scripts/run-record.sh run_close "$RUN" >/dev/null \
+    bash "{plugin}/scripts/run-record.sh" run_close "$RUN" >/dev/null \
       || { echo "BLOCKED: run_close refused run $RUN"; exit 1; }
     printf 'BATCH_DONE %s\nNEXT_STEP: /stenswf:ship %s\n' "$NEXT" "$ARGUMENTS"; exit 0
   fi

@@ -2,7 +2,7 @@
 # skill's concurrency-sensitive operations.
 #
 # Sourced, not executed. From a skill directory:
-#   source {plugin}/scripts/wayfinder.sh
+#   source "{plugin}/scripts/wayfinder.sh"
 #
 # Templates, the frontier query, and the map's local-tree seed live in
 # ../references/wayfinder-map.md. Function bodies below are the single

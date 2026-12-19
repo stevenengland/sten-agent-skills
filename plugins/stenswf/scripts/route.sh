@@ -1,5 +1,5 @@
 # The driver's routing module. Sourced, not executed. From a skill directory:
-#   source {plugin}/scripts/route.sh
+#   source "{plugin}/scripts/route.sh"
 #
 # Contract: ../references/coordination-route.md.
 #

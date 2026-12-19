@@ -11,9 +11,9 @@ this at a request site.
    record, so a replacement worker finds it:
 
    ```bash
-   source {plugin}/scripts/dispatch.sh
+   source "{plugin}/scripts/dispatch.sh"
    DIR=$(dispatch_dir <N>)   # under ${TMPDIR:-/tmp}; <N>: the issue, or the run ID before one exists
-   bash {plugin}/scripts/run-record.sh run_dispatch "$RUN" "$DIR"
+   bash "{plugin}/scripts/run-record.sh" run_dispatch "$RUN" "$DIR"
    ```
 
 2. Write each item's prompt to `<dir>/<name>.prompt.md`. A lens, thermo or
@@ -36,4 +36,4 @@ this at a request site.
    empty `$DIR` exits 2). A replacement worker reads `$DIR` from
    `run_dispatch "$RUN"`.
 5. After reading the outputs run `rm -rf "$DIR"` and
-   `bash {plugin}/scripts/run-record.sh run_dispatch "$RUN" -`.
+   `bash "{plugin}/scripts/run-record.sh" run_dispatch "$RUN" -`.

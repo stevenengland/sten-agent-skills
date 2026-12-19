@@ -54,14 +54,14 @@ Two modes:
    - Pick the local files: for a PR that closes a stenswf issue `<N>`, `.stenswf/<N>/pr-description.md` and `.stenswf/<N>/pr-region.md`; otherwise `.stenswf/pr-{number}/description.md` and `.stenswf/pr-{number}/region.md`. Create the folder first — it is excluded from git for this clone, even where stenswf's bootstrap never ran:
 
      ```bash
-     bash {plugin}/scripts/ensure-stenswf-dir.sh <N>   # or pr-{number}
+     bash "{plugin}/scripts/ensure-stenswf-dir.sh" <N>   # or pr-{number}
      ```
 
    - Write the sections this skill owns — **Why the change**, **Special things to note**, and **Change outline** — without the markers, to the region file.
    - A PR you just created: compose the whole description at the description path, then publish it:
 
      ```bash
-     bash {plugin}/skills/visual-pr/scripts/pr-body.sh compose --out {description-path} --region {region-path} --closing "Closes #<N>"
+     bash "{plugin}/skills/visual-pr/scripts/pr-body.sh" compose --out {description-path} --region {region-path} --closing "Closes #<N>"
      gh pr edit {number} --body-file {description-path}
      ```
 
@@ -69,7 +69,7 @@ Two modes:
    - An existing PR: replace only the region. The links header, closing line, evidence sections, and any `## Decisions` block stay untouched, and the complete result is saved at the description path:
 
      ```bash
-     bash {plugin}/skills/visual-pr/scripts/pr-body.sh pr {number} {region-path} {description-path}
+     bash "{plugin}/skills/visual-pr/scripts/pr-body.sh" pr {number} {region-path} {description-path}
      ```
 
      A body that already follows the upstream template is migrated; any other unmarked body gets the region prepended; a body with broken markers is refused — report it and stop.
@@ -100,7 +100,7 @@ In this mode, make no `gh` calls, discover no workflow state, and produce no HTM
 3. Compose — the evidence is appended byte for byte, never retyped:
 
    ```bash
-   bash {plugin}/skills/visual-pr/scripts/pr-body.sh compose --out <output> --region <output-dir>/pr-region.md --closing "<closing line>" --evidence <evidence>
+   bash "{plugin}/skills/visual-pr/scripts/pr-body.sh" compose --out <output> --region <output-dir>/pr-region.md --closing "<closing line>" --evidence <evidence>
    ```
 
    Add `--header <output-dir>/pr-header.md` when you wrote one.

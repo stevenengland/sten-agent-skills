@@ -18,7 +18,7 @@ date -u +%FT%TZ   # keep the printed value as FB_SINCE
 export STENSWF_SKILL=<skill-name>
 export STENSWF_ISSUE=$ARGUMENTS
 export STENSWF_TRACE=<the brief's Trace: value>   # only when the brief has one
-bash {plugin}/scripts/log-issue.sh <category> "<summary>" [evidence]
+bash "{plugin}/scripts/log-issue.sh" <category> "<summary>" [evidence]
 ```
 
 Categories: `contract_violation`, `ambiguous_instruction`,
@@ -28,7 +28,7 @@ Categories: `contract_violation`, `ambiguous_instruction`,
 
 ```bash
 STENSWF_SKILL=<skill-name> STENSWF_ISSUE=$ARGUMENTS \
-  bash {plugin}/scripts/log-issue.sh --ping "<FB_SINCE>"
+  bash "{plugin}/scripts/log-issue.sh" --ping "<FB_SINCE>"
 ```
 
 It prints one line when this skill logged entries for this issue since

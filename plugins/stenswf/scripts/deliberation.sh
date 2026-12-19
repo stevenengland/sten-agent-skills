@@ -2,7 +2,7 @@
 # deliberation loop (`deliberate` agent A + `deliberate-peer` agent B).
 #
 # Sourced, not executed. From a skill directory:
-#   source {plugin}/scripts/deliberation.sh
+#   source "{plugin}/scripts/deliberation.sh"
 #
 # Contract, move rules and the reasons behind them live in
 # ../references/deliberation-loop.md. Function bodies below are the single

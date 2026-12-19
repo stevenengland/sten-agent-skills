@@ -199,7 +199,7 @@ CO="$SK/coordinate/SKILL.md"; ROUTE="$ROOT/references/coordination-route.md"
 DRIVER=$(between '^## Driver' "$CO" '^## [^D]')
 assert_file "the route reference exists" "$ROUTE"
 has "coordinate driver" "$DRIVER" "(../../references/coordination-route.md)" "With an issue argument" \
-  "Without one" "source {plugin}/scripts/route.sh" "route_next" "DISPATCH <skill> <args>" "WAIT checks <pr-url>" \
+  "Without one" "source \"{plugin}/scripts/route.sh\"" "route_next" "DISPATCH <skill> <args>" "WAIT checks <pr-url>" \
   "HANDBACK <kind> <url>" "HANDBACK <merge|parked|blocked|capped|stopped|done> <issue-or-pr-url>" \
   "run_close" "PR and head" "loop outcome" "CI" "parked" "Decided by coordinator"
 # The driver's planner briefs carry the plan-review line, by link to the Brief
@@ -307,7 +307,7 @@ has "the merge summary leaves branch protection to the owner" "$(between '^3[.] 
 UNATT=$(between '^## Unattended' "$ROUTE" '^## ')
 has "the route's unattended section" "$UNATT" "HANDBACK parked"   # behavior: tests/route.test.sh
 has "a parked hand-back is answered by an attended re-run" "$UNATT" "re-running the same command without \`STENSWF_UNATTENDED\`"
-has "the driver beats as driver" "$DRIVER" 'heartbeat.sh <issue> driver "$RUN" coordinate'
+has "the driver beats as driver" "$DRIVER" 'heartbeat.sh" <issue> driver "$RUN" coordinate'
 has "heartbeat roles" "$(between '^## Heartbeat' "$COORD" '^## ')" "\`driver\` (\`coordinate\`"
 MON="$ROOT/references/coordination-monitor.md"
 ENVS=$(between '^## Envelopes' "$CO" '^## ')
@@ -452,13 +452,18 @@ assert_match "subagent-tiers has the plan-review row" \
 
 # --- links --------------------------------------------------------------------
 # A close that follows a comment runs only once the comment is on the issue
-# (PR #88 review 2): `$EFFECT issue_comment ... \` then `&& $EFFECT issue_close`.
+# (PR #88 review 2): `"${EFFECT[@]}" issue_comment ... \` then `&& "${EFFECT[@]}" issue_close`.
 assert_eq "every issue_close after an issue_comment is chained to it with &&" "$(grep -rn -A1 --include='*.md' \
-  '\$EFFECT issue_comment' "$SK" | grep -E '^[^:]+-[0-9]+-[[:space:]]*\$EFFECT issue_close')" ""
+  '"\$\{EFFECT\[@\]\}" issue_comment' "$SK" | grep -E '^[^:]+-[0-9]+-[[:space:]]*"\$\{EFFECT\[@\]\}" issue_close')" ""
 # A trailing comment never limits which outcomes close (PR #88 review 3): a
 # close for some outcomes only is gated in code, e.g. `case "$OUTCOME" in`.
 assert_eq "no issue_close is limited by a trailing comment" \
-  "$(grep -rnE --include='*.md' '\$EFFECT issue_close[^#]*[[:space:]]#' "$SK")" ""
+  "$(grep -rnE --include='*.md' '"\$\{EFFECT\[@\]\}" issue_close[^#]*[[:space:]]#' "$SK")" ""
+# A reused effect command is a Bash array, so a plugin root holding a space stays one word.
+assert_eq "no effect command is held in a string" \
+  "$(grep -rnE --include='*.md' 'EFFECT="|\$EFFECT\b|\$\{EFFECT\}' "$SK" "$ROOT/references")" ""
+assert_eq "every effect command is a Bash array of quoted words" \
+  "$(grep -rnhE --include='*.md' '^[[:space:]]*EFFECT=' "$SK" "$ROOT/references" | grep -vE 'EFFECT=\(bash "\{plugin\}/scripts/run-record\.sh" run_effect "\$(\{RUN:--\}|RUN)"\)')" ""
 ADR="$REPO/docs/stenswf/decisions/2026-12-13-coordinated-runs.md"
 # Every relative link resolves, anchors included (GitHub heading slugs).
 anchors() { awk '/^```/ { c = !c } !c && /^#+ /' "$1" | sed -E 's/^#+ +//; s/`//g; s/[[:space:]]+$//' \

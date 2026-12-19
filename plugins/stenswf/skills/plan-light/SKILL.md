@@ -51,7 +51,7 @@ Fetch the issue body and read front-matter via
 (canonical source: `{plugin}/scripts/extractors.sh`):
 
 ```bash
-source {plugin}/scripts/extractors.sh
+source "{plugin}/scripts/extractors.sh"
 gh issue view $ARGUMENTS --json body -q .body > /tmp/slice-$ARGUMENTS.md
 get_comments $ARGUMENTS
 # Version guard + key reads per extractors.md
@@ -122,7 +122,7 @@ and continue normally:
 if [ "$LITE" = "false" ] && [ -n "$OVERRIDE" ]; then
   case "$DISQ" in
     files\>15|cross-module)
-      bash {plugin}/scripts/log-issue.sh user_override \
+      bash "{plugin}/scripts/log-issue.sh" user_override \
         "lite_override honored on #$ARGUMENTS ($DISQ)" "$OVERRIDE"
       LITE=true   # treat as lite for the remaining gate checks
       ;;
@@ -139,7 +139,7 @@ with `BLOCKED: blocked by #<n> — re-run /stenswf:plan-light $ARGUMENTS once it
 never `ROUTE_HEAVY`: heavy waits on the same blocker.
 
 ```bash
-source {plugin}/scripts/pr-threads.sh
+source "{plugin}/scripts/pr-threads.sh"
 UNMET=$(blockers_unmet "$ARGUMENTS" $BLOCKED) || exit 1
 ```
 
@@ -178,7 +178,7 @@ heavy anyway. `$HITL_STATE` was classified in Phase 0 by `hitl_status`
 ```bash
 case "$HITL_STATE" in
   not-hitl) : ;;                    # nothing to clear
-  cleared)  bash {plugin}/scripts/log-issue.sh user_override \
+  cleared)  bash "{plugin}/scripts/log-issue.sh" user_override \
               "hitl_resolved honored on #$ARGUMENTS" "$HITL_OK" ;;
   open)     : ;;                    # hatch (available) / ROUTE_HEAVY (unattended), below
 esac
@@ -371,7 +371,7 @@ done
 - All three present and non-empty → continue to the checks below.
 - Still missing after the loop (3rd pass) → do NOT print `READY`. Print
   `BLOCKED: plan-light artifact write failed — <which files>` as the
-  FINAL line and log `tool_failure` via `bash {plugin}/scripts/log-issue.sh`.
+  FINAL line and log `tool_failure` via `bash "{plugin}/scripts/log-issue.sh"`.
 
 The loop body is an instruction to *you*: on each iteration where a file is
 reported missing, issue the actual write tool call for that file before the
@@ -398,7 +398,7 @@ non-decision even when it rejected an alternative: it stays in
 Then publish, whether or not an entry was added:
 
 ```bash
-bash {plugin}/scripts/run-record.sh run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
+bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
 ```
 
 Empty anchor → nothing posted. The plan artifact is gitignored, so a

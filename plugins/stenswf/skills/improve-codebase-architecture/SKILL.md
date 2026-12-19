@@ -44,12 +44,12 @@ Apply the **deletion test** to anything you suspect is shallow: would deleting i
 Write a self-contained HTML file into the local state directory, which git ignores for this clone, so nothing lands in the repo; outside a git repo the script refuses and the file goes to a temp folder instead. Each run gets a fresh file:
 
 ```bash
-DIR=$(bash {plugin}/scripts/ensure-stenswf-dir.sh .show-me) \
+DIR=$(bash "{plugin}/scripts/ensure-stenswf-dir.sh" .show-me) \
   || { DIR=${TMPDIR:-/tmp}/stenswf-show-me; mkdir -p "$DIR"; }
 TS=$(date -u +%Y%m%dT%H%M%SZ)
 REPORT="$DIR/architecture-review-$TS.html"
 # write the report to "$REPORT", then open it:
-bash {plugin}/scripts/open-html.sh "$REPORT"
+bash "{plugin}/scripts/open-html.sh" "$REPORT"
 ```
 
 `open-html.sh` picks the opener for macOS, Linux and WSL and prints the absolute path; pass that path on to the user, especially when no browser opened.
