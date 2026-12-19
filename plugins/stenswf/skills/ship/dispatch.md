@@ -34,12 +34,8 @@ stays identical across all tasks; only the tail varies.
 **[Coordinated](../../references/coordination.md):** never dispatch a task; work each one per [Inline execution](#inline-execution).
 
 **Compute the decision trailers here, in the orchestrator**, and paste the
-result into the tail. The subagent cannot run the script itself: a
-dispatched subagent has no skill directory, so it has no `{plugin}` to call
-the script by ([paths](../../references/paths.md#subagents-and-coordinated-briefs)).
-The call would fail silently, the commit would succeed with a bare `Refs:`,
-and the report format is silent on success, so the whole heavy path would
-record nothing.
+result into the tail: if the call failed inside the subagent, the commit
+would still succeed with a bare `Refs:` and nobody would notice.
 
 ```bash
 DEC=$(bash {plugin}/scripts/publish-decisions.sh trailer "$ARGUMENTS")

@@ -56,8 +56,9 @@ on `--amend` (use `--amend --no-edit`): the scan runs before the rewrite, so
 it returns empty and drops the trailers the message already had.
 
 Subagent-dispatched commits (`ship` Phase 1) are the exception — they
-receive the block in their prompt instead, because a task subagent has no
-skill directory to take `{plugin}` from ([paths](paths.md)). See
+receive the block in their prompt instead: if the call failed inside the
+subagent, the commit would still succeed with a bare `Refs:` and nobody
+would notice. See
 [../skills/ship/dispatch.md](../skills/ship/dispatch.md).
 
 Rationale, query recipes, and the journal-vs-current-state split:

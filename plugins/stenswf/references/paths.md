@@ -64,8 +64,9 @@ brief by absolute path, `{plugin}` written out: a coordinated brief's
 `READ AND FOLLOW: {plugin}/skills/<skill>/SKILL.md`, and each skill to load
 as `{plugin}/skills/<name>/SKILL.md`. A worker briefed that way takes
 `{plugin}` from that path like any other skill run. A task subagent that
-`ship` dispatches gets no script path at all: the orchestrator runs the
-scripts the task needs, such as the decision trailers, and pastes the result.
+`ship` dispatches runs no script: the orchestrator computes the decision
+trailers and pastes them, because a failed call inside the subagent would
+still commit, with a bare `Refs:`, and nobody would notice.
 
 A templated subagent prompt — the design, strategy and precedent lenses,
 thermo and deepening — is built into `<dir>/<name>.prompt.md` by
