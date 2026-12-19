@@ -114,10 +114,11 @@ function expandSkill(command: string): string {
 }
 ```
 
-- For a visual UI, layout, state comparison, or concept too dense for Mermaid, create one focused HTML artifact. Match the product's colors, type, spacing, and components; use real labels and data; support desktop and mobile; then keep it as a local aside — GitHub cannot render HTML in a PR body. Write it into the local state directory, creating it first:
+- For a visual UI, layout, state comparison, or concept too dense for Mermaid, create one focused HTML artifact. Match the product's colors, type, spacing, and components; use real labels and data; support desktop and mobile; then keep it as a local aside — GitHub cannot render HTML in a PR body. Write it into the local state directory, creating it first; outside a git repo the script refuses and the file goes to a temp folder instead:
 
 ```bash
-DIR=$(bash {plugin}/scripts/ensure-stenswf-dir.sh <N>)   # <N> = the issue in play, otherwise .show-me
+DIR=$(bash {plugin}/scripts/ensure-stenswf-dir.sh <N>) \
+  || { DIR=${TMPDIR:-/tmp}/stenswf-show-me; mkdir -p "$DIR"; }   # <N> = the issue in play, otherwise .show-me
 ```
 
 Name the file `show-me-{description}.html` in either directory, then open it for the author:

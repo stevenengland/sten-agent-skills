@@ -46,8 +46,12 @@ resolves against the repo root.
 
 Scripts that write state source
 [scripts/repo-root.sh](../scripts/repo-root.sh). It refuses, with exit 1 and
-a message naming the working directory, when that directory is not inside a
-git work tree. An executed script then acts on
+a message naming the working directory, when that directory is inside the
+plugin root — also where the plugin sits inside a git checkout, such as a
+marketplace clone — or is not inside a git work tree.
+`ensure-stenswf-dir.sh` follows the same rule; without a repo, `show-me` and
+`improve-codebase-architecture` write their HTML to
+`${TMPDIR:-/tmp}/stenswf-show-me/` instead. An executed script then acts on
 the repo's top level; a sourced library never moves its caller. Scripts find
 their own siblings from their own location.
 

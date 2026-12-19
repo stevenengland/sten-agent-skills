@@ -10,23 +10,21 @@
 # Usage:
 #   ensure-stenswf-dir.sh <sub>    # <sub>: issue number, .show-me, pr-<number>
 #
-# Prints the absolute directory path on stdout. Outside git it only creates
-# the directory under the current working directory.
+# Prints the absolute directory path on stdout. Like every script that writes
+# state, it refuses with exit 1 outside a git work tree and inside the plugin
+# root (repo-root.sh); show-me then writes its HTML under
+# ${TMPDIR:-/tmp}/stenswf-show-me/.
 set -eu
 
 [ $# -eq 1 ] && [ -n "$1" ] || { echo "usage: ensure-stenswf-dir.sh <sub>" >&2; exit 2; }
 sub=$1
 
-if TOP=$(git rev-parse --show-toplevel 2>/dev/null); then
-  in_git=1
-else
-  TOP=$PWD
-  in_git=0
-fi
+. "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" || exit 1
+TOP=$STENSWF_TOP
 
 mkdir -p "$TOP/.stenswf/$sub"
 
-if [ "$in_git" -eq 1 ] && ! git -C "$TOP" check-ignore -q -- ".stenswf/$sub"; then
+if ! git -C "$TOP" check-ignore -q -- ".stenswf/$sub"; then
   EX=$(git -C "$TOP" rev-parse --git-path info/exclude)
   case $EX in /*) ;; *) EX="$TOP/$EX" ;; esac
   mkdir -p "$(dirname -- "$EX")"

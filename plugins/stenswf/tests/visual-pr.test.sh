@@ -469,12 +469,29 @@ assert_match "visual-pr's show-me copy keeps HTML a local aside" "$(cat "$VPR_RE
 upto_html() { sed -e '/^- For a visual UI, layout, state comparison/,$d' -e '/^\*\*Paths:\*\* /{N;d;}' "$1"; }
 upto_html "$SHOWME" > "$WORK/showme.head"; upto_html "$VPR_REFS/show-me.md" > "$WORK/vpr-showme.head"
 assert_eq "visual-pr's show-me copy matches show-me up to the HTML view" "$(same "$WORK/showme.head" "$WORK/vpr-showme.head")" "same"
-HTML_DIR='DIR=$(bash {plugin}/scripts/ensure-stenswf-dir.sh <N>)   # <N> = the issue in play, otherwise .show-me'
+HTML_DIR='DIR=$(bash {plugin}/scripts/ensure-stenswf-dir.sh <N>) \'
 HTML_OPEN='bash {plugin}/scripts/open-html.sh "$DIR/show-me-{description}.html"'
 for F in "$SHOWME" "$VPR_REFS/show-me.md"; do
   assert_match "${F#"$ROOT/"} computes the HTML folder with the .show-me fallback" "$(cat "$F")" "$HTML_DIR"
   assert_match "${F#"$ROOT/"} opens the computed HTML path" "$(cat "$F")" "$HTML_OPEN"
 done
+# Without a repo, ensure-stenswf-dir refuses and the HTML goes to the temp
+# folder (#127). Each HTML step's folder lines run as written, in a repo and
+# outside one, with {plugin} resolved and <N> as .show-me.
+html_dir() { awk '/^DIR=\$\(bash \{plugin\}\/scripts\/ensure-stenswf-dir\.sh/ { on = 1 }
+  on { print } on && /mkdir -p "\$DIR"; }/ { exit }' "$1"; }
+HNOGIT=$(mktemp -d); HTMP=$(mktemp -d)
+for F in "$SHOWME" "$VPR_REFS/show-me.md" "$ROOT/skills/improve-codebase-architecture/SKILL.md"; do
+  B=$(html_dir "$F"); B=${B//\{plugin\}/$ROOT}; B=${B//<N>/.show-me}
+  assert_match "${F#"$ROOT/"} falls back to the temp folder" "$B" 'DIR=${TMPDIR:-/tmp}/stenswf-show-me'
+  assert_eq "${F#"$ROOT/"}: in a repo the HTML goes to .stenswf/.show-me" \
+    "$(cd "$WORK" && TMPDIR="$HTMP" bash -c "$B"$'\n''echo "$DIR"' 2>/dev/null)" "$WORK/.stenswf/.show-me"
+  assert_eq "${F#"$ROOT/"}: without a repo it goes to \${TMPDIR:-/tmp}/stenswf-show-me" \
+    "$(cd "$HNOGIT" && GIT_CEILING_DIRECTORIES="${HNOGIT%/*}" TMPDIR="$HTMP" bash -c "$B"$'\n''[ -d "$DIR" ] && echo "$DIR"' 2>/dev/null)" \
+    "$HTMP/stenswf-show-me"
+  assert_eq "${F#"$ROOT/"}: and writes nothing in the working directory" "$(ls -A "$HNOGIT")" ""
+done
+rm -rf "$HNOGIT" "$HTMP"
 
 # --- 4. Wiring: the three shippers build their PR body with visual-pr ----------
 # One row per shipper: file | issue context | closing line. The other inputs,

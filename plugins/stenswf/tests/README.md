@@ -42,7 +42,7 @@ Dev-only. Not packaged for end users.
 - [`run-record.test.sh`](run-record.test.sh) — run record: IDs, resume, answer once, default-deny replay of external actions, finding a skill's open run by issue (`run_find`), and a driver run's goal (`run_goal`, `run_find_goal`).
 - [`base-ref.test.sh`](base-ref.test.sh) — pinned reads: read ref, snapshot, integration base.
 - [`heartbeat.test.sh`](heartbeat.test.sh) — the per-role heartbeat line.
-- [`repo-root.test.sh`](repo-root.test.sh) — scripts called from anywhere in the repo, or outside git.
+- [`repo-root.test.sh`](repo-root.test.sh) — scripts called from anywhere in the repo, or outside git; every state-writing script refuses, writing nothing, inside the plugin root (installed, inside a git checkout, or through a symlink), while a checkout that holds the plugin stays a target repo from its root (#127).
 - [`plan-self-review.test.sh`](plan-self-review.test.sh) — plan's self-review validator: every AC on exactly one task, `Done when: (ACn)` IDs match the manifest, duplicates included, and a final docs task with an unnumbered `Done when`.
 - [`dispatch.test.sh`](dispatch.test.sh) — dispatch directories, the wait-all check, and `dispatch_output`: a failed, timed-out, empty or unpublished item gives no result; a `No changes.` review is usable; plus `ship`'s batches, worker to router to worker, each block in a fresh shell.
 - [`delivery.test.sh`](delivery.test.sh) — shipping scripts: the branch slug, the archive sweep, and the clean-tree gate (`scripts/clean-tree-gate.sh`: a dirty start refused, and the run's changes saved as binary patches that re-apply, restored and named, created files moved and named — `git mv`, an index-only change, a staged new file, a binary rewrite, a deletion, a created directory, a path with a space, a concurrent edit, a file the run untracked and replaced, a directory where a tracked file was and a file where a tracked directory was, each recoverable from the save folder; ignored content in a tracked path's place, a held index lock and a moved `HEAD` fail), plus wiring: the checkpoint commits before the gate, checks run read-only first, and earlier steps, older Phase 3 checklists included, run only the affected tests.
@@ -130,14 +130,17 @@ Dev-only. Not packaged for end users.
   do not read a green run as evidence that they work.
 - [`show-me.test.sh`](show-me.test.sh) — shared scripts for show-me /
   visual-pr: `ensure-stenswf-dir.sh` (local state ignored before the first
-  write, also without bootstrap and in worktrees) and `open-html.sh` (opener
+  write, also without bootstrap and in worktrees; refused, writing nothing,
+  outside git and inside the plugin root) and `open-html.sh` (opener
   chosen by platform; path printed, exit 0 when nothing opens).
 - [`visual-pr.test.sh`](visual-pr.test.sh) —
   `skills/visual-pr/scripts/pr-body.sh` (compose with byte-exact evidence,
   in-place refresh with the saved body published, legacy migration, refusal
   on malformed markers, idempotence, coexistence with `## Decisions`, the
   region, evidence and park caps), the PR body budget docs, that
-  standalone mode accepts any branch, and all show-me / visual-pr wiring.
+  standalone mode accepts any branch, and all show-me / visual-pr wiring,
+  including the HTML folder steps run as written: `.stenswf/.show-me` in a
+  repo, `${TMPDIR:-/tmp}/stenswf-show-me` without one.
 - [`park.test.sh`](park.test.sh) — parked write-ups (`scripts/park.sh`,
   #51), against the harness's fake `gh`: a write-up over its cap, or without
   a short `Decision:` line, is refused before any `gh` call; each write-up is

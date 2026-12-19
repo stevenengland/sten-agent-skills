@@ -65,5 +65,54 @@ for lib in deliberation pr-threads wayfinder; do
 done
 assert_eq "nothing is written outside a git repository" "$(ls -A "$NOGIT")" ""
 
+# --- inside the plugin root (#127) ------------------------------------------------
+# An agent that cds into a skill to repair a relative path must not write state
+# into the plugin copy: every state-writing script refuses there, also when the
+# plugin sits inside a git checkout (a marketplace clone), where a git top
+# level exists. Three copies: one in a clone, one installed outside git, and the
+# clone's reached through a symlink.
+MARKET="$WORK/market"; CACHE="$WORK/cache/stenswf"
+git init -q "$MARKET"; mkdir -p "$MARKET/plugins/stenswf" "$CACHE"
+for d in scripts skills; do
+  cp -R "$HERE/../$d" "$MARKET/plugins/stenswf/"; cp -R "$HERE/../$d" "$CACHE/"
+done
+ln -s "$MARKET/plugins/stenswf" "$WORK/linked"
+WRITERS=("scripts/log-issue.sh tool_failure x" "scripts/inherit-decisions.sh 1 2"
+  "scripts/publish-decisions.sh render 1" "scripts/archive-closed.sh"
+  "scripts/clean-tree-gate.sh true" "scripts/capstone-summary.sh render 1"
+  "scripts/run-record.sh run_start plan" "scripts/heartbeat.sh 1 planner r1 plan intake"
+  "scripts/ensure-stenswf-dir.sh .show-me" "skills/plan/scripts/plan-self-review.sh 1"
+  "skills/visual-pr/scripts/pr-body.sh file a b")
+for P in "$MARKET/plugins/stenswf" "$CACHE" "$WORK/linked"; do
+  case $P in "$MARKET"*) where="in a git checkout" ;; "$CACHE") where="outside git" ;; *) where="through a symlink" ;; esac
+  for at in "" /skills/show-me; do
+    for cmd in "${WRITERS[@]}"; do
+      ERR=$( cd "$P$at" && bash "$P"/$cmd 2>&1 ); RC=$?
+      n=$(basename "${cmd%% *}")
+      assert_eq "$n refuses inside the plugin root$at, $where" "$RC" "1"
+      assert_match "$n names the working directory" "$ERR" "$P$at"
+      assert_match "$n says it is inside the plugin" "$ERR" "inside the plugin"
+    done
+    for lib in deliberation pr-threads wayfinder; do
+      ERR=$( cd "$P$at" && . "$P/scripts/$lib.sh" 2>&1 ); RC=$?
+      assert_eq "$lib.sh refuses to source inside the plugin root$at, $where" "$RC" "1"
+      assert_match "$lib.sh says why" "$ERR" "inside the plugin"
+    done
+  done
+done
+assert_eq "nothing is written inside the plugin or its checkout" \
+  "$(find "$MARKET" "$CACHE" -name .stenswf)" ""
+
+# The dev case: a checkout that holds the plugin is still a target repo from
+# its root, or from a sibling folder whose name merely starts the same.
+mkdir -p "$MARKET/plugins/stenswf2"
+assert_eq "ensure-stenswf-dir works from the checkout's root" \
+  "$( cd "$MARKET" && bash "$MARKET/plugins/stenswf/scripts/ensure-stenswf-dir.sh" .show-me )" "$MARKET/.stenswf/.show-me"
+assert_eq "…and from a sibling folder of the plugin" \
+  "$( cd "$MARKET/plugins/stenswf2" && bash "$MARKET/plugins/stenswf/scripts/ensure-stenswf-dir.sh" 9 )" "$MARKET/.stenswf/9"
+( cd "$MARKET" && bash "$MARKET/plugins/stenswf/scripts/log-issue.sh" tool_failure "from the root" ) 2>/dev/null
+assert_eq "log-issue writes the checkout's feedback log from its root" \
+  "$(ls "$MARKET/.stenswf/_feedback" 2>/dev/null | wc -l | tr -d ' ')" "1"
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

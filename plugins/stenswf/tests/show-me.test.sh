@@ -61,11 +61,28 @@ assert_eq "the exclusion lands in the --git-path exclude file" "$(excludes "$MAI
 assert_eq "git ignores .stenswf inside the worktree" \
   "$(git -C "$WORK/tree" check-ignore -q .stenswf/9/x && echo ignored || echo tracked)" "ignored"
 
-# 1d. Outside git: only the directory.
+# 1d. Outside git: refused, nothing written (#127). show-me then writes its
+# HTML under ${TMPDIR:-/tmp}/stenswf-show-me/ instead.
 NOGIT="$WORK/nogit"; mkdir -p "$NOGIT"
-OUT=$( cd "$NOGIT" && GIT_CEILING_DIRECTORIES="$WORK" bash "$ENSURE" .show-me ); RC=$?
-assert_eq "outside git ensure still exits 0" "$RC" "0"
-assert_eq "outside git ensure creates the directory under the cwd" "$OUT" "$NOGIT/.stenswf/.show-me"
+OUT=$( cd "$NOGIT" && GIT_CEILING_DIRECTORIES="$WORK" bash "$ENSURE" .show-me 2>"$WORK/err" ); RC=$?
+assert_eq "outside git ensure exits 1" "$RC" "1"
+assert_eq "outside git ensure prints no directory" "$OUT" ""
+assert_match "outside git ensure names the working directory" "$(cat "$WORK/err")" "$NOGIT"
+assert_eq "outside git ensure writes nothing" "$(ls -A "$NOGIT")" ""
+
+# 1e. Inside the plugin root: refused, also where the plugin sits in a git
+# checkout; the checkout's root stays a target repo (#127).
+CLONE="$WORK/clone"; PLUG="$CLONE/plugins/stenswf"
+git init -q -b master "$CLONE" && mkdir -p "$PLUG"
+cp -R "$HERE/../scripts" "$PLUG/" && mkdir -p "$PLUG/skills/show-me"
+for at in "$PLUG" "$PLUG/skills/show-me"; do
+  OUT=$( cd "$at" && bash "$PLUG/scripts/ensure-stenswf-dir.sh" .show-me 2>"$WORK/err" ); RC=$?
+  assert_eq "inside the plugin ($at) ensure exits 1" "$RC" "1"
+  assert_match "…naming the working directory" "$(cat "$WORK/err")" "$at"
+done
+assert_eq "inside the plugin ensure writes nothing" "$(find "$CLONE" -name .stenswf)" ""
+assert_eq "the checkout's root still gets its directory" \
+  "$( cd "$CLONE" && bash "$PLUG/scripts/ensure-stenswf-dir.sh" .show-me )" "$CLONE/.stenswf/.show-me"
 
 ( bash "$ENSURE" ) >/dev/null 2>&1; RC=$?
 assert_eq "ensure without an argument is a usage error" "$RC" "2"

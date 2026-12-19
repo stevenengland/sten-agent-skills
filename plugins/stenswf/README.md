@@ -683,7 +683,7 @@ Claude Code discovers and loads it automatically. Reload if already running:
 └── .archive/<issue>-<date>/   (cold storage after merge)
 ```
 
-Outside a stenswf workflow (no `bootstrap`), `scripts/ensure-stenswf-dir.sh` creates these folders and adds `.stenswf/` to the clone's `git rev-parse --git-path info/exclude` before the first write.
+Outside a stenswf workflow (no `bootstrap`), `scripts/ensure-stenswf-dir.sh` creates these folders and adds `.stenswf/` to the clone's `git rev-parse --git-path info/exclude` before the first write. Outside a git repo, or inside the plugin itself, it refuses and writes nothing; `show-me` and `improve-codebase-architecture` then write their HTML to `${TMPDIR:-/tmp}/stenswf-show-me/`.
 
 Heavy-plan and plan-light artifacts coexist peacefully — neither skill
 touches the other's files. A slice is heavy-planned iff `manifest.json`
