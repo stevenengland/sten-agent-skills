@@ -31,12 +31,7 @@ REF="references/hitl-escape-hatch.md"
 source "$ROOT/scripts/extractors.sh"
 export ARGUMENTS=0
 
-PASS=0
-FAIL=0
-fail() { printf 'not ok - %s\n' "$1"; FAIL=$((FAIL + 1)); }
-ok()   { printf 'ok - %s\n'     "$1"; PASS=$((PASS + 1)); }
-assert_eq()    { [ "$2" = "$3" ] && ok "$1" || { fail "$1"; printf '    expected: %s\n    actual:   %s\n' "$3" "$2"; }; }
-assert_match() { printf '%s' "$2" | grep -qF -- "$3" && ok "$1" || { fail "$1"; printf '    missing %q in: %s\n' "$3" "$2"; }; }
+. "$HERE/lib/assert.sh"
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -91,7 +86,7 @@ TABLE
 # The references state the template verbatim: the hatch's instruction as the
 # whole `hitl_resolved:` line, the other two as a complete backtick-delimited
 # value. A changed character on either side fails here.
-sed 's/^[[:space:]]*//' "$ROOT/$REF" | grep -qxF "hitl_resolved: $TPL" \
+grep -qxF -- "hitl_resolved: $TPL" <<<"$(sed 's/^[[:space:]]*//' "$ROOT/$REF")" \
   && ok "$REF has the hatch write the pinned attestation line" \
   || fail "$REF has the hatch write the pinned attestation line"
 for doc in references/extractors.md references/front-matter-schema.md; do

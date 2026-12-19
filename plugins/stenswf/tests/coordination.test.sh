@@ -475,7 +475,7 @@ bad=""
 while IFS= read -r f; do
   while IFS= read -r link; do
     p=${link%%#*}; a=${link#"$p"}; a=${a#\#}; t=$(dirname "$f")/$p; [ -n "$p" ] || t=$f
-    [ -e "$t" ] && { [ -z "$a" ] || [ -d "$t" ] || anchors "$t" | grep -qxF -- "$a"; } || bad="$bad ${f#"$REPO"/}:$link"
+    [ -e "$t" ] && { [ -z "$a" ] || [ -d "$t" ] || grep -qxF -- "$a" <<<"$(anchors "$t")"; } || bad="$bad ${f#"$REPO"/}:$link"
   done < <(grep -oE '\]\([^) :{}]*[.#][^) :{}]*\)' "$f" | sed 's/^](//; s/)$//' | sort -u)
 done < <(find "$ROOT" -name '*.md'; echo "$ADR"; echo "$REPO/docs/stenswf/decisions/2026-12-16-coordinate-driver.md"; echo "$SADR")
 assert_eq "every relative link and anchor resolves" "$bad" ""
