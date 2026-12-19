@@ -46,7 +46,7 @@ driver's run ID ([feedback-session.md](feedback-session.md#during-the-session-lo
 Via the canonical wrapper:
 
 ```bash
-bash ../../scripts/log-issue.sh <category> "<summary>" [evidence]
+bash "{plugin}/scripts/log-issue.sh" <category> "<summary>" [evidence]
 ```
 
 See [../scripts/log-issue.sh](../scripts/log-issue.sh).
@@ -75,7 +75,7 @@ its run's trace:
 
 ```bash
 STENSWF_SKILL=coordinate STENSWF_ISSUE=<issue> STENSWF_TRACE="${RUN:-}" \
-  bash ../../scripts/log-issue.sh <category> "<summary>" "<evidence>"
+  bash "{plugin}/scripts/log-issue.sh" <category> "<summary>" "<evidence>"
 ```
 
 | Event | Category | Evidence |

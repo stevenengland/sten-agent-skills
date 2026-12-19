@@ -4,6 +4,8 @@ description: Scan a codebase for deepening opportunities, present them as a visu
 disable-model-invocation: true
 ---
 
+**Paths:** `{plugin}` is the folder that holds this plugin's `skills/`; write its absolute path in every command, quoted if it has spaces. Run commands from the repo root, never from inside the plugin ([paths](../../references/paths.md)).
+
 **Load and apply `brevity` now.** See [../../references/brevity-load.md](../../references/brevity-load.md).
 The HTML report is an artifact: it follows [html-report.md](html-report.md), not brevity.
 
@@ -39,14 +41,18 @@ Apply the **deletion test** to anything you suspect is shallow: would deleting i
 
 ### 2. Present candidates as an HTML report
 
-Write a self-contained HTML file into the local state directory, which git ignores for this clone, so nothing lands in the repo. Each run gets a fresh file:
+Write a self-contained HTML file into the local state directory, which git ignores for this clone, so nothing lands in the repo; outside a git repo the script refuses and the file goes to a temp folder instead. Each run gets a fresh file:
 
 ```bash
-DIR=$(bash ../../scripts/ensure-stenswf-dir.sh .show-me)
-TS=$(date -u +%Y%m%dT%H%M%SZ)
-REPORT="$DIR/architecture-review-$TS.html"
-# write the report to "$REPORT", then open it:
-bash ../../scripts/open-html.sh "$REPORT"
+DIR=$(bash "{plugin}/scripts/ensure-stenswf-dir.sh" .show-me) \
+  || { DIR=${TMPDIR:-/tmp}/stenswf-show-me; mkdir -p "$DIR"; }
+printf '%s\n' "$DIR/architecture-review-$(date -u +%Y%m%dT%H%M%SZ).html"
+```
+
+Write the report to the printed path, `<report>`, then open it:
+
+```bash
+bash "{plugin}/scripts/open-html.sh" "<report>"
 ```
 
 `open-html.sh` picks the opener for macOS, Linux and WSL and prints the absolute path; pass that path on to the user, especially when no browser opened.

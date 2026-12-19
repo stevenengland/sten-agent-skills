@@ -125,9 +125,9 @@ for f in recovery dispatch triage monitor route; do
   in_file "$ROOT/references/coordination-$f.md" "(coordination.md"
   in_file "$COORD" "(coordination-$f.md)"
 done
-in_file "$SK/coordinate/SKILL.md" "(../../references/coordination-monitor.md#" "Scripts: <PLUGIN>/scripts" \
-  "READ AND FOLLOW: <PLUGIN>/skills/<skill>/SKILL.md" "SKILLS TO LOAD: <PLUGIN>/skills/tdd/SKILL.md" "Run ID:" "run_start"
-in_file "$COORD" "\`../../scripts\` is the brief's \`Scripts:\` path"
+in_file "$SK/coordinate/SKILL.md" "(../../references/coordination-monitor.md#" \
+  "READ AND FOLLOW: {plugin}/skills/<skill>/SKILL.md" "SKILLS TO LOAD: {plugin}/skills/tdd/SKILL.md" "Run ID:" "run_start"
+in_file "$COORD" "[paths.md](paths.md)"
 in_file "$ROOT/references/coordination-dispatch.md" "absolute SKILL.md path" '${TMPDIR:-/tmp}'
 in_file "$COORD" "Working directory (repo root):"
 # Issue comments, closes and creates a skill runs go through run_effect (#86 K13, K14).
@@ -154,15 +154,7 @@ handoff_current "$HW/none.md" abc "$H0"; assert_eq "no file is not current" "$?"
 unset -f gh
 
 # --- path rule and the coordinate skill (#58) ---------------------------------
-# ../../scripts/X names the plugin's scripts, a bare scripts/X the skill's own.
-bad=""
-while IFS=: read -r f p; do
-  case $p in ../../scripts/*) t="$ROOT/scripts/${p#../../scripts/}" ;;
-             *) t="$(sed 's|^\(skills/[^/]*\)/.*|\1|' <<<"${f#"$ROOT"/}")"; t="$ROOT/$t/${p#* }" ;; esac
-  [ -e "$t" ] || bad="$bad ${f#"$ROOT"/}:$p"
-done < <(grep -rHoE '[.][.]/[.][.]/scripts/[A-Za-z0-9_.-]+' --include='*.md' "$ROOT"
-         grep -rHoE '(bash|source) scripts/[A-Za-z0-9_.-]+' --include='*.md' "$SK")
-assert_eq "every script a snippet names exists" "$bad" ""
+# That every {plugin} path names a plugin file is checked in plugin-paths.test.sh.
 assert_eq "no snippet uses STENSWF_ROOT or CLAUDE_PLUGIN_ROOT" "$(grep -rlE 'STENSWF_ROOT|CLAUDE_PLUGIN_ROOT' --include='*.md' "$ROOT")" ""
 
 # A flagged skill is read by path, never loaded by name.
@@ -207,7 +199,7 @@ CO="$SK/coordinate/SKILL.md"; ROUTE="$ROOT/references/coordination-route.md"
 DRIVER=$(between '^## Driver' "$CO" '^## [^D]')
 assert_file "the route reference exists" "$ROUTE"
 has "coordinate driver" "$DRIVER" "(../../references/coordination-route.md)" "With an issue argument" \
-  "Without one" "source ../../scripts/route.sh" "route_next" "DISPATCH <skill> <args>" "WAIT checks <pr-url>" \
+  "Without one" "source \"{plugin}/scripts/route.sh\"" "route_next" "DISPATCH <skill> <args>" "WAIT checks <pr-url>" \
   "HANDBACK <kind> <url>" "HANDBACK <merge|parked|blocked|capped|stopped|done> <issue-or-pr-url>" \
   "run_close" "PR and head" "loop outcome" "CI" "parked" "Decided by coordinator"
 # The driver's planner briefs carry the plan-review line, by link to the Brief
@@ -224,8 +216,8 @@ has "ship's coordinated line" "$(awk '/^[*][*]Coordinated:[*][*]/ { on = 1 } on 
   "never waits for the merge" "[merge wait](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only)"
 assert_eq "the driver path holds no merge command" "$(grep -nE 'gh pr merge|git merge|merge[.]sh' "$CO" "$ROUTE" "$ROOT/scripts/route.sh")" ""
 # Without an argument the brief-and-answer role is as before.
-has "coordinate brief" "$(between '^## Brief' "$CO" '^## ')" "You are running coordinated per <PLUGIN>/references/coordination.md." \
-  "READ AND FOLLOW: <PLUGIN>/skills/<skill>/SKILL.md with \$ARGUMENTS=<args>"
+has "coordinate brief" "$(between '^## Brief' "$CO" '^## ')" "You are running coordinated per {plugin}/references/coordination.md." \
+  "READ AND FOLLOW: {plugin}/skills/<skill>/SKILL.md with \$ARGUMENTS=<args>"
 has "coordinate envelopes" "$(between '^## Envelopes' "$CO" '^## ')" "**\`DECISION_NEEDED\`**" \
   "**\`SUBAGENT_REQUEST\`**" "**\`NEXT_STEP\`** — dispatch that skill next, or stop." "**Overdue or dead worker**"
 in_file "$ROUTE" "(coordination.md" "route_next <issue> [<envelope-file>]" "DISPATCH review-loop+apply-loop <pr-url>" \
@@ -315,7 +307,7 @@ has "the merge summary leaves branch protection to the owner" "$(between '^3[.] 
 UNATT=$(between '^## Unattended' "$ROUTE" '^## ')
 has "the route's unattended section" "$UNATT" "HANDBACK parked"   # behavior: tests/route.test.sh
 has "a parked hand-back is answered by an attended re-run" "$UNATT" "re-running the same command without \`STENSWF_UNATTENDED\`"
-has "the driver beats as driver" "$DRIVER" 'heartbeat.sh <issue> driver "$RUN" coordinate'
+has "the driver beats as driver" "$DRIVER" 'heartbeat.sh" <issue> driver "$RUN" coordinate'
 has "heartbeat roles" "$(between '^## Heartbeat' "$COORD" '^## ')" "\`driver\` (\`coordinate\`"
 MON="$ROOT/references/coordination-monitor.md"
 ENVS=$(between '^## Envelopes' "$CO" '^## ')
@@ -333,7 +325,7 @@ CHECK=$(mon_block 1); RESTART=$(mon_block 2)
 assert_match "the rule's first block checks the worker's beat" "$CHECK" "heartbeat_overdue"
 assert_match "the rule's second block records the replacement" "$RESTART" "run_restart"
 # play <block> <key>=<value>...: the block, its scripts and placeholders filled in.
-play() { local b=${1//..\/..\/scripts/$ROOT/scripts} kv; shift
+play() { local b=${1//\{plugin\}\/scripts/$ROOT/scripts} kv; shift
   for kv; do b=${b//<${kv%%=*}>/${kv#*=}}; done; bash -c "$b"; }
 ago() { date -u -d "@$(( $(date -u +%s) - $1 * 60 ))" +%FT%TZ 2>/dev/null || date -u -r "$(( $(date -u +%s) - $1 * 60 ))" +%FT%TZ; }
 RR="$ROOT/scripts/run-record.sh"; DRUN=$(bash "$RR" run_start coordinate); SRUN=$(bash "$RR" run_start ship)
@@ -437,7 +429,7 @@ before "prd-to-issues: a reviewer-changed slice set is re-quizzed" \
   "$(line "$P2I" plan-review.md)" "$(line "$P2I" "re-quiz the user")"
 # A failed or unusable review ends the turn BLOCKED, with no NEXT_STEP.
 FAIL_STEP=$(awk -v RS= 'index($0, "dispatch_output")' "$PR_REF")
-has "a failed review blocks" "$FAIL_STEP" 'dispatch_output "$DIR" plan-review' "BLOCKED: plan review failed"
+has "a failed review blocks" "$FAIL_STEP" 'dispatch_output "<dir>" plan-review' "BLOCKED: plan review failed"
 assert_nomatch "a failed review names no next step" "$FAIL_STEP" "NEXT_STEP:"
 assert_nomatch "a failed review is not retried by the planner" "$(flat "$FAIL_STEP")" "retry the"
 # Owner questions are asked before the one revision is applied.
@@ -460,13 +452,19 @@ assert_match "subagent-tiers has the plan-review row" \
 
 # --- links --------------------------------------------------------------------
 # A close that follows a comment runs only once the comment is on the issue
-# (PR #88 review 2): `$EFFECT issue_comment ... \` then `&& $EFFECT issue_close`.
-assert_eq "every issue_close after an issue_comment is chained to it with &&" "$(grep -rn -A1 --include='*.md' \
-  '\$EFFECT issue_comment' "$SK" | grep -E '^[^:]+-[0-9]+-[[:space:]]*\$EFFECT issue_close')" ""
+# (PR #88 review 2): `bash ".../run-record.sh" run_effect … issue_comment … \`
+# then `&& bash ".../run-record.sh" run_effect … issue_close`.
+RUNFX='bash "\{plugin\}/scripts/run-record\.sh" run_effect [^ ]+'
+assert_eq "every issue_close after an issue_comment is chained to it with &&" "$(grep -rnE -A1 --include='*.md' \
+  "$RUNFX issue_comment" "$SK" | grep -E "^[^:]+-[0-9]+-[[:space:]]*$RUNFX issue_close")" ""
 # A trailing comment never limits which outcomes close (PR #88 review 3): a
 # close for some outcomes only is gated in code, e.g. `case "$OUTCOME" in`.
 assert_eq "no issue_close is limited by a trailing comment" \
-  "$(grep -rnE --include='*.md' '\$EFFECT issue_close[^#]*[[:space:]]#' "$SK")" ""
+  "$(grep -rnE --include='*.md' "$RUNFX issue_close[^#]*[[:space:]]#" "$SK")" ""
+# No shell state survives between blocks, so no command is held in a
+# variable for a later one: every effect call is written out in full.
+assert_eq "no effect command is held in a variable" \
+  "$(grep -rnE --include='*.md' 'EFFECT|^[[:space:]]*[A-Za-z_]+=\(?"?bash "?\{plugin\}' "$SK" "$ROOT/references")" ""
 ADR="$REPO/docs/stenswf/decisions/2026-12-13-coordinated-runs.md"
 # Every relative link resolves, anchors included (GitHub heading slugs).
 anchors() { awk '/^```/ { c = !c } !c && /^#+ /' "$1" | sed -E 's/^#+ +//; s/`//g; s/[[:space:]]+$//' \
@@ -476,7 +474,9 @@ while IFS= read -r f; do
   while IFS= read -r link; do
     p=${link%%#*}; a=${link#"$p"}; a=${a#\#}; t=$(dirname "$f")/$p; [ -n "$p" ] || t=$f
     [ -e "$t" ] && { [ -z "$a" ] || [ -d "$t" ] || anchors "$t" | grep -xF -- "$a" >/dev/null; } || bad="$bad ${f#"$REPO"/}:$link"
-  done < <(grep -oE '\]\([^) :{}]*[.#][^) :{}]*\)' "$f" | sed 's/^](//; s/)$//' | sort -u)
+  # paths.md quotes the SKILL.md header, whose link resolves from a skill
+  # directory; plugin-paths.test.sh checks it there.
+  done < <(grep -v '^\*\*Paths:\*\* ' "$f" | grep -oE '\]\([^) :{}]*[.#][^) :{}]*\)' | sed 's/^](//; s/)$//' | sort -u)
 done < <(find "$ROOT" -name '*.md'; echo "$ADR"; echo "$REPO/docs/stenswf/decisions/2026-12-16-coordinate-driver.md"; echo "$SADR")
 assert_eq "every relative link and anchor resolves" "$bad" ""
 

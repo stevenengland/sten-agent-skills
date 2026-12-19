@@ -105,7 +105,7 @@ sets it:
    Coordinated, they arrive as the brief's `Model policy: <entries>` line
    (label `run policy`).
 2. **Owner preferences** — `env`, `git local`, `git global`, highest first,
-   from `source ../../scripts/config.sh && stenswf_config_sources tiers`;
+   from `source "{plugin}/scripts/config.sh" && stenswf_config_sources tiers`;
    never a collapsed read. Inside a source a named role beats `*`.
 3. **Skill defaults** — the starting point, moved per this file.
 

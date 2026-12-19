@@ -4,6 +4,8 @@ description: Implement a single well-scoped slice issue end-to-end in one sessio
 disable-model-invocation: true
 ---
 
+**Paths:** `{plugin}` is the folder that holds this plugin's `skills/`; write its absolute path in every command, quoted if it has spaces. Run commands from the repo root, never from inside the plugin ([paths](../../references/paths.md)).
+
 REASONING STYLE: terse internal reasoning, no pre-summaries, no filler.
 Commit messages, PR bodies, error quotes, and the CI hand-off comment
 remain verbatim.
@@ -39,10 +41,10 @@ Apply context-hygiene per
 
 Fetch and read front-matter via
 [../../references/extractors.md](../../references/extractors.md)
-(canonical source: `../../scripts/extractors.sh`):
+(canonical source: `{plugin}/scripts/extractors.sh`):
 
 ```bash
-source ../../scripts/extractors.sh
+source "{plugin}/scripts/extractors.sh"
 gh issue view $ARGUMENTS --json body -q .body > /tmp/slice-$ARGUMENTS.md
 get_comments $ARGUMENTS
 TYPE=$(get_fm type /tmp/slice-$ARGUMENTS.md)
@@ -63,7 +65,7 @@ Each blocker must be met, as in
 `BLOCKED: blocked by #<n> — re-run /stenswf:ship-light $ARGUMENTS once it is met`:
 
 ```bash
-source ../../scripts/pr-threads.sh
+source "{plugin}/scripts/pr-threads.sh"
 UNMET=$(blockers_unmet "$ARGUMENTS" $BLOCKED) || exit 1
 ```
 
@@ -80,7 +82,7 @@ nothing posted to issue) if any:
   if [ "$LITE" = "false" ] && [ -n "$OVERRIDE" ]; then
     case "$DISQ" in
       files\>15|cross-module)
-        bash ../../scripts/log-issue.sh user_override \
+        bash "{plugin}/scripts/log-issue.sh" user_override \
           "lite_override honored on #$ARGUMENTS ($DISQ)" "$OVERRIDE"
         LITE=true
         ;;
@@ -112,7 +114,7 @@ Phase 0 by `hitl_status` (contract in
 ```bash
 case "$HITL_STATE" in
   not-hitl) : ;;                    # nothing to clear
-  cleared)  bash ../../scripts/log-issue.sh user_override \
+  cleared)  bash "{plugin}/scripts/log-issue.sh" user_override \
               "hitl_resolved honored on #$ARGUMENTS" "$HITL_OK" ;;
   open)     : ;;                    # hatch (available) / abort (unattended), below
 esac
@@ -199,7 +201,7 @@ fires `behavior_change_override`.
   [Archive](../../references/pr-ci-merge.md#archive):
 
   ```bash
-  bash ../../scripts/archive-closed.sh
+  bash "{plugin}/scripts/archive-closed.sh"
   ```
 
 - Load exactly: `tdd`, `clean-code`, `lint-escape`.
@@ -211,7 +213,7 @@ fires `behavior_change_override`.
   DEFAULT=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)
   [ -n "$DEFAULT" ] || { echo "BLOCKED: could not resolve default branch"; exit 1; }
   git fetch origin "$DEFAULT"
-  SLUG=$(gh issue view $ARGUMENTS --json title -q .title | bash ../../scripts/branch-slug.sh)
+  SLUG=$(gh issue view $ARGUMENTS --json title -q .title | bash "{plugin}/scripts/branch-slug.sh")
   BR="impl/$ARGUMENTS-$SLUG"
   git checkout -b "$BR" "origin/$DEFAULT" || {
     echo "BLOCKED: branch creation failed (likely stale $BR from prior run; delete it or check it out manually, then re-run)"
@@ -296,7 +298,7 @@ Conventional Commits (full spec at
 [../../references/conventional-commits.md](../../references/conventional-commits.md)):
 
 ```bash
-DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ARGUMENTS")
+DEC=$(bash "{plugin}/scripts/publish-decisions.sh" trailer "$ARGUMENTS")
 git commit -m "<type>(<scope>): <imperative subject>" \
            -m "$(printf 'Refs: #%s\n%s' "$ARGUMENTS" "$DEC")"
 ```
@@ -379,7 +381,7 @@ per-AC gate. Commit only when something is staged:
 
 ```bash
 git add <every intended path, new files included>
-DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ARGUMENTS")
+DEC=$(bash "{plugin}/scripts/publish-decisions.sh" trailer "$ARGUMENTS")
 git commit -m "<type>(<scope>): <what the pass changed>" \
            -m "$(printf 'Refs: #%s\n%s' "$ARGUMENTS" "$DEC")"
 ```
@@ -479,9 +481,9 @@ appended: a PRD-scope PR carries no decisions block.
 
 ```bash
 PR_BODY_FILE=".stenswf/$ARGUMENTS/pr-description.md"
-source ../../scripts/pr-threads.sh
+source "{plugin}/scripts/pr-threads.sh"
 T=$(prd_scope "$ARGUMENTS") || exit 1
-[ -n "$T" ] || bash ../../scripts/publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
+[ -n "$T" ] || bash "{plugin}/scripts/publish-decisions.sh" pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
 ```
 
 The block is one line per decision this slice made; the PRD's decisions are
@@ -506,7 +508,7 @@ post `CI_BLOCKER (ship-light cap reached)` and log `tool_failure`.
 ## Phase 6 — Decision comment
 
 ```bash
-bash ../../scripts/run-record.sh run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
+bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
 ```
 
 Upserts the issue's single decisions comment — creating it, or updating

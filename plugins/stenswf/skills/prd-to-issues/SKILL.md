@@ -3,6 +3,8 @@ name: prd-to-issues
 description: Break a PRD into independently-grabbable issues using tracer-bullet vertical slices.
 ---
 
+**Paths:** `{plugin}` is the folder that holds this plugin's `skills/`; write its absolute path in every command, quoted if it has spaces. Run commands from the repo root, never from inside the plugin ([paths](../../references/paths.md)).
+
 **Load and apply `brevity` now.** See [../../references/brevity-load.md](../../references/brevity-load.md).
 
 # PRD to Issues
@@ -209,10 +211,10 @@ re-quiz the user before step 6.
 
 Extract the PRD's `## Conventions` section via
 [../../references/extractors.md](../../references/extractors.md)
-(canonical source: `../../scripts/extractors.sh`):
+(canonical source: `{plugin}/scripts/extractors.sh`):
 
 ```bash
-source ../../scripts/extractors.sh
+source "{plugin}/scripts/extractors.sh"
 gh issue view <prd-number> --json body -q .body > /tmp/prd-<prd-number>.md
 extract_section 'Conventions' /tmp/prd-<prd-number>.md \
   > /tmp/prd-<prd-number>-conventions.md
@@ -248,7 +250,7 @@ new slice's URL:
 ```bash
 PRD=<prd-number>
 ORD=<1-based position in the approved Step-5 list>
-SLICE_URL=$(bash ../../scripts/run-record.sh run_effect "${RUN:--}" issue_create \
+SLICE_URL=$(bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_create \
   "prd-$PRD-slice-$ORD" "$PRD/$ORD: <slice title>" /tmp/slice-body.md)
 SLICE_NUM=$(basename "$SLICE_URL")
 
@@ -302,7 +304,7 @@ fi
 Run the shared script:
 
 ```bash
-bash ../../scripts/inherit-decisions.sh <prd-number> <slice-numbers...>
+bash "{plugin}/scripts/inherit-decisions.sh" <prd-number> <slice-numbers...>
 ```
 
 The script walks `.stenswf/<prd-number>/decisions.md`, copies active
@@ -387,12 +389,11 @@ bug-brief's `bug_ref`):
 ORIG_BUG=$(jq -r '.bug_ref // empty' ".stenswf/$BB_NUM/manifest.json")
 if [ -n "$ORIG_BUG" ]; then
   SLICES_LIST=$(printf '#%s, ' $SLICES | sed 's/, $//')
-  EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"
   printf '%s\n' "Triaged → bug-brief #$BB_NUM, slices: $SLICES_LIST.
 The original report is preserved here as the durable intake record.
 Status updates will appear on the slices." > "/tmp/bug-$ORIG_BUG-closed.md"
-  $EFFECT issue_comment "bug-$ORIG_BUG-closed" "$ORIG_BUG" "/tmp/bug-$ORIG_BUG-closed.md" >/dev/null \
-    && $EFFECT issue_close "$ORIG_BUG" completed >/dev/null
+  bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_comment "bug-$ORIG_BUG-closed" "$ORIG_BUG" "/tmp/bug-$ORIG_BUG-closed.md" >/dev/null \
+    && bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_close "$ORIG_BUG" completed >/dev/null
 fi
 ```
 

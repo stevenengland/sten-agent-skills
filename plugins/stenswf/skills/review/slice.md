@@ -33,7 +33,7 @@ sources. This is the lite path working as designed, so it logs no feedback
 entry.
 
 ```bash
-source ../../scripts/extractors.sh
+source "{plugin}/scripts/extractors.sh"
 D=".stenswf/$ARGUMENTS"
 mkdir -p "$D/review"
 

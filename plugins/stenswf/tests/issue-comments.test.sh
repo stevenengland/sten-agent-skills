@@ -93,7 +93,7 @@ for f in skills/plan/SKILL.md skills/plan-light/SKILL.md skills/ship-light/SKILL
          skills/apply-loop/SKILL.md skills/prd-from-grill-me/SKILL.md \
          skills/triage-issue/SKILL.md; do
   grep -q 'get_comments' "$ROOT/$f" && ok "$f reads comments" || fail "$f reads comments"
-  grep -q 'source \.\./\.\./scripts/extractors\.sh' "$ROOT/$f" \
+  grep -q 'source "{plugin}/scripts/extractors\.sh"' "$ROOT/$f" \
     && ok "$f sources extractors.sh" || fail "$f sources extractors.sh"
 done
 assert_match "plan reads the parent PRD's comments too" \

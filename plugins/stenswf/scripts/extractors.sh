@@ -1,8 +1,8 @@
 # Front-matter extractors — canonical shell library for stenswf skills.
 #
-# This file is intended to be sourced, not executed. From a skill
-# directory, use:
-#   source ../../scripts/extractors.sh
+# This file is intended to be sourced, not executed. From a skill,
+# use (paths: ../references/paths.md):
+#   source "{plugin}/scripts/extractors.sh"
 #
 # Documentation lives in ../references/extractors.md. Function bodies
 # below are the single source of truth — do not duplicate them

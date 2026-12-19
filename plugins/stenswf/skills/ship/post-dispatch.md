@@ -20,6 +20,10 @@ PR state.
 
 Runs in a **fresh session**, not the orchestrator parent. If your
 harness cannot spawn one, `/clear` (or equivalent) and reload manually.
+Either way, open the fresh session with: "Read `{plugin}/skills/ship/SKILL.md`
+and run Phase 2 of its post-dispatch for #<N>.", `{plugin}` written out as
+the absolute path: the fresh session has no skill loaded, and takes
+`{plugin}` from that path.
 **[Coordinated](../../references/coordination.md):** it runs inline in this session, the run's one git writer.
 
 **Inputs:**
@@ -75,7 +79,8 @@ checks the whole candidate before the push.
 
 ```bash
 git add <every intended path, new files included>
-DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ARGUMENTS")
+DEC=$(bash "{plugin}/scripts/publish-decisions.sh" trailer "$ARGUMENTS") \
+  || { echo "decision trailer failed for #$ARGUMENTS; nothing committed" >&2; exit 1; }
 git commit -m "refactor(<scope>): post-implementation refactor for #$ARGUMENTS" \
            -m "$(printf 'Refs: #%s\n%s' "$ARGUMENTS" "$DEC")"
 ```
@@ -99,7 +104,7 @@ one from the issue body's `Acceptance criteria` section and any
 `plan-light.json` hints on disk:
 
 ```bash
-source ../../scripts/extractors.sh
+source "{plugin}/scripts/extractors.sh"
 RS=".stenswf/$ARGUMENTS/review-step.md"
 if [ ! -s "$RS" ]; then
   gh issue view $ARGUMENTS --json body -q .body > /tmp/slice-$ARGUMENTS.md
@@ -119,7 +124,7 @@ if [ ! -s "$RS" ]; then
     echo "- [ ] Every \`(structural)\` AC meets Structural completion (behavior-change-signal.md)."
     echo "- [ ] No new invariants introduced without Behavioral completion."
   } > "$RS"
-  bash ../../scripts/log-issue.sh missing_artifact \
+  bash "{plugin}/scripts/log-issue.sh" missing_artifact \
     "review-step.md synthesised on plan-light pivot" "$RS"
 fi
 ```
@@ -208,9 +213,9 @@ appended: a PRD-scope PR carries no decisions block.
 
 ```bash
 PR_BODY_FILE=".stenswf/$ARGUMENTS/pr-description.md"
-source ../../scripts/pr-threads.sh
+source "{plugin}/scripts/pr-threads.sh"
 T=$(prd_scope "$ARGUMENTS") || exit 1
-[ -n "$T" ] || bash ../../scripts/publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
+[ -n "$T" ] || bash "{plugin}/scripts/publish-decisions.sh" pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
 ```
 
 The block is one line per decision this slice made; the PRD's decisions are
@@ -233,9 +238,8 @@ Post it, then upsert the issue's **separate** decisions comment — the one
 [effects](../../references/coordination.md#intake):
 
 ```bash
-EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"
-$EFFECT issue_comment "wrap-up-$ARGUMENTS" "$ARGUMENTS" ".stenswf/$ARGUMENTS/wrap-up.md" >/dev/null
-$EFFECT publish_issue "$ARGUMENTS"
+bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_comment "wrap-up-$ARGUMENTS" "$ARGUMENTS" ".stenswf/$ARGUMENTS/wrap-up.md" >/dev/null
+bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
 ```
 
 Decisions get their own comment rather than riding in the wrap-up prose
@@ -259,7 +263,7 @@ was deferred, skip this block: a later sweep archives the tree after the merge.
 DATE=$(date +%Y-%m-%d)
 mkdir -p .stenswf/.archive
 mv ".stenswf/$ARGUMENTS" ".stenswf/.archive/$ARGUMENTS-$DATE"
-bash ../../scripts/archive-closed.sh
+bash "{plugin}/scripts/archive-closed.sh"
 ```
 
 Run the [last-slice check](../../references/pr-ci-merge.md#last-slice-of-a-prd)

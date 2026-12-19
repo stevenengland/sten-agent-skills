@@ -385,7 +385,7 @@ answer each, and the user sees only what stays heavy, plus final approval.
 - **Gate.** Before any dispatch, the gate writes one line per drafted
   question to `gate.md`: settled from verified orientation evidence, or
   heavy, naming its trigger and the angles that route it to lenses.
-  `scripts/lens-prompt.sh` builds no lens prompt until every question has a
+  `scripts/subagent-prompt.sh` builds no lens prompt until every question has a
   valid line, and its `Gate:` summary line is shown before the first
   dispatch. Callers set no lens depth; a lens runs only when a question is
   routed to it, at most once per run, in parallel.
@@ -547,7 +547,7 @@ Skill folder: tdd      →  /stenswf:tdd
 
 Skill-to-skill references inside a SKILL.md body use bare names too (e.g. `` `brevity` ``, `` `tdd` ``, `` `clean-code` ``). The loader resolves them within the plugin — do not treat them as filesystem paths.
 
-When a skill sources a shared helper or points to a companion reference file, use a path relative to the skill directory (for example `../../scripts/extractors.sh` or [references/extractors.md](references/extractors.md) via `../../references/extractors.md`). Do not hardcode `plugins/stenswf/...` or depend on ad hoc env vars for plugin-root discovery; installed plugins are relocated out of the repository layout.
+When a skill runs a script, write the call as `bash "{plugin}/scripts/<name>.sh"` or `source "{plugin}/scripts/<name>.sh"` (a skill's own script: `"{plugin}/skills/<skill>/scripts/<name>.sh"`), and open the SKILL.md with the Paths header; [references/paths.md](references/paths.md) says how the agent resolves `{plugin}`. Commands run from the repo root, never from the skill directory. Links to a companion reference file stay relative (for example `../../references/extractors.md`). Do not hardcode `plugins/stenswf/...` or depend on a platform's plugin-root variable, which only one harness substitutes; installed plugins are relocated out of the repository layout.
 
 ---
 
@@ -683,7 +683,7 @@ Claude Code discovers and loads it automatically. Reload if already running:
 └── .archive/<issue>-<date>/   (cold storage after merge)
 ```
 
-Outside a stenswf workflow (no `bootstrap`), `scripts/ensure-stenswf-dir.sh` creates these folders and adds `.stenswf/` to the clone's `git rev-parse --git-path info/exclude` before the first write.
+Outside a stenswf workflow (no `bootstrap`), `scripts/ensure-stenswf-dir.sh` creates these folders and adds `.stenswf/` to the clone's `git rev-parse --git-path info/exclude` before the first write. Outside a git repo, or inside the plugin itself, it refuses and writes nothing; `show-me` and `improve-codebase-architecture` then write their HTML to `${TMPDIR:-/tmp}/stenswf-show-me/`.
 
 Heavy-plan and plan-light artifacts coexist peacefully — neither skill
 touches the other's files. A slice is heavy-planned iff `manifest.json`
@@ -1060,7 +1060,7 @@ only surface stenswf controls that ends up in the repository.
 So every commit site appends the decisions this branch has not recorded yet:
 
 ```bash
-DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ARGUMENTS")
+DEC=$(bash "{plugin}/scripts/publish-decisions.sh" trailer "$ARGUMENTS")
 git commit -m "<type>(<scope>): <subject>" \
            -m "$(printf 'Refs: #%s\n%s' "$ARGUMENTS" "$DEC")"
 ```
