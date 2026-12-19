@@ -177,28 +177,20 @@ at `standard/medium`, Design and Strategy at `strong/medium`. Do not choose a
 model; pass the run's policy through when it sets one
 ([coordination.md](coordination.md#model-precedence)).
 
-Each lens prompt is three parts in order — the lens block, the shared context
-block, the return format — with the `<…>` slots filled.
-[scripts/subagent-prompt.sh](../scripts/subagent-prompt.sh) builds it from
-this file and the lens directory (§2) and writes it to
-`$DIR/<lens>.prompt.md`, printing that path: it checks the gate again, and
-`orientation.md`, the lens's routed questions and `pinned.md` replace their
-slot lines. It also prints the `Gate:` line on stderr. It exits 3, writing no
-prompt, for a lens the gate routed no question to; do not dispatch that lens.
+Build each lens's prompt — the lens block, the shared context block and the
+return format below, from the lens directory (§2) — into
+`$DIR/<lens>.prompt.md`. The builder checks the gate again and exits 3,
+writing no prompt, for a lens the gate routed no question to; do not dispatch
+that lens. Its flags (`--file-mode` coordinated, `--code-root` when reads are
+[pinned](coordination.md#base-ref)) are in
+[its header](../scripts/subagent-prompt.sh) and
+[paths](paths.md#subagents-and-coordinated-briefs).
 
 ```bash
 bash {plugin}/scripts/subagent-prompt.sh <design|strategy|precedent> "<subject>" "$DIR"
 ```
 
-Coordinated, put `--file-mode` before the lens: the prompt then ends with the
-file-mode ending (below). When reads are pinned
-([coordination.md](coordination.md#base-ref)), put
-`--code-root <CODE_ROOT> <READ_SHA>` before it, written out: the prompt then
-starts with the code-root line.
-
-The dispatch message is only: "Read `<path>` and follow it exactly." The file
-is the whole prompt, so no part of it is retyped. Uncoordinated, the lens
-replies with its full return inline.
+The dispatch message is only: "Read `<path>` and follow it exactly."
 
 **Coordinated.** A checkpoint can end the worker, so the verdict files are the
 run's copy of the research: keep the lens site's dispatch directory, and send

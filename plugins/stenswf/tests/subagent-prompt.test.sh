@@ -166,14 +166,16 @@ assert_match "a skill the plugin lacks is named" "$(bash "$B/scripts/subagent-pr
 # --- dispatch wording in the three references -----------------------------------
 for f in interview-lenses thermo-subagent deepening-subagent; do
   T=$(flat "$(cat "$REF/$f.md")")
-  assert_match "$f.md dispatches by file" "$T" "Read \`<path>\` and follow it exactly."
+  assert_match "$f.md dispatches by file" "$T" "The dispatch message is only: \"Read \`<path>\` and follow it exactly.\""
   assert_match "$f.md builds the prompt with the builder" "$T" "{plugin}/scripts/subagent-prompt.sh"
-  assert_match "$f.md adds the file-mode ending when coordinated" "$T" "--file-mode"
 done
-for site in thermo deepening; do
-  T=$(flat "$(cat "$REF/$site-subagent.md")")
-  assert_match "$site-subagent.md builds into a dispatch directory" "$T" "dispatch.sh dispatch_dir"
-done
+# Thermo and deepening share one directory rule; deepening links it.
+DD=$(flat "$(between '^## Dispatch directory' "$REF/thermo-subagent.md" '^## Dispatch message')")
+assert_match "the dispatch directory rule takes one dispatch_dir" "$DD" "dispatch.sh dispatch_dir <N>"
+assert_match "…adds --file-mode when coordinated" "$DD" "--file-mode"
+assert_match "…pins a review's reads to the fetched PR head" "$DD" "'s fetched PR head \`\$HEAD_SHA\`"
+assert_match "…cleans up after every requested pass" "$DD" "every pass it requested"
+assert_match "deepening uses the shared rule" "$(cat "$REF/deepening-subagent.md")" "(thermo-subagent.md#dispatch-directory)"
 assert_nomatch "interview-lenses no longer substitutes slots by hand" "$(flat "$(cat "$REF/interview-lenses.md")")" \
   "slots substituted"
 assert_match "paths.md names the builder" "$(cat "$REF/paths.md")" "subagent-prompt.sh"

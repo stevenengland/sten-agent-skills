@@ -15,25 +15,38 @@ Each review dispatches it at most once. It starts at `strong/medium` per
 
 ## Dispatch
 
-Build the prompt into the review's dispatch directory with
-[scripts/subagent-prompt.sh](../scripts/subagent-prompt.sh). It copies the
-template below and fills `<DIFF_PATH>` (the already-computed diff for this
-review) and `<N>` (issue number). Uncoordinated, create the directory once per
-review, before this pass; the deepening pass builds into the same one.
-Coordinated, use the site's dispatch directory
-([dispatch](coordination-dispatch.md) step 1) and put `--file-mode` before
-`thermo`: the prompt then ends with the file-mode ending
-([coordination.md](coordination.md#subagent_request)).
+Build the prompt from the template below, with `<DIFF_PATH>` (the
+already-computed diff for this review) and `<N>` (issue number), into the
+review's [dispatch directory](#dispatch-directory):
 
 ```bash
-DIR=$(bash {plugin}/scripts/dispatch.sh dispatch_dir <N>)
 bash {plugin}/scripts/subagent-prompt.sh thermo <N> <DIFF_PATH> "$DIR"
 ```
 
-The script prints the prompt's path. The dispatch message is only: "Read
-`<path>` and follow it exactly." Uncoordinated, the subagent replies with its
-full return inline; once the review has merged the thermo and deepening
-returns, remove the directory with `rm -rf`.
+The dispatch message is only: "Read `<path>` and follow it exactly."
+
+## Dispatch directory
+
+One rule for the thermo and deepening passes of a review. Before the first
+pass the review requests, take one directory: uncoordinated,
+`DIR=$(bash {plugin}/scripts/dispatch.sh dispatch_dir <N>)`; coordinated, the
+site's dispatch directory ([dispatch](coordination-dispatch.md) step 1). Both
+passes build into it with
+[scripts/subagent-prompt.sh](../scripts/subagent-prompt.sh), never into the
+work tree. Put these flags before the site:
+
+- `--file-mode`, coordinated: the prompt ends with the file-mode ending
+  ([coordination.md](coordination.md#subagent_request)).
+- `--code-root <CODE_ROOT> <SHA>`, when the review reads a fetched head
+  rather than the working tree: `<SHA>` is that head — `review-loop`'s fetched
+  PR head `$HEAD_SHA`, or the capstone's `$REVIEW_SHA` — and `<CODE_ROOT>` is
+  `$(bash {plugin}/scripts/base-ref.sh base_tree <SHA>)`
+  ([base ref](coordination.md#base-ref)).
+
+Uncoordinated, each subagent replies with its full return inline. Once the
+review has merged the returns of every pass it requested — a slice review
+without `DEEPEN_HIT` requests thermo only — remove the directory with
+`rm -rf "$DIR"`; coordinated, per [dispatch](coordination-dispatch.md) step 5.
 
 ## Dispatch message template
 
