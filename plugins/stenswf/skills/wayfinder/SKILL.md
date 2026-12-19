@@ -4,6 +4,8 @@ description: Chart a too-big-for-one-session idea as a shared map of investigati
 disable-model-invocation: true
 ---
 
+**Paths:** `{plugin}` in a command is the folder two levels above this SKILL.md; write it out in full in every command. Commands run from the repo root; never `cd` ([paths](../../references/paths.md)).
+
 **Load and apply `brevity` now.** See [../../references/brevity-load.md](../../references/brevity-load.md).
 Map bodies, ticket bodies, and resolution comments are full-prose artifacts —
 `brevity` does NOT apply to them, only to narration and the interview.

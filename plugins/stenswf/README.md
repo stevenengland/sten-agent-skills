@@ -547,7 +547,7 @@ Skill folder: tdd      →  /stenswf:tdd
 
 Skill-to-skill references inside a SKILL.md body use bare names too (e.g. `` `brevity` ``, `` `tdd` ``, `` `clean-code` ``). The loader resolves them within the plugin — do not treat them as filesystem paths.
 
-When a skill sources a shared helper or points to a companion reference file, use a path relative to the skill directory (for example `../../scripts/extractors.sh` or [references/extractors.md](references/extractors.md) via `../../references/extractors.md`). Do not hardcode `plugins/stenswf/...` or depend on ad hoc env vars for plugin-root discovery; installed plugins are relocated out of the repository layout.
+When a skill runs a script, write the call as `bash {plugin}/scripts/<name>.sh` or `source {plugin}/scripts/<name>.sh` (a skill's own script: `{plugin}/skills/<skill>/scripts/<name>.sh`), and open the SKILL.md with the Paths header; [references/paths.md](references/paths.md) says how the agent resolves `{plugin}`. Commands run from the repo root, never from the skill directory. Links to a companion reference file stay relative (for example `../../references/extractors.md`). Do not hardcode `plugins/stenswf/...` or depend on a platform's plugin-root variable, which only one harness substitutes; installed plugins are relocated out of the repository layout.
 
 ---
 
@@ -1060,7 +1060,7 @@ only surface stenswf controls that ends up in the repository.
 So every commit site appends the decisions this branch has not recorded yet:
 
 ```bash
-DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ARGUMENTS")
+DEC=$(bash {plugin}/scripts/publish-decisions.sh trailer "$ARGUMENTS")
 git commit -m "<type>(<scope>): <subject>" \
            -m "$(printf 'Refs: #%s\n%s' "$ARGUMENTS" "$DEC")"
 ```

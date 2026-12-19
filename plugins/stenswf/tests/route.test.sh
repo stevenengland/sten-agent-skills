@@ -322,7 +322,7 @@ while IFS= read -r l; do n=302; [[ $l != *plan-light* ]] || n=301
 driver_entry() { local b
   b=$(awk '/^## Driver/ { d = 1 } d && $0 == "   ```bash" { on = 1; next } on && $0 == "   ```" { exit } on { print substr($0, 4) }' \
     "$ROOT/skills/coordinate/SKILL.md")
-  b=${b//<issue>/$1}; b=${b//..\/..\/scripts\//$ROOT/scripts/}
+  b=${b//<issue>/$1}; b=${b//\{plugin\}\/scripts\//$ROOT/scripts/}
   bash -c "$b"$'\n''echo "$RUN"' 2>/dev/null | tail -n1; }
 RUN0=$(driver_entry 300)
 assert_match "the driver's entry on the PRD starts a run" "$RUN0" "coordinate-"
@@ -429,7 +429,7 @@ DRUN=$(bash "$RR" run_start coordinate)
 park() { local w c f b
   w=$(bash "$RR" run_start "$2"); c=$(bash "$RR" checkpoint_open "$w" "Which retention period?" "$1")
   f=$(mktemp); printf 'Which retention period?\n\nDECISION_NEEDED\nDecision:       Which retention period?\n' > "$f"
-  b=${PARK_BLOCK//..\/..\/scripts/$ROOT/scripts}; b=${b//..\/visual-pr/$ROOT/skills/visual-pr}; b=${b//<checkpoint-id>/$c}; b=${b//<issue>/$1}; b=${b//<comment-file>/$f}
+  b=${PARK_BLOCK//\{plugin\}\/scripts/$ROOT/scripts}; b=${b//\{plugin\}\/skills\/visual-pr/$ROOT/skills/visual-pr}; b=${b//<checkpoint-id>/$c}; b=${b//<issue>/$1}; b=${b//<comment-file>/$f}
   RUN=$DRUN bash -c "$b" >/dev/null 2>&1; rm -f "$f"
   printf '%s\n' "$c"; }
 unattended() { STENSWF_UNATTENDED=1 route_next "$@"; }
@@ -618,7 +618,7 @@ assert_eq "the driver's entry on an issue gh cannot read starts no run" "$(ls .s
 # --- the PR scope: one precedence rule, in the brief and the route (#126) -----
 # env, then the clone's git config, then the global one, then slice.
 ENV_BLOCK=$(fenced_bash "prints the line from the scope the driver resolved:" "$ROOT/skills/coordinate/SKILL.md")
-ENV_BLOCK=${ENV_BLOCK//..\/..\/scripts\//$ROOT/scripts/}
+ENV_BLOCK=${ENV_BLOCK//\{plugin\}\/scripts\//$ROOT/scripts/}
 assert_match "coordinate's brief has the Environment: block" "$ENV_BLOCK" "prScope"
 envline() { echo "Environment: STENSWF_PR_SCOPE=$1 (export it in every shell you run)"; }
 scope_of() { env -u STENSWF_PR_SCOPE "$@" bash -c ". '$ROOT/scripts/route.sh' && _route_scope"; }
@@ -955,7 +955,7 @@ assert_eq "a review of another PRD: review again" "$(cap 650)" "DISPATCH review 
 capstone "$M651"
 APPLY_CLOSE=$(between '^## Short-circuit: zero findings' "$ROOT/skills/apply/prd.md" '^## Phase 1' | tr -s '[:space:]' ' ')
 assert_match "apply checks the review is still fresh right before it closes the PRD" "$APPLY_CLOSE" \
-  'bash ../../scripts/delivery.sh capstone_fresh "$ARGUMENTS" .stenswf/$ARGUMENTS/review/prd-review.xml'
+  'bash {plugin}/scripts/delivery.sh capstone_fresh "$ARGUMENTS" .stenswf/$ARGUMENTS/review/prd-review.xml'
 assert_match "and a stale one ends BLOCKED, so the driver reviews again" "$APPLY_CLOSE" '`BLOCKED: capstone review is stale;'
 mkrun review-20261210T000000Z step-4 650
 assert_eq "a capstone review whose run is still open: resume it" "$(cap 650)" "DISPATCH review 650"
@@ -1022,7 +1022,7 @@ SL="$ROOT/skills/ship-light/SKILL.md"; PL="$ROOT/skills/plan-light/SKILL.md"
 item_bash() { awk -v h="$1" 'index($0, h) == 1 { s = 1; next }
   s && $0 == "  ```bash" { on = 1; next } on && $0 == "  ```" { exit } on { print substr($0, 3) }' "$2"; }
 run_block() { local b=$1; shift
-  b=${b//\/tmp\//$WORK/}; b=${b//..\/..\/scripts\//$ROOT/scripts/}   # /tmp first: $ROOT may be under /tmp
+  b=${b//\/tmp\//$WORK/}; b=${b//\{plugin\}\/scripts\//$ROOT/scripts/}   # /tmp first: $ROOT may be under /tmp
   (cd "$SHIP" && env "$@" bash -c "$b" 2>&1) | awk 'NF { l = $0 } END { print l }'; }
 SHIP="$WORK/ship"
 git init -q -b master "$SHIP" && git -C "$SHIP" commit -q --allow-empty -m init
@@ -1040,7 +1040,7 @@ GATE_BLOCK=$(fenced_bash "## Phase 1 exit gate — HARD INVARIANT" "$SL")
 replay() { printf '%s\n' "$2" > "$WORK/replay.txt"; route_next "$1" "$WORK/replay.txt"; }
 # The whole output of a block, run as run_block runs it.
 out_block() { local b=$1; shift
-  b=${b//\/tmp\//$WORK/}; b=${b//..\/..\/scripts\//$ROOT/scripts/}
+  b=${b//\/tmp\//$WORK/}; b=${b//\{plugin\}\/scripts\//$ROOT/scripts/}
   (cd "$SHIP" && env "$@" bash -c "$b" 2>&1); }
 assert_eq "ship-light: a failed phase-1 gate, replayed, hands back blocked (its hint comes first)" \
   "$(replay 108 "$(out_block "$GATE_BLOCK" BR=impl/108-route-test DEFAULT=master)")" \
@@ -1072,7 +1072,7 @@ HITL_BLOCK=$(fenced_bash "Gate:" "$PL")
 assert_match "plan-light's type block is found" "$HITL_BLOCK" "hitl_status"
 printf '<!-- stenswf:v1\ntype: slice — AFK\ndisqualifier: hitl-cat3\n-->\n' > "$WORK/slice-108.md"
 assert_eq "plan-light: invalid HITL front-matter ends BLOCKED" \
-  "$(run_block "source ../../scripts/extractors.sh; TYPE='slice — AFK'; $HITL_BLOCK" ARGUMENTS=108)" \
+  "$(run_block "source {plugin}/scripts/extractors.sh; TYPE='slice — AFK'; $HITL_BLOCK" ARGUMENTS=108)" \
   "BLOCKED: invalid HITL front-matter — see log"
 assert_match "plan-light: a failed artifact write ends BLOCKED" \
   "$(tr -s '[:space:]' ' ' < "$PL")" \

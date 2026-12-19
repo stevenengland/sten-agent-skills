@@ -176,7 +176,7 @@ gh issue edit <ticket> --body-file /tmp/ticket-body-wired.md
 Claim first, before any work — and check that the claim was **won**:
 
 ```bash
-source ../../scripts/wayfinder.sh
+source {plugin}/scripts/wayfinder.sh
 
 SID=$(claim_ticket <ticket>) || {   # non-zero: someone else holds it
   echo "claim lost — taking the next frontier ticket"
@@ -210,7 +210,7 @@ keep only true tickets that are unassigned and whose every `blocked_by` id is
 closed.
 
 ```bash
-source ../../scripts/extractors.sh
+source {plugin}/scripts/extractors.sh
 MAP=<map-number>
 
 # Open candidates by body reference. Raise --limit past your ticket count
@@ -245,7 +245,7 @@ Three writes — resolution comment, map index, **close last** — driven by one
 call:
 
 ```bash
-source ../../scripts/wayfinder.sh
+source {plugin}/scripts/wayfinder.sh
 
 resolve_ticket <map> <ticket> /tmp/resolution.md
 ```
@@ -297,7 +297,7 @@ task without one would re-post its comment on every retry.
 When the way is clear, **generate the anchor** from the map's resolved tickets:
 
 ```bash
-source ../../scripts/wayfinder.sh
+source {plugin}/scripts/wayfinder.sh
 generate_decisions <map#>          # writes .stenswf/<map#>/decisions.md
 ```
 

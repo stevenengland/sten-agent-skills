@@ -25,7 +25,7 @@ FAIL=0
 fail() { printf 'not ok - %s\n' "$1"; FAIL=$((FAIL + 1)); }
 ok()   { printf 'ok - %s\n'     "$1"; PASS=$((PASS + 1)); }
 assert_eq()      { [ "$2" = "$3" ] && ok "$1" || { fail "$1"; printf '    expected: %s\n    actual:   %s\n' "$3" "$2"; }; }
-assert_match()   { printf '%s' "$2" | grep -qF -- "$3" && ok "$1" || { fail "$1"; printf '    missing %q in: %s\n' "$3" "$2"; }; }
+assert_match()   { [[ "$2" == *"$3"* ]] && ok "$1" || { fail "$1"; printf '    missing %q in: %s\n' "$3" "$2"; }; }
 assert_nomatch() { printf '%s' "$2" | grep -qF -- "$3" && { fail "$1"; printf '    unexpected %q in: %s\n' "$3" "$2"; } || ok "$1"; }
 
 WORK=$(mktemp -d); git init -q "$WORK"
@@ -1001,7 +1001,7 @@ assert_eq "a skill-relative script path does not resolve from the repo root" \
 
 for F in references/plan-task-template.md; do
   assert_nomatch "$F never calls the script from subagent context" \
-    "$(cat "$ROOT/$F")" "bash ../../scripts/publish-decisions.sh"
+    "$(cat "$ROOT/$F")" "bash {plugin}/scripts/publish-decisions.sh"
   assert_match "$F takes its trailers from the prompt instead" \
     "$(cat "$ROOT/$F")" "COMMIT TRAILERS"
 done

@@ -3,6 +3,8 @@ name: deliberate-peer
 description: Take up the peer deliberation at the given path, research the codebase and history deeply, and argue until you can accept a complete proposal or reject it by clause.
 ---
 
+**Paths:** `{plugin}` in a command is the folder two levels above this SKILL.md; write it out in full in every command. Commands run from the repo root; never `cd` ([paths](../../references/paths.md)).
+
 REASONING STYLE: terse internal reasoning, no pre-summaries, no filler.
 Turns and rejection reasons remain verbatim.
 
@@ -31,7 +33,7 @@ your own.
 `$ARGUMENTS` is the deliberation directory A handed you.
 
 ```bash
-source ../../scripts/deliberation.sh
+source {plugin}/scripts/deliberation.sh
 DIR="$ARGUMENTS"
 [ "$(delib_status "$DIR")" != none ] || { echo "no deliberation at $DIR"; exit 1; }
 ```

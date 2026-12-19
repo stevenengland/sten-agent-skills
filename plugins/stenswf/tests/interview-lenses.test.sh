@@ -305,7 +305,7 @@ assert_nomatch "the gate offers no partial technical settlement" "$GATE" "settle
 # The gate leaves an artifact dispatch needs, and a visible line.
 assert_match "the gate writes gate.md" "$GATE" "gate.md"
 assert_match "dispatch builds no prompt without the gate" "$GATE" "builds no lens prompt without a valid gate line"
-assert_match "the gate is checked by the script" "$GATE" 'bash ../../scripts/lens-prompt.sh gate "$DIR"'
+assert_match "the gate is checked by the script" "$GATE" 'bash {plugin}/scripts/lens-prompt.sh gate "$DIR"'
 assert_match "the gate line is shown before the first dispatch" "$GATE" "verbatim before the first dispatch"
 assert_match "the gate shows its summary format" "$GATE" "Gate: 14 drafted, 6 settled via orientation, 8 routed"
 assert_match "an uncoordinated lens directory lives under .stenswf" "$GATE" "/lens.XXXXXX"
@@ -535,7 +535,7 @@ for sep in '  ' $'\t'; do
 done
 rm -f "$LERR"
 rm -rf "$LW"
-assert_match "the dispatch section names the helper" "$DISPATCH" "bash ../../scripts/lens-prompt.sh"
+assert_match "the dispatch section names the helper" "$DISPATCH" "bash {plugin}/scripts/lens-prompt.sh"
 assert_nomatch "verdicts are no longer said never to persist" "$WHEN" "never persisted"
 assert_match "a coordinated run keeps the lens directory until the approval is answered" \
   "$(tr '\n' ' ' <<<"$DISPATCH" | tr -s ' ')" "until the caller's approval is answered"

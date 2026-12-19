@@ -68,7 +68,7 @@ assert_eq "sourced, the same" "$(cat "$WORK/sourced.txt")" "phase4 31"
 # The driver's beat, replayed from coordinate's Driver section: role `driver`.
 DB=$(awk '/beat as `driver`/ { s = 1 } s && /^ *```bash$/ { on = 1; next } on && /^ *```$/ { exit } on' "$HERE/../skills/coordinate/SKILL.md")
 assert_match "coordinate has the driver's beat" "$DB" "heartbeat.sh"
-DB=${DB//..\/..\/scripts/$HERE/../scripts}; DB=${DB//<issue>/72}; DB=${DB//<skill-or-checks>/ship}
+DB=${DB//\{plugin\}\/scripts/$HERE/../scripts}; DB=${DB//<issue>/72}; DB=${DB//<skill-or-checks>/ship}
 ( cd "$WORK/repo/sub" && RUN=coordinate-20261216T100000Z bash -c "$DB" )
 assert_match "the driver beats as role driver, naming what it waits on" \
   "$(cat "$WORK/repo/.stenswf/72/heartbeat/driver" 2>/dev/null)" " coordinate-20261216T100000Z coordinate ship -"

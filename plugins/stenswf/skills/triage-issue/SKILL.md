@@ -4,6 +4,8 @@ description: Triage a raw GitHub bug-report issue into REJECT or a stenswf-shape
 disable-model-invocation: true
 ---
 
+**Paths:** `{plugin}` in a command is the folder two levels above this SKILL.md; write it out in full in every command. Commands run from the repo root; never `cd` ([paths](../../references/paths.md)).
+
 **Load and apply `brevity` now.** See
 [../../references/brevity-load.md](../../references/brevity-load.md).
 
@@ -85,7 +87,7 @@ the boundary ping at exit uses it.
 
 ```bash
 command -v gh >/dev/null 2>&1 || {
-  bash ../../scripts/log-issue.sh tool_failure "gh CLI missing"
+  bash {plugin}/scripts/log-issue.sh tool_failure "gh CLI missing"
   echo "stenswf: gh CLI not available — present formatted bodies for manual creation; write nothing." >&2
   exit 1
 }
@@ -94,7 +96,7 @@ command -v gh >/dev/null 2>&1 || {
 ### 0.2 Fetch the issue
 
 ```bash
-source ../../scripts/extractors.sh
+source {plugin}/scripts/extractors.sh
 gh issue view "$ARGUMENTS" --json number,title,body,state,author \
   > /tmp/triage-$ARGUMENTS.json
 get_comments "$ARGUMENTS" > /tmp/triage-$ARGUMENTS-comments.md
@@ -110,7 +112,7 @@ is a contract violation.
 
 ```bash
 if head -5 /tmp/triage-$ARGUMENTS-body.md | grep -q '^<!-- stenswf:v1'; then
-  bash ../../scripts/log-issue.sh contract_violation \
+  bash {plugin}/scripts/log-issue.sh contract_violation \
     "issue already has stenswf:v1 front-matter"
   echo "Issue #$ARGUMENTS is already triaged. Use /stenswf:plan-light or /stenswf:plan." >&2
   exit 1
@@ -140,7 +142,7 @@ Action by class:
 | `support/question` | Suggest the user answer the reporter directly. Ask user to confirm. If confirmed, exit (no derived artifacts, no close — leaves the question to humans). |
 | `noise` | Treat as a candidate REJECT (out-of-scope or duplicate); proceed to Phase 1 to verify. |
 
-The handoff directory is `$(bash ../../scripts/ensure-stenswf-dir.sh "$ARGUMENTS")`; a bug route
+The handoff directory is `$(bash {plugin}/scripts/ensure-stenswf-dir.sh "$ARGUMENTS")`; a bug route
 writes no handoff.
 
 **[Coordinated](../../references/coordination.md):** each class confirmation is `Kind: confirm`, `Tier: coordinator`.
@@ -396,7 +398,7 @@ key names the outcome ([one decision per key](../../references/coordination-reco
 and the close runs only for `R-dup` and `R-oos`, once the comment is on the issue:
 
 ```bash
-EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"
+EFFECT="bash {plugin}/scripts/run-record.sh run_effect ${RUN:--}"
 OUTCOME=R-dup   # R-dup | R-oos | R-info
 $EFFECT issue_comment "triage-$ARGUMENTS-$OUTCOME" "$ARGUMENTS" "/tmp/triage-$ARGUMENTS-outcome.md" >/dev/null \
   && case "$OUTCOME" in
@@ -441,9 +443,9 @@ durable artifacts.
 ```bash
 export STENSWF_PHASE=convert
 git fetch --quiet
-PRD_BASE=$(bash ../../scripts/base-ref.sh integration_base)
+PRD_BASE=$(bash {plugin}/scripts/base-ref.sh integration_base)
 [ -n "$PRD_BASE" ] || {
-  bash ../../scripts/log-issue.sh tool_failure "cannot resolve base SHA"
+  bash {plugin}/scripts/log-issue.sh tool_failure "cannot resolve base SHA"
   echo "stenswf: cannot resolve base SHA (origin/<default-branch>)" >&2
   exit 1
 }
@@ -497,7 +499,7 @@ Issue creates and comments from here on are
 [effects](../../references/coordination.md#intake):
 
 ```bash
-EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"
+EFFECT="bash {plugin}/scripts/run-record.sh run_effect ${RUN:--}"
 BB_TITLE="bug-brief: <one-line summary derived from the original title>"
 BB_URL=$($EFFECT issue_create "triage-$ARGUMENTS-brief" "$BB_TITLE" \
   /tmp/triage-$ARGUMENTS-brief.md)

@@ -203,7 +203,7 @@ assert_nomatch "capstone-summary.sh holds no cap number of its own" "$(cat "$SUM
 # --- 4. doc contracts ----------------------------------------------------------
 DOC=$(read_file "$APPLY_PRD")
 assert_match "apply/prd.md posts the capstone summary through the script" "$DOC" \
-  'bash ../../scripts/capstone-summary.sh post "$ARGUMENTS" <pr-num>'
+  'bash {plugin}/scripts/capstone-summary.sh post "$ARGUMENTS" <pr-num>'
 assert_nomatch "apply/prd.md no longer posts the raw XML" "$DOC" \
   "--body-file .stenswf/\$ARGUMENTS/review/prd-review.xml"
 assert_match "apply/prd.md says an oversize review is split into numbered comments" \

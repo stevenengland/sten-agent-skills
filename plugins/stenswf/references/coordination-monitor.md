@@ -43,7 +43,7 @@ the driver's own; they never count against this worker. The cap is the
 [Caps](#caps) row for what the worker waits on:
 
 ```bash
-bash ../../scripts/heartbeat.sh heartbeat_overdue <issue> <role> <run> <cap-min>
+bash {plugin}/scripts/heartbeat.sh heartbeat_overdue <issue> <role> <run> <cap-min>
 ```
 
 It prints `<phase> <age-min>` when that beat is older than the cap, and
@@ -60,7 +60,7 @@ First record the replacement in the driver's run. It allows `RR_RESTARTS`
 (one) replacement per worker run:
 
 ```bash
-bash ../../scripts/run-record.sh run_restart "$RUN" <run>
+bash {plugin}/scripts/run-record.sh run_restart "$RUN" <run>
 ```
 
 Then, by its result:

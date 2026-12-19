@@ -110,7 +110,7 @@ assert_eq "--trace without an ID is a usage error" "$RC" "2"
 
 # The coordinator's logging block in feedback-log.md, replayed as written.
 FBLOCK=$(fenced_bash "## Coordinator friction" "$FL")
-FBLOCK=${FBLOCK//..\/..\/scripts/$SCRIPTS}
+FBLOCK=${FBLOCK//\{plugin\}\/scripts/$SCRIPTS}
 FBLOCK=${FBLOCK//<issue>/41}; FBLOCK=${FBLOCK//<category>/contract_violation}
 FBLOCK=${FBLOCK//<summary>/ship ended without NEXT_STEP}; FBLOCK=${FBLOCK//<evidence>/.stenswf/_runs/$RUN/envelope.txt}
 ( RUN=$RUN; eval "$FBLOCK" )
@@ -121,7 +121,7 @@ assert_eq "without a driver run the coordinator logs with no trace" "$(last | jq
 
 # The merge hand-back's report, replayed from coordination-route.md.
 RBLOCK=$(fenced_bash "## Friction report" "$ROUTE")
-RBLOCK=${RBLOCK//..\/..\/scripts/$SCRIPTS}
+RBLOCK=${RBLOCK//\{plugin\}\/scripts/$SCRIPTS}
 report() { ( RUN=$1; eval "$RBLOCK" ) 2>/dev/null; }
 REPORT=$(report "$RUN")
 for c in ambiguous_instruction:1 contract_violation:1 missing_artifact:1 tool_failure:3; do
@@ -212,7 +212,7 @@ assert_eq "\"Who must log\" names every skill that logs" "$listed" "$loggers"
 # The reference captures a start time, never a line count.
 FS=$(cat "$HERE/../references/feedback-session.md")
 assert_nomatch "feedback-session no longer counts log lines" "$FS" "wc -l"
-assert_match "feedback-session pings via log-issue.sh --ping" "$FS" 'bash ../../scripts/log-issue.sh --ping'
+assert_match "feedback-session pings via log-issue.sh --ping" "$FS" 'bash {plugin}/scripts/log-issue.sh --ping'
 assert_nomatch "feedback-log no longer restates the ping" "$(cat "$HERE/../references/feedback-log.md")" "SESSION_START_N"
 assert_eq "no skill counts feedback log lines itself" \
   "$(grep -rlE 'SESSION_START_N|wc -l < "\$FB_LOG"' "$HERE/../skills" "$HERE/../references")" ""

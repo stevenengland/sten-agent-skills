@@ -447,8 +447,8 @@ assert_match "the template opens the visual-pr region" "$TEMPLATE" "$START"
 assert_match "the template closes the visual-pr region" "$TEMPLATE" "$END"
 assert_match "the template keeps the closing line" "$TEMPLATE" "Closes #{N}"
 assert_match "the template appends evidence byte for byte" "$TEMPLATE" "byte for byte"
-assert_match "standalone ensures local state first" "$(vpr)" "bash ../../scripts/ensure-stenswf-dir.sh"
-assert_match "standalone refreshes through pr-body.sh pr" "$(vpr)" "bash scripts/pr-body.sh pr {number} {region-path} {description-path}"
+assert_match "standalone ensures local state first" "$(vpr)" "bash {plugin}/scripts/ensure-stenswf-dir.sh"
+assert_match "standalone refreshes through pr-body.sh pr" "$(vpr)" "bash {plugin}/skills/visual-pr/scripts/pr-body.sh pr {number} {region-path} {description-path}"
 assert_match "a PR outline describes the delivered change" "$(vpr)" "Describe the change actually delivered."
 assert_match "a tiny change may get a prose outline" "$(vpr)" "one or two plain sentences are enough"
 assert_match "body-only compares against the PR target" "$(vpr)" "the same comparison GitHub shows"
@@ -456,20 +456,21 @@ BODY_ONLY=$(sed -n '/^## Body-only mode/,$p' "$VPR" 2>/dev/null)
 for INPUT in '**issue context**' '**base ref**' '**evidence**' '**closing line**' '**output**'; do
   assert_match "body-only mode names the input $INPUT" "$BODY_ONLY" "$INPUT"
 done
-assert_match "body-only mode composes through pr-body.sh" "$BODY_ONLY" "bash scripts/pr-body.sh compose"
+assert_match "body-only mode composes through pr-body.sh" "$BODY_ONLY" "bash {plugin}/skills/visual-pr/scripts/pr-body.sh compose"
 assert_match "body-only mode forbids gh calls" "$BODY_ONLY" "make no \`gh\` calls"
 assert_nomatch "body-only mode runs no gh pr command" "$BODY_ONLY" "gh pr "
 assert_nomatch "body-only mode runs no gh issue command" "$BODY_ONLY" "gh issue "
-assert_match "show-me opens HTML through the shared opener" "$(cat "$SHOWME")" "bash ../../scripts/open-html.sh"
-assert_match "show-me ensures local state first" "$(cat "$SHOWME")" "bash ../../scripts/ensure-stenswf-dir.sh"
-assert_match "visual-pr's show-me copy keeps HTML a local aside" "$(cat "$VPR_REFS/show-me.md" 2>/dev/null)" "bash ../../scripts/open-html.sh"
+assert_match "show-me opens HTML through the shared opener" "$(cat "$SHOWME")" "bash {plugin}/scripts/open-html.sh"
+assert_match "show-me ensures local state first" "$(cat "$SHOWME")" "bash {plugin}/scripts/ensure-stenswf-dir.sh"
+assert_match "visual-pr's show-me copy keeps HTML a local aside" "$(cat "$VPR_REFS/show-me.md" 2>/dev/null)" "bash {plugin}/scripts/open-html.sh"
 # visual-pr carries its own copy of show-me (upstream's layout). Only the
 # HTML view may differ, and even there the file lands where show-me puts it.
-upto_html() { sed '/^- For a visual UI, layout, state comparison/,$d' "$1"; }
+# show-me's Paths header is a SKILL.md's own; the copy is a reference.
+upto_html() { sed -e '/^- For a visual UI, layout, state comparison/,$d' -e '/^\*\*Paths:\*\* /{N;d;}' "$1"; }
 upto_html "$SHOWME" > "$WORK/showme.head"; upto_html "$VPR_REFS/show-me.md" > "$WORK/vpr-showme.head"
 assert_eq "visual-pr's show-me copy matches show-me up to the HTML view" "$(same "$WORK/showme.head" "$WORK/vpr-showme.head")" "same"
-HTML_DIR='DIR=$(bash ../../scripts/ensure-stenswf-dir.sh <N>)   # <N> = the issue in play, otherwise .show-me'
-HTML_OPEN='bash ../../scripts/open-html.sh "$DIR/show-me-{description}.html"'
+HTML_DIR='DIR=$(bash {plugin}/scripts/ensure-stenswf-dir.sh <N>)   # <N> = the issue in play, otherwise .show-me'
+HTML_OPEN='bash {plugin}/scripts/open-html.sh "$DIR/show-me-{description}.html"'
 for F in "$SHOWME" "$VPR_REFS/show-me.md"; do
   assert_match "${F#"$ROOT/"} computes the HTML folder with the .show-me fallback" "$(cat "$F")" "$HTML_DIR"
   assert_match "${F#"$ROOT/"} opens the computed HTML path" "$(cat "$F")" "$HTML_OPEN"
@@ -524,14 +525,14 @@ assert_match "the budget states the evidence cap pr-body.sh enforces" "$BUDGET" 
 for RULE in "One line per item" "a count per test file" "No Before/After blocks" "nothing that repeats the diff"; do
   assert_match "the budget rules include: $RULE" "$BUDGET" "$RULE"
 done
-# The evidence check runs from a shipper's skill folder; its evidence path
-# must still find the file at the repo root.
-SB=$(pwd); mkdir -p "$SB/skills/ship" "$SB/.stenswf/7"; ln -s "$ROOT/skills/visual-pr" "$SB/skills/visual-pr"
+# The evidence check runs from the repo root, the script by its {plugin}
+# path; its evidence path finds the file there.
+SB=$(pwd); mkdir -p "$SB/.stenswf/7"
 printf '## Validation\n- ok\n' > "$SB/.stenswf/7/pr-evidence.md"
 CHK=$(printf '%s\n' "$BUDGET" | grep -m1 'pr-body.sh check evidence')
-OUT=$(cd "$SB/skills/ship" && ARGUMENTS=7 bash -c "$CHK" 2>&1); RC=$?
-assert_eq "the evidence check finds the file from a skill folder" "$RC $OUT" "0 "
-rm -rf "$SB/skills" "$SB/.stenswf/7"
+OUT=$(cd "$SB" && ARGUMENTS=7 bash -c "${CHK//\{plugin\}/$ROOT}" 2>&1); RC=$?
+assert_eq "the evidence check finds the file from the repo root" "$RC $OUT" "0 "
+rm -rf "$SB/.stenswf/7"
 assert_match "a PRD-scope PR carries no decisions block" "$PCM" "A PRD-scope PR carries no decisions block"
 assert_match "the append rule names its PRD-scope exception" "$PCM" "except in PRD scope"
 assert_nomatch "no PRD-scope PR keeps the first slice's block" "$PCM" "decision block stays the first slice's"
@@ -540,9 +541,9 @@ for F in skills/ship/post-dispatch.md skills/ship-light/SKILL.md skills/apply/pr
 done
 for F in skills/ship/post-dispatch.md skills/ship-light/SKILL.md; do
   C=$(cat "$ROOT/$F")
-  assert_match "$F skips the decisions block in PRD scope" "$C" '[ -n "$T" ] || bash ../../scripts/publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"'
+  assert_match "$F skips the decisions block in PRD scope" "$C" '[ -n "$T" ] || bash {plugin}/scripts/publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"'
   assert_eq "$F re-runs the T= line right before the append" \
-    "$(grep -B1 -F '[ -n "$T" ] || bash ../../scripts/publish-decisions.sh pr-body' "$ROOT/$F" | head -1)" 'T=$(prd_scope "$ARGUMENTS") || exit 1'
+    "$(grep -B1 -F '[ -n "$T" ] || bash {plugin}/scripts/publish-decisions.sh pr-body' "$ROOT/$F" | head -1)" 'T=$(prd_scope "$ARGUMENTS") || exit 1'
 done
 assert_match "ship's lint escapes are one line each" "$SH" '`<rule> at <file>:<line> — <reason>`'
 assert_match "ship's absences are one line each" "$SH" '`<test> — <why it is absent>`'

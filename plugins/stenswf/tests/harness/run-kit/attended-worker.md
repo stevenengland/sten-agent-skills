@@ -9,7 +9,7 @@ Step: {{STEP}}
 
 ## Paths
 
-Script paths in a SKILL.md resolve against that SKILL.md's directory, so `../../scripts/<name>` is {{IT}}/plugin/scripts/<name>; run it by that path with the working directory left at {{IT}}/repo. Every other relative path resolves against the repo. A skill the SKILL.md says to load, you read from {{IT}}/plugin/skills/<skill>/SKILL.md.
+`{plugin}` in a SKILL.md's commands is {{IT}}/plugin, so `{plugin}/scripts/<name>` is {{IT}}/plugin/scripts/<name>; run it by that path with the working directory left at {{IT}}/repo. Every other relative path resolves against the repo. A skill the SKILL.md says to load, you read from {{IT}}/plugin/skills/<skill>/SKILL.md.
 
 ## Availability
 

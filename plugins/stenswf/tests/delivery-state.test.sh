@@ -193,12 +193,12 @@ assert_eq "no review on disk: stale" "$(fresh)" "capstone review is stale: there
 for f in skills/review/prd.md skills/apply/prd.md skills/review/bug-brief.md skills/apply/bug-brief.md skills/apply/decisions-excerpt.md; do
   body=$(cat "$ROOT/$f")
   assert_nomatch "$f searches no issue bodies for its slices" "$body" 'in:body \"Parent PRD\"'
-  assert_match "$f reads its slices with delivery_members" "$body" "bash ../../scripts/delivery.sh delivery_members"
+  assert_match "$f reads its slices with delivery_members" "$body" "bash {plugin}/scripts/delivery.sh delivery_members"
 done
 assert_match "the router reads delivery state" "$(cat "$ROOT/scripts/route.sh")" "delivery_state"
 # The capstone review reads merged code, pinned: never the checkout's HEAD.
 RP=$(cat "$ROOT/skills/review/prd.md")
-assert_match "review PRD mode pins a freshly fetched default branch" "$RP" 'REVIEW_SHA=$(bash ../../scripts/base-ref.sh integration_base --fetch)'
+assert_match "review PRD mode pins a freshly fetched default branch" "$RP" 'REVIEW_SHA=$(bash {plugin}/scripts/base-ref.sh integration_base --fetch)'
 assert_match "and diffs the delivered code up to it" "$RP" 'git diff "$PRD_BASE..$REVIEW_SHA"'
 assert_match "and records it as reviewed-at" "$RP" 'reviewed-at="<REVIEW_SHA>"'
 assert_nomatch "never the checkout's HEAD" "$RP" 'PRD_BASE..HEAD'

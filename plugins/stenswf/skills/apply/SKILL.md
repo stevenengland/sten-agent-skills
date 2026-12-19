@@ -4,6 +4,8 @@ description: Apply a review — slice-mode (interactive per-suggestion) or PRD-m
 disable-model-invocation: true
 ---
 
+**Paths:** `{plugin}` in a command is the folder two levels above this SKILL.md; write it out in full in every command. Commands run from the repo root; never `cd` ([paths](../../references/paths.md)).
+
 **Load and apply `brevity` now.** See [../../references/brevity-load.md](../../references/brevity-load.md).
 
 **Decisions.** Overriding a recorded decision (Phase 2) is a **heavy**

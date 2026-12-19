@@ -4,6 +4,8 @@ description: Implement a slice issue by dispatching one subagent per local task 
 disable-model-invocation: true
 ---
 
+**Paths:** `{plugin}` in a command is the folder two levels above this SKILL.md; write it out in full in every command. Commands run from the repo root; never `cd` ([paths](../../references/paths.md)).
+
 **Load and apply `brevity` now.** See [../../references/brevity-load.md](../../references/brevity-load.md).
 Subagents do NOT load `brevity`. A terse-reasoning rule is inlined in
 `stable-prefix.md` instead.
@@ -58,7 +60,7 @@ Once it opens or pushes a PR it runs
   `BLOCKED: <reason>` to end the turn with:
 
   ```bash
-  BATCH=$(bash ../../scripts/config.sh batchSize 2>&1) || { echo "BLOCKED: $BATCH"; exit 1; }
+  BATCH=$(bash {plugin}/scripts/config.sh batchSize 2>&1) || { echo "BLOCKED: $BATCH"; exit 1; }
   echo "batch size $BATCH"
   ```
 
@@ -74,7 +76,7 @@ Once it opens or pushes a PR it runs
   [Archive](../../references/pr-ci-merge.md#archive):
 
   ```bash
-  bash ../../scripts/archive-closed.sh
+  bash {plugin}/scripts/archive-closed.sh
   ```
 
 - [ ] Confirm the local plan tree exists:
@@ -125,7 +127,7 @@ Once it opens or pushes a PR it runs
       esac
     else
       git fetch origin "$DEFAULT"
-      SLUG=$(gh issue view $ARGUMENTS --json title -q .title | bash ../../scripts/branch-slug.sh)
+      SLUG=$(gh issue view $ARGUMENTS --json title -q .title | bash {plugin}/scripts/branch-slug.sh)
       BR="impl/$ARGUMENTS-$SLUG"
       git checkout -b "$BR" "origin/$DEFAULT" || {
         echo "ERROR: branch creation failed (stale $BR from a prior run? delete or check it out, then re-run)"

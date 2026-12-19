@@ -43,7 +43,7 @@ from review feedback or rollback decisions, both downstream.
 The canonical form, at every commit site:
 
 ```bash
-DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ARGUMENTS")
+DEC=$(bash {plugin}/scripts/publish-decisions.sh trailer "$ARGUMENTS")
 git commit -m "<type>(<scope>): <subject>" \
            -m "$(printf 'Refs: #%s\n%s' "$ARGUMENTS" "$DEC")"
 ```
@@ -56,8 +56,8 @@ on `--amend` (use `--amend --no-edit`): the scan runs before the rewrite, so
 it returns empty and drops the trailers the message already had.
 
 Subagent-dispatched commits (`ship` Phase 1) are the exception — they
-receive the block in their prompt instead, because a relative script path
-has nothing to resolve against there. See
+receive the block in their prompt instead, because a task subagent has no
+skill directory to take `{plugin}` from ([paths](paths.md)). See
 [../skills/ship/dispatch.md](../skills/ship/dispatch.md).
 
 Rationale, query recipes, and the journal-vs-current-state split:

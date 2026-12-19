@@ -4,9 +4,9 @@
 
 ### Script Path References in Skills
 
-- [ ] In bash code blocks, reference co-located scripts using relative paths (e.g., `bash scripts/my-script ARG`) — not `${CLAUDE_PLUGIN_ROOT}` or other platform-specific variables
-- [ ] All platforms resolve script paths relative to the skill's directory; no env var prefix is needed
-- [ ] Reference the script with a backtick path (e.g., `` `scripts/my-script` ``) so agents can locate it; a markdown link is not needed since the bash code block already provides the invocation
+- [ ] In bash code blocks in a SKILL.md or a reference, call a plugin script as `bash {plugin}/scripts/my-script ARG` (or `source {plugin}/scripts/…`); a skill's own script is `{plugin}/skills/<skill>/scripts/my-script` — never a relative path (`../../scripts/`, `scripts/`) and never `${CLAUDE_PLUGIN_ROOT}` or another platform-specific variable
+- [ ] `{plugin}` is the folder two levels above the SKILL.md the agent follows; the agent writes it out in full in every command, because the shell starts in the repo root and exports do not survive between shell calls
+- [ ] A SKILL.md whose text or linked references contain a `{plugin}` call opens with the Paths header from `plugins/stenswf/references/paths.md`; markdown links between files stay relative
 
 ## Simulated stenswf runs
 - When the user asks for a simulated, dry or full run of a feature through the stenswf workflow, follow `plugins/stenswf/tests/harness/MANUAL.md`.

@@ -15,7 +15,7 @@ Review behavior:
 Refuse to run while any slice of this bug-brief is still open:
 
 ```bash
-OPEN=$(bash ../../scripts/delivery.sh delivery_members "$ARGUMENTS" open) || exit 1
+OPEN=$(bash {plugin}/scripts/delivery.sh delivery_members "$ARGUMENTS" open) || exit 1
 ```
 
 If any are listed, stop:
@@ -32,7 +32,7 @@ Abandoned slices should be manually closed
 ## Step 1 — Enumerate children
 
 ```bash
-CHILDREN=$(bash ../../scripts/delivery.sh delivery_members "$ARGUMENTS" closed) || exit 1
+CHILDREN=$(bash {plugin}/scripts/delivery.sh delivery_members "$ARGUMENTS" closed) || exit 1
 
 [ -n "$CHILDREN" ] || {
   echo "No child slices found for bug-brief #$ARGUMENTS." >&2

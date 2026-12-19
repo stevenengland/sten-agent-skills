@@ -3,6 +3,8 @@ name: deliberate
 description: Work a blocking tension out with a peer agent in another harness until it accepts a complete proposal, then record the outcome as a decision.
 ---
 
+**Paths:** `{plugin}` in a command is the folder two levels above this SKILL.md; write it out in full in every command. Commands run from the repo root; never `cd` ([paths](../../references/paths.md)).
+
 REASONING STYLE: terse internal reasoning, no pre-summaries, no filler.
 Moves — tension, turns, proposals, the result — and any sign-off request remain verbatim.
 
@@ -28,7 +30,7 @@ record, and the code. B owns the argument against you.
 Write `tension.md` per the contract's schema, then:
 
 ```bash
-source ../../scripts/deliberation.sh
+source {plugin}/scripts/deliberation.sh
 ISSUE=<the issue this session is working>
 DIR=$(delib_new "$ISSUE" tension.md) || exit 1
 delib_bootstrap "$DIR"        # print this for the user to start B with

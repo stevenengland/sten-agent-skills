@@ -239,8 +239,8 @@ ROUTE=$(fenced_bash "comment to a file and post it on the checkpoint's issue, ke
 assert_match "the driver checks its park comment before posting" "$ROUTE" "pr-body.sh check park"
 assert_match "the driver still records its park as a run effect" "$ROUTE" 'run_effect "$RUN" issue_comment "park-<checkpoint-id>"'
 # Replayed, with the post stubbed: a refused comment is never posted.
-driver() { local b=${ROUTE//..\/visual-pr/$ROOT/skills/visual-pr}
-  b=${b//bash ..\/..\/scripts\/run-record.sh run_effect/echo POSTED}; b=${b//<comment-file>/$1}; b=${b//<issue>/5}; b=${b//<checkpoint-id>/C1}
+driver() { local b=${ROUTE//\{plugin\}\/skills\/visual-pr/$ROOT/skills/visual-pr}
+  b=${b//bash \{plugin\}\/scripts\/run-record.sh run_effect/echo POSTED}; b=${b//<comment-file>/$1}; b=${b//<issue>/5}; b=${b//<checkpoint-id>/C1}
   ( cd "$WORK" && bash -c "$b" 2>/dev/null ) | grep -c POSTED; }
 assert_eq "the driver posts a write-up within the cap" "$(driver "$WORK/ok.md")" "1"
 assert_eq "the driver posts no over-cap comment" "$(driver "$WORK/over.md")" "0"

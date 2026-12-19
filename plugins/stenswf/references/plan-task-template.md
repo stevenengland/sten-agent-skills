@@ -79,8 +79,8 @@ After all steps are done:
       If your prompt carried a `COMMIT TRAILERS` section, append those
       lines to the same paragraph as `Refs:` — verbatim, no blank line.
       Never call `publish-decisions.sh` from here: this file is executed
-      by a subagent whose CWD is the repo root, with no skill directory
-      to resolve a relative script path against.
+      by a subagent with no skill directory, so it has no `{plugin}` to
+      call a script by (paths.md, "Subagents and coordinated briefs").
 
 </task>
 ```

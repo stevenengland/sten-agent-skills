@@ -1,7 +1,6 @@
 You are running coordinated per {{IT}}/plugin/references/coordination.md.
 Working directory: {{IT}}/repo
 First command, before anything else: `. {{IT}}/env.sh && {{IT}}/preflight.sh`. If it fails, run nothing else and end your turn with its output as your whole message.
-Scripts: {{IT}}/plugin/scripts
 READ AND FOLLOW: {{IT}}/plugin/skills/{{SKILL}}/SKILL.md with $ARGUMENTS={{ARGS}}
 SKILLS TO LOAD: {{IT}}/plugin/skills/tdd/SKILL.md, {{IT}}/plugin/skills/brevity/SKILL.md{{EXTRA_SKILLS}}
 {{RUN_ID_LINE}}

@@ -4,6 +4,8 @@ description: Verify every open PR review thread regardless of author, fix and re
 disable-model-invocation: true
 ---
 
+**Paths:** `{plugin}` in a command is the folder two levels above this SKILL.md; write it out in full in every command. Commands run from the repo root; never `cd` ([paths](../../references/paths.md)).
+
 REASONING STYLE: terse internal reasoning, no pre-summaries, no filler.
 Reply bodies, the left-open reasons, the cap summary comment, and the
 end-of-session summary remain verbatim.
@@ -66,8 +68,8 @@ invariant especially:
 ## Phase 0 — Resolve target + mode
 
 ```bash
-source ../../scripts/extractors.sh
-source ../../scripts/pr-threads.sh
+source {plugin}/scripts/extractors.sh
+source {plugin}/scripts/pr-threads.sh
 
 PR=$(resolve_pr "$ARGUMENTS")          # arg (number/URL) or current branch's PR
 [ -n "$PR" ] || { echo "BLOCKED: no PR for arg/current branch"; exit 1; }
@@ -152,7 +154,7 @@ For each remaining thread — **regardless of author** (the paired reviewer
    those that exist:
 
    ```bash
-   DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ISSUE")
+   DEC=$(bash {plugin}/scripts/publish-decisions.sh trailer "$ISSUE")
    git add -- <fix paths that exist>
    git commit -m "<type>(<scope>): <imperative summary>" \
               -m "$(printf 'Refs: #%s\nStenswf-Thread: %s\n%s' "$ISSUE" "<node-id>" "$DEC")" \
@@ -206,7 +208,7 @@ files, so it needs both loops in one checkout
 *PR-loop mode*):
 
 ```bash
-source ../../scripts/deliberation.sh
+source {plugin}/scripts/deliberation.sh
 delib_pr_peer_ready "$ISSUE" "$PR" || <the existing ASK / PARK — no deliberation>
 ```
 
@@ -247,7 +249,7 @@ still needs its trailer, so an empty commit carries whatever the trailer
 command from step 2 still prints:
 
 ```bash
-DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ISSUE")
+DEC=$(bash {plugin}/scripts/publish-decisions.sh trailer "$ISSUE")
 # --only with no path leaves anything staged out of the commit
 [ -z "$DEC" ] || git commit --only --allow-empty -m "chore(decisions): record #$ISSUE decisions" \
                    -m "$(printf 'Refs: #%s\n%s' "$ISSUE" "$DEC")"
@@ -305,7 +307,7 @@ never loop forever.
 the converged and the cap-reached path:
 
 ```bash
-EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"   # effects: coordination.md#intake
+EFFECT="bash {plugin}/scripts/run-record.sh run_effect ${RUN:--}"   # effects: coordination.md#intake
 $EFFECT publish_pr "$ISSUE" "$PR"
 $EFFECT publish_issue "$ISSUE"
 ```

@@ -98,7 +98,7 @@ dispatch (§3), and route the rest. The gate writes the file dispatch needs:
    is the issue `<N>`, or `.prd-from-grill-me` before a PRD issue exists):
 
    ```bash
-   DIR=$(mktemp -d "$(bash ../../scripts/ensure-stenswf-dir.sh <sub>)/lens.XXXXXX")
+   DIR=$(mktemp -d "$(bash {plugin}/scripts/ensure-stenswf-dir.sh <sub>)/lens.XXXXXX")
    ```
 
    Write the drafted questions (§1) to `$DIR/questions.md`, the orientation
@@ -154,7 +154,7 @@ dispatch (§3), and route the rest. The gate writes the file dispatch needs:
 4. **Check the gate and show its line.**
 
    ```bash
-   bash ../../scripts/lens-prompt.sh gate "$DIR"
+   bash {plugin}/scripts/lens-prompt.sh gate "$DIR"
    ```
 
    The script names any line that fails the check; fix `gate.md` and run it
@@ -184,7 +184,7 @@ slot lines. It also prints the `Gate:` line on stderr. It exits 3, printing no
 prompt, for a lens the gate routed no question to; do not dispatch that lens.
 
 ```bash
-bash ../../scripts/lens-prompt.sh <design|strategy|precedent> "<subject>" "$DIR"
+bash {plugin}/scripts/lens-prompt.sh <design|strategy|precedent> "<subject>" "$DIR"
 ```
 
 When reads are pinned

@@ -2,7 +2,7 @@
 # PR conversation loop (`review-loop` reviewer + `apply-loop` implementer).
 #
 # Sourced, not executed. From a skill directory:
-#   source ../../scripts/pr-threads.sh
+#   source {plugin}/scripts/pr-threads.sh
 #
 # Contract, thread schema, fingerprint scheme, and the GraphQL these
 # functions wrap live in ../references/pr-conversation-loop.md. Function

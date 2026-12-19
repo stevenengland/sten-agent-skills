@@ -75,19 +75,20 @@ assert_match "…and still stop on a contradiction" "$HOUSE" "contradicts a task
 
 DSP=$(flat "$DISPATCH")
 assert_match "dispatch falls back for a prefix without the rule" "$DSP" "grep -q '^DRIFT RULE'"
-assert_match "…extracting the one copy" "$DSP" "extract_section 'Code drift' ../../references/drift-check.md"
+assert_match "…extracting the one copy" "$DSP" "extract_section 'Code drift' {plugin}/references/drift-check.md"
 assert_match "…into the tail" "$DSP" "--- DRIFT RULE ---"
 assert_match "the executor adapts per the DRIFT RULE" "$DSP" "adapted per the LIVE TAG RULE and the DRIFT RULE"
 assert_match "the success report allows an adapted: line" "$DSP" "BEHAVIOR_CHANGE_OVERRIDE: <ac> <old>→<new> <one-sentence reason> adapted: <one line>"
 
 # The legacy fallback block runs and yields the rule, verbatim.
 FALLBACK=$(awk '/^grep -q .\^DRIFT RULE/ { on = 1 } on && $0 == "```" { exit } on' "$DISPATCH")
+FALLBACK=${FALLBACK//\{plugin\}/$ROOT}
 echo "SKILLS TO LOAD: tdd" > "$WORK/prefix.md"
-GOT=$(cd "$ROOT/skills/ship" && D="$WORK" bash -c "${FALLBACK//\$D\/stable-prefix.md/$WORK/prefix.md}"'
+GOT=$(cd "$WORK" && D="$WORK" bash -c "${FALLBACK//\$D\/stable-prefix.md/$WORK/prefix.md}"'
 printf "%s" "$DR"' 2>&1)
 assert_eq "the fallback yields the rule for a legacy prefix" "$GOT" "$RULE"
 echo "DRIFT RULE (the code moved since the plan):" >> "$WORK/prefix.md"
-GOT=$(cd "$ROOT/skills/ship" && bash -c "${FALLBACK//\$D\/stable-prefix.md/$WORK/prefix.md}"'
+GOT=$(cd "$WORK" && bash -c "${FALLBACK//\$D\/stable-prefix.md/$WORK/prefix.md}"'
 printf "%s" "${DR:-}"' 2>&1)
 assert_eq "…and nothing for a prefix that carries it" "$GOT" ""
 

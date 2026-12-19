@@ -47,6 +47,14 @@ Dev-only. Not packaged for end users.
 - [`dispatch.test.sh`](dispatch.test.sh) — dispatch directories, the wait-all check, and `dispatch_output`: a failed, timed-out, empty or unpublished item gives no result; a `No changes.` review is usable; plus `ship`'s batches, worker to router to worker, each block in a fresh shell.
 - [`delivery.test.sh`](delivery.test.sh) — shipping scripts: the branch slug, the archive sweep, and the clean-tree gate (`scripts/clean-tree-gate.sh`: a dirty start refused, and the run's changes saved as binary patches that re-apply, restored and named, created files moved and named — `git mv`, an index-only change, a staged new file, a binary rewrite, a deletion, a created directory, a path with a space, a concurrent edit, a file the run untracked and replaced, a directory where a tracked file was and a file where a tracked directory was, each recoverable from the save folder; ignored content in a tracked path's place, a held index lock and a moved `HEAD` fail), plus wiring: the checkpoint commits before the gate, checks run read-only first, and earlier steps, older Phase 3 checklists included, run only the affected tests.
 - [`log-issue.test.sh`](log-issue.test.sh) — the feedback boundary ping counts only its own session's entries; the run-wide trace is recorded and selects one run's entries; any text, ANSI escapes and control characters included, comes back intact; parallel writers keep every record whole, once; an unreadable day log fails `--trace` and flags the report incomplete; the driver's logging block and friction report, replayed; the report shows at the merge and capped hand-backs only; each coordinator event's category; "Who must log" names every skill that logs.
+- [`plugin-paths.test.sh`](plugin-paths.test.sh) — script calls name the
+  plugin root as `{plugin}` (#127, `references/paths.md`): no skill,
+  reference, README or harness manual calls a script by a path relative to
+  the skill directory (links are reads and stay relative; recorded
+  transcripts under `scenarios/` are left alone), every `{plugin}` path
+  exists, every SKILL.md that runs a script, itself or through a reference it
+  links, opens with the identical Paths header, and briefs spell the root
+  `{plugin}`.
 - [`skill-arguments.test.sh`](skill-arguments.test.sh) — no SKILL.md in the repo holds `$<digit>` or `${<digit>`, which the skill loader replaces with arguments (#30).
 - [`coordination.test.sh`](coordination.test.sh) — structural guards for coordinated runs; that
   `scripts/route.sh`'s edge table agrees with every `NEXT_STEP` line in the skills; and the
@@ -259,6 +267,7 @@ bash plugins/stenswf/tests/route.test.sh
 bash plugins/stenswf/tests/delivery-state.test.sh
 bash plugins/stenswf/tests/writer-checkout.test.sh
 bash plugins/stenswf/tests/skill-arguments.test.sh
+bash plugins/stenswf/tests/plugin-paths.test.sh
 bash plugins/stenswf/tests/show-me.test.sh
 bash plugins/stenswf/tests/visual-pr.test.sh
 bash plugins/stenswf/tests/park.test.sh

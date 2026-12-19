@@ -4,6 +4,8 @@ description: Plan a slice issue end-to-end, producing a per-task fragment tree a
 disable-model-invocation: true
 ---
 
+**Paths:** `{plugin}` in a command is the folder two levels above this SKILL.md; write it out in full in every command. Commands run from the repo root; never `cd` ([paths](../../references/paths.md)).
+
 **Load and apply `brevity` now.** See [../../references/brevity-load.md](../../references/brevity-load.md).
 Task fragments are full prose — `brevity` does NOT apply to artifact bodies.
 Apply context-hygiene per
@@ -60,10 +62,10 @@ the self-review ends with the boundary ping.
 
 Fetch the issue and read front-matter via
 [../../references/extractors.md](../../references/extractors.md)
-(canonical source: `../../scripts/extractors.sh`):
+(canonical source: `{plugin}/scripts/extractors.sh`):
 
 ```bash
-source ../../scripts/extractors.sh
+source {plugin}/scripts/extractors.sh
 gh issue view $ARGUMENTS --json body -q .body > /tmp/slice-$ARGUMENTS.md
 wc -l /tmp/slice-$ARGUMENTS.md   # confirm; do not cat
 get_comments $ARGUMENTS
@@ -317,7 +319,7 @@ anchor), task bodies, commands, file paths, or `review-step.md`.
 **Publish the interview decisions.** Last step of this phase:
 
 ```bash
-bash ../../scripts/run-record.sh run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
+bash {plugin}/scripts/run-record.sh run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
 ```
 
 The plan tree is gitignored, so without this the Phase-1 interview
@@ -358,7 +360,7 @@ When invoked with `--resume`:
 After writing all files, run the externalized validator:
 
 ```bash
-bash scripts/plan-self-review.sh "$ARGUMENTS"
+bash {plugin}/skills/plan/scripts/plan-self-review.sh "$ARGUMENTS"
 ```
 
 Fix any failures and re-run until `OK`. Log `tool_failure` if the

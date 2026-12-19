@@ -29,7 +29,7 @@ on an old PRD whose children have since drifted back to open
 (reverted, reopened, or new follow-up slices linked to the same PRD):
 
 ```bash
-OPEN=$(bash ../../scripts/delivery.sh delivery_members "$ARGUMENTS" open) || exit 1
+OPEN=$(bash {plugin}/scripts/delivery.sh delivery_members "$ARGUMENTS" open) || exit 1
 if [ -n "$OPEN" ]; then
   echo "PRD-apply blocked: slices still open: $(printf '#%s ' $OPEN)" >&2
   echo "Ship them first or close abandoned ones with: gh issue close <N> --reason \"not planned\"" >&2
@@ -57,7 +57,7 @@ at a commit holding every merged slice PR. A slice that merged after it
 makes it stale; then stop and close nothing:
 
 ```bash
-bash ../../scripts/delivery.sh capstone_fresh "$ARGUMENTS" .stenswf/$ARGUMENTS/review/prd-review.xml \
+bash {plugin}/scripts/delivery.sh capstone_fresh "$ARGUMENTS" .stenswf/$ARGUMENTS/review/prd-review.xml \
   || { echo "capstone review is stale; re-run /stenswf:review $ARGUMENTS" >&2; exit 1; }
 ```
 
@@ -68,7 +68,7 @@ driver reviews again on its next route.
 1. Post `No cleanup needed — capstone review returned zero findings.` and
    close the PRD issue, both [effects](../../references/coordination.md#intake):
    ```bash
-   EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"
+   EFFECT="bash {plugin}/scripts/run-record.sh run_effect ${RUN:--}"
    echo "No cleanup needed — capstone review returned zero findings." > /tmp/prd-$ARGUMENTS-clean.md
    $EFFECT issue_comment "prd-$ARGUMENTS-clean" "$ARGUMENTS" /tmp/prd-$ARGUMENTS-clean.md >/dev/null \
      && $EFFECT issue_close "$ARGUMENTS" completed >/dev/null
@@ -160,7 +160,7 @@ For each approved axis group (severity order: critical → low):
 3. Commit:
 
    ```bash
-   DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ARGUMENTS")
+   DEC=$(bash {plugin}/scripts/publish-decisions.sh trailer "$ARGUMENTS")
    git commit -m "refactor(<axis-or-scope>): address <axis> findings from PRD #$ARGUMENTS" \
               -m "<one paragraph summary>" \
               -m "$(printf 'Addresses: F1, F2\nRefs: #%s\n%s' "$ARGUMENTS" "$DEC")"
@@ -191,7 +191,7 @@ For each approved axis group (severity order: critical → low):
    case "$CUR" in
      applied|skipped)
        echo "refusing to overwrite $ID (status=$CUR); inspect $STATE manually" >&2
-       bash ../../scripts/log-issue.sh contract_violation \
+       bash {plugin}/scripts/log-issue.sh contract_violation \
          "apply-state overwrite refused for $ID" "current=$CUR target=applied"
        exit 1
        ;;
@@ -256,12 +256,12 @@ With these substitutions:
 
   ```bash
   PR_BODY_FILE=".stenswf/$ARGUMENTS/pr-description.md"
-  bash ../../scripts/publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
+  bash {plugin}/scripts/publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
   ```
 - **After PR opened, post the capstone summary on the PR:**
 
   ```bash
-  bash ../../scripts/capstone-summary.sh post "$ARGUMENTS" <pr-num>
+  bash {plugin}/scripts/capstone-summary.sh post "$ARGUMENTS" <pr-num>
   ```
 
   The comment is for people on the PR; no step reads it back. It holds a

@@ -92,7 +92,7 @@ its own assumptions later. Slice review reads it as soft constraints.
 Write `plan-light.md` first: the block copies its `## Assumptions` bullets.
 
 ```bash
-source ../../scripts/extractors.sh
+source {plugin}/scripts/extractors.sh
 cat > ".stenswf/$ARGUMENTS/lite-notes.md" <<EOF
 # Lite Notes — #$ARGUMENTS
 

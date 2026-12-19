@@ -122,7 +122,7 @@ manifest() { git -C "$R" checkout -q master; git -C "$R" branch -qf impl/111-bat
     tasks: [range(1; $n + 1) | {id: ("T" + (. * 10 | tostring)), status: "pending"}]}' > "$M"; }
 # blk <block> [VAR=value...]: one block in a fresh shell, as the worker runs it, issue #111.
 blk() { local b=${1//\$ARGUMENTS/111}; shift
-  b=${b//..\/..\/scripts\//$SCRIPTS/}
+  b=${b//\{plugin\}\/scripts\//$SCRIPTS/}
   (cd "$R" && env -i PATH="$WORK/bin:$PATH" HOME="$WORK" GIT_CONFIG_NOSYSTEM=1 "$@" bash -c "$b" 2>&1) \
     | grep -v '^Switched to branch'; }
 # commit_task <id>: the task's commit, with its Refs trailer as ship's dispatch tail writes it.

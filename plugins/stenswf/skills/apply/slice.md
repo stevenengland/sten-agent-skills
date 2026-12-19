@@ -28,7 +28,7 @@ REVIEWED_DIFF=$(grep -oE 'diff-sha256: [0-9a-f]+' "$ART" | awk '{print $2}' | he
 # Fall back to legacy reviews missing the trailer (one-time leniency).
 if [ -z "$REVIEWED_SHA" ] || [ -z "$REVIEWED_DIFF" ]; then
   echo "warn: review artifact predates freshness stamp; proceeding without check" >&2
-  bash ../../scripts/log-issue.sh missing_artifact \
+  bash {plugin}/scripts/log-issue.sh missing_artifact \
     "review/slice.md missing reviewed-at/diff-sha256 trailer" "$ART"
 else
   CUR_SHA=$(git rev-parse HEAD)
@@ -36,7 +36,7 @@ else
   if [ "$REVIEWED_DIFF" != "$CUR_DIFF" ]; then
     echo "review/slice.md is stale (reviewed at $REVIEWED_SHA / $REVIEWED_DIFF; current $CUR_SHA / $CUR_DIFF)" >&2
     echo "Re-run /stenswf:review $ARGUMENTS before applying." >&2
-    bash ../../scripts/log-issue.sh contract_violation \
+    bash {plugin}/scripts/log-issue.sh contract_violation \
       "slice review artifact stale" "reviewed=$REVIEWED_DIFF current=$CUR_DIFF"
     exit 1
   fi
@@ -85,7 +85,7 @@ For each numbered suggestion:
    case "$CUR" in
      applied|skipped)
        echo "refusing to overwrite $ID (status=$CUR); inspect $STATE manually" >&2
-       bash ../../scripts/log-issue.sh contract_violation \
+       bash {plugin}/scripts/log-issue.sh contract_violation \
          "apply-state overwrite refused for $ID" "current=$CUR target=$STATUS"
        exit 1
        ;;
@@ -175,7 +175,7 @@ strikethrough the old header per
 
   ```bash
   git add <every intended path, new files included>
-  DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ARGUMENTS")
+  DEC=$(bash {plugin}/scripts/publish-decisions.sh trailer "$ARGUMENTS")
   git commit -m "<type>(<scope>): <imperative summary, ≤72 chars>" \
              -m "$(printf 'Refs: #%s\n%s' "$ARGUMENTS" "$DEC")"
   ```
@@ -196,13 +196,13 @@ strikethrough the old header per
   the existing block in place and preserves everything around it:
 
   ```bash
-  source ../../scripts/pr-threads.sh
+  source {plugin}/scripts/pr-threads.sh
   # No-arg resolve_pr = the current branch's PR, which is where slice-mode
   # already is. Never pass $ARGUMENTS: resolve_pr returns a numeric argument
   # verbatim, so it would silently address the PR whose number happens to
   # equal the issue number.
   PR=$(resolve_pr) || PR=""
-  EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"   # effects: coordination.md#intake
+  EFFECT="bash {plugin}/scripts/run-record.sh run_effect ${RUN:--}"   # effects: coordination.md#intake
   [ -n "$PR" ] && $EFFECT publish_pr "$ARGUMENTS" "$PR"
   $EFFECT publish_issue "$ARGUMENTS"
   ```

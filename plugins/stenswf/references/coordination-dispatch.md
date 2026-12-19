@@ -11,9 +11,9 @@ this at a request site.
    record, so a replacement worker finds it:
 
    ```bash
-   source ../../scripts/dispatch.sh
+   source {plugin}/scripts/dispatch.sh
    DIR=$(dispatch_dir <N>)   # under ${TMPDIR:-/tmp}; <N>: the issue, or the run ID before one exists
-   bash ../../scripts/run-record.sh run_dispatch "$RUN" "$DIR"
+   bash {plugin}/scripts/run-record.sh run_dispatch "$RUN" "$DIR"
    ```
 
 2. Write each item's prompt to `<dir>/<name>.prompt.md`: the site's usual
@@ -21,7 +21,7 @@ this at a request site.
    `<dir>/<name>.out.md.tmp`, rename it to `<dir>/<name>.out.md`, and reply
    with only that path, your return's summary line if it has one, and at most
    five bullets." It names each skill to load by its absolute SKILL.md path
-   (`<PLUGIN>/skills/<name>/SKILL.md`, beside the worker's own), never by
+   (`{plugin}/skills/<name>/SKILL.md`, beside the worker's own), never by
    name. Announce each item's `role` and `tier` per
    [subagent-tiers.md](subagent-tiers.md#announce).
 3. Emit one request for all of the site's items and end the turn.
@@ -30,4 +30,4 @@ this at a request site.
    empty `$DIR` exits 2). A replacement worker reads `$DIR` from
    `run_dispatch "$RUN"`.
 5. After reading the outputs run `rm -rf "$DIR"` and
-   `bash ../../scripts/run-record.sh run_dispatch "$RUN" -`.
+   `bash {plugin}/scripts/run-record.sh run_dispatch "$RUN" -`.

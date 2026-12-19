@@ -17,7 +17,8 @@ current-task tracker are the orchestrator's state.
 ## 1a. Delegate to a subagent
 
 Each dispatch pastes `stable-prefix.md` **verbatim** as the prompt head
-(prompt caching hits on dispatches 2..N), then task-specific tail, and
+(prompt caching hits on dispatches 2..N; the one prompt not handed over as a
+file, per [paths](../../references/paths.md#subagents-and-coordinated-briefs)), then task-specific tail, and
 starts at `standard/medium` per
 [subagent-tiers.md](../../references/subagent-tiers.md). Unless coordinated (below), each task is
 dispatched; only when that reference finds no eligible pair for a task (over
@@ -33,17 +34,17 @@ stays identical across all tasks; only the tail varies.
 **[Coordinated](../../references/coordination.md):** never dispatch a task; work each one per [Inline execution](#inline-execution).
 
 **Compute the decision trailers here, in the orchestrator**, and paste the
-result into the tail. The subagent cannot run the script itself: skill-relative
-paths resolve against the skill directory, and a dispatched subagent has no
-skill-directory context — its CWD is the repo root, where `../../scripts/`
-points outside the repo entirely. It would fail silently, the commit would
-succeed with a bare `Refs:`, and the report format is silent on success, so
-the whole heavy path would record nothing.
+result into the tail. The subagent cannot run the script itself: a
+dispatched subagent has no skill directory, so it has no `{plugin}` to call
+the script by ([paths](../../references/paths.md#subagents-and-coordinated-briefs)).
+The call would fail silently, the commit would succeed with a bare `Refs:`,
+and the report format is silent on success, so the whole heavy path would
+record nothing.
 
 ```bash
-DEC=$(bash ../../scripts/publish-decisions.sh trailer "$ARGUMENTS")
+DEC=$(bash {plugin}/scripts/publish-decisions.sh trailer "$ARGUMENTS")
 REFS="Refs: #$ARGUMENTS T<id>"   # idLabels=false drops the task id
-[ "$(bash ../../scripts/config.sh idLabels)" = false ] && REFS="Refs: #$ARGUMENTS"
+[ "$(bash {plugin}/scripts/config.sh idLabels)" = false ] && REFS="Refs: #$ARGUMENTS"
 ```
 
 Recompute per dispatch — task N+1 must not repeat what task N's commit
@@ -59,9 +60,9 @@ dispatch, and paste the same text into every tail:
 
 ```bash
 grep -q '^STRUCTURAL COMPLETION' "$D/stable-prefix.md" || SC=$(
-  source ../../scripts/extractors.sh
-  extract_section 'Structural completion' ../../references/behavior-change-signal.md
-  extract_section 'Coverage invariant'    ../../references/behavior-change-signal.md)
+  source {plugin}/scripts/extractors.sh
+  extract_section 'Structural completion' {plugin}/references/behavior-change-signal.md
+  extract_section 'Coverage invariant'    {plugin}/references/behavior-change-signal.md)
 ```
 
 A prefix generated before the [DRIFT RULE](../../references/drift-check.md#code-drift)
@@ -70,8 +71,8 @@ the codebase. Compute it the same way:
 
 ```bash
 grep -q '^DRIFT RULE' "$D/stable-prefix.md" || DR=$(
-  source ../../scripts/extractors.sh
-  extract_section 'Code drift' ../../references/drift-check.md)
+  source {plugin}/scripts/extractors.sh
+  extract_section 'Code drift' {plugin}/references/drift-check.md)
 ```
 
 ```
@@ -242,7 +243,7 @@ while :; do
     || { echo "BLOCKED: cannot read $M"; exit 1; }
   [ -n "$NEXT" ] || { echo "all tasks done"; exit 0; }
   if [ "$WORKED" -ge "$BATCH" ]; then
-    bash ../../scripts/run-record.sh run_close "$RUN" >/dev/null \
+    bash {plugin}/scripts/run-record.sh run_close "$RUN" >/dev/null \
       || { echo "BLOCKED: run_close refused run $RUN"; exit 1; }
     printf 'BATCH_DONE %s\nNEXT_STEP: /stenswf:ship %s\n' "$NEXT" "$ARGUMENTS"; exit 0
   fi

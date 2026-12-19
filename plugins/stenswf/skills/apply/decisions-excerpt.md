@@ -25,18 +25,18 @@ TITLE=$(gh issue view $ARGUMENTS --json title -q .title)
 DATE=$(date -u +%Y-%m-%d)
 
 # Closed slices of this PRD (its sub-issues and manifest slices)
-SLICES=$(bash ../../scripts/delivery.sh delivery_members "$ARGUMENTS" closed) || exit 1
+SLICES=$(bash {plugin}/scripts/delivery.sh delivery_members "$ARGUMENTS" closed) || exit 1
 
 {
   printf '# Decisions — PRD #%s: %s\n\n' "$ARGUMENTS" "$TITLE"
   printf '*Curated from slice anchors on %s.*\n\n' "$DATE"
 
   # PRD's own anchor
-  bash ../../scripts/publish-decisions.sh render --excerpt "$ARGUMENTS"
+  bash {plugin}/scripts/publish-decisions.sh render --excerpt "$ARGUMENTS"
 
   # Per-slice anchors
   for S in $SLICES; do
-    OUT=$(bash ../../scripts/publish-decisions.sh render --excerpt "$S")
+    OUT=$(bash {plugin}/scripts/publish-decisions.sh render --excerpt "$S")
     [ -n "$OUT" ] || continue
     printf '\n<!-- from slice #%s -->\n\n' "$S"
     printf '%s\n' "$OUT"

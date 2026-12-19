@@ -4,6 +4,8 @@ description: Run the review engine over a live PR's new commits, post findings a
 disable-model-invocation: true
 ---
 
+**Paths:** `{plugin}` in a command is the folder two levels above this SKILL.md; write it out in full in every command. Commands run from the repo root; never `cd` ([paths](../../references/paths.md)).
+
 REASONING STYLE: terse internal reasoning, no pre-summaries, no filler.
 Thread bodies, the approval comment, and the end-of-session summary
 remain verbatim.
@@ -44,8 +46,8 @@ worktree per pass in which the proofs run.**
 ## Phase 0 — Resolve target + mode
 
 ```bash
-source ../../scripts/extractors.sh
-source ../../scripts/pr-threads.sh
+source {plugin}/scripts/extractors.sh
+source {plugin}/scripts/pr-threads.sh
 
 PR=$(resolve_pr "$ARGUMENTS")          # arg (number/URL) or current branch's PR
 [ -n "$PR" ] || { echo "BLOCKED: no PR for arg/current branch"; exit 1; }
@@ -54,7 +56,7 @@ CTX=$(pr_context "$PR") || exit 1      # target, mode, parent, scope, slices
 ISSUE=$(jq -r .target <<<"$CTX")
 MODE=$(jq -r .mode <<<"$CTX")
 STATE=".stenswf/$ISSUE/pr-$PR/loop-state.reviewer.json"   # per PR and role: see reference
-source ../../scripts/deliberation.sh
+source {plugin}/scripts/deliberation.sh
 
 # GitHub refuses an approval from the PR's own author. Say so once, up
 # front, rather than discovering it at the stop condition.

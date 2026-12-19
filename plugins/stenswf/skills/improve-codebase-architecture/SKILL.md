@@ -4,6 +4,8 @@ description: Scan a codebase for deepening opportunities, present them as a visu
 disable-model-invocation: true
 ---
 
+**Paths:** `{plugin}` in a command is the folder two levels above this SKILL.md; write it out in full in every command. Commands run from the repo root; never `cd` ([paths](../../references/paths.md)).
+
 **Load and apply `brevity` now.** See [../../references/brevity-load.md](../../references/brevity-load.md).
 The HTML report is an artifact: it follows [html-report.md](html-report.md), not brevity.
 
@@ -42,11 +44,11 @@ Apply the **deletion test** to anything you suspect is shallow: would deleting i
 Write a self-contained HTML file into the local state directory, which git ignores for this clone, so nothing lands in the repo. Each run gets a fresh file:
 
 ```bash
-DIR=$(bash ../../scripts/ensure-stenswf-dir.sh .show-me)
+DIR=$(bash {plugin}/scripts/ensure-stenswf-dir.sh .show-me)
 TS=$(date -u +%Y%m%dT%H%M%SZ)
 REPORT="$DIR/architecture-review-$TS.html"
 # write the report to "$REPORT", then open it:
-bash ../../scripts/open-html.sh "$REPORT"
+bash {plugin}/scripts/open-html.sh "$REPORT"
 ```
 
 `open-html.sh` picks the opener for macOS, Linux and WSL and prints the absolute path; pass that path on to the user, especially when no browser opened.

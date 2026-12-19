@@ -21,7 +21,7 @@ run no state-modifying git or gh, and no tests. Read code at <REF>.
 Review <PLAN> against issue #<N>, its parent PRD, and the decisions in
 .stenswf/<N>/decisions.md and docs/adr/ or docs/**/decisions/. Ask the
 analysis, soundness and strategy questions of the review rubric
-(<PLUGIN>/references/review-proof.md, "Review rubric") and say what you
+({plugin}/references/review-proof.md, "Review rubric") and say what you
 would do differently. Check each change you propose against the settled
 decisions.
 
@@ -35,7 +35,7 @@ nothing, write `No changes.`
 ## After the review
 
 ```bash
-source ../../scripts/dispatch.sh
+source {plugin}/scripts/dispatch.sh
 OUT=$(dispatch_output "$DIR" plan-review) || echo "BLOCKED: plan review failed"
 ```
 
@@ -54,5 +54,5 @@ OUT=$(dispatch_output "$DIR" plan-review) || echo "BLOCKED: plan review failed"
    `plan-light` publish again at once:
 
    ```bash
-   bash ../../scripts/run-record.sh run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
+   bash {plugin}/scripts/run-record.sh run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
    ```

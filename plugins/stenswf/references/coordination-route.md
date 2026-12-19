@@ -232,7 +232,7 @@ reason, at the SHA the envelope names, never at a head read afterwards. The
 driver records it and routes its entry again:
 
 ```bash
-bash ../../scripts/run-record.sh run_settled "$RUN" <pr-url> <sha> <kind> [— <reason>]
+bash {plugin}/scripts/run-record.sh run_settled "$RUN" <pr-url> <sha> <kind> [— <reason>]
 ```
 
 The record is that PR's verdict while its head is `<sha>`. A new head (the
@@ -314,8 +314,8 @@ checkpoint is parked rather than asked. Write
 comment to a file and post it on the checkpoint's issue, keyed by its ID:
 
 ```bash
-bash ../visual-pr/scripts/pr-body.sh check park <comment-file> \
-  && bash ../../scripts/run-record.sh run_effect "$RUN" issue_comment "park-<checkpoint-id>" <issue> <comment-file>
+bash {plugin}/skills/visual-pr/scripts/pr-body.sh check park <comment-file> \
+  && bash {plugin}/scripts/run-record.sh run_effect "$RUN" issue_comment "park-<checkpoint-id>" <issue> <comment-file>
 ```
 
 The check refuses a comment over the write-up cap, or one without its
@@ -407,10 +407,10 @@ re-route in its own run as a confirmation it answers itself (`Kind: confirm`,
 [Decided by coordinator](coordination.md#decided-by-coordinator)):
 
 ```bash
-C=$(bash ../../scripts/run-record.sh checkpoint_open "$RUN" "Re-route #<N> to plan and ship
+C=$(bash {plugin}/scripts/run-record.sh checkpoint_open "$RUN" "Re-route #<N> to plan and ship
 <the ROUTE_HEAVY reason>" <N>)
-bash ../../scripts/run-record.sh checkpoint_answer "$C" "plan and ship" "Coordinator: <why a full re-plan fits>"
-bash ../../scripts/run-record.sh checkpoint_applied "$C"
+bash {plugin}/scripts/run-record.sh checkpoint_answer "$C" "plan and ship" "Coordinator: <why a full re-plan fits>"
+bash {plugin}/scripts/run-record.sh checkpoint_applied "$C"
 ```
 
 ## Friction report
@@ -420,7 +420,7 @@ end with this report; after any other hand-back the entries wait in the
 log, under the trace.
 
 ```bash
-if E=$(bash ../../scripts/log-issue.sh --trace "$RUN"); then OK=true; else OK=false; fi
+if E=$(bash {plugin}/scripts/log-issue.sh --trace "$RUN"); then OK=true; else OK=false; fi
 printf '%s\n' "$E" | jq -Rrn --argjson ok "$OK" '[inputs | fromjson? | objects] |
   (if $ok then empty else "INCOMPLETE: a day log could not be read; this report is partial." end),
   (if length == 0 then (if $ok then "No friction logged." else empty end) else
