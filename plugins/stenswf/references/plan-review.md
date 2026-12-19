@@ -35,9 +35,12 @@ nothing, write `No changes.`
 ## After the review
 
 ```bash
-source "{plugin}/scripts/dispatch.sh"
-OUT=$(dispatch_output "$DIR" plan-review) || echo "BLOCKED: plan review failed"
+bash "{plugin}/scripts/dispatch.sh" dispatch_output "<dir>" plan-review || echo "BLOCKED: plan review failed"
 ```
+
+`<dir>` is the path the dispatch directory's setup printed
+([dispatch](coordination-dispatch.md) step 1). On success the command prints
+the output file's path; read it.
 
 1. **Failure.** When `dispatch_output` fails (the item failed or timed out,
    or wrote nothing), or the output is neither findings nor `No changes.`,

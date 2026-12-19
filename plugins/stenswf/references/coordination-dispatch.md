@@ -12,9 +12,12 @@ this at a request site.
 
    ```bash
    source "{plugin}/scripts/dispatch.sh"
-   DIR=$(dispatch_dir <N>)   # under ${TMPDIR:-/tmp}; <N>: the issue, or the run ID before one exists
-   bash "{plugin}/scripts/run-record.sh" run_dispatch "$RUN" "$DIR"
+   DIR=$(dispatch_dir <N>) || exit 1   # under ${TMPDIR:-/tmp}; <N>: the issue, or the run ID before one exists
+   bash "{plugin}/scripts/run-record.sh" run_dispatch "$RUN" "$DIR" && printf '%s\n' "$DIR"
    ```
+
+   It prints the directory's path: write that path for `<dir>` in every later
+   command, because no variable survives into the next shell call.
 
 2. Write each item's prompt to `<dir>/<name>.prompt.md`. A lens, thermo or
    deepening prompt is built by
@@ -31,9 +34,10 @@ this at a request site.
    name. Announce each item's `role` and `tier` per
    [subagent-tiers.md](subagent-tiers.md#announce).
 3. Emit one request for all of the site's items and end the turn.
-4. On resume, wait for all: `dispatch_pending "$DIR"` prints nothing and
-   exits zero once every item has an `.out.md` or a `.failed` (a missing or
-   empty `$DIR` exits 2). A replacement worker reads `$DIR` from
-   `run_dispatch "$RUN"`.
-5. After reading the outputs run `rm -rf "$DIR"` and
+4. On resume, wait for all:
+   `bash "{plugin}/scripts/dispatch.sh" dispatch_pending "<dir>"` prints
+   nothing and exits zero once every item has an `.out.md` or a `.failed` (a
+   missing or empty `<dir>` exits 2). A replacement worker reads `<dir>` from
+   `bash "{plugin}/scripts/run-record.sh" run_dispatch "$RUN"`.
+5. After reading the outputs run `rm -rf "<dir>"` and
    `bash "{plugin}/scripts/run-record.sh" run_dispatch "$RUN" -`.

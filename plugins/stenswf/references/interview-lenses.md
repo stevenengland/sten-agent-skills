@@ -99,13 +99,15 @@ dispatch (§3), and route the rest. The gate writes the file dispatch needs:
 
    ```bash
    PARENT=$(bash "{plugin}/scripts/ensure-stenswf-dir.sh" <sub>) || exit 1
-   DIR=$(mktemp -d "$PARENT/lens.XXXXXX") || exit 1
+   mktemp -d "$PARENT/lens.XXXXXX" || exit 1
    ```
 
-   On a refusal, stop: never create the directory anywhere else.
-   Write the drafted questions (§1) to `$DIR/questions.md`, the orientation
-   report to `$DIR/orientation.md` and the pinned decisions to
-   `$DIR/pinned.md`. Only these inputs, the gate and the lens prompts the
+   On a refusal, stop: never create the directory anywhere else. Coordinated
+   or not, the setup prints the directory's path: write that path for `<dir>`
+   in every later file and command, because no variable survives into the
+   next shell call. Write the drafted questions (§1) to `<dir>/questions.md`, the
+   orientation report to `<dir>/orientation.md` and the pinned decisions to
+   `<dir>/pinned.md`. Only these inputs, the gate and the lens prompts the
    builder writes (§3) land under `.stenswf/`; lens verdicts never do.
 2. **Settle or route each question.** Verify the orientation evidence for it
    as §4 verifies a verdict: the cited source exists, it governs this
@@ -123,7 +125,7 @@ dispatch (§3), and route the rest. The gate writes the file dispatch needs:
    The veto, changed premises (§7), approval and ASK/PARK apply to gate
    decisions unchanged. The gate never decides a `[business]` question: it
    passes as heavy, is routed by angle like any other, and §4–§5 settle it.
-3. **Write `$DIR/gate.md`**, one line per drafted question:
+3. **Write `<dir>/gate.md`**, one line per drafted question:
 
    ```text
    Q1 settled — convention (README.md:40)
@@ -156,7 +158,7 @@ dispatch (§3), and route the rest. The gate writes the file dispatch needs:
 4. **Check the gate and show its line.**
 
    ```bash
-   bash "{plugin}/scripts/subagent-prompt.sh" gate "$DIR"
+   bash "{plugin}/scripts/subagent-prompt.sh" gate "<dir>"
    ```
 
    The script names any line that fails the check; fix `gate.md` and run it
@@ -179,7 +181,7 @@ model; pass the run's policy through when it sets one
 
 Build each lens's prompt — the lens block, the shared context block and the
 return format below, from the lens directory (§2) — into
-`$DIR/<lens>.prompt.md`. The builder checks the gate again and exits 3,
+`<dir>/<lens>.prompt.md`. The builder checks the gate again and exits 3,
 writing no prompt, for a lens the gate routed no question to; do not dispatch
 that lens. Its flags (`--file-mode` coordinated, `--code-root` when reads are
 [pinned](coordination.md#base-ref)) are in
@@ -187,7 +189,7 @@ that lens. Its flags (`--file-mode` coordinated, `--code-root` when reads are
 [paths](paths.md#subagents-and-coordinated-briefs).
 
 ```bash
-bash "{plugin}/scripts/subagent-prompt.sh" <design|strategy|precedent> "<subject>" "$DIR"
+bash "{plugin}/scripts/subagent-prompt.sh" <design|strategy|precedent> "<subject>" "<dir>"
 ```
 
 The dispatch message is only: "Read `<path>` and follow it exactly."

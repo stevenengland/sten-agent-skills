@@ -121,12 +121,13 @@ function expandSkill(command: string): string {
 ```bash
 DIR=$(bash "{plugin}/scripts/ensure-stenswf-dir.sh" <N>) \
   || { DIR=${TMPDIR:-/tmp}/stenswf-show-me; mkdir -p "$DIR"; }   # <N> = the issue in play, otherwise .show-me
+printf '%s\n' "$DIR"
 ```
 
-Name the file `show-me-{description}.html` in either directory. Then open it for the user:
+Name the file `show-me-{description}.html` in the printed directory, `<dir>`. Then open it for the user:
 
 ```bash
-bash "{plugin}/scripts/open-html.sh" "$DIR/show-me-{description}.html"
+bash "{plugin}/scripts/open-html.sh" "<dir>/show-me-{description}.html"
 ```
 
 The script picks the right opener for macOS, Linux, and WSL, and prints the file's path — pass it on to the user when no browser opened.

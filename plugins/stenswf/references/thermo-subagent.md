@@ -20,7 +20,7 @@ already-computed diff for this review) and `<N>` (issue number), into the
 review's [dispatch directory](#dispatch-directory):
 
 ```bash
-bash "{plugin}/scripts/subagent-prompt.sh" thermo <N> <DIFF_PATH> "$DIR"
+bash "{plugin}/scripts/subagent-prompt.sh" thermo <N> <DIFF_PATH> "<dir>"
 ```
 
 The dispatch message is only: "Read `<path>` and follow it exactly."
@@ -29,8 +29,10 @@ The dispatch message is only: "Read `<path>` and follow it exactly."
 
 One rule for the thermo and deepening passes of a review. Before the first
 pass the review requests, take one directory: uncoordinated,
-`DIR=$(bash "{plugin}/scripts/dispatch.sh" dispatch_dir <N>)`; coordinated, the
-site's dispatch directory ([dispatch](coordination-dispatch.md) step 1). Both
+`bash "{plugin}/scripts/dispatch.sh" dispatch_dir <N>`; coordinated, the
+site's dispatch directory ([dispatch](coordination-dispatch.md) step 1). Either
+command prints its path: write that path for `<dir>` in every later command,
+because no variable survives into the next shell call. Both
 passes build into it with
 [scripts/subagent-prompt.sh](../scripts/subagent-prompt.sh), never into the
 work tree. Put these flags before the site:
@@ -46,7 +48,7 @@ work tree. Put these flags before the site:
 Uncoordinated, each subagent replies with its full return inline. Once the
 review has merged the returns of every pass it requested — a slice review
 without `DEEPEN_HIT` requests thermo only — remove the directory with
-`rm -rf "$DIR"`; coordinated, per [dispatch](coordination-dispatch.md) step 5.
+`rm -rf "<dir>"`; coordinated, per [dispatch](coordination-dispatch.md) step 5.
 
 ## Dispatch message template
 

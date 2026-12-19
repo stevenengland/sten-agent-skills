@@ -26,7 +26,7 @@ thermo pass under one setup, flag and cleanup rule
 ([dispatch directory](thermo-subagent.md#dispatch-directory)):
 
 ```bash
-bash "{plugin}/scripts/subagent-prompt.sh" deepening <N> <MODE> <DIFF_PATH> "$DIR"
+bash "{plugin}/scripts/subagent-prompt.sh" deepening <N> <MODE> <DIFF_PATH> "<dir>"
 ```
 
 The dispatch message is only: "Read `<path>` and follow it exactly."

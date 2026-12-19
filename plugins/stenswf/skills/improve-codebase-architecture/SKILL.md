@@ -46,10 +46,13 @@ Write a self-contained HTML file into the local state directory, which git ignor
 ```bash
 DIR=$(bash "{plugin}/scripts/ensure-stenswf-dir.sh" .show-me) \
   || { DIR=${TMPDIR:-/tmp}/stenswf-show-me; mkdir -p "$DIR"; }
-TS=$(date -u +%Y%m%dT%H%M%SZ)
-REPORT="$DIR/architecture-review-$TS.html"
-# write the report to "$REPORT", then open it:
-bash "{plugin}/scripts/open-html.sh" "$REPORT"
+printf '%s\n' "$DIR/architecture-review-$(date -u +%Y%m%dT%H%M%SZ).html"
+```
+
+Write the report to the printed path, `<report>`, then open it:
+
+```bash
+bash "{plugin}/scripts/open-html.sh" "<report>"
 ```
 
 `open-html.sh` picks the opener for macOS, Linux and WSL and prints the absolute path; pass that path on to the user, especially when no browser opened.

@@ -416,13 +416,13 @@ it.
 Once a shipping run has its PR, it checks whether its slice was the PRD's
 last: no open sub-issue of the PRD is left outside the PR's closing
 references. Then it prompts the capstone review, whose `apply` closes the
-PRD. Print the line before any envelope. `PARENT` is the slice's PRD: `.prd`
+PRD. Print the line before any envelope. `<prd>` is the slice's PRD: `.prd`
 in `ship`'s manifest, `prd_ref` in `ship-light`'s front-matter; none, no
 check:
 
 ```bash
 source "{plugin}/scripts/pr-threads.sh"
-last_slice_hint "$PARENT" "$ARGUMENTS" || true
+last_slice_hint <prd> "$ARGUMENTS" || true
 ```
 
 `last_slice_hint` (`{plugin}/scripts/pr-threads.sh`) reads the PRD's

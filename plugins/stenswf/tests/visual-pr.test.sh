@@ -464,7 +464,7 @@ upto_html() { sed -e '/^- For a visual UI, layout, state comparison/,$d' -e '/^\
 upto_html "$SHOWME" > "$WORK/showme.head"; upto_html "$VPR_REFS/show-me.md" > "$WORK/vpr-showme.head"
 assert_eq "visual-pr's show-me copy matches show-me up to the HTML view" "$(same "$WORK/showme.head" "$WORK/vpr-showme.head")" "same"
 HTML_DIR='DIR=$(bash "{plugin}/scripts/ensure-stenswf-dir.sh" <N>) \'
-HTML_OPEN='bash "{plugin}/scripts/open-html.sh" "$DIR/show-me-{description}.html"'
+HTML_OPEN='bash "{plugin}/scripts/open-html.sh" "<dir>/show-me-{description}.html"'
 for F in "$SHOWME" "$VPR_REFS/show-me.md"; do
   assert_match "${F#"$ROOT/"} computes the HTML folder with the .show-me fallback" "$(cat "$F")" "$HTML_DIR"
   assert_match "${F#"$ROOT/"} opens the computed HTML path" "$(cat "$F")" "$HTML_OPEN"

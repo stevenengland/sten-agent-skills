@@ -429,7 +429,7 @@ before "prd-to-issues: a reviewer-changed slice set is re-quizzed" \
   "$(line "$P2I" plan-review.md)" "$(line "$P2I" "re-quiz the user")"
 # A failed or unusable review ends the turn BLOCKED, with no NEXT_STEP.
 FAIL_STEP=$(awk -v RS= 'index($0, "dispatch_output")' "$PR_REF")
-has "a failed review blocks" "$FAIL_STEP" 'dispatch_output "$DIR" plan-review' "BLOCKED: plan review failed"
+has "a failed review blocks" "$FAIL_STEP" 'dispatch_output "<dir>" plan-review' "BLOCKED: plan review failed"
 assert_nomatch "a failed review names no next step" "$FAIL_STEP" "NEXT_STEP:"
 assert_nomatch "a failed review is not retried by the planner" "$(flat "$FAIL_STEP")" "retry the"
 # Owner questions are asked before the one revision is applied.

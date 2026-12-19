@@ -119,12 +119,13 @@ function expandSkill(command: string): string {
 ```bash
 DIR=$(bash "{plugin}/scripts/ensure-stenswf-dir.sh" <N>) \
   || { DIR=${TMPDIR:-/tmp}/stenswf-show-me; mkdir -p "$DIR"; }   # <N> = the issue in play, otherwise .show-me
+printf '%s\n' "$DIR"
 ```
 
-Name the file `show-me-{description}.html` in either directory, then open it for the author:
+Name the file `show-me-{description}.html` in the printed directory, `<dir>`, then open it for the author:
 
 ```bash
-bash "{plugin}/scripts/open-html.sh" "$DIR/show-me-{description}.html"
+bash "{plugin}/scripts/open-html.sh" "<dir>/show-me-{description}.html"
 ```
 
 Never link it from the PR body, and list its path in your final report. In the body itself, use the closest view GitHub renders: Mermaid, `diff`, or `text`. Skip this entirely in body-only mode.

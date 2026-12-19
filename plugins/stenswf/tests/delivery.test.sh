@@ -140,7 +140,7 @@ assert_match "the refactor commit stops when the trailer fails" "$PD" \
 # reference calls it rather than an inline search that read "unknown" as
 # "none left" (PR #88 review).
 LAST=$(between '^## Last slice of a PRD' "$HERE/../references/pr-ci-merge.md" '^## ')
-assert_match "the last-slice check runs last_slice_hint" "$LAST" 'last_slice_hint "$PARENT" "$ARGUMENTS"'
+assert_match "the last-slice check runs last_slice_hint" "$LAST" 'last_slice_hint <prd> "$ARGUMENTS"'
 assert_nomatch "and no inline issue search" "$LAST" "gh issue list"
 
 # --- 4. clean-tree-gate.sh ------------------------------------------------------
