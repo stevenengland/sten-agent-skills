@@ -382,9 +382,13 @@ answer each, and the user sees only what stays heavy, plus final approval.
   (`architecture`, decision-weighting), Precedent (conventions, decision
   anchors, docs, git history, open and closed issues, callers and contracts).
   The topology is a recorded hypothesis; the result format is the contract.
-- **Depth.** No open question → no dispatch; abbreviated `plan` runs (AFK,
-  spike) → Precedent only; HITL `plan` and `prd-from-grill-me` → all three.
-  Each lens runs at most once per run, in parallel.
+- **Gate.** Before any dispatch, the gate writes one line per drafted
+  question to `gate.md`: settled from verified orientation evidence, or
+  heavy, naming its trigger and the angles that route it to lenses.
+  `scripts/lens-prompt.sh` builds no lens prompt until every question has a
+  valid line, and its `Gate:` summary line is shown before the first
+  dispatch. Callers set no lens depth; a lens runs only when a question is
+  routed to it, at most once per run, in parallel.
 - **Verification.** Verdicts are hypotheses (`confirmed` / `rejected` /
   `inconclusive`) checked against code, requirements, decisions and tests,
   starting from the citations; disagreements are investigated; the caller runs
@@ -406,7 +410,8 @@ answer each, and the user sees only what stays heavy, plus final approval.
 
 Contract: [references/interview-lenses.md](references/interview-lenses.md).
 Rationale: [docs/stenswf/decisions/2026-10-16-interview-lenses.md](../../docs/stenswf/decisions/2026-10-16-interview-lenses.md),
-[docs/stenswf/decisions/2026-12-11-prd-stage-escalation.md](../../docs/stenswf/decisions/2026-12-11-prd-stage-escalation.md).
+[docs/stenswf/decisions/2026-12-11-prd-stage-escalation.md](../../docs/stenswf/decisions/2026-12-11-prd-stage-escalation.md),
+[docs/stenswf/decisions/2026-12-19-lens-gate-artifact.md](../../docs/stenswf/decisions/2026-12-19-lens-gate-artifact.md).
 
 ---
 

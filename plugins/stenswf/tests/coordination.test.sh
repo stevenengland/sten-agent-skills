@@ -79,7 +79,7 @@ apply-loop rollback|skills/apply-loop/SKILL.md|^4[.] [*][*]Rollback|^A thread is
 review drift|references/drift-check.md|^Actions:|^## Check [(]lite|`Kind: decision`|`Tier: coordinator`|`Tier: human`
 alternative verification approval|references/behavior-change-signal.md|^### No meaningful automated test|^---$|`Kind: approval`|`Tier: human`
 HITL escape hatch|references/hitl-escape-hatch.md|^## Resolve|^## Commit|`Kind: decision`|`Tier: human`
-interview-lenses section 4|references/interview-lenses.md|^## 4[.]|^## 5[.]|`Kind: decision`
+interview-lenses section 5|references/interview-lenses.md|^## 5[.]|^## 6[.]|`Kind: decision`
 review unverified claims|references/review-proof.md|^[*][*]Routing in .review.[.]|^[*][*]Routing in .review-loop|`Kind: decision`|`Tier: human`
 EOF
 
