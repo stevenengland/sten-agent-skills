@@ -27,13 +27,7 @@ ROOT=$(CDPATH= cd -- "$HERE/.." && pwd)
 # shellcheck source=../scripts/extractors.sh
 source "$ROOT/scripts/extractors.sh"
 
-PASS=0
-FAIL=0
-fail() { printf 'not ok - %s\n' "$1"; FAIL=$((FAIL + 1)); }
-ok()   { printf 'ok - %s\n'     "$1"; PASS=$((PASS + 1)); }
-assert_eq()    { [ "$2" = "$3" ] && ok "$1" || { fail "$1"; printf '    expected: %s\n    actual:   %s\n' "$3" "$2"; }; }
-assert_match() { printf '%s' "$2" | grep -qF -- "$3" && ok "$1" || { fail "$1"; printf '    missing %q in: %s\n' "$3" "$2"; }; }
-assert_no()    { printf '%s' "$2" | grep -qF -- "$3" && { fail "$1"; printf '    unexpected %q in: %s\n' "$3" "$2"; } || ok "$1"; }
+. "$HERE/lib/assert.sh"
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -74,7 +68,7 @@ assert_match "a deleted author prints as @ghost" "$OUT" "@ghost:"
 assert_eq "every comment prints, oldest first" \
   "$(printf '%s\n' "$OUT" | grep '^@' | tr '\n' ' ')" \
   "@alice: @bob: @me: @me: @me: @me: @ghost: "
-assert_no "no JSON metadata leaks into the output" "$OUT" "isMinimized"
+assert_nomatch "no JSON metadata leaks into the output" "$OUT" "isMinimized"
 
 echo '{"comments": []}' > "$WORK/comments-2.json"
 assert_eq "no comments prints nothing" "$(get_comments 2)" ""
@@ -99,7 +93,7 @@ for f in skills/plan/SKILL.md skills/plan-light/SKILL.md skills/ship-light/SKILL
          skills/apply-loop/SKILL.md skills/prd-from-grill-me/SKILL.md \
          skills/triage-issue/SKILL.md; do
   grep -q 'get_comments' "$ROOT/$f" && ok "$f reads comments" || fail "$f reads comments"
-  grep -q 'source \.\./\.\./scripts/extractors\.sh' "$ROOT/$f" \
+  grep -q 'source "{plugin}/scripts/extractors\.sh"' "$ROOT/$f" \
     && ok "$f sources extractors.sh" || fail "$f sources extractors.sh"
 done
 assert_match "plan reads the parent PRD's comments too" \
@@ -121,7 +115,7 @@ for f in skills/prd-to-issues/SKILL.md skills/wayfinder/SKILL.md; do
   grep -q 'get_comments' "$ROOT/$f" && ok "$f reads comments" || fail "$f reads comments"
 done
 
-assert_no "drift-check never mixes comments into the hashed body" \
+assert_nomatch "drift-check never mixes comments into the hashed body" \
   "$(cat "$ROOT/references/drift-check.md")" "get_comments"
 assert_eq "no concept.md or drift snapshot receives comments" \
   "$(grep -rn 'get_comments' "$ROOT/skills" "$ROOT/references" | grep -E 'concept\.md|-now\.md')" ""

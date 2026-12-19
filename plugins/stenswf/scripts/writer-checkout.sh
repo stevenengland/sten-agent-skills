@@ -23,19 +23,31 @@
 # The router names the branch in each writer's DISPATCH step (`@<branch>`):
 # the default branch for a new slice or the capstone's apply, the slice's
 # recorded or PR branch, the PRD-scope PR's branch, or a PR's head branch
-# for the loop pair. The writers keep their own guards.
+# for the loop pair. The writers keep their own guards. writer_checkout and
+# writer_fetch first refuse, as BLOCKED, inside the plugin or outside a repo
+# (repo-root.sh), before any git command.
 
-. "$(dirname -- "${BASH_SOURCE[0]}")/base-ref.sh" || return 1 2>/dev/null || exit 1
+WC_HOME=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+. "$WC_HOME/base-ref.sh" || return 1 2>/dev/null || exit 1
 
 _wc_blocked() { printf 'BLOCKED: %s\n' "$1"; return 1; }
 
+# The path rule (repo-root.sh), before any fetch or checkout: never inside the
+# plugin, even where it sits in a git checkout, and never outside a repo.
+_wc_guard() {
+  local e
+  e=$( . "$WC_HOME/repo-root.sh" 2>&1 >/dev/null ) || _wc_blocked "${e#stenswf: }"
+}
+
 writer_fetch() {
   local e
+  _wc_guard || return 1
   e=$(fetch_default 2>&1 >/dev/null) || _wc_blocked "${e#base_ref: }"
 }
 
 writer_checkout() {
   local br=${1:?usage: writer_checkout <branch>} d rc=2
+  _wc_guard || return 1
   [ -z "$(git status --porcelain=v1 --untracked-files=all)" ] \
     || { _wc_blocked "the checkout has uncommitted changes; commit or remove them, then re-run the driver (nothing was stashed or discarded)"; return 1; }
   d=$(default_branch) || { _wc_blocked "cannot resolve the default branch"; return 1; }

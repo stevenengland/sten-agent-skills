@@ -20,13 +20,7 @@ HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 . "$HERE/lib/sandbox.sh"
 SCRIPT="$HERE/../scripts/publish-decisions.sh"
 
-PASS=0
-FAIL=0
-fail() { printf 'not ok - %s\n' "$1"; FAIL=$((FAIL + 1)); }
-ok()   { printf 'ok - %s\n'     "$1"; PASS=$((PASS + 1)); }
-assert_eq()      { [ "$2" = "$3" ] && ok "$1" || { fail "$1"; printf '    expected: %s\n    actual:   %s\n' "$3" "$2"; }; }
-assert_match()   { printf '%s' "$2" | grep -qF -- "$3" && ok "$1" || { fail "$1"; printf '    missing %q in: %s\n' "$3" "$2"; }; }
-assert_nomatch() { printf '%s' "$2" | grep -qF -- "$3" && { fail "$1"; printf '    unexpected %q in: %s\n' "$3" "$2"; } || ok "$1"; }
+. "$HERE/lib/assert.sh"
 
 WORK=$(mktemp -d); git init -q "$WORK"
 trap 'rm -rf "$WORK"' EXIT
@@ -818,10 +812,10 @@ for F in skills/ship/dispatch.md skills/ship/post-dispatch.md skills/ship-light/
     "$(grep -E 'publish-decisions.sh render' "$ROOT/$F" | grep -v -- '--excerpt')" "render"
 done
 for F in skills/ship/post-dispatch.md skills/ship-light/SKILL.md skills/apply/prd.md references/pr-ci-merge.md; do
-  assert_match "$F appends through the PR-body destination" "$(cat "$ROOT/$F")" "publish-decisions.sh pr-body"
+  assert_match "$F appends through the PR-body destination" "$(cat "$ROOT/$F")" 'publish-decisions.sh" pr-body'
 done
 DISP=$(cat "$ROOT/skills/ship/dispatch.md")
-assert_match "ship reads idLabels for its Refs trailer" "$DISP" 'config.sh idLabels)" = false ] && REFS="Refs: #$ARGUMENTS"'
+assert_match "ship reads idLabels for its Refs trailer" "$DISP" 'config.sh" idLabels)" = false ] && REFS="Refs: #$ARGUMENTS"'
 assert_nomatch "ship commits no hard-wired task-id trailer" "$DISP" '-m "Refs: #$ARGUMENTS T<id>"'
 
 # --- 6f. Compact PR form ----------------------------------------------------
@@ -936,7 +930,7 @@ cp "$WORK/gh.real" "$WORK/gh"
 # publishes nothing. A skill calls it directly or as the run effect of the
 # same name (publish_issue, publish_pr), whose handler runs it.
 # calls <file> <sub>: the file runs `publish-decisions.sh <sub>` or its effect.
-calls() { grep -qE "publish-decisions\.sh $2|(run_effect.*|\\\$EFFECT) publish_$2 " "$ROOT/$1"; }
+calls() { grep -qE "publish-decisions\.sh\"? $2|run_effect.* publish_$2 " "$ROOT/$1"; }
 
 for F in skills/plan/SKILL.md skills/plan-light/SKILL.md \
          skills/ship-light/SKILL.md skills/ship/post-dispatch.md \
@@ -975,7 +969,7 @@ for F in skills/ship-light/SKILL.md skills/ship/post-dispatch.md \
          skills/apply/slice.md skills/apply/prd.md skills/apply-loop/SKILL.md \
          skills/ship/dispatch.md; do
   assert_match "$F records decisions in its commit" \
-    "$(cat "$ROOT/$F")" "publish-decisions.sh trailer"
+    "$(cat "$ROOT/$F")" 'publish-decisions.sh" trailer'
 done
 
 # The block must share the paragraph with Refs:, or Refs: stops being a
@@ -1001,7 +995,7 @@ assert_eq "a skill-relative script path does not resolve from the repo root" \
 
 for F in references/plan-task-template.md; do
   assert_nomatch "$F never calls the script from subagent context" \
-    "$(cat "$ROOT/$F")" "bash ../../scripts/publish-decisions.sh"
+    "$(cat "$ROOT/$F")" "bash \"{plugin}/scripts/publish-decisions.sh\""
   assert_match "$F takes its trailers from the prompt instead" \
     "$(cat "$ROOT/$F")" "COMMIT TRAILERS"
 done

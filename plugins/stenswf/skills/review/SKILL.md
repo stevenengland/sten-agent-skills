@@ -4,6 +4,8 @@ description: Review changes against an issue, slice, or PRD.
 disable-model-invocation: true
 ---
 
+**Paths:** `{plugin}` is the folder that holds this plugin's `skills/`; write its absolute path in every command, quoted if it has spaces. Run commands from the repo root, never from inside the plugin ([paths](../../references/paths.md)).
+
 **Load and apply `brevity` now.** See [../../references/brevity-load.md](../../references/brevity-load.md).
 Review artifacts (slice suggestions, PRD capstone XML) are full-prose
 artifacts.
@@ -95,7 +97,7 @@ On `r`e-plan after user acceptance: overwrite `concept.md`, recompute
 For PRDs or bug-briefs created before the seeding step existed:
 
 ```bash
-source ../../scripts/extractors.sh
+source "{plugin}/scripts/extractors.sh"
 if { [ "$TYPE" = "PRD" ] || [ "$TYPE" = "bug-brief" ]; } \
    && [ ! -f ".stenswf/$ARGUMENTS/manifest.json" ]; then
   mkdir -p ".stenswf/$ARGUMENTS"

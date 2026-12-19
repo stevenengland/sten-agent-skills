@@ -20,18 +20,8 @@ REPO=$(CDPATH= cd -- "$ROOT/../.." && pwd)
 SKILLS="$ROOT/skills"
 REFS="$ROOT/references"
 
-PASS=0
-FAIL=0
-fail() { printf 'not ok - %s\n' "$1"; FAIL=$((FAIL + 1)); }
-ok()   { printf 'ok - %s\n'     "$1"; PASS=$((PASS + 1)); }
-assert_eq()      { [ "$2" = "$3" ] && ok "$1" || { fail "$1"; printf '    expected: %s\n    actual:   %s\n' "$3" "$2"; }; }
-# Substring checks without a pipe: under pipefail, "printf | grep -q" can fail
-# when grep exits early and printf takes SIGPIPE on a large haystack.
-assert_match()   { [[ "$2" == *"$3"* ]] && ok "$1" || { fail "$1"; printf '    missing %q\n' "$3"; }; }
-assert_nomatch() { [[ "$2" == *"$3"* ]] && { fail "$1"; printf '    unexpected %q\n' "$3"; } || ok "$1"; }
-assert_file()    { [ -f "$2" ] && ok "$1" || { fail "$1"; printf '    missing file %s\n' "$2"; }; }
+. "$HERE/lib/assert.sh"
 assert_absent()  { [ ! -e "$2" ] && ok "$1" || { fail "$1"; printf '    unexpected path %s\n' "$2"; }; }
-read_file()      { cat "$1" 2>/dev/null || true; }
 # YAML frontmatter of $1 (between the first two --- lines).
 frontmatter()    { awk '/^---[[:space:]]*$/ { n++; next } n == 1 { print } n >= 2 { exit }' "$1" 2>/dev/null; }
 lint_ok() { (cd "$REPO" && bash scripts/check-skill-descriptions.sh "$1" >/dev/null 2>&1) && echo pass || echo fail; }

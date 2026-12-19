@@ -15,13 +15,7 @@ HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 . "$HERE/lib/sandbox.sh"
 ENSURE="$HERE/../scripts/ensure-stenswf-dir.sh"
 
-PASS=0
-FAIL=0
-fail() { printf 'not ok - %s\n' "$1"; FAIL=$((FAIL + 1)); }
-ok()   { printf 'ok - %s\n'     "$1"; PASS=$((PASS + 1)); }
-assert_eq()      { [ "$2" = "$3" ] && ok "$1" || { fail "$1"; printf '    expected: %s\n    actual:   %s\n' "$3" "$2"; }; }
-assert_match()   { printf '%s' "$2" | grep -qF -- "$3" && ok "$1" || { fail "$1"; printf '    missing %q in: %s\n' "$3" "$2"; }; }
-assert_nomatch() { printf '%s' "$2" | grep -qF -- "$3" && { fail "$1"; printf '    unexpected %q in: %s\n' "$3" "$2"; } || ok "$1"; }
+. "$HERE/lib/assert.sh"
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -61,11 +55,14 @@ assert_eq "the exclusion lands in the --git-path exclude file" "$(excludes "$MAI
 assert_eq "git ignores .stenswf inside the worktree" \
   "$(git -C "$WORK/tree" check-ignore -q .stenswf/9/x && echo ignored || echo tracked)" "ignored"
 
-# 1d. Outside git: only the directory.
+# 1d. Outside git: refused, nothing written (#127). show-me then writes its
+# HTML under ${TMPDIR:-/tmp}/stenswf-show-me/ instead.
 NOGIT="$WORK/nogit"; mkdir -p "$NOGIT"
-OUT=$( cd "$NOGIT" && GIT_CEILING_DIRECTORIES="$WORK" bash "$ENSURE" .show-me ); RC=$?
-assert_eq "outside git ensure still exits 0" "$RC" "0"
-assert_eq "outside git ensure creates the directory under the cwd" "$OUT" "$NOGIT/.stenswf/.show-me"
+OUT=$( cd "$NOGIT" && GIT_CEILING_DIRECTORIES="$WORK" bash "$ENSURE" .show-me 2>"$WORK/err" ); RC=$?
+assert_eq "outside git ensure exits 1" "$RC" "1"
+assert_eq "outside git ensure prints no directory" "$OUT" ""
+assert_match "outside git ensure names the working directory" "$(cat "$WORK/err")" "$NOGIT"
+assert_eq "outside git ensure writes nothing" "$(ls -A "$NOGIT")" ""
 
 ( bash "$ENSURE" ) >/dev/null 2>&1; RC=$?
 assert_eq "ensure without an argument is a usage error" "$RC" "2"

@@ -359,7 +359,7 @@ assert_match "the triage outcome block is extractable" "$TRIAGE" 'OUTCOME=R-dup'
 triage42() {  # <outcome>: run the block for it against a fresh issue #12
   rm -f "$WORK/gh/closed-12" "$WORK/gh/comments-12"; printf 'Outcome %s.\n' "$1" > "$WORK/triage-12-outcome.md"
   worker 'RUN=$(run_start triage-issue); ARGUMENTS=12
-    '"$(sed -e "s|^OUTCOME=.*|OUTCOME=$1|" -e "s|\.\./\.\./scripts/|$HERE/../scripts/|g" -e "s|/tmp/|$WORK/|g" <<<"$TRIAGE")" >/dev/null 2>&1
+    '"$(sed -e "s|^OUTCOME=.*|OUTCOME=$1|" -e "s|{plugin}/scripts/|$HERE/../scripts/|g" -e "s|/tmp/|$WORK/|g" <<<"$TRIAGE")" >/dev/null 2>&1
 }
 for o in R-dup R-oos; do
   triage42 "$o"

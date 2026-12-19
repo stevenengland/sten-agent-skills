@@ -19,12 +19,7 @@ REFS="$HERE/../references"
 # shellcheck source=../scripts/deliberation.sh
 source "$SCRIPTS/deliberation.sh"
 
-PASS=0; FAIL=0
-fail() { printf 'not ok - %s\n' "$1"; FAIL=$((FAIL + 1)); }
-ok()   { printf 'ok - %s\n'     "$1"; PASS=$((PASS + 1)); }
-assert_eq()      { [ "$2" = "$3" ] && ok "$1" || { fail "$1"; printf '    expected: %s\n    actual:   %s\n' "$3" "$2"; }; }
-assert_match()   { printf '%s' "$2" | grep -qF -- "$3" && ok "$1" || { fail "$1"; printf '    missing %q in: %s\n' "$3" "$2"; }; }
-assert_nomatch() { printf '%s' "$2" | grep -qF -- "$3" && { fail "$1"; printf '    unexpected %q\n' "$3"; } || ok "$1"; }
+. "$HERE/lib/assert.sh"
 refused()        { "${@:2}" >/dev/null 2>&1 && fail "$1" || ok "$1"; }
 allowed()        { "${@:2}" >/dev/null 2>&1 && ok "$1" || fail "$1"; }
 

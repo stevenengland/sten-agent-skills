@@ -31,7 +31,7 @@ Every caller appends the rendered decision block to `$PR_BODY_FILE`
 from the first render instead of needing a follow-up edit:
 
 ```bash
-bash ../../scripts/publish-decisions.sh pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
+bash "{plugin}/scripts/publish-decisions.sh" pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"
 ```
 
 The block is short: one line per decision the slice made itself, and one
@@ -65,8 +65,8 @@ before composing, and a write-up before parking. The script path is relative
 to the shipper's skill folder; give file paths from the repo root:
 
 ```bash
-bash ../visual-pr/scripts/pr-body.sh check evidence "$(git rev-parse --show-toplevel)/.stenswf/$ARGUMENTS/pr-evidence.md"
-bash ../visual-pr/scripts/pr-body.sh check park <write-up-file>
+bash "{plugin}/skills/visual-pr/scripts/pr-body.sh" check evidence "$(git rev-parse --show-toplevel)/.stenswf/$ARGUMENTS/pr-evidence.md"
+bash "{plugin}/skills/visual-pr/scripts/pr-body.sh" check park <write-up-file>
 ```
 
 Rules for the evidence:
@@ -133,7 +133,7 @@ that will actually ship:
 ### Clean-tree gate
 
 ```bash
-bash ../../scripts/clean-tree-gate.sh sh -c '<lint> && <each applicable check> && <suite>'
+bash "{plugin}/scripts/clean-tree-gate.sh" sh -c '<lint> && <each applicable check> && <suite>'
 ```
 
 Read-only checks come first and the suite, which may write, last, so
@@ -170,7 +170,7 @@ gate; an intended update is a change like any other, made before step 2.
 
 With `stenswf_config prScope` = `prd`, a slice with a `prd_ref` ships on its
 PRD's branch and PR; otherwise nothing below applies. `prd_target`
-(`../../scripts/pr-threads.sh`) resolves `{prd, branch, pr, closes}`: the
+(`{plugin}/scripts/pr-threads.sh`) resolves `{prd, branch, pr, closes}`: the
 PRD's open PR (an `impl/<PRD>-*` PR into the default branch that closes the PRD
 or a slice of it) or a new `impl/<PRD>-<slug>[-<k>]`, never a branch whose PR
 merged, and the issues this slice
@@ -191,7 +191,7 @@ run can end in a PR that conflicts with it. The driver then hands back
 ([merge check](coordination-route.md#merge-check)):
 
 ```bash
-source ../../scripts/pr-threads.sh
+source "{plugin}/scripts/pr-threads.sh"
 T=$(prd_scope "$ARGUMENTS") || exit 1
 [ -z "$T" ] || { BR=$(jq -r .branch <<<"$T") && prd_checkout "$T" "$DEFAULT"; } || exit 1
 ```
@@ -240,7 +240,7 @@ compose (`prd_push` already added the evidence). The refresh keeps every
 evidence block and `Closes` line, and saves the PR body as `pr-description.md`:
 
 ```bash
-[ -z "$PR_URL" ] || bash ../../scripts/run-record.sh run_effect "${RUN:--}" pr_region "$(jq -r .pr <<<"$T")" \
+[ -z "$PR_URL" ] || bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" pr_region "$(jq -r .pr <<<"$T")" \
   ".stenswf/$ARGUMENTS/pr-region.md" ".stenswf/$ARGUMENTS/pr-description.md" >/dev/null || exit 1
 ```
 
@@ -254,12 +254,11 @@ BR=$(git branch --show-current)
   echo "BLOCKED: refusing to push to default branch ($DEFAULT)"
   exit 1
 }
-EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"
-$EFFECT push "$BR" >/dev/null || {
+bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" push "$BR" >/dev/null || {
   echo "BLOCKED: git push failed (network or branch protection rejected)"
   exit 1
 }
-$EFFECT pr_open "$BR" "$DEFAULT" "$PR_TITLE" "$PR_BODY_FILE" >/dev/null || {
+bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" pr_open "$BR" "$DEFAULT" "$PR_TITLE" "$PR_BODY_FILE" >/dev/null || {
   echo "BLOCKED: gh pr create failed"
   exit 1
 }
@@ -283,12 +282,12 @@ jq --arg u "$PR_URL" '.pr.status="open" | .pr.url=$u' \
 
 ## CI mode
 
-`stenswf_config ciMode` (`../../scripts/config.sh`) sets how much CI is watched:
+`stenswf_config ciMode` (`{plugin}/scripts/config.sh`) sets how much CI is watched:
 
 | Mode | `ship`, `ship-light` | `apply-loop` |
 |---|---|---|
 | `watch` (default) | the [CI loop](#ci-loop) | unchanged |
-| `final-only` | no CI loop; the report says CI is watched by `apply-loop` | after convergence, `final_checks_save "$PR" <head>` (`../../scripts/pr-threads.sh`), which keeps the outcome as that head's verification |
+| `final-only` | no CI loop; the report says CI is watched by `apply-loop` | after convergence, `final_checks_save "$PR" <head>` (`{plugin}/scripts/pr-threads.sh`), which keeps the outcome as that head's verification |
 | `skip` | no CI loop | no watch |
 
 `final_checks "$PR" <head> [<deferred>...]` watches the converged head's
@@ -400,7 +399,7 @@ A plan tree is archived once its issue is closed: `.stenswf/<n>/` moves to
 `.stenswf/.archive/<n>-<date>/`. One sweep does it for every closed issue:
 
 ```bash
-bash ../../scripts/archive-closed.sh
+bash "{plugin}/scripts/archive-closed.sh"
 ```
 
 `ship` runs it after the merge wait, and `ship` and `ship-light` at their
@@ -417,16 +416,16 @@ it.
 Once a shipping run has its PR, it checks whether its slice was the PRD's
 last: no open sub-issue of the PRD is left outside the PR's closing
 references. Then it prompts the capstone review, whose `apply` closes the
-PRD. Print the line before any envelope. `PARENT` is the slice's PRD: `.prd`
+PRD. Print the line before any envelope. `<prd>` is the slice's PRD: `.prd`
 in `ship`'s manifest, `prd_ref` in `ship-light`'s front-matter; none, no
 check:
 
 ```bash
-source ../../scripts/pr-threads.sh
-last_slice_hint "$PARENT" "$ARGUMENTS" || true
+source "{plugin}/scripts/pr-threads.sh"
+last_slice_hint <prd> "$ARGUMENTS" || true
 ```
 
-`last_slice_hint` (`../../scripts/pr-threads.sh`) reads the PRD's
+`last_slice_hint` (`{plugin}/scripts/pr-threads.sh`) reads the PRD's
 sub-issues, every page, as `prd_target` does. When it cannot know the
 membership (a failed lookup, a PRD without sub-issues, or this slice missing
 from them) it prints a diagnostic instead of the prompt; pass it on to the

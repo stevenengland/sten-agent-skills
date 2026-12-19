@@ -1,8 +1,8 @@
 # Wayfinder tracker plumbing — canonical shell library for the `wayfinder`
 # skill's concurrency-sensitive operations.
 #
-# Sourced, not executed. From a skill directory:
-#   source ../../scripts/wayfinder.sh
+# Sourced, not executed. From a skill:
+#   source "{plugin}/scripts/wayfinder.sh"
 #
 # Templates, the frontier query, and the map's local-tree seed live in
 # ../references/wayfinder-map.md. Function bodies below are the single

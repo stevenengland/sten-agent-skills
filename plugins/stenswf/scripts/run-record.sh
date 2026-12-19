@@ -561,6 +561,8 @@ checkpoint_replay() {
 run_effect() {
   local run=${1:?usage: run_effect <run>|<id>|- <type> <key> [<arg>...]} id what=effect; shift
   [ $# -ge 2 ] || { echo "usage: run_effect <run>|<id>|- <type> <key> [<arg>...]" >&2; return 2; }
+  # Every effect writes to Git or GitHub: refuse inside the plugin or outside a repo first.
+  _rr_root >/dev/null || return 1
   [ -n "$(_rr_kind "$1")" ] || { echo "refused: $1 has no handler; act by hand" >&2; return 3; }
   if [ "$run" = - ]; then _rr_do "$@"; return; fi
   case $run in */C[0-9]*) what="effect of $run"; run=${run%/C*} ;; esac

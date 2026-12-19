@@ -39,7 +39,7 @@ anything else the worker checks it, and on a mismatch ends with the
 `BLOCKED:` line it prints:
 
 ```bash
-bash ../../scripts/writer-checkout.sh writer_on <branch> || exit 1
+bash "{plugin}/scripts/writer-checkout.sh" writer_on <branch> || exit 1
 ```
 
 Its own guards still hold: `ship` still refuses another issue's branch.
@@ -200,7 +200,7 @@ passing the pid (`$!`) of a backgrounded command it waits on; an empty or
 `-` run writes nothing:
 
 ```bash
-bash ../../scripts/heartbeat.sh <N> <role> <run> <skill> <phase> [pid]
+bash "{plugin}/scripts/heartbeat.sh" <N> <role> <run> <skill> <phase> [pid]
 ```
 
 Roles: `planner`, `shipper`, `applier`, `reviewer`, `driver` (`coordinate`),
@@ -210,18 +210,8 @@ cleanup guard) treats a fresher beat as live and an older one as ended.
 
 ## Path rule
 
-Script paths in a SKILL.md (`../../scripts/<name>`, `scripts/<name>`)
-resolve against the directory of that SKILL.md in every run, attended or
-coordinated, while the working directory stays the repo root: run
-`bash <skill dir>/../../scripts/<name>` from the repo root, never from the
-skill directory. Every other relative path resolves against the repo root,
-which a dispatch prompt names as the working directory beside the absolute
-SKILL.md path. `../../scripts` is the brief's `Scripts:` path when the
-working directory is the repo root.
-Scripts that touch repo state source
-[scripts/repo-root.sh](../scripts/repo-root.sh) and fail outside a git
-repository; an executed one acts on the repo top level, while a sourced
-library never moves its caller.
+Script calls, the working directory and the paths a brief names follow
+[paths.md](paths.md).
 
 ## Base ref
 
@@ -235,7 +225,7 @@ branch: in PRD scope, while the PRD has an open PR, the slice reads that PR's
 branch, where it will ship (`prd_read_ref` prints nothing otherwise):
 
 ```bash
-source ../../scripts/base-ref.sh
+source "{plugin}/scripts/base-ref.sh"
 REF=$(prd_read_ref <N>) && READ_SHA=$(base_ref "$RUN" "$REF") && CODE_ROOT=$(base_tree "$READ_SHA")
 ```
 
@@ -251,7 +241,9 @@ loops included, read the PR head they fetch, not `base_ref`.
 The parent reads code under `$CODE_ROOT`, and every Explore, lens, thermo or
 deepening prompt starts: "Code root: `<CODE_ROOT>` (snapshot of
 `<READ_SHA>`); read code there, not in the working tree. Working directory
-(repo root): `<repo root>`." Issue, `.stenswf/` and dispatch paths stay put.
+(repo root): `<repo root>`." For a lens, thermo or deepening prompt,
+[scripts/subagent-prompt.sh](../scripts/subagent-prompt.sh)'s
+`--code-root <CODE_ROOT> <READ_SHA>` writes that line. Issue, `.stenswf/` and dispatch paths stay put.
 `prd_base_sha` and triage's base are always `integration_base`
 (origin/<default-branch>), never the read SHA.
 

@@ -3,6 +3,8 @@ name: show-me
 description: Help the user understand the current topic visually with concise diagrams, code-shape sketches, and focused HTML artifacts.
 ---
 
+**Paths:** `{plugin}` is the folder that holds this plugin's `skills/`; write its absolute path in every command, quoted if it has spaces. Run commands from the repo root, never from inside the plugin ([paths](../../references/paths.md)).
+
 Help the user understand the current topic of conversation visually. Skip the preamble and keep prose brief. Pick the smallest view that makes the key point clear.
 
 - Show logic or an algorithm as pseudocode:
@@ -114,16 +116,18 @@ function expandSkill(command: string): string {
 }
 ```
 
-- For a visual UI, layout, state comparison, or concept too dense for Mermaid, write one focused HTML file — a diagram, an infographic, or a short slide deck, whichever fits the point. Match the product's colors, type, spacing, and components; use real labels and data; support desktop and mobile. Write it into the local state directory, creating it first — it is excluded from git for this clone, even where stenswf's bootstrap never ran:
+- For a visual UI, layout, state comparison, or concept too dense for Mermaid, write one focused HTML file — a diagram, an infographic, or a short slide deck, whichever fits the point. Match the product's colors, type, spacing, and components; use real labels and data; support desktop and mobile. Write it into the local state directory, creating it first — it is excluded from git for this clone, even where stenswf's bootstrap never ran. Outside a git repo the script refuses and the file goes to a temp folder instead:
 
 ```bash
-DIR=$(bash ../../scripts/ensure-stenswf-dir.sh <N>)   # <N> = the issue in play, otherwise .show-me
+DIR=$(bash "{plugin}/scripts/ensure-stenswf-dir.sh" <N>) \
+  || { DIR=${TMPDIR:-/tmp}/stenswf-show-me; mkdir -p "$DIR"; }   # <N> = the issue in play, otherwise .show-me
+printf '%s\n' "$DIR"
 ```
 
-Name the file `show-me-{description}.html` in either directory. Then open it for the user:
+Name the file `show-me-{description}.html` in the printed directory, `<dir>`. Then open it for the user:
 
 ```bash
-bash ../../scripts/open-html.sh "$DIR/show-me-{description}.html"
+bash "{plugin}/scripts/open-html.sh" "<dir>/show-me-{description}.html"
 ```
 
 The script picks the right opener for macOS, Linux, and WSL, and prints the file's path — pass it on to the user when no browser opened.

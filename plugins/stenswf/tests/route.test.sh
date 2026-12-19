@@ -322,7 +322,7 @@ while IFS= read -r l; do n=302; [[ $l != *plan-light* ]] || n=301
 driver_entry() { local b
   b=$(awk '/^## Driver/ { d = 1 } d && $0 == "   ```bash" { on = 1; next } on && $0 == "   ```" { exit } on { print substr($0, 4) }' \
     "$ROOT/skills/coordinate/SKILL.md")
-  b=${b//<issue>/$1}; b=${b//..\/..\/scripts\//$ROOT/scripts/}
+  b=${b//<issue>/$1}; b=${b//\{plugin\}\/scripts\//$ROOT/scripts/}
   bash -c "$b"$'\n''echo "$RUN"' 2>/dev/null | tail -n1; }
 RUN0=$(driver_entry 300)
 assert_match "the driver's entry on the PRD starts a run" "$RUN0" "coordinate-"
@@ -429,7 +429,7 @@ DRUN=$(bash "$RR" run_start coordinate)
 park() { local w c f b
   w=$(bash "$RR" run_start "$2"); c=$(bash "$RR" checkpoint_open "$w" "Which retention period?" "$1")
   f=$(mktemp); printf 'Which retention period?\n\nDECISION_NEEDED\nDecision:       Which retention period?\n' > "$f"
-  b=${PARK_BLOCK//..\/..\/scripts/$ROOT/scripts}; b=${b//..\/visual-pr/$ROOT/skills/visual-pr}; b=${b//<checkpoint-id>/$c}; b=${b//<issue>/$1}; b=${b//<comment-file>/$f}
+  b=${PARK_BLOCK//\{plugin\}\/scripts/$ROOT/scripts}; b=${b//\{plugin\}\/skills\/visual-pr/$ROOT/skills/visual-pr}; b=${b//<checkpoint-id>/$c}; b=${b//<issue>/$1}; b=${b//<comment-file>/$f}
   RUN=$DRUN bash -c "$b" >/dev/null 2>&1; rm -f "$f"
   printf '%s\n' "$c"; }
 unattended() { STENSWF_UNATTENDED=1 route_next "$@"; }
@@ -618,7 +618,7 @@ assert_eq "the driver's entry on an issue gh cannot read starts no run" "$(ls .s
 # --- the PR scope: one precedence rule, in the brief and the route (#126) -----
 # env, then the clone's git config, then the global one, then slice.
 ENV_BLOCK=$(fenced_bash "prints the line from the scope the driver resolved:" "$ROOT/skills/coordinate/SKILL.md")
-ENV_BLOCK=${ENV_BLOCK//..\/..\/scripts\//$ROOT/scripts/}
+ENV_BLOCK=${ENV_BLOCK//\{plugin\}\/scripts\//$ROOT/scripts/}
 assert_match "coordinate's brief has the Environment: block" "$ENV_BLOCK" "prScope"
 envline() { echo "Environment: STENSWF_PR_SCOPE=$1 (export it in every shell you run)"; }
 scope_of() { env -u STENSWF_PR_SCOPE "$@" bash -c ". '$ROOT/scripts/route.sh' && _route_scope"; }
@@ -955,8 +955,25 @@ assert_eq "a review of another PRD: review again" "$(cap 650)" "DISPATCH review 
 capstone "$M651"
 APPLY_CLOSE=$(between '^## Short-circuit: zero findings' "$ROOT/skills/apply/prd.md" '^## Phase 1' | tr -s '[:space:]' ' ')
 assert_match "apply checks the review is still fresh right before it closes the PRD" "$APPLY_CLOSE" \
-  'bash ../../scripts/delivery.sh capstone_fresh "$ARGUMENTS" .stenswf/$ARGUMENTS/review/prd-review.xml'
+  'bash "{plugin}/scripts/delivery.sh" capstone_fresh "$ARGUMENTS" .stenswf/$ARGUMENTS/review/prd-review.xml'
 assert_match "and a stale one ends BLOCKED, so the driver reviews again" "$APPLY_CLOSE" '`BLOCKED: capstone review is stale;'
+# A failed comment or close stops the zero-findings sequence before the PRD
+# state is archived. The comment-and-close block runs as written against a
+# stub run-record.sh (whose path holds a space) that fails the named effect.
+CLOSE_FX=$(awk '/^   ```bash$/ { n++; if (n == 1) { on = 1; next } } on && /^   ```$/ { exit } on' "$ROOT/skills/apply/prd.md")
+CLOSE_FX=${CLOSE_FX//\/tmp\//$WORK/}
+assert_match "apply's comment-and-close block is found" "$CLOSE_FX" 'issue_close "$ARGUMENTS" completed'
+STUB="$WORK/stub plugin"; mkdir -p "$STUB/scripts"
+printf '%s\n' 'case " $* " in *" $STUB_FAIL "*) exit 1 ;; esac; echo "$4" >> "$STUB_LOG"' > "$STUB/scripts/run-record.sh"
+for fx in issue_comment issue_close; do
+  : > "$WORK/fx.log"
+  OUT=$(cd "$WORK" && STUB_FAIL=$fx STUB_LOG="$WORK/fx.log" ARGUMENTS=651 bash -c "${CLOSE_FX//\{plugin\}/\$1}" _ "$STUB" 2>&1; echo "rc=$?")
+  assert_match "a failed $fx stops apply before the archive" "$OUT" "nothing archived"
+  assert_match "…with a failing exit" "$OUT" "rc=1"
+done
+OUT=$(cd "$WORK" && STUB_FAIL=none STUB_LOG="$WORK/fx.log" ARGUMENTS=651 bash -c "${CLOSE_FX//\{plugin\}/\$1}" _ "$STUB" 2>&1; echo "rc=$?")
+assert_eq "both effects succeeding: apply goes on to the archive" "$OUT" "rc=0"
+assert_match "the archive step waits for both effects" "$APPLY_CLOSE" "Archive, only once both effects succeeded"
 mkrun review-20261210T000000Z step-4 650
 assert_eq "a capstone review whose run is still open: resume it" "$(cap 650)" "DISPATCH review 650"
 rm -rf .stenswf/_runs/review-20261210T000000Z; mkrun apply-20261210T000000Z phase-2 650
@@ -1005,8 +1022,8 @@ assert_eq "a bug brief, every slice merged: close it, naming each merged PR" "$(
 assert_eq "the same after the last slice's pair converged" "$(bb 661 "$(env_file "BLOCKED: blocked by #662")")" \
   "CLOSE 660 — every slice of bug brief #660 has merged: #661 by https://github.com/o/r/pull/6610, #662 by https://github.com/o/r/pull/6620"
 CLOSE_BLOCK=$(between '^   - `CLOSE <N>' "$ROOT/skills/coordinate/SKILL.md" '^   - `HANDBACK')
-assert_match "coordinate's CLOSE block comments first" "$CLOSE_BLOCK" '$EFFECT issue_comment "close-<N>" <N>'
-assert_match "and closes only once the comment is on the issue" "$CLOSE_BLOCK" '&& $EFFECT issue_close <N> completed'
+assert_match "coordinate's CLOSE block comments first" "$CLOSE_BLOCK" 'bash "{plugin}/scripts/run-record.sh" run_effect "$RUN" issue_comment "close-<N>" <N>'
+assert_match "and closes only once the comment is on the issue" "$CLOSE_BLOCK" '&& bash "{plugin}/scripts/run-record.sh" run_effect "$RUN" issue_close <N> completed'
 set_issue 660 '.state = "closed" | .state_reason = "completed"'
 assert_eq "routed again once closed: done" "$(bb 660)" "HANDBACK done $U/660 — #660 is closed, and every slice of it"
 set_issue 660 '.state = "open" | .state_reason = null'; set_issue 662 '.state = "closed" | .state_reason = "not_planned"'
@@ -1022,7 +1039,7 @@ SL="$ROOT/skills/ship-light/SKILL.md"; PL="$ROOT/skills/plan-light/SKILL.md"
 item_bash() { awk -v h="$1" 'index($0, h) == 1 { s = 1; next }
   s && $0 == "  ```bash" { on = 1; next } on && $0 == "  ```" { exit } on { print substr($0, 3) }' "$2"; }
 run_block() { local b=$1; shift
-  b=${b//\/tmp\//$WORK/}; b=${b//..\/..\/scripts\//$ROOT/scripts/}   # /tmp first: $ROOT may be under /tmp
+  b=${b//\/tmp\//$WORK/}; b=${b//\{plugin\}\/scripts\//$ROOT/scripts/}   # /tmp first: $ROOT may be under /tmp
   (cd "$SHIP" && env "$@" bash -c "$b" 2>&1) | awk 'NF { l = $0 } END { print l }'; }
 SHIP="$WORK/ship"
 git init -q -b master "$SHIP" && git -C "$SHIP" commit -q --allow-empty -m init
@@ -1040,17 +1057,24 @@ GATE_BLOCK=$(fenced_bash "## Phase 1 exit gate — HARD INVARIANT" "$SL")
 replay() { printf '%s\n' "$2" > "$WORK/replay.txt"; route_next "$1" "$WORK/replay.txt"; }
 # The whole output of a block, run as run_block runs it.
 out_block() { local b=$1; shift
-  b=${b//\/tmp\//$WORK/}; b=${b//..\/..\/scripts\//$ROOT/scripts/}
+  b=${b//\/tmp\//$WORK/}; b=${b//\{plugin\}\/scripts\//$ROOT/scripts/}
   (cd "$SHIP" && env "$@" bash -c "$b" 2>&1); }
 assert_eq "ship-light: a failed phase-1 gate, replayed, hands back blocked (its hint comes first)" \
   "$(replay 108 "$(out_block "$GATE_BLOCK" BR=impl/108-route-test DEFAULT=master)")" \
   "HANDBACK blocked $U/108 — phase 1 gate failed (on=master, ahead=0) — recover with the command above"
 PUSH_BLOCK=$(fenced_bash 'When `$PR_URL` is still empty:' "$ROOT/references/pr-ci-merge.md")
-assert_match "the shared push block is found" "$PUSH_BLOCK" '$EFFECT push "$BR"'
+assert_match "the shared push block is found" "$PUSH_BLOCK" 'bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" push "$BR"'
 git -C "$SHIP" checkout -q -b impl/108-route-test-2
 git -C "$SHIP" remote set-url origin "$WORK/no-such-remote.git"
 assert_eq "the shared push block, remote unavailable, replayed: blocked, not re-planned" \
   "$(replay 108 "$(out_block "$PUSH_BLOCK" ARGUMENTS=108 PR_TITLE=t PR_BODY_FILE=/dev/null)")" \
+  "HANDBACK blocked $U/108 — git push failed (network or branch protection rejected)"
+# The same with a plugin root that holds a space: the quoted path keeps it
+# one word, so the failure is still the push's own.
+ln -s "$ROOT" "$WORK/plug in"
+SPACED=${PUSH_BLOCK//\{plugin\}/$WORK/plug in}
+assert_eq "the shared push block, plugin root with a space, replayed: still the push's own failure" \
+  "$(replay 108 "$(out_block "$SPACED" ARGUMENTS=108 PR_TITLE=t PR_BODY_FILE=/dev/null)")" \
   "HANDBACK blocked $U/108 — git push failed (network or branch protection rejected)"
 git -C "$SHIP" remote set-url origin "$WORK/origin.git"
 assert_eq "the shared push block, PR creation failing, replayed: blocked, not re-planned" \
@@ -1072,7 +1096,7 @@ HITL_BLOCK=$(fenced_bash "Gate:" "$PL")
 assert_match "plan-light's type block is found" "$HITL_BLOCK" "hitl_status"
 printf '<!-- stenswf:v1\ntype: slice — AFK\ndisqualifier: hitl-cat3\n-->\n' > "$WORK/slice-108.md"
 assert_eq "plan-light: invalid HITL front-matter ends BLOCKED" \
-  "$(run_block "source ../../scripts/extractors.sh; TYPE='slice — AFK'; $HITL_BLOCK" ARGUMENTS=108)" \
+  "$(run_block "source \"{plugin}/scripts/extractors.sh\"; TYPE='slice — AFK'; $HITL_BLOCK" ARGUMENTS=108)" \
   "BLOCKED: invalid HITL front-matter — see log"
 assert_match "plan-light: a failed artifact write ends BLOCKED" \
   "$(tr -s '[:space:]' ' ' < "$PL")" \

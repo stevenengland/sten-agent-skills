@@ -4,6 +4,8 @@ description: Triage a raw GitHub bug-report issue into REJECT or a stenswf-shape
 disable-model-invocation: true
 ---
 
+**Paths:** `{plugin}` is the folder that holds this plugin's `skills/`; write its absolute path in every command, quoted if it has spaces. Run commands from the repo root, never from inside the plugin ([paths](../../references/paths.md)).
+
 **Load and apply `brevity` now.** See
 [../../references/brevity-load.md](../../references/brevity-load.md).
 
@@ -85,7 +87,7 @@ the boundary ping at exit uses it.
 
 ```bash
 command -v gh >/dev/null 2>&1 || {
-  bash ../../scripts/log-issue.sh tool_failure "gh CLI missing"
+  bash "{plugin}/scripts/log-issue.sh" tool_failure "gh CLI missing"
   echo "stenswf: gh CLI not available — present formatted bodies for manual creation; write nothing." >&2
   exit 1
 }
@@ -94,7 +96,7 @@ command -v gh >/dev/null 2>&1 || {
 ### 0.2 Fetch the issue
 
 ```bash
-source ../../scripts/extractors.sh
+source "{plugin}/scripts/extractors.sh"
 gh issue view "$ARGUMENTS" --json number,title,body,state,author \
   > /tmp/triage-$ARGUMENTS.json
 get_comments "$ARGUMENTS" > /tmp/triage-$ARGUMENTS-comments.md
@@ -110,7 +112,7 @@ is a contract violation.
 
 ```bash
 if head -5 /tmp/triage-$ARGUMENTS-body.md | grep -q '^<!-- stenswf:v1'; then
-  bash ../../scripts/log-issue.sh contract_violation \
+  bash "{plugin}/scripts/log-issue.sh" contract_violation \
     "issue already has stenswf:v1 front-matter"
   echo "Issue #$ARGUMENTS is already triaged. Use /stenswf:plan-light or /stenswf:plan." >&2
   exit 1
@@ -140,7 +142,7 @@ Action by class:
 | `support/question` | Suggest the user answer the reporter directly. Ask user to confirm. If confirmed, exit (no derived artifacts, no close — leaves the question to humans). |
 | `noise` | Treat as a candidate REJECT (out-of-scope or duplicate); proceed to Phase 1 to verify. |
 
-The handoff directory is `$(bash ../../scripts/ensure-stenswf-dir.sh "$ARGUMENTS")`; a bug route
+The handoff directory is `$(bash "{plugin}/scripts/ensure-stenswf-dir.sh" "$ARGUMENTS")`; a bug route
 writes no handoff.
 
 **[Coordinated](../../references/coordination.md):** each class confirmation is `Kind: confirm`, `Tier: coordinator`.
@@ -396,11 +398,10 @@ key names the outcome ([one decision per key](../../references/coordination-reco
 and the close runs only for `R-dup` and `R-oos`, once the comment is on the issue:
 
 ```bash
-EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"
 OUTCOME=R-dup   # R-dup | R-oos | R-info
-$EFFECT issue_comment "triage-$ARGUMENTS-$OUTCOME" "$ARGUMENTS" "/tmp/triage-$ARGUMENTS-outcome.md" >/dev/null \
+bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_comment "triage-$ARGUMENTS-$OUTCOME" "$ARGUMENTS" "/tmp/triage-$ARGUMENTS-outcome.md" >/dev/null \
   && case "$OUTCOME" in
-       R-dup|R-oos) $EFFECT issue_close "$ARGUMENTS" "not planned" >/dev/null ;;
+       R-dup|R-oos) bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_close "$ARGUMENTS" "not planned" >/dev/null ;;
      esac
 ```
 
@@ -441,9 +442,9 @@ durable artifacts.
 ```bash
 export STENSWF_PHASE=convert
 git fetch --quiet
-PRD_BASE=$(bash ../../scripts/base-ref.sh integration_base)
+PRD_BASE=$(bash "{plugin}/scripts/base-ref.sh" integration_base)
 [ -n "$PRD_BASE" ] || {
-  bash ../../scripts/log-issue.sh tool_failure "cannot resolve base SHA"
+  bash "{plugin}/scripts/log-issue.sh" tool_failure "cannot resolve base SHA"
   echo "stenswf: cannot resolve base SHA (origin/<default-branch>)" >&2
   exit 1
 }
@@ -497,9 +498,8 @@ Issue creates and comments from here on are
 [effects](../../references/coordination.md#intake):
 
 ```bash
-EFFECT="bash ../../scripts/run-record.sh run_effect ${RUN:--}"
 BB_TITLE="bug-brief: <one-line summary derived from the original title>"
-BB_URL=$($EFFECT issue_create "triage-$ARGUMENTS-brief" "$BB_TITLE" \
+BB_URL=$(bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_create "triage-$ARGUMENTS-brief" "$BB_TITLE" \
   /tmp/triage-$ARGUMENTS-brief.md)
 BB_NUM=$(basename "$BB_URL")
 echo "triage: bug-brief = #$BB_NUM"
@@ -634,7 +634,7 @@ Body sections:
 Create:
 
 ```bash
-SLICE_URL=$($EFFECT issue_create "triage-$ARGUMENTS-slice" "<slice title derived from bug>" \
+SLICE_URL=$(bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_create "triage-$ARGUMENTS-slice" "<slice title derived from bug>" \
   /tmp/triage-$ARGUMENTS-slice.md)
 SLICE_NUM=$(basename "$SLICE_URL")
 echo "triage: slice = #$SLICE_NUM"
@@ -685,8 +685,8 @@ reference `$SLICE_NUM`, which is only set on the single-slice path.
 ```bash
 printf 'Slice: #%s. Original bug report: #%s.\n' "$SLICE_NUM" "$ARGUMENTS" > /tmp/triage-$ARGUMENTS-xl-bb.md
 printf 'Bug-brief: #%s. Original bug report: #%s.\n' "$BB_NUM" "$ARGUMENTS" > /tmp/triage-$ARGUMENTS-xl-slice.md
-$EFFECT issue_comment "triage-$ARGUMENTS-xl-bb" "$BB_NUM" /tmp/triage-$ARGUMENTS-xl-bb.md >/dev/null
-$EFFECT issue_comment "triage-$ARGUMENTS-xl-slice" "$SLICE_NUM" /tmp/triage-$ARGUMENTS-xl-slice.md >/dev/null
+bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_comment "triage-$ARGUMENTS-xl-bb" "$BB_NUM" /tmp/triage-$ARGUMENTS-xl-bb.md >/dev/null
+bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_comment "triage-$ARGUMENTS-xl-slice" "$SLICE_NUM" /tmp/triage-$ARGUMENTS-xl-slice.md >/dev/null
 ```
 
 ### 5.8 Close the original (`C-1` only, LAST)
@@ -697,8 +697,8 @@ Only after both derived artifacts exist:
 printf '%s\n' "Triaged → bug-brief #$BB_NUM, slice #$SLICE_NUM.
 The original report is preserved here as the durable intake record.
 Status updates will appear on the slice." > /tmp/triage-$ARGUMENTS-closed.md
-$EFFECT issue_comment "triage-$ARGUMENTS-closed" "$ARGUMENTS" /tmp/triage-$ARGUMENTS-closed.md >/dev/null \
-  && $EFFECT issue_close "$ARGUMENTS" completed >/dev/null
+bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_comment "triage-$ARGUMENTS-closed" "$ARGUMENTS" /tmp/triage-$ARGUMENTS-closed.md >/dev/null \
+  && bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_close "$ARGUMENTS" completed >/dev/null
 ```
 
 ---

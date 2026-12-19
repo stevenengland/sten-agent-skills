@@ -13,10 +13,45 @@ Module structure — whether an abstraction, wrapper or pass-through earns its k
 Each review dispatches it at most once. It starts at `strong/medium` per
 [subagent-tiers.md](subagent-tiers.md).
 
+## Dispatch
+
+Build the prompt from the template below, with `<DIFF_PATH>` (the
+already-computed diff for this review) and `<N>` (issue number), into the
+review's [dispatch directory](#dispatch-directory):
+
+```bash
+bash "{plugin}/scripts/subagent-prompt.sh" thermo <N> <DIFF_PATH> "<dir>"
+```
+
+The dispatch message is only: "Read `<path>` and follow it exactly."
+
+## Dispatch directory
+
+One rule for the thermo and deepening passes of a review. Before the first
+pass the review requests, take one directory: uncoordinated,
+`bash "{plugin}/scripts/dispatch.sh" dispatch_dir <N>`; coordinated, the
+site's dispatch directory ([dispatch](coordination-dispatch.md) step 1). Either
+command prints its path: write that path for `<dir>` in every later command,
+because no variable survives into the next shell call. Both
+passes build into it with
+[scripts/subagent-prompt.sh](../scripts/subagent-prompt.sh), never into the
+work tree. Put these flags before the site:
+
+- `--file-mode`, coordinated: the prompt ends with the file-mode ending
+  ([coordination.md](coordination.md#subagent_request)).
+- `--code-root <CODE_ROOT> <SHA>`, when the review reads a fetched head
+  rather than the working tree: `<SHA>` is that head — `review-loop`'s fetched
+  PR head `$HEAD_SHA`, or the capstone's `$REVIEW_SHA` — and `<CODE_ROOT>` is
+  `$(bash "{plugin}/scripts/base-ref.sh" base_tree <SHA>)`
+  ([base ref](coordination.md#base-ref)).
+
+Uncoordinated, each subagent replies with its full return inline. Once the
+review has merged the returns of every pass it requested — a slice review
+without `DEEPEN_HIT` requests thermo only — remove the directory with
+`rm -rf "<dir>"`; coordinated, per [dispatch](coordination-dispatch.md) step 5.
+
 ## Dispatch message template
 
-Substitute `<DIFF_PATH>` (the already-computed diff for this review) and
-`<N>` (issue number). Paste verbatim:
 
 ```
 SKILLS TO LOAD: thermo-nuclear-code-quality-review, brevity
