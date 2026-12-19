@@ -29,7 +29,7 @@ Working directory: <absolute repo root>
 READ AND FOLLOW: {plugin}/skills/<skill>/SKILL.md with $ARGUMENTS=<args>
 SKILLS TO LOAD: {plugin}/skills/tdd/SKILL.md, {plugin}/skills/brevity/SKILL.md
 Model policy: <owner entries>
-Environment: STENSWF_PR_SCOPE=<scope> (export it in every shell you run)
+Environment: STENSWF_PR_SCOPE=<scope> (export it at the top of every shell call)
 Branch: <branch>
 Trace: <run-id>
 ```
@@ -49,7 +49,7 @@ Every brief carries it, so every worker ships in the driver's scope. This
 prints the line from the scope the driver resolved:
 
 ```bash
-S=$(bash "{plugin}/scripts/config.sh" prScope) && echo "Environment: STENSWF_PR_SCOPE=$S (export it in every shell you run)"
+S=$(bash "{plugin}/scripts/config.sh" prScope) && echo "Environment: STENSWF_PR_SCOPE=$S (export it at the top of every shell call)"
 ```
 
 `Branch:` is the driver's only, for a git writer: the branch its `DISPATCH`
@@ -57,7 +57,7 @@ step names, which the driver checked out before it dispatched the writer.
 The worker checks it at [intake](../../references/coordination.md#intake).
 
 `Trace:` is the driver's only too: its run ID. Every worker exports it as
-`STENSWF_TRACE` in every shell that logs
+`STENSWF_TRACE` in every shell call that logs
 ([feedback-session.md](../../references/feedback-session.md#during-the-session-logging)).
 It is never `Run ID:`, which marks a replacement worker.
 
@@ -204,6 +204,7 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
      driver posts the comment and closes the issue as run effects:
 
      ```bash
+     RUN=<driver run ID>
      bash "{plugin}/scripts/run-record.sh" run_effect "$RUN" issue_comment "close-<N>" <N> <comment-file> >/dev/null \
        && bash "{plugin}/scripts/run-record.sh" run_effect "$RUN" issue_close <N> completed >/dev/null
      ```
@@ -219,6 +220,7 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
    you wait on (the worker's skill, or `checks`):
 
    ```bash
+   RUN=<driver run ID>
    bash "{plugin}/scripts/heartbeat.sh" <issue> driver "$RUN" coordinate <skill-or-checks>
    ```
 
@@ -262,6 +264,7 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
    so nothing it reads from the run or the report is gone first:
 
    ```bash
+   RUN=<driver run ID>
    bash "{plugin}/scripts/run-record.sh" run_close "$RUN"
    ```
 

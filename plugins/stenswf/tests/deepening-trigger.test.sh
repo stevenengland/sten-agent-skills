@@ -27,12 +27,13 @@ assert_eq() { [ "$2" = "$3" ] && ok "$1" || { fail "$1"; printf '    expected: %
 
 # Step 1's patch command — the diff the thermo and deepening subagents read.
 PATCH_CMD=$(grep -oE '`git diff [^`]*> /tmp/review-\$ARGUMENTS-staged\.patch`' "$SLICE" | head -1 | tr -d '`')
-# The fenced bash block under "### Deepening trigger (rule-based)".
+# The fenced bash block under "### Deepening trigger (rule-based)". The agent
+# writes the range for its DIFF_RANGE placeholder; here it comes from the env.
 TRIGGER=$(awk '
   $0 == "### Deepening trigger (rule-based)" { s = 1; next }
   s && $0 == "```bash" { on = 1; next }
   on && $0 == "```" { exit }
-  on { print }' "$SLICE")
+  on { sub(/^DIFF_RANGE=<[^>]*>$/, "DIFF_RANGE=${DIFF_RANGE-}"); print }' "$SLICE")
 assert_eq "the trigger block is extractable" "$([ -n "$TRIGGER" ] && echo yes || echo no)" "yes"
 assert_eq "the trigger block computes DEEPEN_HIT" \
   "$(printf '%s\n' "$TRIGGER" | grep -c '^DEEPEN_HIT=')" "1"
@@ -128,7 +129,7 @@ GATE=$(awk '
   $0 == "### Architect gate (rule-based)" { s = 1; next }
   s && $0 == "```bash" { on = 1; next }
   on && $0 == "```" { exit }
-  on { print }' "$SLICE")
+  on { sub(/^DIFF_RANGE=<[^>]*>$/, "DIFF_RANGE=${DIFF_RANGE-}"); print }' "$SLICE")
 assert_eq "the Architect gate block is extractable" "$([ -n "$GATE" ] && echo yes || echo no)" "yes"
 new_repo gate-range
 printf 'x\n' > "$R/src/new.ts"

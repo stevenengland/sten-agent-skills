@@ -92,6 +92,7 @@ HITL_STATE=$(hitl_status /tmp/slice-$ARGUMENTS.md) || {
 Extract envelope-check inputs (body sections):
 
 ```bash
+source "{plugin}/scripts/extractors.sh"
 CONV_SRC=$(get_fm conventions_source /tmp/slice-$ARGUMENTS.md)
 extract_section 'What to build'            /tmp/slice-$ARGUMENTS.md > /tmp/slice-$ARGUMENTS-what.md
 if [ "$CONV_SRC" = "none" ]; then
@@ -123,6 +124,10 @@ and continue normally:
 
 ```bash
 export STENSWF_SKILL=plan-light STENSWF_ISSUE=$ARGUMENTS
+source "{plugin}/scripts/extractors.sh"
+LITE=$(get_fm lite_eligible /tmp/slice-$ARGUMENTS.md)
+DISQ=$(get_fm disqualifier /tmp/slice-$ARGUMENTS.md)
+OVERRIDE=$(get_fm lite_override /tmp/slice-$ARGUMENTS.md)
 if [ "$LITE" = "false" ] && [ -n "$OVERRIDE" ]; then
   case "$DISQ" in
     files\>15|cross-module)
@@ -144,6 +149,7 @@ never `ROUTE_HEAVY`: heavy waits on the same blocker.
 
 ```bash
 source "{plugin}/scripts/pr-threads.sh"
+BLOCKED=$(get_fm blocked_by /tmp/slice-$ARGUMENTS.md)
 UNMET=$(blockers_unmet "$ARGUMENTS" $BLOCKED) || exit 1
 ```
 
@@ -174,13 +180,16 @@ did NOT resolve is still unresolved.
 **HITL gate (LAST — every check above must have passed).** Reaching here
 means HITL is the sole remaining blocker, the hatch's precondition. Running
 it earlier would write resolutions onto an issue another blocker then routes
-heavy anyway. `$HITL_STATE` was classified in Phase 0 by `hitl_status`
-(contract in
+heavy anyway. `hitl_status` classifies `$HITL_STATE` again here, as in
+Phase 0 (contract in
 [../../references/extractors.md](../../references/extractors.md); protocol in
 [../../references/hitl-escape-hatch.md](../../references/hitl-escape-hatch.md)).
 
 ```bash
 export STENSWF_SKILL=plan-light STENSWF_ISSUE=$ARGUMENTS
+source "{plugin}/scripts/extractors.sh"
+HITL_OK=$(get_fm hitl_resolved /tmp/slice-$ARGUMENTS.md)
+HITL_STATE=$(hitl_status /tmp/slice-$ARGUMENTS.md) || exit 1   # already logged
 case "$HITL_STATE" in
   not-hitl) : ;;                    # nothing to clear
   cleared)  bash "{plugin}/scripts/log-issue.sh" user_override \
@@ -403,6 +412,7 @@ non-decision even when it rejected an alternative: it stays in
 Then publish, whether or not an entry was added:
 
 ```bash
+RUN=<run ID, empty when uncoordinated>
 bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
 ```
 

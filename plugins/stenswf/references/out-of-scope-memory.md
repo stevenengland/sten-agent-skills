@@ -63,6 +63,7 @@ gh issue list --state all --search "$NOUNS is:issue" --limit 10 \
 ### Out-of-scope memory grep
 
 ```bash
+NOUNS="<the nouns the search above used>"
 if [ -d .stenswf/.out-of-scope ]; then
   for n in $NOUNS; do
     grep -i -l -E "^(title|reason):.*$n" .stenswf/.out-of-scope/*.md \

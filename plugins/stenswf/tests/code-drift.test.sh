@@ -108,6 +108,7 @@ assert_match "the PR evidence lists tasks already on the base" \
 # 3. Already on the base — ship's acceptance block, on real git
 # ---------------------------------------------------------------------------
 ACCEPT=$(item_bash "- [ ] **On \`DONE\` already on the base**" "$DISPATCH")
+ACCEPT=$(given "${ACCEPT//D=.stenswf\/\$ARGUMENTS /}" BASE_SHA REPORTED REPORT)
 [ -n "$ACCEPT" ] && ok "dispatch 1b has the already-on-the-base block" \
   || fail "dispatch 1b has the already-on-the-base block"
 
@@ -208,6 +209,7 @@ assert_eq "the PR evidence lists a task whose note is not first" \
 # 4. 1c records the delivering SHA and the adaptation
 # ---------------------------------------------------------------------------
 UPDATE=$(between '^## 1c[.]' "$DISPATCH" '^## ' | first_bash)
+UPDATE=$(given "${UPDATE//D=.stenswf\/\$ARGUMENTS /}" TASK_SHA ADAPTED)
 mkdir -p "$WORK/m"
 jq -n '{tasks: [{id: "T10", status: "pending", sha: null}, {id: "T20", status: "pending", sha: null}]}' > "$WORK/m/manifest.json"
 (cd "$WORK" && D=m TASK_SHA=abc ADAPTED="already on the base in abc — the parser exists" \

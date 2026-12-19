@@ -11,6 +11,7 @@ this at a request site.
    record, so a replacement worker finds it:
 
    ```bash
+   RUN=<run ID>
    source "{plugin}/scripts/dispatch.sh"
    DIR=$(dispatch_dir <N>) || exit 1   # under ${TMPDIR:-/tmp}; <N>: the issue, or the run ID before one exists
    bash "{plugin}/scripts/run-record.sh" run_dispatch "$RUN" "$DIR" && printf '%s\n' "$DIR"

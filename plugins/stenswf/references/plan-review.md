@@ -57,5 +57,6 @@ the output file's path; read it.
    `plan-light` publish again at once:
 
    ```bash
+   RUN=<run ID>
    bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
    ```

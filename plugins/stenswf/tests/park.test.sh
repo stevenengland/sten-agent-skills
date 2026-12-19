@@ -235,7 +235,7 @@ assert_match "the pending anchor points at the comment" "$ESC" "comment URL"
 BUD=$(between '^### PR body budget' "$ROOT/references/pr-ci-merge.md" '^## ')
 assert_match "the budget covers parked write-ups" "$BUD" "park.sh"
 assert_match "the budget names the park check" "$BUD" "check park"
-ROUTE=$(fenced_bash "comment to a file and post it on the checkpoint's issue, keyed by its ID:" "$ROOT/references/coordination-route.md")
+ROUTE=$(given "$(fenced_bash "comment to a file and post it on the checkpoint's issue, keyed by its ID:" "$ROOT/references/coordination-route.md")" RUN)
 assert_match "the driver checks its park comment before posting" "$ROUTE" 'pr-body.sh" check park'
 assert_match "the driver still records its park as a run effect" "$ROUTE" 'run_effect "$RUN" issue_comment "park-<checkpoint-id>"'
 # Replayed, with the post stubbed: a refused comment is never posted.

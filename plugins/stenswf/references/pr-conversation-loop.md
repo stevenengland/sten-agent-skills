@@ -382,6 +382,8 @@ exit on `BLOCKED:` ends without a terminal line.
 A non-converged pass ends by calling the role's wait:
 
 ```bash
+source "{plugin}/scripts/pr-threads.sh"
+PR=<PR number> LAST_SHA=<the head SHA the pass ended on>
 wait_for_change "$PR" "$LAST_SHA" "${WAIT_TIMEOUT:-600}" "${WAIT_INTERVAL:-20}"       # implementer
 # => head-advanced <sha> | converged <sha> | threads-changed | timeout
 wait_for_implementer "$PR" "$LAST_SHA" "${WAIT_TIMEOUT:-600}" "${WAIT_INTERVAL:-20}"  # reviewer

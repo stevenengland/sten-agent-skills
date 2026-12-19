@@ -109,7 +109,7 @@ OUT=$(bash "$LOG" --trace 2>&1); RC=$?
 assert_eq "--trace without an ID is a usage error" "$RC" "2"
 
 # The coordinator's logging block in feedback-log.md, replayed as written.
-FBLOCK=$(fenced_bash "## Coordinator friction" "$FL")
+FBLOCK=$(given "$(fenced_bash "## Coordinator friction" "$FL")" RUN)
 FBLOCK=${FBLOCK//\{plugin\}\/scripts/$SCRIPTS}
 FBLOCK=${FBLOCK//<issue>/41}; FBLOCK=${FBLOCK//<category>/contract_violation}
 FBLOCK=${FBLOCK//<summary>/ship ended without NEXT_STEP}; FBLOCK=${FBLOCK//<evidence>/.stenswf/_runs/$RUN/envelope.txt}
@@ -120,7 +120,7 @@ assert_eq "the driver's own entry is under its trace, as coordinate on the worke
 assert_eq "without a driver run the coordinator logs with no trace" "$(last | jq -c '[.skill, has("trace")]')" '["coordinate",false]'
 
 # The merge hand-back's report, replayed from coordination-route.md.
-RBLOCK=$(fenced_bash "## Friction report" "$ROUTE")
+RBLOCK=$(given "$(fenced_bash "## Friction report" "$ROUTE")" RUN)
 RBLOCK=${RBLOCK//\{plugin\}\/scripts/$SCRIPTS}
 report() { ( RUN=$1; eval "$RBLOCK" ) 2>/dev/null; }
 REPORT=$(report "$RUN")

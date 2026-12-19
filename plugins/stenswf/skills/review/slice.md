@@ -96,6 +96,7 @@ Write one sentence to `/tmp/review-$ARGUMENTS-findings.md`:
 Reads the same diff as Step 1: staged, or the `DIFF_RANGE` commit range `review-loop` sets.
 
 ```bash
+DIFF_RANGE=<the range review-loop gives, empty otherwise>
 NAMES=$(git diff --name-only ${DIFF_RANGE:---staged})
 NEW_NAMES=$(git diff --name-status ${DIFF_RANGE:---staged} | awk '$1=="A"{print $2}')
 FILE_COUNT=$(printf '%s\n' "$NAMES" | grep -c . || true)
@@ -118,6 +119,7 @@ echo "Architect gate: $ARCH_GATE"
 Runs the deepening subagent (below) when the diff — staged, or the `DIFF_RANGE` commit range `review-loop` sets — changes any file outside docs, data files and test paths.
 
 ```bash
+DIFF_RANGE=<the range review-loop gives, empty otherwise>
 DEEPEN_HIT=$(git diff --name-only ${DIFF_RANGE:---staged} | awk '
   /\.(md|markdown|json|yaml|yml|toml|lock|txt)$/ { next }
   /(^|\/)(tests?|spec|__tests__)\// || /(^|\/)test_[^\/]*$/ || /(_test|\.test|\.spec)\.[^\/]+$/ { next }

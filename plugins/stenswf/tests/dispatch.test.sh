@@ -121,8 +121,10 @@ manifest() { git -C "$R" checkout -q master; git -C "$R" branch -qf impl/111-bat
   jq -n --argjson n "$1" --arg s "$(git -C "$R" rev-parse HEAD)" '{branch: "impl/111-batches", base_sha: $s,
     tasks: [range(1; $n + 1) | {id: ("T" + (. * 10 | tostring)), status: "pending"}]}' > "$M"; }
 # blk <block> [VAR=value...]: one block in a fresh shell, as the worker runs it, issue #111.
-blk() { local b=${1//\$ARGUMENTS/111}; shift
+# Each VAR given fills the block's `VAR=<…>` placeholder, as the worker writes it.
+blk() { local b=${1//\$ARGUMENTS/111} a; shift
   b=${b//\{plugin\}\/scripts\//$SCRIPTS/}
+  for a in "$@"; do b=$(given "$b" "${a%%=*}"); done
   (cd "$R" && env -i PATH="$WORK/bin:$PATH" HOME="$WORK" GIT_CONFIG_NOSYSTEM=1 "$@" bash -c "$b" 2>&1) \
     | grep -v '^Switched to branch'; }
 # commit_task <id>: the task's commit, with its Refs trailer as ship's dispatch tail writes it.
@@ -138,7 +140,7 @@ worker() { local out B WORKED=0 RUN id
   while out=$(blk "$STEP" BATCH="$B" RUN="$RUN" WORKED="$WORKED"); do
     case $out in
       "TASK "*) id=${out#TASK }; echo "worked $id"; commit_task "$id"
-        blk "${UPDATE//T<id>/$id}" D=.stenswf/111 TASK_SHA="$(git -C "$R" rev-parse HEAD)"
+        blk "${UPDATE//T<id>/$id}" D=.stenswf/111 TASK_SHA="$(git -C "$R" rev-parse HEAD)" ADAPTED=
         WORKED=$((WORKED + 1)) ;;
       "all tasks done") echo tail; return ;;
       *) echo "$out"; return ;;

@@ -321,7 +321,7 @@ done
 # deaths of the shipper. step <agent-status> takes the rule's steps in order.
 mon_block() { awk -v n="$1" '/^## Overdue and dead workers/ { s = 1; next } s && /^## / { exit }
   s && $0 == "```bash" { k++; on = (k == n); next } on && $0 == "```" { on = 0 } on' "$MON"; }
-CHECK=$(mon_block 1); RESTART=$(mon_block 2)
+CHECK=$(mon_block 1); RESTART=$(given "$(mon_block 2)" RUN)
 assert_match "the rule's first block checks the worker's beat" "$CHECK" "heartbeat_overdue"
 assert_match "the rule's second block records the replacement" "$RESTART" "run_restart"
 # play <block> <key>=<value>...: the block, its scripts and placeholders filled in.

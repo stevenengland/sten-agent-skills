@@ -231,6 +231,7 @@ PRD's outline to the views the slice touches; the outline illustrates and
 adds no obligations. No slice needs one by default.
 
 ```bash
+source "{plugin}/scripts/extractors.sh"
 extract_section 'Change outline' /tmp/prd-<prd-number>.md \
   > /tmp/prd-<prd-number>-outline.md   # empty when the PRD has none
 ```
@@ -248,6 +249,7 @@ REST sub-issues endpoint — two lines after the create. The create is an
 new slice's URL:
 
 ```bash
+RUN=<run ID, empty when uncoordinated>
 PRD=<prd-number>
 ORD=<1-based position in the approved Step-5 list>
 SLICE_URL=$(bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_create \
@@ -386,6 +388,8 @@ close the **original bug report** (the issue referenced by the
 bug-brief's `bug_ref`):
 
 ```bash
+RUN=<run ID, empty when uncoordinated>
+BB_NUM=<bug-brief number> SLICES="<the created slice numbers, space-separated>"
 ORIG_BUG=$(jq -r '.bug_ref // empty' ".stenswf/$BB_NUM/manifest.json")
 if [ -n "$ORIG_BUG" ]; then
   SLICES_LIST=$(printf '#%s, ' $SLICES | sed 's/, $//')
