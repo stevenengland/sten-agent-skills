@@ -16,7 +16,11 @@ Schema: [front-matter-schema.md](front-matter-schema.md).
 source "{plugin}/scripts/extractors.sh"
 ```
 
-After sourcing, the helpers below are available.
+After sourcing, the helpers below are available in that shell call only:
+each bash block is a fresh shell, so source it in every block that calls a
+helper. `hitl_status` and `extract_acs` log a `contract_violation`, so a block
+that calls them also sets the feedback identity
+([feedback-session.md](feedback-session.md#during-the-session-logging)).
 
 ## Fetch issue body into scratch
 
@@ -132,6 +136,7 @@ A "decision" is a bullet whose text is bolded (`- **…**`), matching the shape
 in [hitl-escape-hatch.md](hitl-escape-hatch.md).
 
 ```bash
+export STENSWF_SKILL=<skill> STENSWF_ISSUE=<issue>   # the caller's feedback identity, in this shell call
 HITL_STATE=$(hitl_status /tmp/slice-$ARGUMENTS.md) || exit 1   # already logged
 ```
 
@@ -158,6 +163,7 @@ need only invoke it; no external guard required. See
 [behavior-change-signal.md](behavior-change-signal.md).
 
 ```bash
+export STENSWF_SKILL=<skill> STENSWF_ISSUE=<issue>   # the caller's feedback identity, in this shell call
 # Canonical caller pattern — `extract_acs` itself stops on untagged ACs.
 ACS_TSV=$(extract_acs /tmp/slice-$ARGUMENTS.md) || exit 1
 

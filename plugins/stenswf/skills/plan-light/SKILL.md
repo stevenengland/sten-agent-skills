@@ -79,6 +79,9 @@ Gate:
   blocker (see *HITL gate* below).
 
 ```bash
+export STENSWF_SKILL=plan-light STENSWF_ISSUE=$ARGUMENTS
+source "{plugin}/scripts/extractors.sh"
+TYPE=$(get_fm type /tmp/slice-$ARGUMENTS.md)
 parse_type   # normalises $TYPE, exports MODE + SLICE_TYPE
 # Classify the HITL blocker once: not-hitl | open | cleared. Hard-errors on
 # contradictory front-matter or a malformed attestation, having logged it.
@@ -119,6 +122,7 @@ override is honored, log `user_override` with the reason as evidence
 and continue normally:
 
 ```bash
+export STENSWF_SKILL=plan-light STENSWF_ISSUE=$ARGUMENTS
 if [ "$LITE" = "false" ] && [ -n "$OVERRIDE" ]; then
   case "$DISQ" in
     files\>15|cross-module)
@@ -176,6 +180,7 @@ heavy anyway. `$HITL_STATE` was classified in Phase 0 by `hitl_status`
 [../../references/hitl-escape-hatch.md](../../references/hitl-escape-hatch.md)).
 
 ```bash
+export STENSWF_SKILL=plan-light STENSWF_ISSUE=$ARGUMENTS
 case "$HITL_STATE" in
   not-hitl) : ;;                    # nothing to clear
   cleared)  bash "{plugin}/scripts/log-issue.sh" user_override \

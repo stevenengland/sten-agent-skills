@@ -29,6 +29,7 @@ on an old PRD whose children have since drifted back to open
 (reverted, reopened, or new follow-up slices linked to the same PRD):
 
 ```bash
+export STENSWF_SKILL=apply STENSWF_ISSUE=$ARGUMENTS
 OPEN=$(bash "{plugin}/scripts/delivery.sh" delivery_members "$ARGUMENTS" open) || exit 1
 if [ -n "$OPEN" ]; then
   echo "PRD-apply blocked: slices still open: $(printf '#%s ' $OPEN)" >&2
@@ -187,6 +188,7 @@ For each approved axis group (severity order: critical → low):
    [SKILL.md](SKILL.md) forbids overwriting terminal states):
 
    ```bash
+   export STENSWF_SKILL=apply STENSWF_ISSUE=$ARGUMENTS
    ID="F1"
    SHA=$(git rev-parse HEAD)
    STATE=".stenswf/$ARGUMENTS/apply-state.json"

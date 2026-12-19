@@ -104,6 +104,7 @@ one from the issue body's `Acceptance criteria` section and any
 `plan-light.json` hints on disk:
 
 ```bash
+export STENSWF_SKILL=ship STENSWF_ISSUE=$ARGUMENTS
 source "{plugin}/scripts/extractors.sh"
 RS=".stenswf/$ARGUMENTS/review-step.md"
 if [ ! -s "$RS" ]; then

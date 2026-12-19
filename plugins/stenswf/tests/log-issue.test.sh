@@ -209,6 +209,17 @@ listed=$(between '^## Who must log' "$FL" '^Craft skills' | grep -oE '`[a-z-]+`'
 assert_match "coordinate logs" "$loggers" "coordinate"
 assert_eq "\"Who must log\" names every skill that logs" "$listed" "$loggers"
 
+# No identity in the shell (#131): the entry is still written, as skill
+# "unknown", and a warning names the missing variable so the agent notices.
+SINCE=$(date -u +%FT%TZ)
+ERR=$(bash "$LOG" tool_failure "no identity" 2>&1 >/dev/null)
+assert_eq "an entry without an identity is still written, as unknown" \
+  "$(tail -qn1 "$FB/$(date -u +%F).jsonl" | jq -c '[.skill, .issue, .summary]')" '["unknown",null,"no identity"]'
+assert_match "and log-issue.sh warns that STENSWF_SKILL is unset" "$ERR" "STENSWF_SKILL is unset"
+assert_match "naming where the identity goes" "$ERR" "feedback-session.md"
+assert_eq "an entry with an identity writes no warning" \
+  "$(STENSWF_SKILL=ship STENSWF_ISSUE=5 bash "$LOG" tool_failure "with identity" 2>&1 >/dev/null)" ""
+
 # The reference captures a start time, never a line count.
 FS=$(cat "$HERE/../references/feedback-session.md")
 assert_nomatch "feedback-session no longer counts log lines" "$FS" "wc -l"

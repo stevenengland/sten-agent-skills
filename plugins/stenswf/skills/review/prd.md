@@ -53,6 +53,7 @@ sub-issues and the slices its manifest lists, as the driver counts them
 ([delivery](../../references/coordination-route.md#delivery)):
 
 ```bash
+export STENSWF_SKILL=review STENSWF_ISSUE=$ARGUMENTS
 OPEN=$(bash "{plugin}/scripts/delivery.sh" delivery_members "$ARGUMENTS" open) || exit 1
 ```
 
@@ -133,6 +134,7 @@ without a proof is dropped. Still blocked by the environment after the
 from all slice anchors (live or archived):
 
 ```bash
+export STENSWF_SKILL=review STENSWF_ISSUE=$ARGUMENTS
 for S in $(bash "{plugin}/scripts/delivery.sh" delivery_members "$ARGUMENTS" closed); do
   ANCHOR=".stenswf/$S/decisions.md"
   [ ! -s "$ANCHOR" ] && ANCHOR=$(ls -1 .stenswf/.archive/$S-*/decisions.md 2>/dev/null | head -1)

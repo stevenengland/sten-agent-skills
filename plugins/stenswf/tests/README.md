@@ -220,6 +220,12 @@ Dev-only. Not packaged for end users.
 
   **Not covered — by design:** whether a question is actually clear to the
   owner. That needs a live run.
+- [`feedback-identity.test.sh`](feedback-identity.test.sh) — every bash
+  block that can log (a `log-issue.sh` call, `hitl_status`, `extract_acs`,
+  `delivery.sh delivery_members|delivery_state`) sets `STENSWF_SKILL` and
+  `STENSWF_ISSUE` in that block, since an export does not survive into the
+  next shell call (#131); plan-light's HITL block, run alone in a fresh
+  shell, logs as plan-light on its issue and the boundary ping counts it.
 - [`feedback-isolation.test.sh`](feedback-isolation.test.sh) — no suite
   writes into the repo's real `.stenswf/_feedback`, even with `STENSWF_*`
   exported: every suite sources `lib/sandbox.sh`, which reruns it from a
@@ -291,6 +297,7 @@ bash plugins/stenswf/tests/codebase-design.test.sh
 bash plugins/stenswf/tests/interview-lenses.test.sh
 bash plugins/stenswf/tests/subagent-prompt.test.sh
 bash plugins/stenswf/tests/subagent-tiers.test.sh
+bash plugins/stenswf/tests/feedback-identity.test.sh
 bash plugins/stenswf/tests/feedback-isolation.test.sh
 bash plugins/stenswf/tests/delivery.test.sh
 bash plugins/stenswf/tests/log-issue.test.sh

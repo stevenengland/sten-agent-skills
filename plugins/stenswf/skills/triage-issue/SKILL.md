@@ -86,6 +86,7 @@ the boundary ping at exit uses it.
 ### 0.1 Tooling check
 
 ```bash
+export STENSWF_SKILL=triage-issue STENSWF_ISSUE=$ARGUMENTS STENSWF_PHASE=preflight
 command -v gh >/dev/null 2>&1 || {
   bash "{plugin}/scripts/log-issue.sh" tool_failure "gh CLI missing"
   echo "stenswf: gh CLI not available — present formatted bodies for manual creation; write nothing." >&2
@@ -111,6 +112,7 @@ If the body already contains stenswf:v1 front-matter, exit. Re-triage
 is a contract violation.
 
 ```bash
+export STENSWF_SKILL=triage-issue STENSWF_ISSUE=$ARGUMENTS STENSWF_PHASE=preflight
 if head -5 /tmp/triage-$ARGUMENTS-body.md | grep -q '^<!-- stenswf:v1'; then
   bash "{plugin}/scripts/log-issue.sh" contract_violation \
     "issue already has stenswf:v1 front-matter"
@@ -440,7 +442,7 @@ durable artifacts.
 ### 5.1 Resolve base SHA
 
 ```bash
-export STENSWF_PHASE=convert
+export STENSWF_SKILL=triage-issue STENSWF_ISSUE=$ARGUMENTS STENSWF_PHASE=convert
 git fetch --quiet
 PRD_BASE=$(bash "{plugin}/scripts/base-ref.sh" integration_base)
 [ -n "$PRD_BASE" ] || {

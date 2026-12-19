@@ -44,6 +44,7 @@ Fetch and read front-matter via
 (canonical source: `{plugin}/scripts/extractors.sh`):
 
 ```bash
+export STENSWF_SKILL=ship-light STENSWF_ISSUE=$ARGUMENTS
 source "{plugin}/scripts/extractors.sh"
 gh issue view $ARGUMENTS --json body -q .body > /tmp/slice-$ARGUMENTS.md
 get_comments $ARGUMENTS
@@ -79,6 +80,7 @@ nothing posted to issue) if any:
   `cross-module` — honor the override and continue. Log `user_override`
   with the reason as evidence:
   ```bash
+  export STENSWF_SKILL=ship-light STENSWF_ISSUE=$ARGUMENTS
   if [ "$LITE" = "false" ] && [ -n "$OVERRIDE" ]; then
     case "$DISQ" in
       files\>15|cross-module)
@@ -112,6 +114,7 @@ Phase 0 by `hitl_status` (contract in
 [../../references/hitl-escape-hatch.md](../../references/hitl-escape-hatch.md)).
 
 ```bash
+export STENSWF_SKILL=ship-light STENSWF_ISSUE=$ARGUMENTS
 case "$HITL_STATE" in
   not-hitl) : ;;                    # nothing to clear
   cleared)  bash "{plugin}/scripts/log-issue.sh" user_override \
