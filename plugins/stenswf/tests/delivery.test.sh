@@ -98,11 +98,12 @@ assert_nomatch "no slice defers its archive to a slice that may never wait" \
 # Deferred cleanup, against the final code: after the merge the plan trees stay
 # live until another shipper starts, and that start's sweep archives them
 # (#86 K3, PR #88 review). The sweep line is taken from each SKILL.md's start
-# checklist and run as written, with {plugin} resolved to the plugin root.
+# checklist and run as written, with {plugin} as $1 and the plugin root passed
+# as that argument.
 start_sweep() {   # start_sweep <skill>: run that shipper's start-of-run sweep in $R
   local line
   line=$(grep -m1 -E '^ *bash "\{plugin\}/scripts/archive-closed\.sh"$' "$HERE/../skills/$1/SKILL.md") || return 1
-  (cd "$R" && PATH="$WORK/bin:$PATH" eval "${line//\{plugin\}/$HERE/..}")
+  (cd "$R" && PATH="$WORK/bin:$PATH" bash -c "${line//\{plugin\}/\$1}" _ "$HERE/..")
 }
 R="$WORK/k3"; git init -q "$R"
 for n in 2 3 4 5 9; do mkdir -p "$R/.stenswf/$n"; echo "$n" > "$R/.stenswf/$n/manifest.json"; done

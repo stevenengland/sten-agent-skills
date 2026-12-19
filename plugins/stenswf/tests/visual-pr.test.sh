@@ -471,17 +471,18 @@ for F in "$SHOWME" "$VPR_REFS/show-me.md"; do
 done
 # Without a repo, ensure-stenswf-dir refuses and the HTML goes to the temp
 # folder (#127). Each HTML step's folder lines run as written, in a repo and
-# outside one, with {plugin} resolved and <N> as .show-me.
+# outside one, with <N> as .show-me and {plugin} as $1, the plugin root
+# passed as that argument through a path with a space.
 html_dir() { awk '/^DIR=\$\(bash "\{plugin\}\/scripts\/ensure-stenswf-dir\.sh"/ { on = 1 }
   on { print } on && /mkdir -p "\$DIR"; }/ { exit }' "$1"; }
-HNOGIT=$(mktemp -d); HTMP=$(mktemp -d)
+HNOGIT=$(mktemp -d); HTMP=$(mktemp -d); HPLUG="$HTMP/plug in"; ln -s "$ROOT" "$HPLUG"
 for F in "$SHOWME" "$VPR_REFS/show-me.md" "$ROOT/skills/improve-codebase-architecture/SKILL.md"; do
-  B=$(html_dir "$F"); B=${B//\{plugin\}/$ROOT}; B=${B//<N>/.show-me}
+  B=$(html_dir "$F"); B=${B//\{plugin\}/\$1}; B=${B//<N>/.show-me}
   assert_match "${F#"$ROOT/"} falls back to the temp folder" "$B" 'DIR=${TMPDIR:-/tmp}/stenswf-show-me'
   assert_eq "${F#"$ROOT/"}: in a repo the HTML goes to .stenswf/.show-me" \
-    "$(cd "$WORK" && TMPDIR="$HTMP" bash -c "$B"$'\n''echo "$DIR"' 2>/dev/null)" "$WORK/.stenswf/.show-me"
+    "$(cd "$WORK" && TMPDIR="$HTMP" bash -c "$B"$'\n''echo "$DIR"' _ "$HPLUG" 2>/dev/null)" "$WORK/.stenswf/.show-me"
   assert_eq "${F#"$ROOT/"}: without a repo it goes to \${TMPDIR:-/tmp}/stenswf-show-me" \
-    "$(cd "$HNOGIT" && GIT_CEILING_DIRECTORIES="${HNOGIT%/*}" TMPDIR="$HTMP" bash -c "$B"$'\n''[ -d "$DIR" ] && echo "$DIR"' 2>/dev/null)" \
+    "$(cd "$HNOGIT" && GIT_CEILING_DIRECTORIES="${HNOGIT%/*}" TMPDIR="$HTMP" bash -c "$B"$'\n''[ -d "$DIR" ] && echo "$DIR"' _ "$HPLUG" 2>/dev/null)" \
     "$HTMP/stenswf-show-me"
   assert_eq "${F#"$ROOT/"}: and writes nothing in the working directory" "$(ls -A "$HNOGIT")" ""
 done
@@ -541,7 +542,7 @@ done
 SB=$(pwd); mkdir -p "$SB/.stenswf/7"
 printf '## Validation\n- ok\n' > "$SB/.stenswf/7/pr-evidence.md"
 CHK=$(printf '%s\n' "$BUDGET" | grep -m1 'pr-body.sh check evidence')
-OUT=$(cd "$SB" && ARGUMENTS=7 bash -c "${CHK//\{plugin\}/$ROOT}" 2>&1); RC=$?
+OUT=$(cd "$SB" && ARGUMENTS=7 bash -c "${CHK//\{plugin\}/\$1}" _ "$ROOT" 2>&1); RC=$?
 assert_eq "the evidence check finds the file from the repo root" "$RC $OUT" "0 "
 rm -rf "$SB/.stenswf/7"
 assert_match "a PRD-scope PR carries no decisions block" "$PCM" "A PRD-scope PR carries no decisions block"
