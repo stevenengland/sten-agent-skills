@@ -1,7 +1,7 @@
 # Deliberation plumbing — canonical shell library for the stenswf peer
 # deliberation loop (`deliberate` agent A + `deliberate-peer` agent B).
 #
-# Sourced, not executed. From a skill directory:
+# Sourced, not executed. From a skill:
 #   source "{plugin}/scripts/deliberation.sh"
 #
 # Contract, move rules and the reasons behind them live in

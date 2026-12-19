@@ -1,4 +1,4 @@
-# The driver's routing module. Sourced, not executed. From a skill directory:
+# The driver's routing module. Sourced, not executed. From a skill:
 #   source "{plugin}/scripts/route.sh"
 #
 # Contract: ../references/coordination-route.md.

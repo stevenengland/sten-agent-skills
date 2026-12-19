@@ -1,7 +1,7 @@
 # PR review-thread plumbing — canonical shell library for the stenswf
 # PR conversation loop (`review-loop` reviewer + `apply-loop` implementer).
 #
-# Sourced, not executed. From a skill directory:
+# Sourced, not executed. From a skill:
 #   source "{plugin}/scripts/pr-threads.sh"
 #
 # Contract, thread schema, fingerprint scheme, and the GraphQL these
