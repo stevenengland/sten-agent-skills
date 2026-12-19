@@ -143,7 +143,8 @@ case "\$1 \$2" in
       *state_reason*) jq -r --arg n "\$n" '.[\$n] | .state + ":" + (.state_reason // "")' "\$ISSUES" ;;
       *parent_issue_url*) jq -r --arg n "\$n" '.[\$n].parent // "" | tostring
         | if . == "" then . else "https://api.github.com/repos/o/r/issues/" + . end' "\$ISSUES" ;;
-      *) jq -r --arg n "\$n" --arg f "\$f" '.[\$n][\$f]' "\$ISSUES" ;;
+      *) [ -f "\$WORK/read-fails-\$n-\$f" ] && { echo "HTTP 502" >&2; exit 1; }
+         jq -r --arg n "\$n" --arg f "\$f" '.[\$n][\$f]' "\$ISSUES" ;;
     esac ;;
   "pr list")                    # open PRs as JSON; merged PRs of one head, counted
     [ -f "\$WORK/prlist-fail" ] && { echo "HTTP 502" >&2; exit 1; }
@@ -900,6 +901,17 @@ touch "$WORK/subs-fail"
 tgt 55 >/dev/null && fail "prd_target fails when sub-issues cannot be read" || ok "prd_target fails when sub-issues cannot be read"
 ctx >/dev/null && fail "pr_context fails when sub-issues cannot be read" || ok "pr_context fails when sub-issues cannot be read"
 rm "$WORK/subs-fail"
+# A failed issue read is an error, not "no prd_ref" or an empty branch slug,
+# also without pipefail: the skills run this script without it.
+for o in -o +o; do
+  touch "$WORK/read-fails-54-body"
+  out=$(set "$o" pipefail; tgt 54); rc=$?
+  assert_eq "prd_target fails when the slice cannot be read (set $o pipefail)" "$rc:$out" "1:"
+  rm "$WORK/read-fails-54-body"; touch "$WORK/read-fails-53-title"
+  out=$(set "$o" pipefail; tgt 54); rc=$?
+  assert_eq "prd_target fails when the PRD's title cannot be read (set $o pipefail)" "$rc:$out" "1:"
+  rm "$WORK/read-fails-53-title"
+done
 printf 'feature-branch\n' > "$BRANCH"; printf '121\n' > "$CLOSES"
 EV="$WORK/evidence.md"; printf 'ran it\n' > "$EV"
 printf 'Why.\n\nCloses #54\n' > "$WORK/pr-body"

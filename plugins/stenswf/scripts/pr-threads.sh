@@ -156,7 +156,7 @@ pr_context() {
   mode=${mp% *}
   [ "$parent" = "-" ] && parent=""
   if [ -n "${STENSWF_LOOP_TARGET:-}" ]; then
-    if ! printf '%s\n' $nums $parent | grep -qx -- "$STENSWF_LOOP_TARGET"; then
+    if ! printf '%s\n' $nums $parent | grep -x -- "$STENSWF_LOOP_TARGET" >/dev/null; then
       printf 'STENSWF_LOOP_TARGET=%s is not a target of PR #%s; allowed: %s\n' \
         "$STENSWF_LOOP_TARGET" "$pr" "$(printf '%s ' $nums $parent | sed 's/ $//')" >&2
       return 1
@@ -185,10 +185,13 @@ pr_context() {
 
 # The branch and PR a slice ships on with prScope=prd, {prd, branch, pr,
 # closes}, per ../references/pr-ci-merge.md#prd-scope; nothing without a prd_ref.
+# Every read is captured before it is parsed: piped straight into a parser,
+# a failed read would leave an empty value and, without pipefail, no error.
 #   prd_target <slice>
 prd_target() {
-  local n="$1" prd cur base def prs cands pr="" head="" have="" subs left br="" k=2 closes rc
-  prd=$(gh api "repos/{owner}/{repo}/issues/$n" -q .body | get_fm prd_ref /dev/stdin) || return 1
+  local n="$1" body title prd cur base def prs cands pr="" head="" have="" subs left br="" k=2 closes rc
+  body=$(gh api "repos/{owner}/{repo}/issues/$n" -q .body) || return 1
+  prd=$(get_fm prd_ref /dev/stdin <<<"$body")
   [ -n "$prd" ] || return 0
   _issue_mode_parent "$n" >/dev/null || return 1
   cur=$(git branch --show-current)
@@ -197,8 +200,8 @@ prd_target() {
       "$n" "$prd" "$cur" "${BASH_REMATCH[1]}" >&2
     return 1
   fi
-  base="impl/$prd-$(gh api "repos/{owner}/{repo}/issues/$prd" -q .title \
-    | bash "$(dirname -- "${BASH_SOURCE[0]}")/branch-slug.sh")" || return 1
+  title=$(gh api "repos/{owner}/{repo}/issues/$prd" -q .title) || return 1
+  base="impl/$prd-$(bash "$(dirname -- "${BASH_SOURCE[0]}")/branch-slug.sh" <<<"$title")" || return 1
   subs=$(_sub_issues "$prd") || return 1
   def=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name) || return 1
   prs=$(gh pr list --state open --limit 200 \
@@ -219,7 +222,7 @@ prd_target() {
   left=$(awk '$2 == "open" { print $1 }' <<<"$subs" | grep -vxF -f <(printf '%s\n' "$n" $have))
   # No sub-issues means the slices are unknown: never close the PRD then.
   closes="$n"; [ -n "$left" ] || [ -z "$subs" ] || closes="$n $prd"
-  printf '%s\n' $have | grep -qx -- "$n" && closes=""
+  printf '%s\n' $have | grep -x -- "$n" >/dev/null && closes=""
   if [ -n "$pr" ]; then
     br=$head
     if [ "$(printf '%s\n' $have $closes | grep -c .)" -gt 10 ]; then
@@ -267,7 +270,7 @@ last_slice_hint() {
   case $prd in ''|null) return 0 ;; esac
   subs=$(_sub_issues "$prd") || { _slices_unknown "$prd" "its sub-issues could not be read"; return 1; }
   [ -n "$subs" ] || { _slices_unknown "$prd" "it has no sub-issues"; return 1; }
-  awk '{ print $1 }' <<<"$subs" | grep -qx -- "$slice" \
+  awk '{ print $1 }' <<<"$subs" | grep -x -- "$slice" >/dev/null \
     || { _slices_unknown "$prd" "slice #$slice is not among its sub-issues"; return 1; }
   in=$(gh pr view ${pr:+"$pr"} --json closingIssuesReferences -q '.closingIssuesReferences[].number') \
     || { _slices_unknown "$prd" "the PR's closing references could not be read"; return 1; }
@@ -762,7 +765,7 @@ _read_or_fail() {
 note_unverified() {
   local pr="$1" fp="$2" claim="$3" live
   live=$(_read_or_fail list_unverified "$pr") || return 1
-  printf '%s\n' "$live" | cut -f1 | grep -qxF "$fp" && return 0
+  printf '%s\n' "$live" | cut -f1 | grep -xF "$fp" >/dev/null && return 0
   gh pr comment "$pr" --body "$claim
 
 <!-- stenswf-unverified: $fp -->"
@@ -779,10 +782,10 @@ note_unverified() {
 clear_unverified() {
   local pr="$1" fp="$2" live fps
   live=$(_read_or_fail list_unverified "$pr") || return 1
-  printf '%s\n' "$live" | cut -f1 | grep -qxF "$fp" || return 0
+  printf '%s\n' "$live" | cut -f1 | grep -xF "$fp" >/dev/null || return 0
   # Only a thread that exists on the PR may release the hold on approval.
   fps=$(_read_or_fail list_fingerprints "$pr") || return 1
-  printf '%s\n' "$fps" | grep -qxF "$fp" || return 0
+  printf '%s\n' "$fps" | grep -xF "$fp" >/dev/null || return 0
   gh pr comment "$pr" --body "Proven on a later pass; now a finding thread.
 
 <!-- stenswf-unverified-cleared: $fp -->"
@@ -865,7 +868,7 @@ _convergence_shas() {
 # Does the PR carry the convergence marker for <sha>? The marker rides on
 # both routes (see signal_convergence), so this is the one freshness test.
 #   _converged_on <pr> <sha>
-_converged_on() { _convergence_shas "$1" 2>/dev/null | grep -qxF "$2"; }
+_converged_on() { _convergence_shas "$1" 2>/dev/null | grep -xF "$2" >/dev/null; }
 
 # Has the reviewer said "nothing more to say" ABOUT THE CURRENT HEAD?
 # Prints one of:
