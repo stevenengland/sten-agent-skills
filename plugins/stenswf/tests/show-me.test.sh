@@ -64,20 +64,6 @@ assert_eq "outside git ensure prints no directory" "$OUT" ""
 assert_match "outside git ensure names the working directory" "$(cat "$WORK/err")" "$NOGIT"
 assert_eq "outside git ensure writes nothing" "$(ls -A "$NOGIT")" ""
 
-# 1e. Inside the plugin root: refused, also where the plugin sits in a git
-# checkout; the checkout's root stays a target repo (#127).
-CLONE="$WORK/clone"; PLUG="$CLONE/plugins/stenswf"
-git init -q -b master "$CLONE" && mkdir -p "$PLUG"
-cp -R "$HERE/../scripts" "$PLUG/" && mkdir -p "$PLUG/skills/show-me"
-for at in "$PLUG" "$PLUG/skills/show-me"; do
-  OUT=$( cd "$at" && bash "$PLUG/scripts/ensure-stenswf-dir.sh" .show-me 2>"$WORK/err" ); RC=$?
-  assert_eq "inside the plugin ($at) ensure exits 1" "$RC" "1"
-  assert_match "…naming the working directory" "$(cat "$WORK/err")" "$at"
-done
-assert_eq "inside the plugin ensure writes nothing" "$(find "$CLONE" -name .stenswf)" ""
-assert_eq "the checkout's root still gets its directory" \
-  "$( cd "$CLONE" && bash "$PLUG/scripts/ensure-stenswf-dir.sh" .show-me )" "$CLONE/.stenswf/.show-me"
-
 ( bash "$ENSURE" ) >/dev/null 2>&1; RC=$?
 assert_eq "ensure without an argument is a usage error" "$RC" "2"
 

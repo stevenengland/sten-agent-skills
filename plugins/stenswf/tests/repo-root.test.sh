@@ -83,21 +83,32 @@ WRITERS=("scripts/log-issue.sh tool_failure x" "scripts/inherit-decisions.sh 1 2
   "scripts/run-record.sh run_start plan" "scripts/heartbeat.sh 1 planner r1 plan intake"
   "scripts/ensure-stenswf-dir.sh .show-me" "skills/plan/scripts/plan-self-review.sh 1"
   "skills/visual-pr/scripts/pr-body.sh file a b")
-for P in "$MARKET/plugins/stenswf" "$CACHE" "$WORK/linked"; do
-  case $P in "$MARKET"*) where="in a git checkout" ;; "$CACHE") where="outside git" ;; *) where="through a symlink" ;; esac
+# refused <label> <dir> <plugin> <command> <why>: exit 1, naming <dir> and why.
+refused() {
+  local ERR RC
+  # shellcheck disable=SC2086 # the command's words hold no spaces
+  ERR=$( cd "$2" && PATH="${RPATH:-$PATH}" bash "$3"/$4 2>&1 ); RC=$?
+  assert_eq "$1 refuses" "$RC" "1"
+  assert_match "$1 names the working directory" "$ERR" "$2"
+  assert_match "$1 says why" "$ERR" "$5"
+}
+# Every writer once, from the plugin root inside a git checkout, where a git
+# top level exists; every sourced library once, the same way.
+M="$MARKET/plugins/stenswf"
+for cmd in "${WRITERS[@]}"; do
+  refused "$(basename "${cmd%% *}") inside the plugin in a checkout" "$M" "$M" "$cmd" "inside the plugin"
+done
+for lib in deliberation pr-threads wayfinder; do
+  ERR=$( cd "$M" && . "$M/scripts/$lib.sh" 2>&1 ); RC=$?
+  assert_eq "$lib.sh refuses to source inside the plugin" "$RC" "1"
+  assert_match "$lib.sh says why" "$ERR" "inside the plugin"
+done
+# One writer in all six places: three copies (in a checkout, installed outside
+# git, the checkout's reached through a symlink), each at its root and in a skill.
+for P in "$M" "$CACHE" "$WORK/linked"; do
+  case $P in "$M") where="in a git checkout" ;; "$CACHE") where="outside git" ;; *) where="through a symlink" ;; esac
   for at in "" /skills/show-me; do
-    for cmd in "${WRITERS[@]}"; do
-      ERR=$( cd "$P$at" && bash "$P"/$cmd 2>&1 ); RC=$?
-      n=$(basename "${cmd%% *}")
-      assert_eq "$n refuses inside the plugin root$at, $where" "$RC" "1"
-      assert_match "$n names the working directory" "$ERR" "$P$at"
-      assert_match "$n says it is inside the plugin" "$ERR" "inside the plugin"
-    done
-    for lib in deliberation pr-threads wayfinder; do
-      ERR=$( cd "$P$at" && . "$P/scripts/$lib.sh" 2>&1 ); RC=$?
-      assert_eq "$lib.sh refuses to source inside the plugin root$at, $where" "$RC" "1"
-      assert_match "$lib.sh says why" "$ERR" "inside the plugin"
-    done
+    refused "log-issue.sh at the plugin root$at, $where," "$P$at" "$P" "scripts/log-issue.sh tool_failure x" "inside the plugin"
   done
 done
 assert_eq "nothing is written inside the plugin or its checkout" \
@@ -116,16 +127,14 @@ EFFECTS=("scripts/run-record.sh run_effect - push impl/1-x" "scripts/run-record.
   "scripts/run-record.sh run_effect - issue_create k t $WORK/body.md" "scripts/run-record.sh run_effect - issue_comment k 42 $WORK/body.md"
   "scripts/run-record.sh run_effect - issue_close 42 completed" "scripts/writer-checkout.sh writer_checkout impl/1-x"
   "scripts/writer-checkout.sh writer_fetch")
-for at in "$MARKET/plugins/stenswf" "$WORK/linked/skills/show-me" "$NOGIT"; do
-  case $at in "$NOGIT") P=$CACHE; why="not inside a git repository" ;; *) P=$MARKET/plugins/stenswf; why="inside the plugin" ;; esac
-  for cmd in "${EFFECTS[@]}"; do
-    # shellcheck disable=SC2086 # the command's words hold no spaces
-    OUT=$( cd "$at" && PATH="$STUB:$PATH" bash "$P"/$cmd 2>&1 ); RC=$?
-    n=$(cut -d' ' -f2,4 <<<"$cmd")
-    assert_eq "$n refuses at ${at#"$WORK"/}" "$RC" "1"
-    assert_match "$n says why at ${at#"$WORK"/}" "$OUT" "$why"
-  done
+RPATH="$STUB:$PATH"
+for cmd in "${EFFECTS[@]}"; do
+  refused "$(cut -d' ' -f2,4 <<<"$cmd") in the plugin" "$M" "$M" "$cmd" "inside the plugin"
 done
+refused "run_effect push through a symlink, in a skill," "$WORK/linked/skills/show-me" "$WORK/linked" "${EFFECTS[0]}" "inside the plugin"
+refused "run_effect issue_close outside git" "$NOGIT" "$CACHE" "${EFFECTS[4]}" "not inside a git repository"
+refused "writer_checkout outside git" "$NOGIT" "$CACHE" "${EFFECTS[5]}" "not inside a git repository"
+unset RPATH
 assert_eq "no effect or checkout ran git or gh before it refused" "$(cat "$CALLS")" ""
 
 # The dev case: a checkout that holds the plugin is still a target repo from

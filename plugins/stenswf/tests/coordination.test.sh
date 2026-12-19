@@ -154,12 +154,7 @@ handoff_current "$HW/none.md" abc "$H0"; assert_eq "no file is not current" "$?"
 unset -f gh
 
 # --- path rule and the coordinate skill (#58) ---------------------------------
-# {plugin}/scripts/X names the plugin's scripts, {plugin}/skills/<s>/scripts/X a skill's own.
-bad=""
-while IFS=: read -r f p; do
-  [ -e "$ROOT/${p#'{plugin}/'}" ] || bad="$bad ${f#"$ROOT"/}:$p"
-done < <(grep -rHoE '[{]plugin[}]/(skills/[a-z-]+/)?scripts/[A-Za-z0-9_.-]+' --include='*.md' "$ROOT")
-assert_eq "every script a snippet names exists" "$bad" ""
+# That every {plugin} path names a plugin file is checked in plugin-paths.test.sh.
 assert_eq "no snippet uses STENSWF_ROOT or CLAUDE_PLUGIN_ROOT" "$(grep -rlE 'STENSWF_ROOT|CLAUDE_PLUGIN_ROOT' --include='*.md' "$ROOT")" ""
 
 # A flagged skill is read by path, never loaded by name.
