@@ -3,7 +3,7 @@ name: visual-pr
 description: Create or update a pull request description that explains why the change exists and shows its shape with show-me-style visual outlines.
 ---
 
-**Paths:** `{plugin}` in a command is the folder two levels above this SKILL.md; write it out in full in every command. Commands run from the repo root; never `cd` ([paths](../../references/paths.md)).
+**Paths:** `{plugin}` is the folder that holds this plugin's `skills/`; write its absolute path in every command, quoted if it has spaces. Run commands from the repo root, never from inside the plugin ([paths](../../references/paths.md)).
 
 # Describe a Pull Request
 

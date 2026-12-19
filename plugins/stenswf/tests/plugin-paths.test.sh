@@ -64,7 +64,7 @@ assert_eq "every {plugin} path names a plugin file" "$missing" ""
 
 # --- the Paths header ----------------------------------------------------------
 HEADER=$(awk '/^```text$/ { on = 1; next } on && /^```$/ { exit } on { print }' "$PATHS")
-assert_match "paths.md holds the header" "$HEADER" '**Paths:** `{plugin}` in a command is the folder two levels above this SKILL.md'
+assert_match "paths.md holds the header" "$HEADER" '**Paths:** `{plugin}` is the folder that holds this plugin'\''s `skills/`'
 assert_file "the header's link resolves from a skill directory" "$ROOT/skills/plan/../../references/paths.md"
 assert_eq "the header is one line" "$(printf '%s\n' "$HEADER" | wc -l | tr -d ' ')" "1"
 

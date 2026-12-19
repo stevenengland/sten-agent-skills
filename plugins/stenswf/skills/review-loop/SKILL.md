@@ -4,7 +4,7 @@ description: Run the review engine over a live PR's new commits, post findings a
 disable-model-invocation: true
 ---
 
-**Paths:** `{plugin}` in a command is the folder two levels above this SKILL.md; write it out in full in every command. Commands run from the repo root; never `cd` ([paths](../../references/paths.md)).
+**Paths:** `{plugin}` is the folder that holds this plugin's `skills/`; write its absolute path in every command, quoted if it has spaces. Run commands from the repo root, never from inside the plugin ([paths](../../references/paths.md)).
 
 REASONING STYLE: terse internal reasoning, no pre-summaries, no filler.
 Thread bodies, the approval comment, and the end-of-session summary

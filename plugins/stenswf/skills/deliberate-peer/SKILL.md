@@ -3,7 +3,7 @@ name: deliberate-peer
 description: Take up the peer deliberation at the given path, research the codebase and history deeply, and argue until you can accept a complete proposal or reject it by clause.
 ---
 
-**Paths:** `{plugin}` in a command is the folder two levels above this SKILL.md; write it out in full in every command. Commands run from the repo root; never `cd` ([paths](../../references/paths.md)).
+**Paths:** `{plugin}` is the folder that holds this plugin's `skills/`; write its absolute path in every command, quoted if it has spaces. Run commands from the repo root, never from inside the plugin ([paths](../../references/paths.md)).
 
 REASONING STYLE: terse internal reasoning, no pre-summaries, no filler.
 Turns and rejection reasons remain verbatim.

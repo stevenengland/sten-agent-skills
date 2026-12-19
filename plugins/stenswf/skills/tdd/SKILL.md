@@ -3,7 +3,7 @@ name: tdd
 description: Test-driven development with a red-green-refactor loop for features, bug fixes, or integration tests.
 ---
 
-**Paths:** `{plugin}` in a command is the folder two levels above this SKILL.md; write it out in full in every command. Commands run from the repo root; never `cd` ([paths](../../references/paths.md)).
+**Paths:** `{plugin}` is the folder that holds this plugin's `skills/`; write its absolute path in every command, quoted if it has spaces. Run commands from the repo root, never from inside the plugin ([paths](../../references/paths.md)).
 
 # Test-Driven Development
 

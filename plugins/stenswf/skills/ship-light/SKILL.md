@@ -4,7 +4,7 @@ description: Implement a single well-scoped slice issue end-to-end in one sessio
 disable-model-invocation: true
 ---
 
-**Paths:** `{plugin}` in a command is the folder two levels above this SKILL.md; write it out in full in every command. Commands run from the repo root; never `cd` ([paths](../../references/paths.md)).
+**Paths:** `{plugin}` is the folder that holds this plugin's `skills/`; write its absolute path in every command, quoted if it has spaces. Run commands from the repo root, never from inside the plugin ([paths](../../references/paths.md)).
 
 REASONING STYLE: terse internal reasoning, no pre-summaries, no filler.
 Commit messages, PR bodies, error quotes, and the CI hand-off comment
