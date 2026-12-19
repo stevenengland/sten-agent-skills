@@ -185,10 +185,13 @@ pr_context() {
 
 # The branch and PR a slice ships on with prScope=prd, {prd, branch, pr,
 # closes}, per ../references/pr-ci-merge.md#prd-scope; nothing without a prd_ref.
+# Every read is captured before it is parsed: piped straight into a parser,
+# a failed read would leave an empty value and, without pipefail, no error.
 #   prd_target <slice>
 prd_target() {
-  local n="$1" prd cur base def prs cands pr="" head="" have="" subs left br="" k=2 closes rc
-  prd=$(gh api "repos/{owner}/{repo}/issues/$n" -q .body | get_fm prd_ref /dev/stdin) || return 1
+  local n="$1" body title prd cur base def prs cands pr="" head="" have="" subs left br="" k=2 closes rc
+  body=$(gh api "repos/{owner}/{repo}/issues/$n" -q .body) || return 1
+  prd=$(get_fm prd_ref /dev/stdin <<<"$body")
   [ -n "$prd" ] || return 0
   _issue_mode_parent "$n" >/dev/null || return 1
   cur=$(git branch --show-current)
@@ -197,8 +200,8 @@ prd_target() {
       "$n" "$prd" "$cur" "${BASH_REMATCH[1]}" >&2
     return 1
   fi
-  base="impl/$prd-$(gh api "repos/{owner}/{repo}/issues/$prd" -q .title \
-    | bash "$(dirname -- "${BASH_SOURCE[0]}")/branch-slug.sh")" || return 1
+  title=$(gh api "repos/{owner}/{repo}/issues/$prd" -q .title) || return 1
+  base="impl/$prd-$(bash "$(dirname -- "${BASH_SOURCE[0]}")/branch-slug.sh" <<<"$title")" || return 1
   subs=$(_sub_issues "$prd") || return 1
   def=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name) || return 1
   prs=$(gh pr list --state open --limit 200 \
