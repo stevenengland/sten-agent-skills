@@ -103,6 +103,31 @@ done
 assert_eq "nothing is written inside the plugin or its checkout" \
   "$(find "$MARKET" "$CACHE" -name .stenswf)" ""
 
+# The effects and the writer checkout refuse before any Git or GitHub side
+# effect: from a plugin inside a checkout, a push or an issue close would
+# otherwise target that checkout's origin. Stubbed git and gh log every call
+# but the guard's own rev-parse.
+STUB="$WORK/stub"; CALLS="$WORK/calls"; mkdir -p "$STUB"; : > "$CALLS"
+REAL_GIT=$(command -v git)
+printf '#!/bin/sh\n[ "$1" = rev-parse ] || echo "git $*" >> "%s"\nexec "%s" "$@"\n' "$CALLS" "$REAL_GIT" > "$STUB/git"
+printf '#!/bin/sh\necho "gh $*" >> "%s"\n' "$CALLS" > "$STUB/gh"
+chmod +x "$STUB/git" "$STUB/gh"; printf 'body\n' > "$WORK/body.md"
+EFFECTS=("scripts/run-record.sh run_effect - push impl/1-x" "scripts/run-record.sh run_effect - pr_open impl/1-x main t $WORK/body.md"
+  "scripts/run-record.sh run_effect - issue_create k t $WORK/body.md" "scripts/run-record.sh run_effect - issue_comment k 42 $WORK/body.md"
+  "scripts/run-record.sh run_effect - issue_close 42 completed" "scripts/writer-checkout.sh writer_checkout impl/1-x"
+  "scripts/writer-checkout.sh writer_fetch")
+for at in "$MARKET/plugins/stenswf" "$WORK/linked/skills/show-me" "$NOGIT"; do
+  case $at in "$NOGIT") P=$CACHE; why="not inside a git repository" ;; *) P=$MARKET/plugins/stenswf; why="inside the plugin" ;; esac
+  for cmd in "${EFFECTS[@]}"; do
+    # shellcheck disable=SC2086 # the command's words hold no spaces
+    OUT=$( cd "$at" && PATH="$STUB:$PATH" bash "$P"/$cmd 2>&1 ); RC=$?
+    n=$(cut -d' ' -f2,4 <<<"$cmd")
+    assert_eq "$n refuses at ${at#"$WORK"/}" "$RC" "1"
+    assert_match "$n says why at ${at#"$WORK"/}" "$OUT" "$why"
+  done
+done
+assert_eq "no effect or checkout ran git or gh before it refused" "$(cat "$CALLS")" ""
+
 # The dev case: a checkout that holds the plugin is still a target repo from
 # its root, or from a sibling folder whose name merely starts the same.
 mkdir -p "$MARKET/plugins/stenswf2"
