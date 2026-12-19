@@ -86,7 +86,7 @@ extract_acs() {
     script_dir=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
     printf '%s\n' "$untagged" >&2
     bash "$script_dir/log-issue.sh" contract_violation \
-      "untagged AC on #${ARGUMENTS:-?}" "$untagged"
+      "untagged AC on #${STENSWF_ISSUE:-?}" "$untagged"
     echo "stenswf: untagged AC(s) — edit the issue body or re-run prd-to-issues / triage-issue" >&2
     return 1
   fi
@@ -127,7 +127,7 @@ hitl_status() {
     printf 'stenswf: %s\n' "$1" >&2
     local d; d=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
     bash "$d/log-issue.sh" contract_violation \
-      "hitl contract violated on #${ARGUMENTS:-?}" "$1"
+      "hitl contract violated on #${STENSWF_ISSUE:-?}" "$1"
   }
 
   t=$(get_fm type "$body" | sed 's/–/—/g; s/--/—/g; s/ *— */ — /g')

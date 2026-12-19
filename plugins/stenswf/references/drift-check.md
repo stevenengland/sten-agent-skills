@@ -27,6 +27,7 @@ gh issue view $ARGUMENTS --json body -q .body > /tmp/slice-$ARGUMENTS-now.md
 ## Check (heavy path)
 
 ```bash
+D=.stenswf/$ARGUMENTS
 NOW_SHA=$(sha256sum /tmp/slice-$ARGUMENTS-now.md | cut -d' ' -f1)
 PLAN_SHA=$(jq -r .concept_sha256 "$D/manifest.json")
 
@@ -73,6 +74,8 @@ compare to `plan-light.json:source_signature` (lite plan-ahead) or
 `anchor.json:source_signature` (lite shortest, seeded by `ship-light`):
 
 ```bash
+source "{plugin}/scripts/extractors.sh"
+D=.stenswf/$ARGUMENTS
 CUR_SIG=$( { \
   extract_section 'What to build'            /tmp/slice-$ARGUMENTS-now.md; \
   extract_section 'Conventions \(from PRD\)' /tmp/slice-$ARGUMENTS-now.md; \

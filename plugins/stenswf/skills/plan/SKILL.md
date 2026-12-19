@@ -86,6 +86,8 @@ Record:
       (`prd` vs `bug-brief`):
 
       ```bash
+      source "{plugin}/scripts/extractors.sh"
+      PRD_REF=$(get_fm prd_ref /tmp/slice-$ARGUMENTS.md)
       gh issue view $PRD_REF --json body -q .body > /tmp/prd-$PRD_REF.md
       get_comments $PRD_REF
       PARENT_CLASS=$(get_fm class /tmp/prd-$PRD_REF.md)
@@ -116,6 +118,7 @@ Record:
 - [ ] **Conventions (from PRD).**
 
       ```bash
+      source "{plugin}/scripts/extractors.sh"
       CONV_SRC=$(get_fm conventions_source /tmp/slice-$ARGUMENTS.md)
       if [ "$CONV_SRC" = "none" ]; then
         : > /tmp/slice-$ARGUMENTS-conventions.md
@@ -153,6 +156,7 @@ Record:
   [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md):
 
   ```bash
+  source "{plugin}/scripts/extractors.sh"
   MM=$(get_fm migration_mode /tmp/slice-$ARGUMENTS.md)
   case "$MM" in
     behavior-preserving) FALLBACK_TAG=structural ;; # invariant-preservation signal weighs more
@@ -319,6 +323,7 @@ anchor), task bodies, commands, file paths, or `review-step.md`.
 **Publish the interview decisions.** Last step of this phase:
 
 ```bash
+RUN=<run ID, empty when uncoordinated>
 bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
 ```
 

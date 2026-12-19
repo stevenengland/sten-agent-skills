@@ -37,11 +37,11 @@ block() { awk -v h="$1" '!s && $0 ~ h { s = 1; next }
   on { print substr($0, ind + 1) }' "$2"; }
 
 # The decision trailer comes from a stub: this suite pins git, not anchors.
-FIX=$(block 'Commit by path' "$SKILL" \
+FIX=$(given "$(block 'Commit by path' "$SKILL")" ISSUE \
   | sed -e 's#bash "{plugin}/scripts/publish-decisions\.sh" trailer "\$ISSUE"#printf ""#' \
         -e 's#<fix paths that exist>#${ADD_PATHS:-$FIX_PATHS}#' -e 's#<fix paths>#$FIX_PATHS#g' -e 's#"<node-id>"#"$NODE"#' \
         -e 's#<type>(<scope>): <imperative summary>#fix: resolve $NODE#')
-END=$(block '^### End of pass' "$SKILL" \
+END=$(given "$(block '^### End of pass' "$SKILL")" ISSUE \
   | sed 's#bash "{plugin}/scripts/publish-decisions\.sh" trailer "\$ISSUE"#printf "%s" "$DECISIONS"#')
 LOOKUP=$(block '^\*\*Commits from the stopped run' "$LOOP" | sed 's#<node-id>#$NODE#')
 [ -n "$FIX" ] && [ -n "$END" ] && [ -n "$LOOKUP" ] \

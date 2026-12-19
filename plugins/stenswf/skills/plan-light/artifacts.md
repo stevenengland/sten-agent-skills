@@ -62,6 +62,8 @@ touch, so pre-existing signatures are unchanged. `ship-light`
 recomputes the same four sections — all sites must match.
 
 ```bash
+export STENSWF_SKILL=plan-light STENSWF_ISSUE=$ARGUMENTS
+source "{plugin}/scripts/extractors.sh"
 SIG=$( { cat /tmp/slice-$ARGUMENTS-what.md; \
          cat /tmp/slice-$ARGUMENTS-conv.md; \
          cat /tmp/slice-$ARGUMENTS-acs.md; \
@@ -70,6 +72,9 @@ SIG=$( { cat /tmp/slice-$ARGUMENTS-what.md; \
 
 # extract_acs hard-errors itself on untagged ACs; BEHAVIOR_ACS is the
 # space-separated id list it produces.
+ACS_TSV=$(extract_acs /tmp/slice-$ARGUMENTS.md) || exit 1
+BEHAVIOR_ACS=$(printf '%s\n' "$ACS_TSV" \
+  | awk -F'\t' '$2=="behavior"  {print $1}' | tr '\n' ' ' | sed 's/ *$//')
 ACS_JSON=$(printf '%s' "${BEHAVIOR_ACS}" \
   | tr ' ' '\n' | awk 'NF{printf "%s\"%s\"", (n++?",":""), $0} END{print ""}')
 

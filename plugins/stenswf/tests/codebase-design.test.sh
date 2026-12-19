@@ -69,7 +69,7 @@ assert_match "slice review dispatches it in slice mode" "$SLT" "\`<MODE>=slice\`
 assert_match "slice review dispatches the thermo contract" "$SLT" "(../../references/thermo-subagent.md)"
 assert_match "PRD review dispatches the deepening contract" "$PRT" "(../../references/deepening-subagent.md)"
 assert_match "PRD review dispatches it in prd mode" "$PRT" "\`<MODE>=prd\`"
-assert_match "review-loop names its commit range for the engine" "$RLT" "DIFF_RANGE=\$BASE_SHA..\$HEAD_SHA"
+assert_match "review-loop names its commit range for the engine" "$RLT" "DIFF_RANGE=<BASE_SHA>..<HEAD_SHA>"
 assert_match "review-loop runs the specialists on a full pass only" "$RLT" "**Thermo, deepening and the review rubric run on a full pass only.**"
 assert_match "each review dispatches deepening at most once" "$(read_file "$DS")" "Each review dispatches it at most once."
 assert_match "each review dispatches thermo at most once" "$(read_file "$TC")" "Each review dispatches it at most once."

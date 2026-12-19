@@ -36,11 +36,16 @@ DIR=$(delib_new "$ISSUE" tension.md) || exit 1
 delib_bootstrap "$DIR"        # print this for the user to start B with
 ```
 
+Its output names the directory: write that path for `<deliberation directory>`
+in every later command, each run with the `source` line above it.
+
 ## Phase 1 — Exchange until B accepts
 
 Loop:
 
 ```bash
+source "{plugin}/scripts/deliberation.sh"
+DIR=<deliberation directory>
 delib_wait "$DIR" A    # open A <move> | capped <move> | ended <outcome> <move> | timeout
 ```
 
@@ -67,6 +72,8 @@ edit one once written: propose again.
 ## Phase 2 — The contradiction gate, then agree
 
 ```bash
+source "{plugin}/scripts/deliberation.sh"
+ISSUE=<the issue this session is working> DIR=<deliberation directory>
 delib_contradictions "$ISSUE" "$DIR/<NN>-A-proposal.md"   # the proposal B accepted
 ```
 
@@ -90,6 +97,8 @@ Write the result per the contract — including
 `## Prior decisions and invariants examined`, `(none found)` when clean — and:
 
 ```bash
+source "{plugin}/scripts/deliberation.sh"
+DIR=<deliberation directory>
 delib_move "$DIR" A agreed result.md    # refused unless B's acceptance still verifies
 ```
 
@@ -103,6 +112,8 @@ interruption, not a new task.
 ## Phase 3 — End without agreement
 
 ```bash
+source "{plugin}/scripts/deliberation.sh"
+DIR=<deliberation directory>
 delib_move "$DIR" A escalated why.md   # a human is reachable
 delib_move "$DIR" A parked why.md      # unattended
 delib_move "$DIR" A cancelled why.md   # B never arrived, or the question went away

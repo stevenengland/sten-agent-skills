@@ -14,9 +14,19 @@ date -u +%FT%TZ   # keep the printed value as FB_SINCE
 
 ## During the session (logging)
 
+`log-issue.sh` reads the skill and issue from `STENSWF_SKILL` and
+`STENSWF_ISSUE`; unset, the entry is filed under skill `unknown`, which the
+boundary ping does not count. Each bash block runs in a fresh shell, and an
+export does not survive into the next one. So set the identity at the top
+of **every block that can log**, not once per session: a block that calls
+`log-issue.sh`, `hitl_status` or `extract_acs` (they log a
+`contract_violation` on a bad body), or `delivery.sh` `delivery_members` /
+`delivery_state` (they run `hitl_status` on each slice). A skill without an
+issue sets `STENSWF_ISSUE=` empty. `tests/feedback-identity.test.sh` holds
+every such block in the skills and references to this.
+
 ```bash
-export STENSWF_SKILL=<skill-name>
-export STENSWF_ISSUE=$ARGUMENTS
+export STENSWF_SKILL=<skill-name> STENSWF_ISSUE=$ARGUMENTS
 export STENSWF_TRACE=<the brief's Trace: value>   # only when the brief has one
 bash "{plugin}/scripts/log-issue.sh" <category> "<summary>" [evidence]
 ```

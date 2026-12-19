@@ -29,6 +29,7 @@ on an old PRD whose children have since drifted back to open
 (reverted, reopened, or new follow-up slices linked to the same PRD):
 
 ```bash
+export STENSWF_SKILL=apply STENSWF_ISSUE=$ARGUMENTS
 OPEN=$(bash "{plugin}/scripts/delivery.sh" delivery_members "$ARGUMENTS" open) || exit 1
 if [ -n "$OPEN" ]; then
   echo "PRD-apply blocked: slices still open: $(printf '#%s ' $OPEN)" >&2
@@ -68,6 +69,7 @@ driver reviews again on its next route.
 1. Post `No cleanup needed — capstone review returned zero findings.` and
    close the PRD issue, both [effects](../../references/coordination.md#intake):
    ```bash
+   RUN=<run ID, empty when uncoordinated>
    echo "No cleanup needed — capstone review returned zero findings." > /tmp/prd-$ARGUMENTS-clean.md
    bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_comment "prd-$ARGUMENTS-clean" "$ARGUMENTS" /tmp/prd-$ARGUMENTS-clean.md >/dev/null \
      && bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_close "$ARGUMENTS" completed >/dev/null \
@@ -187,6 +189,7 @@ For each approved axis group (severity order: critical → low):
    [SKILL.md](SKILL.md) forbids overwriting terminal states):
 
    ```bash
+   export STENSWF_SKILL=apply STENSWF_ISSUE=$ARGUMENTS
    ID="F1"
    SHA=$(git rev-parse HEAD)
    STATE=".stenswf/$ARGUMENTS/apply-state.json"

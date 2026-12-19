@@ -86,6 +86,7 @@ the boundary ping at exit uses it.
 ### 0.1 Tooling check
 
 ```bash
+export STENSWF_SKILL=triage-issue STENSWF_ISSUE=$ARGUMENTS STENSWF_PHASE=preflight
 command -v gh >/dev/null 2>&1 || {
   bash "{plugin}/scripts/log-issue.sh" tool_failure "gh CLI missing"
   echo "stenswf: gh CLI not available — present formatted bodies for manual creation; write nothing." >&2
@@ -111,6 +112,7 @@ If the body already contains stenswf:v1 front-matter, exit. Re-triage
 is a contract violation.
 
 ```bash
+export STENSWF_SKILL=triage-issue STENSWF_ISSUE=$ARGUMENTS STENSWF_PHASE=preflight
 if head -5 /tmp/triage-$ARGUMENTS-body.md | grep -q '^<!-- stenswf:v1'; then
   bash "{plugin}/scripts/log-issue.sh" contract_violation \
     "issue already has stenswf:v1 front-matter"
@@ -175,6 +177,7 @@ Guard the empty-nouns case — an empty search would return every issue
 in the repo and is not a useful dedup signal.
 
 ```bash
+NOUNS="<the dedup nouns printed above, empty for none>"
 if [ -n "$NOUNS" ]; then
   gh issue list --state all --search "$NOUNS is:issue" --limit 10 \
     --json number,title,state,closedAt > /tmp/triage-$ARGUMENTS-dups.json
@@ -191,6 +194,7 @@ cause** matches (not just the symptom or keyword overlap).
 ### 1.3 Out-of-scope memory grep
 
 ```bash
+NOUNS="<the dedup nouns printed above, empty for none>"
 OOS_HITS=""
 if [ -d .stenswf/.out-of-scope ]; then
   for n in $NOUNS; do
@@ -398,6 +402,7 @@ key names the outcome ([one decision per key](../../references/coordination-reco
 and the close runs only for `R-dup` and `R-oos`, once the comment is on the issue:
 
 ```bash
+RUN=<run ID, empty when uncoordinated>
 OUTCOME=R-dup   # R-dup | R-oos | R-info
 bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_comment "triage-$ARGUMENTS-$OUTCOME" "$ARGUMENTS" "/tmp/triage-$ARGUMENTS-outcome.md" >/dev/null \
   && case "$OUTCOME" in
@@ -440,7 +445,7 @@ durable artifacts.
 ### 5.1 Resolve base SHA
 
 ```bash
-export STENSWF_PHASE=convert
+export STENSWF_SKILL=triage-issue STENSWF_ISSUE=$ARGUMENTS STENSWF_PHASE=convert
 git fetch --quiet
 PRD_BASE=$(bash "{plugin}/scripts/base-ref.sh" integration_base)
 [ -n "$PRD_BASE" ] || {
@@ -498,6 +503,7 @@ Issue creates and comments from here on are
 [effects](../../references/coordination.md#intake):
 
 ```bash
+RUN=<run ID, empty when uncoordinated>
 BB_TITLE="bug-brief: <one-line summary derived from the original title>"
 BB_URL=$(bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_create "triage-$ARGUMENTS-brief" "$BB_TITLE" \
   /tmp/triage-$ARGUMENTS-brief.md)
@@ -513,9 +519,12 @@ any local state. Print the body for manual creation.
 Mirrors `prd-from-grill-me` step 5 verbatim, with `kind: "bug-brief"`.
 
 ```bash
+BB_NUM=<bug-brief number>
 mkdir -p ".stenswf/$BB_NUM"
 gh issue view "$BB_NUM" --json body -q .body > ".stenswf/$BB_NUM/concept.md"
 CONCEPT_SHA=$(sha256sum ".stenswf/$BB_NUM/concept.md" | cut -d' ' -f1)
+source "{plugin}/scripts/extractors.sh"
+PRD_BASE=$(get_fm prd_base_sha ".stenswf/$BB_NUM/concept.md")   # 5.1's, in the front-matter
 CLAUDE_SHA=$(git log -1 --format=%H -- CLAUDE.md AGENTS.md 2>/dev/null | head -1)
 cat > ".stenswf/$BB_NUM/manifest.json" <<EOF
 {
@@ -634,6 +643,7 @@ Body sections:
 Create:
 
 ```bash
+RUN=<run ID, empty when uncoordinated>
 SLICE_URL=$(bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_create "triage-$ARGUMENTS-slice" "<slice title derived from bug>" \
   /tmp/triage-$ARGUMENTS-slice.md)
 SLICE_NUM=$(basename "$SLICE_URL")
@@ -643,6 +653,7 @@ echo "triage: slice = #$SLICE_NUM"
 Update the bug-brief manifest with the slice number:
 
 ```bash
+BB_NUM=<bug-brief number> SLICE_NUM=<slice number>
 jq --argjson s "$SLICE_NUM" \
   '.slices = ((.slices // []) + [$s] | unique)' \
   ".stenswf/$BB_NUM/manifest.json" > /tmp/bb-manifest.json \
@@ -683,6 +694,8 @@ HARD STOP delegates cross-linking and original-closure to
 reference `$SLICE_NUM`, which is only set on the single-slice path.
 
 ```bash
+RUN=<run ID, empty when uncoordinated>
+BB_NUM=<bug-brief number> SLICE_NUM=<slice number>
 printf 'Slice: #%s. Original bug report: #%s.\n' "$SLICE_NUM" "$ARGUMENTS" > /tmp/triage-$ARGUMENTS-xl-bb.md
 printf 'Bug-brief: #%s. Original bug report: #%s.\n' "$BB_NUM" "$ARGUMENTS" > /tmp/triage-$ARGUMENTS-xl-slice.md
 bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_comment "triage-$ARGUMENTS-xl-bb" "$BB_NUM" /tmp/triage-$ARGUMENTS-xl-bb.md >/dev/null
@@ -694,6 +707,8 @@ bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_comment "tria
 Only after both derived artifacts exist:
 
 ```bash
+RUN=<run ID, empty when uncoordinated>
+BB_NUM=<bug-brief number> SLICE_NUM=<slice number>
 printf '%s\n' "Triaged → bug-brief #$BB_NUM, slice #$SLICE_NUM.
 The original report is preserved here as the durable intake record.
 Status updates will appear on the slice." > /tmp/triage-$ARGUMENTS-closed.md

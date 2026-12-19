@@ -20,6 +20,22 @@ and a reference file passed as an argument. A path in prose or in a prompt,
 such as `READ AND FOLLOW: {plugin}/skills/<skill>/SKILL.md`, is not a shell
 word and stays unquoted.
 
+## State across shell calls
+
+Each bash block runs in a fresh shell: no variable, export or sourced
+function from an earlier block reaches it, in any harness. So a block stands
+on its own: at its top it sets every value it reads and sources every script
+whose functions it calls. A value an earlier step produced is recomputed when
+that is cheap and deterministic, derived from `$ARGUMENTS`
+(`D=.stenswf/$ARGUMENTS`) or read again by a script (`config.sh prScope`,
+`get_fm`); otherwise you write it out, like `{plugin}`, in a placeholder:
+`RUN=<run ID>`, `PR=<PR number>`. A command quoted in prose runs the same way.
+Keep no state file for this: every session in the checkout, a peer loop
+included, shares `.stenswf/`. `$ARGUMENTS` is substituted into the skill
+text, so any block may read it.
+[shell-state.test.sh](../tests/shell-state.test.sh) holds every block of the
+skills and references to this.
+
 ## Working directory
 
 Never `cd` into the plugin: anything that writes relative to the working

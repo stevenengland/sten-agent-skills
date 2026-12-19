@@ -113,6 +113,7 @@ in the checkout the implementer works in. One copy serves every proof of a
 review pass:
 
 ```bash
+REVIEWED_SHA=<the reviewed head SHA> DIFF_RANGE=<the review diff range, empty for staged changes>
 P=$(mktemp -d) && git worktree add --quiet --detach "$P" "$REVIEWED_SHA"
 # Slice review of staged changes: the reviewed code is HEAD plus the index.
 [ -n "${DIFF_RANGE:-}" ] || git diff --staged --binary | git -C "$P" apply --whitespace=nowarn

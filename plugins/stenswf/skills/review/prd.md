@@ -26,6 +26,7 @@ findings otherwise run as written.
   and deepening passes then read:
 
   ```bash
+  PR=<PR number> DIFF_RANGE=<the loop delta>
   DIFF_PATH=$(mktemp "/tmp/prd-$ARGUMENTS-pr$PR-diff.XXXXXX")
   git diff "$DIFF_RANGE" > "$DIFF_PATH"
   ```
@@ -53,6 +54,7 @@ sub-issues and the slices its manifest lists, as the driver counts them
 ([delivery](../../references/coordination-route.md#delivery)):
 
 ```bash
+export STENSWF_SKILL=review STENSWF_ISSUE=$ARGUMENTS
 OPEN=$(bash "{plugin}/scripts/delivery.sh" delivery_members "$ARGUMENTS" open) || exit 1
 ```
 
@@ -83,6 +85,8 @@ freshly fetched `origin/<default>` and diff up to it. The local `HEAD` may
 be the last slice's branch, which lacks the other merged slices.
 
 ```bash
+source "{plugin}/scripts/extractors.sh"
+PRD_BASE=$(get_fm prd_base_sha "/tmp/slice-$ARGUMENTS.md")
 mkdir -p ".stenswf/$ARGUMENTS/review"
 REVIEW_SHA=$(bash "{plugin}/scripts/base-ref.sh" integration_base --fetch) || exit 1
 DIFF_PATH="/tmp/prd-$ARGUMENTS-diff.patch"
@@ -133,6 +137,7 @@ without a proof is dropped. Still blocked by the environment after the
 from all slice anchors (live or archived):
 
 ```bash
+export STENSWF_SKILL=review STENSWF_ISSUE=$ARGUMENTS
 for S in $(bash "{plugin}/scripts/delivery.sh" delivery_members "$ARGUMENTS" closed); do
   ANCHOR=".stenswf/$S/decisions.md"
   [ ! -s "$ANCHOR" ] && ANCHOR=$(ls -1 .stenswf/.archive/$S-*/decisions.md 2>/dev/null | head -1)
@@ -196,6 +201,7 @@ any other; a note goes in `<rubric-note>`.
 ### Hunk-level reads
 
 ```bash
+DIFF_PATH=<the diff file Step 2 or the PR scope wrote>
 awk '/^diff --git .*<path>/{p=1} p{print} /^diff --git/ && !/<path>/ && p{exit}' \
   "$DIFF_PATH"
 ```

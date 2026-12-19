@@ -19,6 +19,7 @@ renders the unfiltered block that `ship` / `ship-light` publish to the
 PR and issue.
 
 ```bash
+export STENSWF_SKILL=apply STENSWF_ISSUE=$ARGUMENTS
 mkdir -p docs/stenswf/decisions
 EXCERPT="docs/stenswf/decisions/prd-$ARGUMENTS.md"
 TITLE=$(gh issue view $ARGUMENTS --json title -q .title)
@@ -73,6 +74,7 @@ Should these decisions be persisted into the repo?
 On **(n)o**, remove the generated file and skip the commit:
 
 ```bash
+EXCERPT="docs/stenswf/decisions/prd-$ARGUMENTS.md"
 rm -f "$EXCERPT"
 ```
 
@@ -84,6 +86,7 @@ re-present and re-confirm.
 On **(y)es** (or after a confirmed edit round):
 
 ```bash
+EXCERPT="docs/stenswf/decisions/prd-$ARGUMENTS.md"
 if [ -s "$EXCERPT" ]; then
   git add "$EXCERPT"
   git commit -m "docs(stenswf): curated decisions for PRD #$ARGUMENTS"

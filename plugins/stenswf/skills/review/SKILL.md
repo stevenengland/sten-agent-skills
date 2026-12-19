@@ -98,6 +98,7 @@ For PRDs or bug-briefs created before the seeding step existed:
 
 ```bash
 source "{plugin}/scripts/extractors.sh"
+TYPE=$(get_fm type "/tmp/slice-$ARGUMENTS.md")
 if { [ "$TYPE" = "PRD" ] || [ "$TYPE" = "bug-brief" ]; } \
    && [ ! -f ".stenswf/$ARGUMENTS/manifest.json" ]; then
   mkdir -p ".stenswf/$ARGUMENTS"
