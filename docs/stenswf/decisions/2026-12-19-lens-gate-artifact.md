@@ -47,9 +47,21 @@ The gate now produces the file that dispatch cannot do without:
 
 - A skipped gate is now visible: no prompt can be assembled, and a run without
   the `Gate:` line stands out in the transcript and in review.
-- An AFK or spike `plan` slice can reach Design or Strategy when a question
-  has that angle; before, `abbreviated` capped it at Precedent. The routing
-  is the brake, and every routed lens carries a stated reason.
+- Retiring the ceiling trades a fixed budget for relevance. The ceiling
+  bounded spend; routing measures relevance, so it does not replace the cap.
+  The [2026-10-16 interview-lenses record](2026-10-16-interview-lenses.md)
+  (and #71/D3, carrying #41/D5) budgeted one dispatch for an abbreviated (AFK
+  or spike) `plan` run; such a run can now launch up to three. The owner chose
+  relevance over a fixed budget: a lens whose angle bears on a question should
+  research it whatever the slice type, and the excluded-lens fallback left such
+  questions under-researched with no valid gate line. Every dispatch now
+  carries a stated angle and shows in the `Gate:` line, so the spend can be
+  inspected.
+- When checking lens cost on real runs, include AFK and spike runs, which no
+  longer have a cap.
+- "Most runs dispatch zero to two lenses" is an expectation to check on real
+  runs, not a measured fact. Check it there: repeated all-lens routing, the
+  share of questions settled via orientation, and cost by run type.
 - `plan`'s Interview depth (AFK, HITL, spike) keeps sizing the interview; it
   no longer names lenses.
 - Lens directories build up under `.stenswf/`. Nothing in stenswf cleans
@@ -72,9 +84,10 @@ The gate now produces the file that dispatch cannot do without:
   why.
 - **A fixed `.stenswf/<N>/lens/`.** A `gate.md` left by an earlier run would
   satisfy the check.
-- **Keep the ceiling, renamed "lens ceiling".** It kept the
-  excluded-lens case that has no valid gate line, and a cap is redundant once
-  routing is checked.
+- **Keep the ceiling, renamed "lens ceiling".** It would have kept the spend
+  bound, but also the excluded-lens case, which has no valid gate line and
+  leaves a question its relevant lens never researches. The owner put
+  relevance ahead of a fixed budget and made the spend visible instead.
 - **Number the gate `1a`.** Avoids renumbering but leaves the structure
   patched.
 

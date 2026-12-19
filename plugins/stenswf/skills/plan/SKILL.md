@@ -204,10 +204,11 @@ Dispatch `Explore` subagent (don't read files directly), starting at
 ### Lens pass
 
 Before asking the user anything, run the lens pass per
-[../../references/interview-lenses.md](../../references/interview-lenses.md):
-draft every substantive open decision as a question — including interface
-changes and the behaviors to test — dispatch the lenses, verify their
-verdicts, and hand them to decision-escalation's classifier. The interview
+[../../references/interview-lenses.md](../../references/interview-lenses.md),
+in its order: draft every substantive open decision as a question — including
+interface changes and the behaviors to test; write and check the gate and
+show its `Gate:` line; dispatch only the lenses that line lists; verify their
+verdicts; and hand them to decision-escalation's classifier. The interview
 depth sizes the interview, not the lens pass: the reference's gate decides
 which lenses run.
 

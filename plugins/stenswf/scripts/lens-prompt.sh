@@ -14,11 +14,13 @@
 #       gate routed none.
 #
 # <dir> is the lens directory. It holds questions.md (drafting: one block per
-# question, each starting "Q<n> " or "Q<n> [business] "), gate.md (one line per
-# drafted question), orientation.md and pinned.md. Gate lines:
+# question, each starting "Q<n> " or "Q<n> [business] "; spaces or tabs may
+# separate them), gate.md (one line per drafted question), orientation.md and
+# pinned.md. Gate lines:
 #   Q<n> settled — <convention|anchor|analog> (<evidence>)
 #   Q<n> heavy → <lens> (<angle>)[, <lens> (<angle>)…]
 # with "[business]" after Q<n> exactly when questions.md tags the question so.
+# A heavy line needs at least one route, and every route must be valid.
 # Each angle must be one the reference's routing table gives to that lens, and
 # a [business] question is never settled. Exit 2 on bad usage, an unreadable
 # file, or a gate that fails the check; no prompt is printed then.
@@ -63,25 +65,25 @@ check_gate() {
       next
     }
     file == 2 {
-      if ($0 ~ /^Q[0-9]+( |$)/) {
+      if ($0 ~ /^Q[0-9]+([ \t]|$)/) {
         n = $0; sub(/^Q/, "", n); sub(/[^0-9].*/, "", n)
         if (n in text) fail("questions.md: Q" n " is drafted twice")
         order[++drafted] = n; cur = n; text[n] = $0
-        business[n] = ($0 ~ /^Q[0-9]+ \[business\]/)
+        business[n] = ($0 ~ /^Q[0-9]+[ \t]+\[business\]/)
       } else if (cur != "") text[cur] = text[cur] "\n" $0
       else if ($0 ~ /[^ \t]/) fail("questions.md: text before the first Q<n> line")
       next
     }
     file == 3 {
       if ($0 !~ /[^ \t]/) next
-      if ($0 !~ /^Q[0-9]+ /) fail("gate.md: not a gate line: " $0)
+      if ($0 !~ /^Q[0-9]+[ \t]/) fail("gate.md: not a gate line: " $0)
       n = $0; sub(/^Q/, "", n); sub(/[^0-9].*/, "", n)
       if (!(n in text)) fail("gate.md: Q" n " was not drafted in questions.md")
       if (n in gated) fail("gate.md: Q" n " has more than one line")
       gated[n] = 1
-      rest = $0; sub(/^Q[0-9]+ /, "", rest)
-      tagged = 0
-      if (substr(rest, 1, 11) == "[business] ") { tagged = 1; rest = substr(rest, 12) }
+      rest = $0; sub(/^Q[0-9]+[ \t]+/, "", rest)
+      tagged = (rest ~ /^\[business\][ \t]/)
+      if (tagged) sub(/^\[business\][ \t]+/, "", rest)
       if (tagged != business[n])
         fail("gate.md: Q" n "\047s [business] tag does not match questions.md")
       if (rest ~ /^settled (—|--?) /) {
@@ -93,6 +95,7 @@ check_gate() {
       } else if (rest ~ /^heavy (→|->) /) {
         sub(/^heavy (→|->) /, "", rest)
         k = split(rest, parts, /, /)
+        if (k == 0) fail("gate.md: Q" n " heavy names no <lens> (<angle>)")
         for (p = 1; p <= k; p++) {
           if (parts[p] !~ /^(design|strategy|precedent) \([a-z-]+\)$/)
             fail("gate.md: Q" n " route needs <lens> (<angle>): " parts[p])

@@ -175,6 +175,17 @@ assert_nomatch "plan's depth list leaves lens names to the reference" "$DEPTH" "
 assert_match "plan's lens pass leaves the lens choice to the gate" \
   "$(between '^### Lens pass$' "$PLAN" '^### ')" "gate decides"
 assert_nomatch "plan's lens pass passes no lens depth" "$(between '^### Lens pass$' "$PLAN" '^### ')" "lens depth"
+LPASS=$(between '^### Lens pass$' "$PLAN" '^### ' | tr '\n' ' ' | tr -s ' ')
+for phrase in "draft every substantive open decision as a question" "write and check the gate" \
+  "show its \`Gate:\` line" "dispatch only the lenses that line lists"; do
+  assert_match "plan's lens pass names the run order: $phrase" "$LPASS" "$phrase"
+done
+assert_eq "plan's lens pass puts the gate before dispatch" \
+  "$(in_order "$PLAN" '^### Lens pass$' 'write and check the gate' 'dispatch only the lenses')" "in order"
+WHEN1=$(tr '\n' ' ' <<<"$WHEN" | tr -s ' ')
+assert_match "the dispatch count is an expectation, not a fact" "$WHEN1" "the expectation is that most runs dispatch zero to two lenses"
+assert_match "all-lens routing is a sign to recheck the gate" "$WHEN1" "a sign to recheck it, not a default"
+assert_match "validation cannot catch all-lens routing" "$WHEN1" "validation cannot catch"
 
 # --- 9. Unattended runs (AC7) ------------------------------------------------
 UNATTENDED=$(between '^## Unattended runs' "$LENSES" '^## ')
@@ -320,6 +331,12 @@ for h in "## Decision" "## Consequences" "## Rejected alternatives" "## Carved i
   assert_match "the gate record has $h" "$ADR128T" "$h"
 done
 assert_match "the gate record supersedes the depth ceiling" "$ADR128T" "Supersedes:"
+ADR128F=$(tr '\n' ' ' <<<"$ADR128T" | tr -s ' ')
+for phrase in "relevance over a fixed budget" "budgeted one dispatch" "up to three" \
+  "include AFK and spike runs" "an expectation to check on real runs, not a measured fact"; do
+  assert_match "the gate record states the ceiling trade: $phrase" "$ADR128F" "$phrase"
+done
+assert_nomatch "the gate record no longer calls the cap redundant" "$ADR128F" "redundant once routing is checked"
 assert_match "README links the gate record" "$RDT" "(../../docs/stenswf/decisions/2026-12-19-lens-gate-artifact.md)"
 DIGEST=$(between '^## 6[.] Decided without asking' "$LENSES" '^## ')
 assert_match "the digest accepts via orientation" "$DIGEST" "\`via orientation\`"
@@ -407,6 +424,32 @@ assert_eq "a fully settled gate routes nothing" "$(bash "$LP" gate "$LW" 2>&1)" 
   "Gate: 3 drafted, 3 settled via orientation, 0 routed"
 printf 'Q1 a?\nQ1 again?\n' > "$LW/questions.md"
 bash "$LP" gate "$LW" >/dev/null 2>&1; assert_eq "a question drafted twice is refused" "$?" "2"
+# A heavy line counts as routed only when every route is a validated lens.
+printf 'Q1 [business] a?\nQ2 b?\n' > "$LW/questions.md"
+for route in "" "strategy (ownership), "; do
+  printf 'Q1 [business] heavy → %s\nQ2 heavy → design (seam)\n' "$route" > "$LW/gate.md"
+  for mode in gate design; do
+    if [ "$mode" = gate ]; then out=$(bash "$LP" gate "$LW" 2>/dev/null); rc=$?
+    else out=$(bash "$LP" design s "$LW" 2>/dev/null); rc=$?; fi
+    assert_eq "an empty route is refused in $mode mode: '$route'" "$rc" "2"
+    assert_eq "an empty route prints nothing in $mode mode: '$route'" "$out" ""
+  done
+done
+# Spaces or a tab between Q<n> and [business] still tag the question.
+for sep in '  ' $'\t'; do
+  name=$([ "$sep" = '  ' ] && echo "two spaces" || echo "a tab")
+  printf 'Q1%s[business] x?\nQ2 y?\n' "$sep" > "$LW/questions.md"
+  printf 'Q1 settled — analog (a:1)\nQ2 heavy → design (seam)\n' > "$LW/gate.md"
+  bash "$LP" gate "$LW" >/dev/null 2>&1; rc=$?
+  assert_eq "$name before [business] still tags it: an untagged settled line is refused" "$rc" "2"
+  printf 'Q1 [business] heavy → strategy (ownership)\nQ2 heavy → design (seam)\n' > "$LW/gate.md"
+  bash "$LP" gate "$LW" >/dev/null 2>&1; rc=$?
+  assert_eq "$name before [business] still tags it: a tagged route is accepted" "$rc" "0"
+  assert_match "$name before [business]: the question reaches its lens verbatim" \
+    "$(bash "$LP" strategy s "$LW" 2>&1)" "Q1${sep}[business] x?"
+done
+printf 'Q1\t[business] heavy → strategy (ownership)\nQ2 heavy → design (seam)\n' > "$LW/gate.md"
+bash "$LP" gate "$LW" >/dev/null 2>&1; assert_eq "a gate line takes a tab before its [business] tag" "$?" "0"
 rm -rf "$LW"
 assert_match "the dispatch section names the helper" "$DISPATCH" "bash ../../scripts/lens-prompt.sh"
 assert_nomatch "verdicts are no longer said never to persist" "$WHEN" "never persisted"

@@ -38,7 +38,11 @@ Run once per caller run, after the caller's Explore orientation and before its
 first question to the user. The gate (§2) decides which lenses run: a lens runs
 only when the gate routes a question to it. With no question routed — none
 drafted, or the gate settled every one — dispatch nothing and still show the
-§6 digest. After the gate, most runs dispatch zero to two lenses.
+§6 digest. After the gate, the expectation is that
+most runs dispatch zero to two lenses: one to check on real runs, not a
+measured fact. A gate that routes every question to all three lenses is a sign
+to recheck it, not a default; validation cannot catch that pattern, since each
+route can be valid on its own.
 
 | Angle of the question | Lens |
 |---|---|
