@@ -69,7 +69,7 @@ route_goal() {
   local n=${1:?usage: route_goal <issue>} f TYPE MODE SLICE_TYPE p
   f=$(_route_body "$n") || { echo "route: cannot read issue #$n to find its PRD" >&2; return 1; }
   TYPE=$(get_fm type "$f"); p=$(_route_prd_ref "$f")
-  if ! head -5 "$f" | grep -q '^<!-- stenswf:v1'; then
+  if ! grep -q '^<!-- stenswf:v1' < <(head -5 "$f"); then
     rm -f "$f"; p=$(_route_triaged "$n") || { echo "route: cannot read the comments of #$n" >&2; return 1; }
     echo "parent $n${p:+ $p}"; return 0
   fi
@@ -111,7 +111,7 @@ _route_entry() {
   local _ROUTE_SEEN="${_ROUTE_SEEN:-} $n"
   f=$(_route_body "$n") || { _route_handback stopped "$n" "cannot read issue #$n"; return 0; }
   TYPE=$(get_fm type "$f")
-  if ! head -5 "$f" | grep -q '^<!-- stenswf:v1'; then
+  if ! grep -q '^<!-- stenswf:v1' < <(head -5 "$f"); then
     _route_raw "$n"
   elif [ "$TYPE" = wayfinder ] || [ "$TYPE" = wayfinder-ticket ]; then
     _route_handback stopped "$n" "#$n is a $TYPE issue; the driver routes requests, PRDs, bug briefs and slices"
@@ -152,10 +152,10 @@ _route_triaged() {
   c=$(gh api --paginate "repos/{owner}/{repo}/issues/$1/comments" -q '.[].body') || return 1
   m=$(grep -oE 'Triaged → (PRD|bug-brief) #[0-9]+' <<<"$c" | tail -1)
   if [ -n "$m" ]; then printf '%s\n' "${m##*#}"; return 0; fi
-  for m in "$STENSWF_TOP"/.stenswf/*/manifest.json; do
+  head -1 < <(for m in "$STENSWF_TOP"/.stenswf/*/manifest.json; do
     [ -f "$m" ] || continue
     jq -r --argjson n "$1" 'select(.kind == "bug-brief" and .bug_ref == $n) | .issue' "$m" 2>/dev/null
-  done | head -1
+  done)
 }
 
 # The one observation this call decides from: delivery_state of <issue>,
@@ -240,9 +240,9 @@ _route_members() { _route_s '.slices[] | select(.member) | .number'; }
 # Whether <issue> has pushed: closed as completed or, in PRD scope, closed
 # by the PRD's open PR (blockers_unmet's rule, from the observation).
 _route_met() {
-  _route_s --argjson n "$1" --arg sc "$(_route_scope)" '
+  grep -qx true < <(_route_s --argjson n "$1" --arg sc "$(_route_scope)" '
     ([.slices[], .others[] | select(.number == $n) | .state + ":" + (.state_reason // "")] | first) == "closed:completed"
-    or ($sc == "prd" and ((.parent.prd_scope_pr.closes // []) | index($n)) != null)' | grep -qx true
+    or ($sc == "prd" and ((.parent.prd_scope_pr.closes // []) | index($n)) != null)')
 }
 
 # The blockers of <slice> that have not pushed, in its blocked_by order.
@@ -273,7 +273,7 @@ _route_prd() {
     return 0
   fi
   [ -n "$url" ] || ! _route_slicing "$p" || return 0
-  if [ "$(_route_scope)" = slice ] && [ "$e" != "$p" ] && _route_members | grep -qxF -- "$e"; then
+  if [ "$(_route_scope)" = slice ] && [ "$e" != "$p" ] && grep -qxF -- "$e" < <(_route_members); then
     _route_slice "$e"   # started on one slice: that slice alone
   elif ! _route_guard "$p"; then :
   elif [ "$(_route_scope)" = prd ]; then _route_prd_scope "$p" "$url"
@@ -369,7 +369,7 @@ _route_hold() {
     more=""
     while read -r s b; do
       [[ " $held " != *" $s "* ]] || continue
-      tr ' ' '\n' <<<"$b" | grep -qxF -f <(printf '%s\n' $held) || continue
+      grep -qxF -f <(printf '%s\n' $held) < <(tr ' ' '\n' <<<"$b") || continue
       held="$held $s"; more=1
     done <<<"$deps"
   done
@@ -494,7 +494,7 @@ _route_report_to() {
   [ -n "${STENSWF_ROUTE_REPORT:-}" ] && [[ $3 == HANDBACK* ]] || return 0
   { _route_report "$1" "$2"
     for s in $(_route_s '.slices[] | select(.member and .state != "closed") | .number'); do
-      cut -f2 <<<"$2" | grep -qxF -- "$s" || echo "#$s not inspected: the route stopped first"
+      grep -qxF -- "$s" < <(cut -f2 <<<"$2") || echo "#$s not inspected: the route stopped first"
     done; } > "$STENSWF_ROUTE_REPORT"
 }
 
@@ -615,7 +615,7 @@ _route_driven() {
   [ "$(_route_scope)" = slice ] || return 0
   f=$(_route_body "$e") || return 1
   TYPE=$(get_fm type "$f")
-  if ! head -5 "$f" | grep -q '^<!-- stenswf:v1'; then rm -f "$f"; _route_triaged "$e"; return; fi
+  if ! grep -q '^<!-- stenswf:v1' < <(head -5 "$f"); then rm -f "$f"; _route_triaged "$e"; return; fi
   rm -f "$f"
   parse_type 2>/dev/null || return 0
   [ "$MODE" = slice ] || printf '%s\n' "$e"
@@ -678,7 +678,7 @@ _route_plans() {
 _route_rerouted() {
   local a
   a=$(bash "$ROUTE_HOME/run-record.sh" run_applied coordinate 2>/dev/null) || return 1
-  cut -f2 <<<"$a" | grep -qxF "Re-route #$1 to plan and ship"
+  grep -qxF "Re-route #$1 to plan and ship" < <(cut -f2 <<<"$a")
 }
 
 _route_both() {
