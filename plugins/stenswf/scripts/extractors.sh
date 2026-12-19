@@ -163,8 +163,8 @@ hitl_status() {
 
   # Only the hatch writes this field, so the form is strict.
   # The hatch writes literal call(s). Also accept call and calls.
-  grep -Eq \
-    '^[0-9]{4}-[0-9]{2}-[0-9]{2} — [0-9]+ judgment call(s|\(s\))? resolved via hitl-escape-hatch$' <<<"$att" || {
+  printf '%s' "$att" | grep -E \
+    '^[0-9]{4}-[0-9]{2}-[0-9]{2} — [0-9]+ judgment call(s|\(s\))? resolved via hitl-escape-hatch$' >/dev/null || {
     _hitl_bad "hitl_resolved not in canonical form: $att"; return 1; }
 
   claimed=$(printf '%s' "$att" | sed -E 's/^[0-9-]+ — ([0-9]+) .*/\1/')

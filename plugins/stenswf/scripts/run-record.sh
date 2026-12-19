@@ -214,7 +214,7 @@ run_find() {
   for n in "${@:2}"; do pat+=(-e "$n"); done
   dirs=$(_rr_open_runs "$skill") || return 1
   while IFS= read -r d; do
-    [ -z "$d" ] || ! grep -qxF "${pat[@]}" < <(_rr_issues "$d/state.md") || { printf '%s\n' "${d##*/}"; return 0; }
+    [ -z "$d" ] || ! _rr_issues "$d/state.md" | grep -xF "${pat[@]}" >/dev/null || { printf '%s\n' "${d##*/}"; return 0; }
   done <<<"$dirs"
   return 0
 }
@@ -248,7 +248,7 @@ run_find_goal() {
         for (i = 3; i <= NF; i++) if (index(want, " " $i " ")) found = 1 }
       END { exit !found }' "$d/state.md" && { printf '%s\n' "${d##*/}"; return 0; }
     # An older driver's run has no goal: it drove its PRD. A parent goal adopts it by its issues.
-    [ "$2" = parent ] && ! grep -q '^goal: ' "$d/state.md" && grep -qxF -f <(printf '%s\n' "${@:3}") < <(_rr_issues "$d/state.md") \
+    [ "$2" = parent ] && ! grep -q '^goal: ' "$d/state.md" && _rr_issues "$d/state.md" | grep -xF -f <(printf '%s\n' "${@:3}") >/dev/null \
       && { printf '%s\n' "${d##*/}"; return 0; }
   done <<<"$dirs"
   return 0

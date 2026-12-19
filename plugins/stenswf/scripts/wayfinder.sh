@@ -211,9 +211,9 @@ _wf_resolution_field() {
 # and keying on the decision would make exactly those tickets re-post
 # their resolution comment on every retry.
 _wf_has_resolution() {
-  grep -qv '^0$' < <(gh issue view "$1" --json comments -q '
+  gh issue view "$1" --json comments -q '
     [ .comments[].body | select(test("<!-- stenswf-resolved:v1")) ] | length' \
-    2>/dev/null)
+    2>/dev/null | grep -v '^0$' >/dev/null
 }
 
 # Is this issue a ticket of THIS map? Internal — the body search that
