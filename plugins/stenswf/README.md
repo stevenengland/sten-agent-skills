@@ -384,11 +384,11 @@ answer each, and the user sees only what stays heavy, plus final approval.
   The topology is a recorded hypothesis; the result format is the contract.
 - **Gate.** Before any dispatch, the gate writes one line per drafted
   question to `gate.md`: settled from verified orientation evidence, or
-  routed to the lenses whose angle bears on it. `scripts/lens-prompt.sh`
-  builds no lens prompt until every question has a valid line, and its
-  `Gate:` summary line is shown before the first dispatch. Callers set no lens
-  depth; a lens runs only when a question is routed to it, at most once per
-  run, in parallel.
+  heavy, naming its trigger and the angles that route it to lenses.
+  `scripts/lens-prompt.sh` builds no lens prompt until every question has a
+  valid line, and its `Gate:` summary line is shown before the first
+  dispatch. Callers set no lens depth; a lens runs only when a question is
+  routed to it, at most once per run, in parallel.
 - **Verification.** Verdicts are hypotheses (`confirmed` / `rejected` /
   `inconclusive`) checked against code, requirements, decisions and tests,
   starting from the citations; disagreements are investigated; the caller runs

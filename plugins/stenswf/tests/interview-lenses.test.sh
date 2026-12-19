@@ -183,9 +183,11 @@ done
 assert_eq "plan's lens pass puts the gate before dispatch" \
   "$(in_order "$PLAN" '^### Lens pass$' 'write and check the gate' 'dispatch only the lenses')" "in order"
 WHEN1=$(tr '\n' ' ' <<<"$WHEN" | tr -s ' ')
-assert_match "the dispatch count is an expectation, not a fact" "$WHEN1" "the expectation is that most runs dispatch zero to two lenses"
-assert_match "all-lens routing is a sign to recheck the gate" "$WHEN1" "a sign to recheck it, not a default"
-assert_match "validation cannot catch all-lens routing" "$WHEN1" "validation cannot catch"
+assert_match "the dispatch count reads as one plain sentence" "$WHEN1" \
+  "After the gate, most runs dispatch zero to two lenses."
+for gone in "not a measured fact" "a sign to recheck it" "validation cannot catch" "Lens verdicts never land"; do
+  assert_nomatch "When to run leaves to the record or to §2: $gone" "$WHEN1" "$gone"
+done
 
 # --- 9. Unattended runs (AC7) ------------------------------------------------
 UNATTENDED=$(between '^## Unattended runs' "$LENSES" '^## ')
@@ -309,17 +311,40 @@ assert_match "the gate shows its summary format" "$GATE" "Gate: 14 drafted, 6 se
 assert_match "an uncoordinated lens directory lives under .stenswf" "$GATE" "/lens.XXXXXX"
 assert_match "a coordinated gate uses the site's dispatch directory" "$GATE" "(coordination-dispatch.md) step 1"
 assert_match "lens verdicts still never land under .stenswf" "$GATE" "lens verdicts never do"
-for line in "Q1 settled — convention (README.md:40)" "Q3 heavy → design (seam)" \
-            "Q4 [business] heavy → strategy (ownership), precedent (prior-art)"; do
+for line in "Q1 settled — convention (README.md:40)" "Q3 heavy (no-tiebreaker) → seam" \
+            "Q4 heavy (business-intent) → ownership, prior-art" \
+            "Q5 heavy (cross-module, uncertain: who owns retries) → boundary, module"; do
   assert_match "the gate shows the line: $line" "$GATE" "$line"
 done
+assert_nomatch "the gate shows no line in the old lens format" "$GATE" "heavy → "
+assert_nomatch "gate lines carry no [business] tag" "$GATE" "Q4 [business] heavy"
+GATE1=$(tr '\n' ' ' <<<"$GATE" | tr -s ' ')
+assert_match "a heavy line names its trigger and angles" "$GATE1" "a heavy line names its trigger and angles"
+# The trigger table names decision-escalation's heavy triggers and links them.
+assert_match "the gate has a trigger table" "$GATE" "| Trigger | decision-escalation heavy trigger |"
+for row in "| \`irreversible\` | Irreversible |" "| \`no-tiebreaker\` | No tiebreaker |" \
+           "| \`contract\` | Changes a public contract or observable behavior |" \
+           "| \`cross-module\` | Architectural / cross-module |" \
+           "| \`business-intent\` | Unsettled business intent |"; do
+  assert_match "the trigger table has row: $row" "$GATE" "$row"
+done
+assert_match "the trigger table links decision-escalation's Heavy list" "$GATE" "(decision-escalation.md#severity--the-one-way--two-way-door-classifier)"
+assert_match "the gate names the uncertainty trigger" "$GATE" "\`uncertain: <what>\`"
+assert_match "the gate says the business tag lives in questions.md" "$GATE1" "the \`[business]\` tag lives in \`questions.md\`"
+assert_match "lens mode prints the Gate line too" "$GATE1" "each lens mode prints the same line"
+assert_nomatch "the gate leaves the refusal list to the script" "$GATE1" "It refuses a gate where"
+assert_nomatch "the gate says dispatch nothing only once, in When to run" "$GATE" "dispatch nothing"
 for row in "| \`naming\`, \`convention\`, \`prior-art\` | Precedent |" \
            "| \`module\`, \`interface\`, \`seam\`, \`test-surface\` | Design |" \
            "| \`one-way-door\`, \`ownership\`, \`boundary\` | Strategy |"; do
   assert_match "the routing table has row: $row" "$WHEN" "$row"
 done
-assert_match "each routed lens needs its own angle" "$WHEN" "each lens needs its own angle"
-assert_match "a question with no angle is redrafted" "$WHEN" "redraft it"
+WHENF=$(tr '\n' ' ' <<<"$WHEN" | tr -s ' ')
+assert_match "each routed lens needs its own angle" "$WHENF" "each through its own angle"
+assert_nomatch "a question with no angle is no longer redrafted" "$WHENF" "redraft it"
+assert_match "an owner-only question falls back to prior-art" "$WHENF" \
+  "When no other angle fits — typically a \`[business]\` question only the owner can answer — route it to \`prior-art\`"
+assert_match "the prior-art fallback still asks the owner" "$WHENF" "§5 still asks the owner with researched options"
 assert_match "dispatch sends only the routed lenses" "$DISPATCH" "Dispatch the routed lenses"
 assert_match "dispatch sends exactly the lenses the Gate line lists" "$DISPATCH" "exactly those the \`Gate:\` line"
 assert_match "dispatch skips a lens the script exits 3 for" "$DISPATCH" "exits 3"
@@ -337,7 +362,17 @@ for phrase in "relevance over a fixed budget" "budgeted one dispatch" "up to thr
   assert_match "the gate record states the ceiling trade: $phrase" "$ADR128F" "$phrase"
 done
 assert_nomatch "the gate record no longer calls the cap redundant" "$ADR128F" "redundant once routing is checked"
+for phrase in "Q<n> heavy (<trigger>[, …]) → <angle>[, …]" "a false reason" "cannot prove good judgement" \
+  "route it to \`prior-art\`" "Lens mode also prints the \`Gate:\` line" \
+  "**Lens names in heavy lines.**" "**Free-text trigger.**" "**One command that writes prompt files.**" \
+  "**An explicit owner/unresolved gate outcome.**" "at most one Precedent dispatch"; do
+  assert_match "the gate record states: $phrase" "$ADR128F" "$phrase"
+done
+assert_nomatch "the gate record drops the old heavy format" "$ADR128F" "heavy → <lens>"
+assert_nomatch "the gate record no longer redrafts an unroutable question" "$ADR128F" "is redrafted"
 assert_match "README links the gate record" "$RDT" "(../../docs/stenswf/decisions/2026-12-19-lens-gate-artifact.md)"
+assert_match "README says a heavy gate line names its trigger and angles" "$(tr '\n' ' ' <<<"$RDT" | tr -s ' ')" \
+  "heavy, naming its trigger and the angles that route it"
 DIGEST=$(between '^## 6[.] Decided without asking' "$LENSES" '^## ')
 assert_match "the digest accepts via orientation" "$DIGEST" "\`via orientation\`"
 SETTLE='analog that would settle it, as `path:line`'
@@ -367,15 +402,20 @@ Q
 cat > "$LW/gate.md" <<'G'
 Q1 settled — convention (README.md:40)
 Q2 settled — analog (scripts/base-ref.sh:80)
-Q3 heavy → design (seam)
-Q4 [business] heavy → strategy (ownership), precedent (prior-art)
+Q3 heavy (no-tiebreaker) → seam
+Q4 heavy (business-intent) → ownership, prior-art
 G
-GATE_OUT=$(bash "$LP" gate "$LW" 2>&1); GATE_RC=$?
+LERR=$(mktemp)
+GATE_OUT=$(bash "$LP" gate "$LW" 2>"$LERR"); GATE_RC=$?
 assert_eq "lens-prompt gate accepts a complete gate" "$GATE_RC" "0"
-assert_eq "lens-prompt gate prints the summary line" "$GATE_OUT" \
-  "Gate: 4 drafted, 2 settled via orientation, 2 routed (design 1, strategy 1, precedent 1)"
-MSG=$(bash "$LP" precedent '#7' "$LW" 2>&1)
+GATE_LINE="Gate: 4 drafted, 2 settled via orientation, 2 routed (design 1, strategy 1, precedent 1)"
+assert_eq "lens-prompt gate prints the summary line on stdout" "$GATE_OUT" "$GATE_LINE"
+assert_eq "lens-prompt gate prints nothing on stderr" "$(cat "$LERR")" ""
+MSG=$(bash "$LP" precedent '#7' "$LW" 2>"$LERR"); MSG_RC=$?
+assert_eq "lens-prompt builds a prompt for a routed lens" "$MSG_RC" "0"
+assert_eq "lens mode prints the Gate line on stderr" "$(cat "$LERR")" "$GATE_LINE"
 assert_eq "lens-prompt starts with the lens block" "$(head -1 <<<"$MSG")" "SKILLS TO LOAD: brevity"
+assert_nomatch "lens mode keeps the Gate line off the prompt" "$MSG" "Gate: "
 assert_match "lens-prompt fills the subject" "$MSG" "Read-only Precedent lens for #7."
 assert_match "lens-prompt pastes the orientation" "$MSG" $'ORIENTATION (from the caller\'s Explore pass):\norientation line'
 assert_match "lens-prompt pastes a routed question verbatim" "$MSG" "Q4 [business] a & b by default?"
@@ -385,71 +425,107 @@ assert_match "lens-prompt ends with the return format" "$(tail -1 <<<"$MSG")" "L
 for slot in "<SUBJECT>" "<ORIENTATION>" "<QUESTIONS>" "<PINNED>"; do
   assert_nomatch "lens-prompt leaves no $slot slot" "$MSG" "$slot"
 done
-DMSG=$(bash "$LP" design s "$LW")
+DMSG=$(bash "$LP" design s "$LW" 2>/dev/null)
 assert_match "lens-prompt takes the Design block for design" "$(head -1 <<<"$DMSG")" "SKILLS TO LOAD: codebase-design"
 assert_match "lens-prompt keeps a routed question's continuation lines" "$DMSG" \
   $'Q3 Should the parser be a separate module?\n   It would own the grammar.'
-printf 'Q1 settled — convention (README.md:40)\nQ2 settled — analog (scripts/base-ref.sh:80)\nQ3 heavy → design (seam)\nQ4 [business] heavy → strategy (ownership)\n' > "$LW/gate.md"
-bash "$LP" precedent s "$LW" >/dev/null 2>&1; assert_eq "lens-prompt exits 3 for a lens with no routed question" "$?" "3"
+assert_nomatch "the design prompt holds only its routed question" "$DMSG" "Q4 [business]"
+printf 'Q1 settled — convention (README.md:40)\nQ2 settled — analog (scripts/base-ref.sh:80)\nQ3 heavy (no-tiebreaker) → seam\nQ4 heavy (business-intent) → ownership\n' > "$LW/gate.md"
+out=$(bash "$LP" precedent s "$LW" 2>"$LERR"); rc=$?
+assert_eq "lens-prompt exits 3 for a lens with no routed question" "$rc" "3"
+assert_eq "an exit-3 lens prints no prompt" "$out" ""
+assert_eq "an exit-3 lens still prints the Gate line first on stderr" "$(head -1 "$LERR")" \
+  "Gate: 4 drafted, 2 settled via orientation, 2 routed (design 1, strategy 1)"
 bash "$LP" nosuch s "$LW" >/dev/null 2>&1; assert_eq "lens-prompt refuses an unknown lens" "$?" "2"
 bash "$LP" gate >/dev/null 2>&1; assert_eq "lens-prompt gate needs a directory" "$?" "2"
 mv "$LW/pinned.md" "$LW/pinned.bak"
 bash "$LP" design s "$LW" >/dev/null 2>&1; assert_eq "lens-prompt refuses a missing input file" "$?" "2"
 mv "$LW/pinned.bak" "$LW/pinned.md"
-# A gate that fails the check builds no prompt: each case replaces gate.md.
-bad_gate() { # <name> <gate.md content>
+# A gate that fails the check builds no prompt and prints no Gate line, in
+# either mode: each case replaces gate.md. An optional third argument must
+# appear in the refusal.
+bad_gate() { # <name> <gate.md content> [<stderr text>]
   printf '%s\n' "$2" > "$LW/gate.md"
-  local out rc; out=$(bash "$LP" design s "$LW" 2>&1); rc=$?
-  assert_eq "a gate is refused: $1" "$rc" "2"
-  assert_nomatch "a refused gate builds no prompt: $1" "$out" "SKILLS TO LOAD"
+  local mode out rc
+  for mode in gate design; do
+    if [ "$mode" = gate ]; then out=$(bash "$LP" gate "$LW" 2>"$LERR"); rc=$?
+    else out=$(bash "$LP" design s "$LW" 2>"$LERR"); rc=$?; fi
+    assert_eq "a gate is refused in $mode mode: $1" "$rc" "2"
+    assert_eq "a refused gate prints nothing on stdout in $mode mode: $1" "$out" ""
+    assert_nomatch "a refused gate prints no Gate line in $mode mode: $1" "$(cat "$LERR")" "Gate: "
+    [ -z "${3:-}" ] || assert_match "the refusal names it in $mode mode: $1" "$(cat "$LERR")" "$3"
+  done
 }
-OK3='Q3 heavy → design (seam)'
-bad_gate "a drafted question has no line" $'Q1 settled — convention (README.md:40)\nQ2 settled — analog (a:1)\n'"$OK3"
-bad_gate "a question has two lines" $'Q1 settled — convention (a:1)\nQ1 heavy → precedent (naming)\nQ2 settled — analog (a:1)\n'"$OK3"$'\nQ4 [business] heavy → strategy (ownership)'
-bad_gate "a line names an undrafted question" $'Q1 settled — convention (a:1)\nQ2 settled — analog (a:1)\n'"$OK3"$'\nQ4 [business] heavy → strategy (ownership)\nQ9 heavy → design (seam)'
-bad_gate "a business question is settled" $'Q1 settled — convention (a:1)\nQ2 settled — analog (a:1)\n'"$OK3"$'\nQ4 [business] settled — analog (a:1)'
-bad_gate "the business tag is dropped" $'Q1 settled — convention (a:1)\nQ2 settled — analog (a:1)\n'"$OK3"$'\nQ4 heavy → strategy (ownership)'
-bad_gate "a settled kind is not convention, anchor or analog" $'Q1 settled — consensus (a:1)\nQ2 settled — analog (a:1)\n'"$OK3"$'\nQ4 [business] heavy → strategy (ownership)'
-bad_gate "a settled line has no evidence" $'Q1 settled — convention ()\nQ2 settled — analog (a:1)\n'"$OK3"$'\nQ4 [business] heavy → strategy (ownership)'
-bad_gate "a route names no angle" $'Q1 settled — convention (a:1)\nQ2 settled — analog (a:1)\nQ3 heavy → design\nQ4 [business] heavy → strategy (ownership)'
-bad_gate "an angle belongs to another lens" $'Q1 settled — convention (a:1)\nQ2 settled — analog (a:1)\nQ3 heavy → design (naming)\nQ4 [business] heavy → strategy (ownership)'
-bad_gate "a route names the same lens twice" $'Q1 settled — convention (a:1)\nQ2 settled — analog (a:1)\nQ3 heavy → design (seam), design (module)\nQ4 [business] heavy → strategy (ownership)'
-bad_gate "a line is neither settled nor heavy" $'Q1 settled — convention (a:1)\nQ2 maybe later\n'"$OK3"$'\nQ4 [business] heavy → strategy (ownership)'
-printf 'Q1 settled — convention (a:1)\nQ2 settled — analog (a:1)\nQ3 settled — anchor (#40/D7)\nQ4 [business] heavy → precedent (prior-art)\n' > "$LW/gate.md"
+OK12=$'Q1 settled — convention (a:1)\nQ2 settled — analog (a:1)'
+OK3='Q3 heavy (no-tiebreaker) → seam'
+OK4='Q4 heavy (business-intent) → ownership'
+bad_gate "a drafted question has no line" "$OK12"$'\n'"$OK3"
+bad_gate "a question has two lines" "$OK12"$'\nQ1 heavy (no-tiebreaker) → naming\n'"$OK3"$'\n'"$OK4" "more than one line"
+bad_gate "a line names an undrafted question" "$OK12"$'\n'"$OK3"$'\n'"$OK4"$'\nQ9 heavy (no-tiebreaker) → seam' "Q9 was not drafted"
+bad_gate "a business question is settled" "$OK12"$'\n'"$OK3"$'\nQ4 settled — analog (a:1)'
+bad_gate "a business question's heavy line lacks business-intent" "$OK12"$'\n'"$OK3"$'\nQ4 heavy (no-tiebreaker) → ownership' "business-intent"
+bad_gate "business-intent on an untagged question" "$OK12"$'\nQ3 heavy (business-intent) → seam\n'"$OK4" "business-intent"
+bad_gate "an unknown trigger" "$OK12"$'\nQ3 heavy (gut-feeling) → seam\n'"$OK4" "'gut-feeling'"
+bad_gate "an empty uncertain:" "$OK12"$'\nQ3 heavy (no-tiebreaker, uncertain:  ) → seam\n'"$OK4" "uncertain:"
+bad_gate "uncertain: is not last" "$OK12"$'\nQ3 heavy (uncertain: who owns it, no-tiebreaker) → seam\n'"$OK4" "last"
+bad_gate "a heavy line names no trigger" "$OK12"$'\nQ3 heavy () → seam\n'"$OK4" "trigger"
+bad_gate "a heavy line has an empty trigger" "$OK12"$'\nQ3 heavy (no-tiebreaker, ) → seam\n'"$OK4" "trigger"
+bad_gate "a heavy line names no angle" "$OK12"$'\nQ3 heavy (no-tiebreaker) →\n'"$OK4" "angle"
+bad_gate "a heavy line has no arrow" "$OK12"$'\nQ3 heavy (no-tiebreaker)\n'"$OK4"
+bad_gate "an angle list ends in a comma" "$OK12"$'\nQ3 heavy (no-tiebreaker) → seam, \n'"$OK4" "angle"
+bad_gate "an angle is not in the routing table" "$OK12"$'\nQ3 heavy (no-tiebreaker) → design\n'"$OK4" \
+  "angle 'design', which is not in the routing table"
+bad_gate "a gate line carries [business]" "$OK12"$'\n'"$OK3"$'\nQ4 [business] heavy (business-intent) → ownership' \
+  "the [business] tag lives in questions.md"
+bad_gate "a gate line carries [business] after a tab" "$OK12"$'\n'"$OK3"$'\nQ4\t[business] heavy (business-intent) → ownership' \
+  "questions.md"
+bad_gate "the old lens format" "$OK12"$'\nQ3 heavy → design (seam)\n'"$OK4"
+bad_gate "a settled kind is not convention, anchor or analog" $'Q1 settled — consensus (a:1)\nQ2 settled — analog (a:1)\n'"$OK3"$'\n'"$OK4"
+bad_gate "a settled line has no evidence" $'Q1 settled — convention ()\nQ2 settled — analog (a:1)\n'"$OK3"$'\n'"$OK4"
+bad_gate "a line is neither settled nor heavy" $'Q1 settled — convention (a:1)\nQ2 maybe later\n'"$OK3"$'\n'"$OK4"
+# Accepted forms: several triggers, uncertain: text with commas and its own
+# parentheses, ASCII dashes and arrows, and two angles of one lens.
+printf '%s\n' "Q1 settled -- convention (a:1)" "Q2 settled - analog (a:1)" \
+  "Q3 heavy (cross-module, uncertain: who owns retries, and when (if ever)) -> boundary, module" \
+  "Q4 heavy (business-intent, irreversible) → ownership" > "$LW/gate.md"
+assert_eq "a gate with several triggers and uncertain: text is accepted" "$(bash "$LP" gate "$LW" 2>&1)" \
+  "Gate: 4 drafted, 2 settled via orientation, 2 routed (design 1, strategy 2)"
+printf '%s\n' "Q1 settled — convention (a:1)" "Q2 settled — analog (a:1)" \
+  "Q3 heavy (contract) → seam, module, test-surface" "Q4 heavy (business-intent) → ownership" > "$LW/gate.md"
+assert_eq "two Design angles count Design once" "$(bash "$LP" gate "$LW" 2>&1)" \
+  "Gate: 4 drafted, 2 settled via orientation, 2 routed (design 1, strategy 1)"
+assert_eq "two Design angles send the question once" \
+  "$(bash "$LP" design s "$LW" 2>/dev/null | grep -c '^Q3 Should the parser')" "1"
+printf 'Q1 settled — convention (a:1)\nQ2 settled — analog (a:1)\nQ3 settled — anchor (#40/D7)\nQ4 heavy (business-intent) → prior-art\n' > "$LW/gate.md"
 assert_eq "a gate with one routed question names only that lens" "$(bash "$LP" gate "$LW" 2>&1)" \
   "Gate: 4 drafted, 3 settled via orientation, 1 routed (precedent 1)"
 printf 'Q1 settled — convention (a:1)\nQ2 settled — analog (a:1)\nQ3 settled — anchor (#40/D7)\n' > "$LW/gate.md"
 printf 'Q1 a?\nQ2 b?\nQ3 c?\n' > "$LW/questions.md"
 assert_eq "a fully settled gate routes nothing" "$(bash "$LP" gate "$LW" 2>&1)" \
   "Gate: 3 drafted, 3 settled via orientation, 0 routed"
+out=$(bash "$LP" design s "$LW" 2>"$LERR"); rc=$?
+assert_eq "a fully settled gate exits 3 in lens mode" "$rc" "3"
+assert_eq "a fully settled gate still prints its Gate line in lens mode" "$(head -1 "$LERR")" \
+  "Gate: 3 drafted, 3 settled via orientation, 0 routed"
 printf 'Q1 a?\nQ1 again?\n' > "$LW/questions.md"
 bash "$LP" gate "$LW" >/dev/null 2>&1; assert_eq "a question drafted twice is refused" "$?" "2"
-# A heavy line counts as routed only when every route is a validated lens.
-printf 'Q1 [business] a?\nQ2 b?\n' > "$LW/questions.md"
-for route in "" "strategy (ownership), "; do
-  printf 'Q1 [business] heavy → %s\nQ2 heavy → design (seam)\n' "$route" > "$LW/gate.md"
-  for mode in gate design; do
-    if [ "$mode" = gate ]; then out=$(bash "$LP" gate "$LW" 2>/dev/null); rc=$?
-    else out=$(bash "$LP" design s "$LW" 2>/dev/null); rc=$?; fi
-    assert_eq "an empty route is refused in $mode mode: '$route'" "$rc" "2"
-    assert_eq "an empty route prints nothing in $mode mode: '$route'" "$out" ""
-  done
-done
-# Spaces or a tab between Q<n> and [business] still tag the question.
+# Spaces or a tab between Q<n> and [business] in questions.md still tag it.
 for sep in '  ' $'\t'; do
   name=$([ "$sep" = '  ' ] && echo "two spaces" || echo "a tab")
   printf 'Q1%s[business] x?\nQ2 y?\n' "$sep" > "$LW/questions.md"
-  printf 'Q1 settled — analog (a:1)\nQ2 heavy → design (seam)\n' > "$LW/gate.md"
+  printf 'Q1 settled — analog (a:1)\nQ2 heavy (no-tiebreaker) → seam\n' > "$LW/gate.md"
   bash "$LP" gate "$LW" >/dev/null 2>&1; rc=$?
-  assert_eq "$name before [business] still tags it: an untagged settled line is refused" "$rc" "2"
-  printf 'Q1 [business] heavy → strategy (ownership)\nQ2 heavy → design (seam)\n' > "$LW/gate.md"
+  assert_eq "$name before [business] still tags it: a settled line is refused" "$rc" "2"
+  printf 'Q1 heavy (no-tiebreaker) → ownership\nQ2 heavy (no-tiebreaker) → seam\n' > "$LW/gate.md"
   bash "$LP" gate "$LW" >/dev/null 2>&1; rc=$?
-  assert_eq "$name before [business] still tags it: a tagged route is accepted" "$rc" "0"
+  assert_eq "$name before [business] still tags it: a line without business-intent is refused" "$rc" "2"
+  printf 'Q1 heavy (business-intent) → ownership\nQ2 heavy (no-tiebreaker) → seam\n' > "$LW/gate.md"
+  bash "$LP" gate "$LW" >/dev/null 2>&1; rc=$?
+  assert_eq "$name before [business] still tags it: a business-intent line is accepted" "$rc" "0"
   assert_match "$name before [business]: the question reaches its lens verbatim" \
-    "$(bash "$LP" strategy s "$LW" 2>&1)" "Q1${sep}[business] x?"
+    "$(bash "$LP" strategy s "$LW" 2>/dev/null)" "Q1${sep}[business] x?"
 done
-printf 'Q1\t[business] heavy → strategy (ownership)\nQ2 heavy → design (seam)\n' > "$LW/gate.md"
-bash "$LP" gate "$LW" >/dev/null 2>&1; assert_eq "a gate line takes a tab before its [business] tag" "$?" "0"
+rm -f "$LERR"
 rm -rf "$LW"
 assert_match "the dispatch section names the helper" "$DISPATCH" "bash ../../scripts/lens-prompt.sh"
 assert_nomatch "verdicts are no longer said never to persist" "$WHEN" "never persisted"

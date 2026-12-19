@@ -38,11 +38,7 @@ Run once per caller run, after the caller's Explore orientation and before its
 first question to the user. The gate (§2) decides which lenses run: a lens runs
 only when the gate routes a question to it. With no question routed — none
 drafted, or the gate settled every one — dispatch nothing and still show the
-§6 digest. After the gate, the expectation is that
-most runs dispatch zero to two lenses: one to check on real runs, not a
-measured fact. A gate that routes every question to all three lenses is a sign
-to recheck it, not a default; validation cannot catch that pattern, since each
-route can be valid on its own.
+§6 digest. After the gate, most runs dispatch zero to two lenses.
 
 | Angle of the question | Lens |
 |---|---|
@@ -50,19 +46,21 @@ route can be valid on its own.
 | `module`, `interface`, `seam`, `test-surface` | Design |
 | `one-way-door`, `ownership`, `boundary` | Strategy |
 
-Route each heavy question by its angles: name every lens whose angle bears on
-it, each with the angle from this table that justifies it. A question may go
-to several lenses, all three included, but each lens needs its own angle. A
-question with no angle in the table is not ready: redraft it until one
-applies. [scripts/lens-prompt.sh](../scripts/lens-prompt.sh) reads the angles
-from this table.
+Route each heavy question by its angles: name every angle from this table
+that bears on it; the table gives the lens. A question may reach several
+lenses, all three included, but each through its own angle. When no other
+angle fits — typically a `[business]` question only the owner can answer —
+route it to `prior-art`: the Precedent lens checks whether a recorded decision
+settles it, and §5 still asks the owner with researched options.
+[scripts/lens-prompt.sh](../scripts/lens-prompt.sh) reads the angles from this
+table.
 
 On a resumed run (`plan --resume`, or a parked run re-invoked), pin only the
 resolved entries in `.stenswf/<N>/decisions.md` — active (not struck through)
 and without `Status: parked`. Each parked entry is an unanswered question:
-draft it as a question and handle it first. Lens verdicts never land under
-`.stenswf/`; a parked block (`### The parked block`) or, coordinated, the lens
-dispatch directory (§3) carries them.
+draft it as a question and handle it first. Its research comes from a parked
+block (`### The parked block`) or, coordinated, the lens dispatch directory
+(§3).
 
 ## 1. Draft the questions
 
@@ -116,36 +114,54 @@ dispatch (§3), and route the rest. The gate writes the file dispatch needs:
      holds, decide it, log it, and list it in the digest (§6)
      `via orientation`; if it favours another option, the question is not
      settled: treat it as heavy.
-   - **Heavy** → route it by angle (`## When to run`).
+   - **Heavy** → route it by angle (`## When to run`), naming the heavy
+     trigger the classifier found.
 
    The veto, changed premises (§7), approval and ASK/PARK apply to gate
    decisions unchanged. The gate never decides a `[business]` question: it
    passes as heavy, is routed by angle like any other, and §4–§5 settle it.
-3. **Write `$DIR/gate.md`**, one line per drafted question, carrying the
-   question's `[business]` tag when it has one:
+3. **Write `$DIR/gate.md`**, one line per drafted question:
 
    ```text
    Q1 settled — convention (README.md:40)
    Q2 settled — analog (scripts/base-ref.sh:80)
-   Q3 heavy → design (seam)
-   Q4 [business] heavy → strategy (ownership), precedent (prior-art)
+   Q3 heavy (no-tiebreaker) → seam
+   Q4 heavy (business-intent) → ownership, prior-art
+   Q5 heavy (cross-module, uncertain: who owns retries) → boundary, module
    ```
 
    A settled line names its tiebreaker kind — `convention`, `anchor` or
-   `analog` — and its evidence; a heavy line names each lens with its angle.
+   `analog` — and its evidence; a heavy line names its trigger and angles.
+   Triggers are one or more of these tokens, each naming a heavy trigger in
+   decision-escalation's
+   [Heavy list](decision-escalation.md#severity--the-one-way--two-way-door-classifier):
+
+   | Trigger | decision-escalation heavy trigger |
+   |---|---|
+   | `irreversible` | Irreversible |
+   | `no-tiebreaker` | No tiebreaker |
+   | `contract` | Changes a public contract or observable behavior |
+   | `cross-module` | Architectural / cross-module |
+   | `business-intent` | Unsettled business intent |
+
+   When the classifier defaulted to heavy on uncertainty, add
+   `uncertain: <what>` last. A `[business]` question names `business-intent`,
+   and no other question does; the `[business]` tag lives in `questions.md`,
+   never in a gate line. Angles are one or more tokens from the routing table
+   (`## When to run`). [scripts/lens-prompt.sh](../scripts/lens-prompt.sh)
+   reads the triggers from this table.
 4. **Check the gate and show its line.**
 
    ```bash
    bash ../../scripts/lens-prompt.sh gate "$DIR"
    ```
 
-   It refuses a gate where a drafted question lacks exactly one line, a
-   `[business]` question is settled, a tiebreaker kind is unknown, or an angle
-   belongs to another lens; fix `gate.md` and run it again. On success it
-   prints the gate's summary line, for example
-   `Gate: 14 drafted, 6 settled via orientation, 8 routed (design 2, strategy 5, precedent 3)`.
-   Show that line verbatim before the first dispatch, in every run; a lens
-   pass without it has skipped the gate. With `0 routed`, dispatch nothing.
+   The script names any line that fails the check; fix `gate.md` and run it
+   again. On success it prints the gate's summary line, for example
+   `Gate: 14 drafted, 6 settled via orientation, 8 routed (design 2, strategy 5, precedent 3)`;
+   each lens mode prints the same line on stderr (§3). Show that line
+   verbatim before the first dispatch, in every run; a lens pass without it
+   has skipped the gate.
 
 ## 3. Dispatch the lenses
 
@@ -163,8 +179,8 @@ the shared context block, the return format — with the `<…>` slots
 substituted. [scripts/lens-prompt.sh](../scripts/lens-prompt.sh) assembles
 one from this file and the lens directory (§2): it checks the gate again, and
 `orientation.md`, the lens's routed questions and `pinned.md` replace their
-slot lines. It exits 3, printing nothing, for a lens the gate routed no
-question to; do not dispatch that lens.
+slot lines. It also prints the `Gate:` line on stderr. It exits 3, printing no
+prompt, for a lens the gate routed no question to; do not dispatch that lens.
 
 ```bash
 bash ../../scripts/lens-prompt.sh <design|strategy|precedent> "<subject>" "$DIR"

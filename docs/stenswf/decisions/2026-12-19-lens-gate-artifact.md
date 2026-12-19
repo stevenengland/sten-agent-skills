@@ -21,21 +21,43 @@ runs after it.
 
 The gate now produces the file that dispatch cannot do without:
 
-- Drafting writes `questions.md`; the gate writes `gate.md`, one line per
-  drafted question: `Q<n> settled — <convention|anchor|analog> (<evidence>)`
-  or `Q<n> heavy → <lens> (<angle>)[, …]`, with the question's `[business]`
-  tag.
+- Drafting writes `questions.md`, where a question may carry the `[business]`
+  tag; the gate writes `gate.md`, one line per drafted question:
+  `Q<n> settled — <convention|anchor|analog> (<evidence>)` or
+  `Q<n> heavy (<trigger>[, …]) → <angle>[, …]`. Gate lines carry no
+  `[business]` tag; the script reads it from `questions.md`.
+- A trigger is a token from the trigger table in the gate section, each naming
+  one of decision-escalation's heavy triggers (`irreversible`,
+  `no-tiebreaker`, `contract`, `cross-module`, `business-intent`), plus
+  `uncertain: <what>`, last, when the classifier defaulted to heavy on
+  uncertainty. An angle is a token from the routing table, which gives its
+  lens; the line names no lens.
 - `scripts/lens-prompt.sh gate <dir>` checks it: exactly one line per drafted
-  question, no settled `[business]` question, a known tiebreaker kind, and
-  each angle one the routing table gives to that lens. It prints the
-  `Gate:` summary line, which the caller shows before the first dispatch.
-- `lens-prompt.sh <lens> <subject> <dir>` runs the same check, then fills the
-  prompt with only that lens's routed questions, and exits 3 for a lens with
-  none. No lens prompt exists without a valid gate.
+  question and none for an undrafted one; a settled line has a known
+  tiebreaker kind and evidence, and is never a `[business]` question; a heavy
+  line has at least one known trigger, `business-intent` exactly when
+  `questions.md` tags the question `[business]`, an `uncertain:` with text
+  and in last place, and at least one angle, each in the routing table; no
+  gate line carries the `[business]` tag. It prints the `Gate:` summary line,
+  which the caller shows before the first dispatch.
+- `lens-prompt.sh <lens> <subject> <dir>` runs the same check, prints the same
+  `Gate:` line on stderr, then fills the prompt with only that lens's routed
+  questions, and exits 3 for a lens with none. Lens mode also prints the
+  `Gate:` line on exit 3, so every call that passes the check shows it. No
+  lens prompt exists without a valid gate.
+- A heavy line names its trigger because a lens name records which lens, not
+  why orientation did not settle the question: a gate that routed all 14
+  questions to all three lenses passed the check. Now a skipped
+  classification has to be written down as a false reason, one per question,
+  which a reviewer can check against the evidence. It still cannot prove good
+  judgement: a plausible trigger passes.
 - Callers pass no lens depth. A lens runs only when the gate routes a question
-  to it, and each routed lens names the angle that justifies it. The rule that
-  sent an unroutable question to every allowed lens is gone: a question with
-  no angle in the table is redrafted.
+  to it through an angle. The rule that sent an unroutable question to every
+  allowed lens is gone. When no other angle fits — typically a `[business]`
+  question only the owner can answer — route it to `prior-art`: the Precedent
+  lens checks whether a recorded decision settles it, and the classify step
+  still asks the owner with researched options. There is no third gate
+  outcome.
 - The gate is `## 2. Gate`, between drafting and dispatch; the later sections
   moved down by one so the file reads in run order.
 - An uncoordinated run keeps its inputs and `gate.md` in a fresh
@@ -90,6 +112,18 @@ The gate now produces the file that dispatch cannot do without:
   relevance ahead of a fixed budget and made the spend visible instead.
 - **Number the gate `1a`.** Avoids renumbering but leaves the structure
   patched.
+- **Lens names in heavy lines.** The earlier format, which named each lens
+  with its angle. Redundant with the angle table, which already gives the
+  lens, and it records no reason the question is heavy.
+- **Free-text trigger.** A free reason would let `heavy (x)` pass; tokens tied
+  to decision-escalation's heavy triggers make the script check the reason
+  names a real trigger.
+- **One command that writes prompt files.** Left to #127, which owns how lens
+  prompts are handed off; lens mode only adds the `Gate:` line on stderr.
+- **An explicit owner/unresolved gate outcome.** It adds a state, a counter
+  and a way to skip research. Without it, an owner-only question costs at most
+  one Precedent dispatch. Revisit if real runs show Precedent dispatched only
+  for such questions.
 
 ## Carved invariants
 
