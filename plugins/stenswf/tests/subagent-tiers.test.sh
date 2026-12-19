@@ -39,7 +39,7 @@ assert_match "class follows whether the work takes diagnosis" "$CLASS" "diagnosi
 assert_match "authority does not set the class" "$CLASS" "Authority does not set the class"
 assert_match "cheap verification offsets the severity of the decision fed" "$CLASS" \
   "cheap verification offsets the severity of the decision it feeds"
-assert_match "the offset names the lens contract's re-verification" "$CLASS" "(interview-lenses.md) §3"
+assert_match "the offset names the lens contract's re-verification" "$CLASS" "(interview-lenses.md) §4"
 assert_match "nothing offsets diagnosis or design judgment" "$CLASS" "Nothing offsets diagnosis or design judgment"
 assert_match "a bounded reproduction is defined" "$CLASS" "A bounded reproduction follows a directly observable anchor"
 assert_match "a tentative negative gets a strong check" "$CLASS" \
@@ -91,7 +91,7 @@ assert_match "over the rails: a caller not known to meet the minimum marks it" "
   "unless its own tier is known to meet the task minimum"
 assert_match "over the rails: a caller at the minimum records normally" "$OVER" "records the result normally"
 assert_match "over the rails: a below-tier lens answer is classified heavy" "$OVER" \
-  "(interview-lenses.md) §4 classifies it heavy"
+  "(interview-lenses.md) §5 classifies it heavy"
 assert_match "over the rails: a caller with no judgment role stops" "$OVER" "no judgment role"
 assert_nomatch "over the rails: no undefined role test" "$OVER" "when its role permits"
 assert_match "over the rails: the work may be split" "$OVER" "split"
@@ -254,7 +254,7 @@ assert_match "tiers: a negative whose strong check cannot run stays inconclusive
   "When that check cannot run, the negative is inconclusive"
 assert_nomatch "the lens contract no longer pins the caller's model" "$LT" "Do not override the model"
 assert_match "lens consensus is one model family" \
-  "$(between '^## 4[.] Classify and ask' "$LENSES" '^## ')" "one model family"
+  "$(between '^## 5[.] Classify and ask' "$LENSES" '^## ')" "one model family"
 
 # --- 9. Grep pass: candidate dispatch points outside the list (AC3) ---------
 # Prints, for review, lines of the *.md files under $1 that read like a

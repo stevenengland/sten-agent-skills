@@ -176,8 +176,10 @@ Dev-only. Not packaged for end users.
   `prd-from-grill-me` run the pass in the right place and no longer confirm
   settled decisions unconditionally, `decision-weighting` carries the
   business-logic question, and out-of-scope files stay off it. Also runs
-  `scripts/lens-prompt.sh`, which assembles a lens dispatch message from the
-  reference's blocks, and pins the one definition of business intent in
+  `scripts/lens-prompt.sh`: its gate check refuses a `gate.md` that misses a
+  drafted question, settles a `[business]` one or routes an angle to the
+  wrong lens, prints the `Gate:` line, and assembles a lens dispatch message
+  from the reference's blocks with only that lens's routed questions. It pins the one definition of business intent in
   `decision-escalation` (owner-facing defaults, kept automatic behaviour) that
   the lens pass and `plan-light` link to.
 

@@ -135,8 +135,8 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
    **Triage handoff.** In a coordinated run with `$ORIG` set, a current [triage handoff](../../references/coordination-triage.md#triage-handoff) is this step's orientation: read it and dispatch no Explore.
 
 2a. **Lens pass.** Before asking anything, run the lens pass per
-    [../../references/interview-lenses.md](../../references/interview-lenses.md)
-    at `full` depth. The classifier reads its triggers at PRD stage, per
+    [../../references/interview-lenses.md](../../references/interview-lenses.md);
+    its gate decides which lenses run. The classifier reads its triggers at PRD stage, per
     [../../references/decision-escalation.md](../../references/decision-escalation.md)
     `### At PRD stage`. Draft every substantive decision as a question —
     the design branches for Step 3, the module and test choices for Step 4,

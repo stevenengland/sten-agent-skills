@@ -6,8 +6,8 @@ verdicts, and only the questions that remain heavy reach the user.
 
 **Interface.** The caller hands this stage its unresolved decisions and their
 constraints — the subject (`#<N>`, or a one-line topic before a PRD issue
-exists), the orientation report, the drafted questions, the pinned decisions,
-and the depth — and gets back verified research per question: facts,
+exists), the orientation report, the drafted questions and the pinned
+decisions — and gets back verified research per question: facts,
 applicable precedents, alternatives, and uncertainty.
 
 **Responsibilities.**
@@ -22,66 +22,43 @@ applicable precedents, alternatives, and uncertainty.
 4. The **caller** owns approval, recording and resume.
 
 **Topology.** The research result is the contract; the three lenses are its
-current producer. Callers pass only a depth — `full` or `abbreviated` — and
-only `## When to run` maps it to lenses, so a different producer would change
-that table and the lens blocks. Whether lenses beat a strengthened
+current producer. Callers choose no lenses: the gate (§2) routes each
+question by its angle, and only `## When to run` maps angles to lenses, so a
+different producer would change that table and the lens blocks. Whether lenses beat a strengthened
 Explore pass is a recorded hypothesis, not an invariant.
 
 **Callers.** `plan` Phase 1 ([plan](../skills/plan/SKILL.md)) and
 `prd-from-grill-me` Step 2a
-([prd-from-grill-me](../skills/prd-from-grill-me/SKILL.md)). Each caller passes
-its depth; everything else lives here.
+([prd-from-grill-me](../skills/prd-from-grill-me/SKILL.md)). Callers pass
+no lens choice; everything else lives here.
 
 ## When to run
 
 Run once per caller run, after the caller's Explore orientation and before its
-first question to the user. Depth is a ceiling: it names the lenses allowed,
-and the gate and routing below only remove lenses or questions.
-
-| Depth | Lenses allowed |
-|---|---|
-| Any, no open question after drafting or the gate | none — no dispatch; still show the §5 digest |
-| `abbreviated` | Precedent only |
-| `full` | Design, Strategy, Precedent |
+first question to the user. The gate (§2) decides which lenses run: a lens runs
+only when the gate routes a question to it. With no question routed — none
+drafted, or the gate settled every one — dispatch nothing and still show the
+§6 digest. After the gate, most runs dispatch zero to two lenses.
 
 | Angle of the question | Lens |
 |---|---|
-| Naming, convention, prior art | Precedent |
-| Module, interface, seam, test surface | Design |
-| One-way doors, ownership, cross-module boundaries | Strategy |
+| `naming`, `convention`, `prior-art` | Precedent |
+| `module`, `interface`, `seam`, `test-surface` | Design |
+| `one-way-door`, `ownership`, `boundary` | Strategy |
 
-Route each question the gate passes by its angle. A question with several
-relevant angles goes to each relevant lens; an unroutable question goes to
-every lens the depth allows; a lens with no routed question is not dispatched.
-When the depth excludes the only relevant lens (an `abbreviated` run and a
-Design-only question), research the question narrowly yourself, per §6, and
-carry it forward with its remaining uncertainty.
+Route each heavy question by its angles: name every lens whose angle bears on
+it, each with the angle from this table that justifies it. A question may go
+to several lenses, all three included, but each lens needs its own angle. A
+question with no angle in the table is not ready: redraft it until one
+applies. [scripts/lens-prompt.sh](../scripts/lens-prompt.sh) reads the angles
+from this table.
 
 On a resumed run (`plan --resume`, or a parked run re-invoked), pin only the
 resolved entries in `.stenswf/<N>/decisions.md` — active (not struck through)
 and without `Status: parked`. Each parked entry is an unanswered question:
 draft it as a question and handle it first. Lens verdicts never land under
 `.stenswf/`; a parked block (`### The parked block`) or, coordinated, the lens
-dispatch directory (§2) carries them.
-
-### Gate before dispatch
-
-Decide what orientation already settles, after drafting (§1) and before
-dispatch (§2). Verify the orientation evidence for each question as §3 verifies
-a verdict: the cited source exists, it governs this decision, and no
-counterevidence defeats it. Then hand the question to
-[decision-escalation.md](decision-escalation.md)'s classifier with the inputs
-§4 names:
-
-- **Easy** → run the §3 pre-mortem on it, as on a verified verdict. If it
-  holds, decide it, log it, and list it in the digest (§5)
-  `via orientation`; if it favours another option, the question is not
-  settled: treat it as heavy.
-- **Heavy** → route it by angle (above) and dispatch.
-
-The veto, changed premises (§6), approval and ASK/PARK apply to gate decisions
-unchanged. The gate never decides a `[business]` question: it passes as heavy,
-is routed by angle like any other, and §3–§4 settle it.
+dispatch directory (§3) carries them.
 
 ## 1. Draft the questions
 
@@ -97,7 +74,7 @@ Pin only resolved, applicable decisions, and leave them out of the questions:
 - active entries in `.stenswf/<N>/decisions.md`;
 - decisions an inline brief records;
 - answers the user gave earlier in this run (for example `prd-from-grill-me`'s
-  class confirmation, or any answer before a §6 re-draft).
+  class confirmation, or any answer before a §7 re-draft).
 
 Pinned items still go to every lens as `<PINNED>` context — a lens must respect
 them and flag any option that contradicts one.
@@ -106,11 +83,72 @@ Tag a question `[business]` (as `Q4 [business] …`) when it asks for
 [business intent](decision-escalation.md#business-intent) that the issue, the
 PRD or a recorded decision does not settle.
 
-## 2. Dispatch the lenses
+## 2. Gate
 
-Dispatch the routed lenses (`## When to run`) in parallel, in one message, as
-read-only subagents; each lens gets only its routed questions. Each lens is dispatched at most once per run; a lens that
-fails or returns nothing is not retried — its questions stay open (§3). Pick
+Decide what orientation already settles, after drafting (§1) and before
+dispatch (§3), and route the rest. The gate writes the file dispatch needs:
+§3 builds no lens prompt without a valid gate line for every drafted question.
+
+1. **Lens directory.** Coordinated, use the site's dispatch directory
+   ([dispatch](coordination-dispatch.md) step 1). Otherwise create a fresh one
+   for this run under `.stenswf/`, where it stays as the run's record (`<sub>`
+   is the issue `<N>`, or `.prd-from-grill-me` before a PRD issue exists):
+
+   ```bash
+   DIR=$(mktemp -d "$(bash ../../scripts/ensure-stenswf-dir.sh <sub>)/lens.XXXXXX")
+   ```
+
+   Write the drafted questions (§1) to `$DIR/questions.md`, the orientation
+   report to `$DIR/orientation.md` and the pinned decisions to
+   `$DIR/pinned.md`. Only these inputs and the gate land under `.stenswf/`;
+   lens verdicts never do.
+2. **Settle or route each question.** Verify the orientation evidence for it
+   as §4 verifies a verdict: the cited source exists, it governs this
+   decision, and no counterevidence defeats it. Then hand the question to
+   [decision-escalation.md](decision-escalation.md)'s classifier with the
+   inputs §5 names:
+
+   - **Easy** → run the §4 pre-mortem on it, as on a verified verdict. If it
+     holds, decide it, log it, and list it in the digest (§6)
+     `via orientation`; if it favours another option, the question is not
+     settled: treat it as heavy.
+   - **Heavy** → route it by angle (`## When to run`).
+
+   The veto, changed premises (§7), approval and ASK/PARK apply to gate
+   decisions unchanged. The gate never decides a `[business]` question: it
+   passes as heavy, is routed by angle like any other, and §4–§5 settle it.
+3. **Write `$DIR/gate.md`**, one line per drafted question, carrying the
+   question's `[business]` tag when it has one:
+
+   ```text
+   Q1 settled — convention (README.md:40)
+   Q2 settled — analog (scripts/base-ref.sh:80)
+   Q3 heavy → design (seam)
+   Q4 [business] heavy → strategy (ownership), precedent (prior-art)
+   ```
+
+   A settled line names its tiebreaker kind — `convention`, `anchor` or
+   `analog` — and its evidence; a heavy line names each lens with its angle.
+4. **Check the gate and show its line.**
+
+   ```bash
+   bash ../../scripts/lens-prompt.sh gate "$DIR"
+   ```
+
+   It refuses a gate where a drafted question lacks exactly one line, a
+   `[business]` question is settled, a tiebreaker kind is unknown, or an angle
+   belongs to another lens; fix `gate.md` and run it again. On success it
+   prints the gate's summary line, for example
+   `Gate: 14 drafted, 6 settled via orientation, 8 routed (design 2, strategy 5, precedent 3)`.
+   Show that line verbatim before the first dispatch, in every run; a lens
+   pass without it has skipped the gate. With `0 routed`, dispatch nothing.
+
+## 3. Dispatch the lenses
+
+Dispatch the routed lenses — exactly those the `Gate:` line (§2) lists —
+in parallel, in one message, as read-only subagents; each lens gets only its
+routed questions. Each lens is dispatched at most once per run; a lens that
+fails or returns nothing is not retried — its questions stay open (§4). Pick
 each lens's tier per [subagent-tiers.md](subagent-tiers.md): Precedent starts
 at `standard/medium`, Design and Strategy at `strong/medium`. Do not choose a
 model; pass the run's policy through when it sets one
@@ -119,10 +157,13 @@ model; pass the run's policy through when it sets one
 Each dispatch message is three parts pasted verbatim in order — the lens block,
 the shared context block, the return format — with the `<…>` slots
 substituted. [scripts/lens-prompt.sh](../scripts/lens-prompt.sh) assembles
-one from this file; each file's content replaces its slot line:
+one from this file and the lens directory (§2): it checks the gate again, and
+`orientation.md`, the lens's routed questions and `pinned.md` replace their
+slot lines. It exits 3, printing nothing, for a lens the gate routed no
+question to; do not dispatch that lens.
 
 ```bash
-bash ../../scripts/lens-prompt.sh <design|strategy|precedent> "<subject>" <orientation-file> <questions-file> <pinned-file>
+bash ../../scripts/lens-prompt.sh <design|strategy|precedent> "<subject>" "$DIR"
 ```
 
 When reads are pinned
@@ -131,7 +172,7 @@ code-root line.
 
 **Coordinated.** A checkpoint can end the worker, so the verdict files are the
 run's copy of the research: keep the lens site's dispatch directory, and send
-any later request of the run (a §6 Explore) through it, until the caller's
+any later request of the run (a §7 Explore) through it, until the caller's
 approval is answered; only then clear it
 ([dispatch](coordination-dispatch.md) step 5). A replacement worker reads the
 verdicts from it.
@@ -243,9 +284,9 @@ End with exactly one line:
 ([coordination.md](coordination.md#subagent_request)) publishes the full
 return above to its output file by atomic rename and replies with only that
 path, its `LENS_SUMMARY:` line and at most five bullets. A `<name>.failed`
-is a lens that failed (§2).
+is a lens that failed (§3).
 
-## 3. Verify the verdicts
+## 4. Verify the verdicts
 
 Treat every verdict as a hypothesis, the way
 [review-finding-validation.md](review-finding-validation.md) treats review
@@ -261,8 +302,8 @@ tests, and mark it `confirmed`, `rejected` or `inconclusive`.
   `inconclusive`, and an inconclusive tiebreaker counts as `none`.
 - Never drop a drafted question. One left with no `confirmed` or
   `inconclusive` verdict — every verdict rejected, or its lens failed —
-  stays open: research it narrowly yourself, as §6 allows (never a second
-  lens dispatch), and hand it to §4 with whatever uncertainty remains.
+  stays open: research it narrowly yourself, as §7 allows (never a second
+  lens dispatch), and hand it to §5 with whatever uncertainty remains.
 - When lenses recommend different options, investigate. If a verified,
   applicable tiebreaker decides the question, the lenses only weighted
   different priorities and the question is settled. Only a conflict
@@ -280,7 +321,7 @@ fix (`also_solves`), and apply the business-logic question from
 another option, re-verify that option — its evidence, tiebreaker,
 reversibility and contradictions — before it becomes the recommendation.
 
-## 4. Classify and ask
+## 5. Classify and ask
 
 Hand each verified question to
 [decision-escalation.md](decision-escalation.md)'s classifier. It alone defines
@@ -293,7 +334,7 @@ runs at PRD stage). Lens consensus is never a tiebreaker — the lenses are
 one model family, so their agreement is weak evidence.
 
 - **Easy** → decide it, log it with its source lens as provenance, and list it
-  in the digest (§5).
+  in the digest (§6).
 - **Heavy** → ask it with `AskUserQuestion`, per decision-escalation's
   [ASK contract](decision-escalation.md#the-ask-contract). Put the recommended option first, labelled `(Recommended)`; each
   option's description carries that option's own evidence and downsides; name
@@ -315,7 +356,7 @@ one model family, so their agreement is weak evidence.
 - **Caller-owned.** Final approval, recording and resume stay with the caller;
   an unattended run parks the approval (see `## Unattended runs`).
 
-## 5. Decided without asking
+## 6. Decided without asking
 
 Before the caller's approval checkpoint, show every easy decision under the
 heading `Decided without asking`, one line each:
@@ -323,12 +364,12 @@ heading `Decided without asking`, one line each:
     - Q<n> <decision> — tiebreaker: <kind> (<evidence>) — via <lens>
 
 A question settled by an earlier answer shows `tiebreaker: answer (Q<n>)`; one
-researched under §6 shows `via follow-up` in place of a lens name, and one
+researched under §7 shows `via follow-up` in place of a lens name, and one
 the gate decided shows `via orientation`. A vetoed
-line becomes a heavy question and is asked per §4. The digest is not the
+line becomes a heavy question and is asked per §5. The digest is not the
 approval — the caller's approval checkpoint still follows it.
 
-## 6. Changed premises
+## 7. Changed premises
 
 The lens budget (at most once per run) is separate from ongoing decision
 handling. When an answer, a veto or new evidence changes a premise, reopen
@@ -336,8 +377,8 @@ every conclusion that depended on it — easy decisions already in the digest
 included. Research new or affected questions narrowly — targeted reads or a
 targeted Explore, starting at `fast/medium` (`fast/low` for a single lookup)
 per [subagent-tiers.md](subagent-tiers.md),
-never a second lens dispatch — then verify them per §3 and
-classify them per §4. The answer that changed the premise is pinned from then
+never a second lens dispatch — then verify them per §4 and
+classify them per §5. The answer that changed the premise is pinned from then
 on: a consequence that follows from it, per decision-escalation's test, takes
 it as its tiebreaker and is decided and listed in the digest, not asked again
 just because it changes behavior. Refresh the digest; if the design the user

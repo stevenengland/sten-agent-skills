@@ -22,7 +22,7 @@ produce.
   [decision-escalation.md](decision-escalation.md), is costly to verify, or takes diagnosis or design judgment.
 
 For evidence-gathering whose output the caller re-verifies cheaply at the
-cited source, as [interview-lenses.md](interview-lenses.md) §3 does,
+cited source, as [interview-lenses.md](interview-lenses.md) §4 does,
 cheap verification offsets the severity of the decision it feeds, so it can
 stay `standard`. Nothing offsets diagnosis or design judgment, which stays
 `strong`.
@@ -142,7 +142,7 @@ Failing that, a caller whose role includes judgment (e.g. `plan`,
 session. It marks the result as below its needed tier
 unless its own tier is known to meet the task minimum; that result counts as
 uncertain: for a lens question,
-[interview-lenses.md](interview-lenses.md) §4 classifies it heavy. A caller
+[interview-lenses.md](interview-lenses.md) §5 classifies it heavy. A caller
 known at or above the minimum records the result normally. A caller
 with no judgment role stops with:
 
