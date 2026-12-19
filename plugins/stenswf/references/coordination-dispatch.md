@@ -19,11 +19,14 @@ this at a request site.
 2. Write each item's prompt to `<dir>/<name>.prompt.md`. A lens, thermo or
    deepening prompt is built by
    [scripts/subagent-prompt.sh](../scripts/subagent-prompt.sh) with
-   `--file-mode`, which adds the ending below. Any other item's prompt is the
-   site's usual dispatch message, ending: "Write your full return to
-   `<dir>/<name>.out.md.tmp`, rename it to `<dir>/<name>.out.md`, and reply
-   with only that path, your return's summary line if it has one, and at most
-   five bullets." It names each skill to load by its absolute SKILL.md path
+   `--file-mode`, which adds the ending below and names each skill to load by
+   its absolute SKILL.md path. Any other item's prompt is the site's usual
+   dispatch message, ending: "Write your full return, exactly as the prompt
+   above asks for it, to `<dir>/<name>.out.md.tmp`, then rename it to
+   `<dir>/<name>.out.md`. Those two files are the one exception to the rule
+   against editing files; write nothing else. Then reply with only that path,
+   your return's summary line if it has one, and at most five bullets." It
+   names each skill to load by its absolute SKILL.md path
    (`{plugin}/skills/<name>/SKILL.md`, beside the worker's own), never by
    name. Announce each item's `role` and `tier` per
    [subagent-tiers.md](subagent-tiers.md#announce).

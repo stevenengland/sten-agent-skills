@@ -406,6 +406,7 @@ Q2 Where does the helper live?
 Q3 Should the parser be a separate module?
    It would own the grammar.
 Q4 [business] a & b by default?
+   Keep the literal <SUBJECT> and <PINNED> in this question.
 Q
 cat > "$LW/gate.md" <<'G'
 Q1 settled — convention (README.md:40)
@@ -424,19 +425,24 @@ assert_eq "the builder builds a prompt for a routed lens" "$MSG_RC" "0"
 assert_eq "the builder prints the prompt file's path" "$MSG_PATH" "$LW/precedent.prompt.md"
 MSG=$(cat "$LW/precedent.prompt.md" 2>/dev/null)
 assert_eq "lens mode prints the Gate line on stderr" "$(cat "$LERR")" "$GATE_LINE"
-assert_eq "the builder starts with the lens block" "$(head -1 <<<"$MSG")" "SKILLS TO LOAD: brevity"
+PROOT=$(CDPATH= cd -P -- "$ROOT" && pwd -P)
+assert_eq "the builder starts with the lens block, each skill by its absolute SKILL.md path" \
+  "$(head -1 <<<"$MSG")" "SKILLS TO LOAD: $PROOT/skills/brevity/SKILL.md"
 assert_nomatch "lens mode keeps the Gate line off the prompt" "$MSG" "Gate: "
 assert_match "the builder fills the subject" "$MSG" "Read-only Precedent lens for #7."
 assert_match "the builder pastes the orientation" "$MSG" $'ORIENTATION (from the caller\'s Explore pass):\norientation line'
 assert_match "the builder pastes a routed question verbatim" "$MSG" "Q4 [business] a & b by default?"
+assert_match "the builder fills no slot inside a pasted question" "$MSG" \
+  "   Keep the literal <SUBJECT> and <PINNED> in this question."
 assert_nomatch "the builder leaves out a settled question" "$MSG" "Q1 Name the option"
 assert_nomatch "the builder leaves out another lens's question" "$MSG" "Q3 Should the parser"
 assert_match "the builder ends with the return format" "$(tail -1 <<<"$MSG")" "LENS_SUMMARY: <lens> answered=<n>"
 for slot in "<SUBJECT>" "<ORIENTATION>" "<QUESTIONS>" "<PINNED>"; do
-  assert_nomatch "the builder leaves no $slot slot" "$MSG" "$slot"
+  assert_nomatch "the builder leaves no $slot slot" "$(grep -v 'Keep the literal' <<<"$MSG")" "$slot"
 done
 DMSG=$(bash "$LP" design s "$LW" >/dev/null 2>&1; cat "$LW/design.prompt.md" 2>/dev/null)
-assert_match "the builder takes the Design block for design" "$(head -1 <<<"$DMSG")" "SKILLS TO LOAD: codebase-design"
+assert_match "the builder takes the Design block for design" "$(head -1 <<<"$DMSG")" \
+  "SKILLS TO LOAD: $PROOT/skills/codebase-design/SKILL.md, $PROOT/skills/clean-code/SKILL.md, $PROOT/skills/brevity/SKILL.md"
 assert_match "the builder keeps a routed question's continuation lines" "$DMSG" \
   $'Q3 Should the parser be a separate module?\n   It would own the grammar.'
 assert_nomatch "the design prompt holds only its routed question" "$DMSG" "Q4 [business]"

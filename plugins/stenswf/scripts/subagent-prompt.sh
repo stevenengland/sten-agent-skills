@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Build the prompt of a templated subagent site into a file: one of the three
 # interview lenses, thermo or deepening. The prompt is the site's template
-# block, copied verbatim from its reference, with the <…> slots filled; the
+# block, copied verbatim from its reference, with the <…> slots filled and each
+# skill on its SKILLS TO LOAD line named by its absolute SKILL.md path; the
+# context files a lens prompt carries are inserted verbatim, never filled. The
 # script writes it to <dir>/<name>.prompt.md and prints that path. The
 # dispatch message is then only "Read `<path>` and follow it exactly."
 # Contracts: plugins/stenswf/references/interview-lenses.md#2-gate and
@@ -21,7 +23,8 @@
 #
 # Flags, before the site:
 #   --file-mode          coordinated: end the prompt with the file-mode ending,
-#                        which has the subagent write <name>.out.md.tmp in <dir>,
+#                        which has the subagent write its return to
+#                        <name>.out.md.tmp in <dir> (the one file it may write),
 #                        rename it to <name>.out.md and reply with the path
 #                        (coordination-dispatch.md step 2)
 #   --code-root <root> <sha>
@@ -43,12 +46,15 @@
 # no [business] tag. "--" or "-" may stand for "—", and "->" for "→".
 # For thermo and deepening, <dir> is the review's dispatch directory
 # (dispatch.sh dispatch_dir), never the work tree.
-# Exit 2 on bad usage, an unknown site, an unreadable file, or a gate that
-# fails the check; no prompt and no Gate: line is printed then.
+# Exit 2 on bad usage, an unknown site, an unreadable file, a template block
+# that is missing or names a skill this plugin lacks, or a gate that fails the
+# check; no prompt and no Gate: line is printed then.
 
 set -eu
 
-REFS="$(dirname -- "${BASH_SOURCE[0]}")/../references"
+PLUGIN=$(CDPATH= cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P) \
+  || { echo "subagent-prompt: cannot find the plugin root" >&2; exit 2; }
+REFS="$PLUGIN/references"
 LENSES="$REFS/interview-lenses.md"
 USAGE="usage: subagent-prompt.sh gate <dir>
        subagent-prompt.sh [--file-mode] [--code-root <root> <sha>] <design|strategy|precedent> <subject> <dir>
@@ -224,17 +230,46 @@ block() {
     || { echo "subagent-prompt: no '$1' block in $2" >&2; return 1; }
 }
 
-# Replace every <SLOT> named in the arguments (SLOT=value) on each line.
-fill_inline() {
-  awk 'BEGIN { for (i = 1; i < ARGC; i++) { k = ARGV[i]; sub(/=.*/, "", k); v = ARGV[i]; sub(/^[^=]*=/, "", v)
-         slot["<" k ">"] = v; ARGV[i] = "" } }
-    {
-      for (s in slot) {
-        out = ""
-        while ((i = index($0, s)) > 0) { out = out substr($0, 1, i - 1) slot[s]; $0 = substr($0, i + length(s)) }
-        $0 = out $0
+# Print the prompt from $TEMPLATE. Template lines only: each <SLOT> named in the
+# arguments (SLOT=value) is replaced, and the names on a "SKILLS TO LOAD:" line
+# become absolute SKILL.md paths under the plugin root. A line that is exactly
+# <ORIENTATION>, <QUESTIONS> or <PINNED> is replaced by that file's contents,
+# copied verbatim: a slot spelled inside a pasted file stays as written.
+render() {
+  printf '%s\n' "$TEMPLATE" | SP_PLUGIN=$PLUGIN SP_O=${ORIENTATION:-} SP_Q=${QUESTIONS:-} SP_P=${PINNED:-} awk '
+    BEGIN {
+      for (i = 1; i < ARGC; i++) {
+        k = ARGV[i]; sub(/=.*/, "", k); v = ARGV[i]; sub(/^[^=]*=/, "", v)
+        slot["<" k ">"] = v; ARGV[i] = ""
       }
-      print
+      ARGC = 1
+      file["<ORIENTATION>"] = ENVIRON["SP_O"]; file["<QUESTIONS>"] = ENVIRON["SP_Q"]
+      file["<PINNED>"] = ENVIRON["SP_P"]; plugin = ENVIRON["SP_PLUGIN"]
+    }
+    ($0 in file) && file[$0] != "" {
+      f = file[$0]
+      while ((r = (getline line < f)) > 0) print line
+      if (r < 0) { print "subagent-prompt: cannot read " f > "/dev/stderr"; exit 1 }
+      close(f); next
+    }
+    /^SKILLS TO LOAD:/ {
+      k = split(substr($0, 16), names, /,/); out = ""
+      for (i = 1; i <= k; i++) {
+        n = names[i]; gsub(/^[[:space:]]+|[[:space:]]+$/, "", n)
+        out = out (out == "" ? "" : ", ") plugin "/skills/" n "/SKILL.md"
+      }
+      print "SKILLS TO LOAD: " out; next
+    }
+    {
+      # One left-to-right scan, so a filled value is never scanned again.
+      out = ""
+      for (;;) {
+        best = 0
+        for (s in slot) if ((i = index($0, s)) > 0 && (best == 0 || i < best)) { best = i; hit = s }
+        if (best == 0) break
+        out = out substr($0, 1, best - 1) slot[hit]; $0 = substr($0, best + length(hit))
+      }
+      print out $0
     }' "$@"
 }
 
@@ -243,12 +278,15 @@ if [ "$MODE" = gate ]; then
   exit
 fi
 
-BODY=$(mktemp)
-trap 'rm -f "$BODY" "$BODY.q"' EXIT
+OUT="$DIR/$MODE.prompt.md"
+QUESTIONS=""
+trap 'rm -f "$OUT.tmp" ${QUESTIONS:+"$QUESTIONS"}' EXIT
 
+# Each template is extracted and checked before anything is written.
 case "$MODE" in
   design|strategy|precedent)
-    rc=0; check_gate > "$BODY.q" || rc=$?
+    QUESTIONS=$(mktemp) || die "cannot create a temporary file"
+    rc=0; check_gate > "$QUESTIONS" || rc=$?
     case $rc in
       0) ;;
       3) echo "subagent-prompt: the gate routed no question to $MODE; do not dispatch it" >&2; exit 3 ;;
@@ -262,33 +300,38 @@ case "$MODE" in
     LENS_BLOCK=$(block "### $LENS" "$LENSES") || exit 2
     CONTEXT_BLOCK=$(block "### Shared context block" "$LENSES") || exit 2
     RETURN_BLOCK=$(block "### Return format" "$LENSES") || exit 2
-    # <SUBJECT> anywhere; a file slot as the whole line.
-    printf '%s\n\n%s\n\n%s\n' "$LENS_BLOCK" "$CONTEXT_BLOCK" "$RETURN_BLOCK" \
-      | awk -v o="$DIR/orientation.md" -v q="$BODY.q" -v p="$DIR/pinned.md" '
-          function paste(file,  line) { while ((getline line < file) > 0) print line; close(file) }
-          $0 == "<ORIENTATION>" { paste(o); next }
-          $0 == "<QUESTIONS>"   { paste(q); next }
-          $0 == "<PINNED>"      { paste(p); next }
-          { print }' \
-      | fill_inline "SUBJECT=$SUBJECT" > "$BODY" ;;
+    TEMPLATE=$(printf '%s\n\n%s\n\n%s' "$LENS_BLOCK" "$CONTEXT_BLOCK" "$RETURN_BLOCK")
+    ORIENTATION="$DIR/orientation.md"; PINNED="$DIR/pinned.md"
+    set -- "SUBJECT=$SUBJECT" ;;
   thermo)
-    block "## Dispatch message template" "$REFS/thermo-subagent.md" \
-      | fill_inline "N=$ISSUE" "DIFF_PATH=$DIFF" > "$BODY" || exit 2 ;;
+    TEMPLATE=$(block "## Dispatch message template" "$REFS/thermo-subagent.md") || exit 2
+    set -- "N=$ISSUE" "DIFF_PATH=$DIFF" ;;
   deepening)
-    block "## Dispatch message template" "$REFS/deepening-subagent.md" \
-      | fill_inline "N=$ISSUE" "MODE=$REVIEW_MODE" "DIFF_PATH=$DIFF" > "$BODY" || exit 2 ;;
+    TEMPLATE=$(block "## Dispatch message template" "$REFS/deepening-subagent.md") || exit 2
+    set -- "N=$ISSUE" "MODE=$REVIEW_MODE" "DIFF_PATH=$DIFF" ;;
 esac
+[ -n "$TEMPLATE" ] || die "the $MODE template is empty"
 
-OUT="$DIR/$MODE.prompt.md"
+# Every skill the template loads must exist under this plugin.
+SKILLS=$(printf '%s\n' "$TEMPLATE" | sed -n 's/^SKILLS TO LOAD://p' | tr ',' ' ')
+for s in $SKILLS; do
+  [ -f "$PLUGIN/skills/$s/SKILL.md" ] || die "SKILLS TO LOAD names '$s', but $PLUGIN/skills/$s/SKILL.md does not exist"
+done
+
+# One checked rendering into the sibling temp file, then the rename publishes.
 {
   if [ -n "$CODE_ROOT" ]; then
     printf 'Code root: `%s` (snapshot of `%s`); read code there, not in the working tree. Working directory (repo root): `%s`.\n\n' \
-      "$CODE_ROOT" "$READ_SHA" "$TOP"
+      "$CODE_ROOT" "$READ_SHA" "$TOP" || exit 2
   fi
-  cat "$BODY"
+  render "$@" || die "cannot render the $MODE prompt"
   if [ -n "$FILE_MODE" ]; then
-    printf '\nWrite your full return to `%s`, rename it to `%s`, and reply with only that\npath, your return'"'"'s summary line if it has one, and at most five bullets.\n' \
-      "$DIR/$MODE.out.md.tmp" "$DIR/$MODE.out.md"
+    printf '\n%s\n%s\n%s\n%s\n' \
+      "Write your full return, exactly as the prompt above asks for it, to \`$DIR/$MODE.out.md.tmp\`," \
+      "then rename it to \`$DIR/$MODE.out.md\`. Those two files are the one exception to" \
+      "the rule against editing files; write nothing else. Then reply with only that" \
+      "path, your return's summary line if it has one, and at most five bullets." || exit 2
   fi
-} > "$OUT.tmp" && mv "$OUT.tmp" "$OUT" || { rm -f "$OUT.tmp"; die "cannot write $OUT"; }
+} > "$OUT.tmp" || die "cannot write $OUT"
+mv -f "$OUT.tmp" "$OUT" || die "cannot write $OUT"
 printf '%s\n' "$OUT"

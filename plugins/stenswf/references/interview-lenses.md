@@ -98,13 +98,15 @@ dispatch (§3), and route the rest. The gate writes the file dispatch needs:
    is the issue `<N>`, or `.prd-from-grill-me` before a PRD issue exists):
 
    ```bash
-   DIR=$(mktemp -d "$(bash {plugin}/scripts/ensure-stenswf-dir.sh <sub>)/lens.XXXXXX")
+   PARENT=$(bash {plugin}/scripts/ensure-stenswf-dir.sh <sub>) || exit 1
+   DIR=$(mktemp -d "$PARENT/lens.XXXXXX") || exit 1
    ```
 
+   On a refusal, stop: never create the directory anywhere else.
    Write the drafted questions (§1) to `$DIR/questions.md`, the orientation
    report to `$DIR/orientation.md` and the pinned decisions to
-   `$DIR/pinned.md`. Only these inputs and the gate land under `.stenswf/`;
-   lens verdicts never do.
+   `$DIR/pinned.md`. Only these inputs, the gate and the lens prompts the
+   builder writes (§3) land under `.stenswf/`; lens verdicts never do.
 2. **Settle or route each question.** Verify the orientation evidence for it
    as §4 verifies a verdict: the cited source exists, it governs this
    decision, and no counterevidence defeats it. Then hand the question to
@@ -312,7 +314,8 @@ End with exactly one line:
 ([coordination.md](coordination.md#subagent_request)) publishes the full
 return above to its output file by atomic rename and replies with only that
 path, its `LENS_SUMMARY:` line and at most five bullets. Its prompt, built
-with `--file-mode`, ends with that instruction. A `<name>.failed`
+with `--file-mode`, ends with that instruction, the one exception to the lens's
+rule against editing files: it may write only its own result pair. A `<name>.failed`
 is a lens that failed (§3).
 
 ## 4. Verify the verdicts

@@ -96,7 +96,9 @@ worker's brief adds `Run ID: <run>`.
   ([human-tier precedence](../../references/decision-escalation.md#checkpoint-tiers-coordinated-runs)).
 - **`SUBAGENT_REQUEST`** — run every item at its `tier:` on an agent that can
   write its output ([agent type](../../references/coordination.md#subagent_request)),
-  then answer; write `<name>.failed` for one that errors or returns nothing.
+  with only this dispatch message: "Read `<prompt>` and follow it exactly."
+  (`<prompt>` is the item's `prompt:` path). Then answer; write
+  `<name>.failed` for one that errors or returns nothing.
 - **`NEXT_STEP`** — dispatch that skill next, or stop. A PRD's slices follow
   [A PRD's slices](../../references/coordination-route.md#a-prds-slices):
   one PR per slice in slice scope, the default; one PR per PRD with
