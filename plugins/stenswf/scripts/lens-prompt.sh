@@ -54,7 +54,7 @@ done
 check_gate() {
   awk -v mode="$MODE" '
     function fail(msg) { print "lens-prompt: " msg > "/dev/stderr"; failed = 1; exit 2 }
-    function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
+    function trim(s) { sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
     FNR == 1 { file++ }
     file == 1 {
       sub(/^[ \t]+/, "")
@@ -97,7 +97,7 @@ check_gate() {
       if (rest ~ /^settled (—|--?) /) {
         if (business[n]) fail("gate.md: Q" n " is [business] in questions.md; the gate never settles one")
         sub(/^settled (—|--?) /, "", rest)
-        if (rest !~ /^(convention|anchor|analog) \(.*[^ ].*\)$/)
+        if (rest !~ /^(convention|anchor|analog) \(.*[^[:space:]].*\)$/)
           fail("gate.md: Q" n " settled needs convention|anchor|analog (<evidence>): " rest)
         settled++
       } else if (rest ~ /^heavy \(/) {

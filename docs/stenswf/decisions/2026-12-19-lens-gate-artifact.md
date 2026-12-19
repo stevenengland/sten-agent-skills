@@ -55,9 +55,9 @@ The gate now produces the file that dispatch cannot do without:
   to it through an angle. The rule that sent an unroutable question to every
   allowed lens is gone. When no other angle fits — typically a `[business]`
   question only the owner can answer — route it to `prior-art`: the Precedent
-  lens checks whether a recorded decision settles it, and the classify step
-  still asks the owner with researched options. There is no third gate
-  outcome.
+  lens checks for an applicable recorded decision; verify it under §4 and
+  classify it under §5; if the intent stays unresolved, ask the owner or park
+  the question. There is no third gate outcome.
 - The gate is `## 2. Gate`, between drafting and dispatch; the later sections
   moved down by one so the file reads in run order.
 - An uncoordinated run keeps its inputs and `gate.md` in a fresh

@@ -50,8 +50,9 @@ Route each heavy question by its angles: name every angle from this table
 that bears on it; the table gives the lens. A question may reach several
 lenses, all three included, but each through its own angle. When no other
 angle fits — typically a `[business]` question only the owner can answer —
-route it to `prior-art`: the Precedent lens checks whether a recorded decision
-settles it, and §5 still asks the owner with researched options.
+route it to `prior-art`: the Precedent lens checks for an applicable recorded
+decision; verify it under §4 and classify it under §5; if the intent stays
+unresolved, ask the owner or park the question.
 [scripts/lens-prompt.sh](../scripts/lens-prompt.sh) reads the angles from this
 table.
 

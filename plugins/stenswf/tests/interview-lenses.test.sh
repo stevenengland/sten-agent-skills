@@ -344,7 +344,12 @@ assert_match "each routed lens needs its own angle" "$WHENF" "each through its o
 assert_nomatch "a question with no angle is no longer redrafted" "$WHENF" "redraft it"
 assert_match "an owner-only question falls back to prior-art" "$WHENF" \
   "When no other angle fits — typically a \`[business]\` question only the owner can answer — route it to \`prior-art\`"
-assert_match "the prior-art fallback still asks the owner" "$WHENF" "§5 still asks the owner with researched options"
+assert_match "the prior-art fallback looks for an applicable recorded decision" "$WHENF" \
+  "the Precedent lens checks for an applicable recorded decision"
+assert_match "the prior-art fallback verifies and classifies it" "$WHENF" "verify it under §4 and classify it under §5"
+assert_match "the prior-art fallback asks or parks only unresolved intent" "$WHENF" \
+  "if the intent stays unresolved, ask the owner or park the question"
+assert_nomatch "the prior-art fallback does not always ask the owner" "$WHENF" "still asks the owner"
 assert_match "dispatch sends only the routed lenses" "$DISPATCH" "Dispatch the routed lenses"
 assert_match "dispatch sends exactly the lenses the Gate line lists" "$DISPATCH" "exactly those the \`Gate:\` line"
 assert_match "dispatch skips a lens the script exits 3 for" "$DISPATCH" "exits 3"
@@ -363,7 +368,8 @@ for phrase in "relevance over a fixed budget" "budgeted one dispatch" "up to thr
 done
 assert_nomatch "the gate record no longer calls the cap redundant" "$ADR128F" "redundant once routing is checked"
 for phrase in "Q<n> heavy (<trigger>[, …]) → <angle>[, …]" "a false reason" "cannot prove good judgement" \
-  "route it to \`prior-art\`" "Lens mode also prints the \`Gate:\` line" \
+  "route it to \`prior-art\`" "verify it under §4 and classify it under §5" \
+  "if the intent stays unresolved, ask the owner or park the question" "Lens mode also prints the \`Gate:\` line" \
   "**Lens names in heavy lines.**" "**Free-text trigger.**" "**One command that writes prompt files.**" \
   "**An explicit owner/unresolved gate outcome.**" "at most one Precedent dispatch"; do
   assert_match "the gate record states: $phrase" "$ADR128F" "$phrase"
@@ -481,6 +487,8 @@ bad_gate "a gate line carries [business] after a tab" "$OK12"$'\n'"$OK3"$'\nQ4\t
   "questions.md"
 bad_gate "the old lens format" "$OK12"$'\nQ3 heavy → design (seam)\n'"$OK4"
 bad_gate "a settled kind is not convention, anchor or analog" $'Q1 settled — consensus (a:1)\nQ2 settled — analog (a:1)\n'"$OK3"$'\n'"$OK4"
+bad_gate "a settled line has tab-only evidence" $'Q1 settled — convention (\t)\nQ2 settled — analog (a:1)\n'"$OK3"$'\n'"$OK4"
+bad_gate "uncertain: has tab-only text" "$OK12"$'\nQ3 heavy (no-tiebreaker, uncertain:\t) → seam\n'"$OK4" "uncertain:"
 bad_gate "a settled line has no evidence" $'Q1 settled — convention ()\nQ2 settled — analog (a:1)\n'"$OK3"$'\n'"$OK4"
 bad_gate "a line is neither settled nor heavy" $'Q1 settled — convention (a:1)\nQ2 maybe later\n'"$OK3"$'\n'"$OK4"
 # Accepted forms: several triggers, uncertain: text with commas and its own
