@@ -104,13 +104,7 @@ nothing posted to issue) if any:
   `lite_override` is NOT honored for `schema-migration` or
   `arch-unknown` — these signal work the lite path is structurally
   unfit to handle. `hitl-cat3` means HITL is the *only* blocker, so it
-  is cleared by the HITL gate below, not by `lite_override`:
-  ```bash
-  source "{plugin}/scripts/extractors.sh"
-  DISQ=$(get_fm disqualifier /tmp/slice-$ARGUMENTS.md)
-  # hitl_status has already rejected hitl-cat3 on a non-HITL slice.
-  [ "$DISQ" = "hitl-cat3" ] && LITE=true
-  ```
+  is cleared by the HITL gate below, not by `lite_override`.
 - Scope plausibly exceeds the Lite envelope (> 15 files, multi-module,
   schema migration, unresolved arch decision). When `lite_override`
   was honored above, the blast-radius sub-clauses (>15 files,
