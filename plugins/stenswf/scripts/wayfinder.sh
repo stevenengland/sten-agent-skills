@@ -213,7 +213,7 @@ _wf_resolution_field() {
 _wf_has_resolution() {
   gh issue view "$1" --json comments -q '
     [ .comments[].body | select(test("<!-- stenswf-resolved:v1")) ] | length' \
-    2>/dev/null | grep -qv '^0$'
+    2>/dev/null | grep -v '^0$' >/dev/null
 }
 
 # Is this issue a ticket of THIS map? Internal — the body search that

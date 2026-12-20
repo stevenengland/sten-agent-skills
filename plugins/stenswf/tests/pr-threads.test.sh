@@ -143,7 +143,8 @@ case "\$1 \$2" in
       *state_reason*) jq -r --arg n "\$n" '.[\$n] | .state + ":" + (.state_reason // "")' "\$ISSUES" ;;
       *parent_issue_url*) jq -r --arg n "\$n" '.[\$n].parent // "" | tostring
         | if . == "" then . else "https://api.github.com/repos/o/r/issues/" + . end' "\$ISSUES" ;;
-      *) jq -r --arg n "\$n" --arg f "\$f" '.[\$n][\$f]' "\$ISSUES" ;;
+      *) [ -f "\$WORK/read-fails-\$n-\$f" ] && { echo "HTTP 502" >&2; exit 1; }
+         jq -r --arg n "\$n" --arg f "\$f" '.[\$n][\$f]' "\$ISSUES" ;;
     esac ;;
   "pr list")                    # open PRs as JSON; merged PRs of one head, counted
     [ -f "\$WORK/prlist-fail" ] && { echo "HTTP 502" >&2; exit 1; }
@@ -489,6 +490,28 @@ assert_match "the marker names the reviewed commit, not the current head" \
   "$(cat "$PRCOMMENTS")" "<!-- stenswf-converged: 5ddddddddddddddddddddddddddddddddddddddd -->"
 assert_eq "and a head the reviewer never read stays pending" "$(read_convergence 77)" "pending"
 printf '5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' > "$HEADOID"
+
+# Comments that cannot be read are not "no marker yet". A loop told
+# `pending` would wait out a convergence it never saw, so read_convergence
+# fails instead, printing no verdict, and _converged_on tells the two apart.
+printf 'pr-author\n' > "$ME"; : > "$PRCOMMENTS"; printf 'REVIEW_REQUIRED' > "$STATE"
+signal_convergence 77 "reviewer loop: nothing more to say"
+touch "$WORK/comments-fail"
+OUT=$(read_convergence 77 2>"$WORK/convergence-err"); RC=$?
+_converged_on 77 5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; RC_ON=$?
+rm -f "$WORK/comments-fail"
+assert_eq "unreadable comments: read_convergence fails" "$RC" "1"
+assert_eq "unreadable comments: read_convergence prints no verdict, not pending" "$OUT" ""
+assert_match "unreadable comments: read_convergence names the failed read" \
+  "$(cat "$WORK/convergence-err")" "could not read the comments of PR 77"
+assert_eq "unreadable comments: _converged_on returns 2" "$RC_ON" "2"
+_converged_on 77 5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; RC_ON=$?
+assert_eq "a marker for the head: _converged_on returns 0" "$RC_ON" "0"
+assert_eq "readable again: the marker reads as converged" "$(read_convergence 77)" "converged"
+: > "$PRCOMMENTS"
+_converged_on 77 5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; RC_ON=$?
+assert_eq "no marker: _converged_on returns 1" "$RC_ON" "1"
+assert_eq "readable comments with no marker still read as pending" "$(read_convergence 77)" "pending"
 
 # --- convergence without approval: claims that still need a human ---------
 # A claim the reviewer could not prove (references/review-proof.md) is not a
@@ -900,6 +923,17 @@ touch "$WORK/subs-fail"
 tgt 55 >/dev/null && fail "prd_target fails when sub-issues cannot be read" || ok "prd_target fails when sub-issues cannot be read"
 ctx >/dev/null && fail "pr_context fails when sub-issues cannot be read" || ok "pr_context fails when sub-issues cannot be read"
 rm "$WORK/subs-fail"
+# A failed issue read is an error, not "no prd_ref" or an empty branch slug,
+# also without pipefail: the skills run this script without it.
+for o in -o +o; do
+  touch "$WORK/read-fails-54-body"
+  out=$(set "$o" pipefail; tgt 54); rc=$?
+  assert_eq "prd_target fails when the slice cannot be read (set $o pipefail)" "$rc:$out" "1:"
+  rm "$WORK/read-fails-54-body"; touch "$WORK/read-fails-53-title"
+  out=$(set "$o" pipefail; tgt 54); rc=$?
+  assert_eq "prd_target fails when the PRD's title cannot be read (set $o pipefail)" "$rc:$out" "1:"
+  rm "$WORK/read-fails-53-title"
+done
 printf 'feature-branch\n' > "$BRANCH"; printf '121\n' > "$CLOSES"
 EV="$WORK/evidence.md"; printf 'ran it\n' > "$EV"
 printf 'Why.\n\nCloses #54\n' > "$WORK/pr-body"

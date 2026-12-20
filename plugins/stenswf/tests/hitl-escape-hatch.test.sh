@@ -86,7 +86,7 @@ TABLE
 # The references state the template verbatim: the hatch's instruction as the
 # whole `hitl_resolved:` line, the other two as a complete backtick-delimited
 # value. A changed character on either side fails here.
-grep -qxF "hitl_resolved: $TPL" <<<"$(sed 's/^[[:space:]]*//' "$ROOT/$REF")" \
+sed 's/^[[:space:]]*//' "$ROOT/$REF" | grep -xF -- "hitl_resolved: $TPL" >/dev/null \
   && ok "$REF has the hatch write the pinned attestation line" \
   || fail "$REF has the hatch write the pinned attestation line"
 for doc in references/extractors.md references/front-matter-schema.md; do

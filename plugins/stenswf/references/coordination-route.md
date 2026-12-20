@@ -142,7 +142,8 @@ on another.
   while its checks run. Planners join a shipper's line, never the pair's.
 - **Each PR's verdict:** converged, its checks green (or none) and GitHub
   saying `MERGEABLE`: ready. Red, unconfirmed or unreadable CI, a conflict,
-  or mergeability unknown: blocked, with the reason. A
+  mergeability unknown, or PR comments that cannot be read for the
+  convergence marker: blocked, with the reason. A
   [settled](#settled) PR is capped or blocked at that head.
 - **One hand-back:** when nothing else can start,
   `HANDBACK <kind> <PRD-url>`, its reason the counts (`2 PRs ready, 1 slice
