@@ -72,9 +72,9 @@ assert_match "PRD review dispatches it in prd mode" "$PRT" "\`<MODE>=prd\`"
 assert_match "review-loop names its commit range for the engine" "$RLT" "DIFF_RANGE=<BASE_SHA>..<HEAD_SHA>"
 assert_match "review-loop runs the specialists once per PR" "$RLT" "**The specialists run once per PR.**"
 assert_match "review-loop asks which are due" "$RLT" 'DUE=$(specialists_due "$CTX" "$SCOPE") || exit 1'
-assert_match "slice review leaves thermo to the capstone of 2+ slices" "$SLT" 'SLICES=$(bash "{plugin}/scripts/delivery.sh" delivery_count "$PRD_REF")'
+assert_match "slice review asks the loop's own thermo rule" "$SLT" 'WAITS=$(bash "{plugin}/scripts/delivery.sh" thermo_waits "$PRD_REF" no)'
 assert_nomatch "slice review's thermo is no longer always-on" "$SLT" "always-on"
-assert_match "the capstone asks capstone_specialists for thermo" "$PRT" 'THERMO=$(capstone_specialists $PRS) || exit 1'
+assert_match "the capstone asks capstone_specialists for thermo, running it on a failed read" "$PRT" 'THERMO=$(capstone_specialists $PRS) || { echo "marker unread: thermo runs" >&2; THERMO=thermo; }'
 assert_match "from the PRs that delivered its slices" "$PRT" ".merged_by.number"
 assert_nomatch "PRD review no longer runs deepening every time" "$PRT" "On every PRD review"
 assert_match "each review dispatches deepening at most once" "$(read_file "$DS")" "Each review dispatches it at most once."
@@ -105,13 +105,15 @@ assert_match "slice: the Summary schema" "$SLT" "Close with: \`Summary: N high |
 assert_match "slice: the Priority schema" "$SLT" "\`**Priority:** <level>\`"
 assert_match "PRD: the finding schema" "$PRT" "<finding id=\"F<n>\" severity=\"high|medium\" class=\"maintainability\">"
 assert_match "PRD: the follow-up element" "$PRT" "<follow-up module=\"<module>\">"
-assert_match "review-loop: the specialists' skip line" "$RLT" "\`Specialists skipped: <names> (each runs at most once per PR; thermo runs once, at the end of a PRD or bug brief).\`"
-assert_match "slice: the thermo skip line" "$SLT" "\`Thermo: skipped (runs once in the capstone review of #<PRD_REF>, which has two or more slices).\`"
+assert_match "review-loop: the specialists' skip line" "$RLT" "\`Specialists skipped: <names> (recorded on this PR, or thermo left to the capstone).\`"
+assert_match "slice: the thermo skip line" "$SLT" "\`Thermo: skipped (runs once in the capstone review of #<PRD_REF>).\`"
 assert_match "PRD: the capstone's thermo skip line" "$PRT" "\`Thermo: skipped (the one slice's PR ran it).\`"
 # The marker follows the posted findings and precedes the cache write.
-ORDER=$(grep -nE '^POSTED=\$\(post_findings|^note_specialists "\$PR"|^Only now cache' "$RL" | cut -d: -f2- | cut -c1-20 | paste -sd'|' -)
-assert_eq "review-loop records the specialists after post_findings, before the cache" "$ORDER" \
-  'POSTED=$(post_findin|note_specialists "$P|Only now cache `last'
+at() { grep -nF -- "$1" "$RL" | head -1 | cut -d: -f1; }
+P1=$(at 'POSTED=$(post_findings'); P2=$(at 'note_specialists "$PR"'); P3=$(at 'last_reviewed_sha=$HEAD_SHA')
+if [ -n "$P1" ] && [ -n "$P2" ] && [ -n "$P3" ] && [ "$P1" -lt "$P2" ] && [ "$P2" -lt "$P3" ]; then
+  ok "review-loop: post_findings, then note_specialists, then the last_reviewed_sha cache write"
+else fail "review-loop: post_findings ($P1) < note_specialists ($P2) < last_reviewed_sha cache ($P3)"; fi
 assert_match "note_specialists is one of review-loop's writes" "$RLT" "\`clear_unverified\`, \`note_specialists\`"
 # codebase-design's glossary is the vocabulary the deepening dispatch requires.
 CDT=$(read_file "$CD/SKILL.md")

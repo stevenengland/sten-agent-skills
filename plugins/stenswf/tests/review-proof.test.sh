@@ -219,10 +219,8 @@ has "rubric" <(printf '%s' "$RUB") "(#severity-floor)" "(#what-the-proof-holds)"
 for f in review/slice.md review/prd.md review-loop/SKILL.md; do
   assert_match "$f links the rubric" "$(read_file "$SK/$f")" "../../references/review-proof.md#review-rubric"
 done
-assert_match "the rubric's timing is once per PR" "$(flat "$RUB")" "\`review-loop\` once per PR like deepening; the capstone does not"
-has "review-loop folds the rubric into the once-per-PR rule" "$RL" \
-  "**The specialists run once per PR.** Thermo, deepening and the [review rubric]" \
-  "\`Specialists skipped: <names> (each runs at most once per PR; thermo runs once, at the end of a PRD or bug brief).\`"
+assert_match "the rubric's timing is once per PR" "$(flat "$RUB")" "\`review-loop\` once per PR like deepening"
+assert_match "…and the capstone leaves it to the slice PRs" "$(flat "$RUB")" "the capstone does not, since each slice asked them"
 # Only review-proof.md asks the rubric questions; everyone else links them.
 assert_eq "no file but review-proof.md restates the rubric" "$(grep -rlE --include='*.md' \
   'root cause right and sufficient|documented elsewhere, or not at all' "$ROOT" | grep -vxF "$REF")" ""

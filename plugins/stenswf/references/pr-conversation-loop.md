@@ -367,7 +367,9 @@ before merging. The terminal line is still `LOOP_CONVERGED`.
 
 ### Review specialists
 
-Thermo, deepening and the review rubric run at most once per PR
+Thermo, deepening and the review rubric run once per PR: recorded work is
+skipped, uncertain work (an unread record, a pass stopped before its
+marker) is retried
 ([decision](../../../docs/stenswf/decisions/2026-12-20-review-specialists-once.md)).
 The pass that ran any posts, right after its findings,
 `note_specialists <pr> <reviewed-sha> <line> <name>...`: a plain PR comment
@@ -377,8 +379,8 @@ convergence marker, a quoted, abbreviated or non-last-line marker never
 counts. `specialists_ran <pr>` prints the union of the names every marker
 lists, and fails when the comments cannot be read.
 `specialists_due <ctx> <scope>` prints what a pass runs: none on a delta
-pass, on the cleanup PR, or once a marker lists it; and no thermo on a slice
-PR of a PRD or bug brief with two or more slices, whose capstone runs it.
+pass, on the cleanup PR, or once a marker lists it; and no thermo when
+`delivery.sh thermo_waits` leaves it to the capstone.
 
 ### Terminal line
 

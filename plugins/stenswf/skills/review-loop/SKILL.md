@@ -144,8 +144,9 @@ git worktree remove --force "$T"
 ```
 
 **The specialists run once per PR.** Thermo, deepening and the
-[review rubric](../../references/review-proof.md#review-rubric) each run at
-most once on a PR, and thermo once at the end of a PRD or bug brief
+[review rubric](../../references/review-proof.md#review-rubric) run until
+the PR's record says they ran, thermo once at the end of a PRD or bug brief:
+recorded work is skipped, uncertain work retried
 ([decision](../../../../docs/stenswf/decisions/2026-12-20-review-specialists-once.md)).
 Ask which are due on this pass:
 
@@ -156,21 +157,15 @@ DUE=$(specialists_due "$CTX" "$SCOPE") || exit 1
 echo "DUE=$(echo $DUE)"   # write these names into the later steps; empty: none
 ```
 
-`specialists_due` reads the PR's specialists markers and the delivery unit:
-a delta pass runs none, a specialist a marker lists already ran, the cleanup
-PR runs none, and a slice PR of a PRD or bug brief with two or more slices
-leaves thermo to the capstone review. When it cannot read the markers it
-says so and leaves them due. The engine sub-file's thermo, deepening and
-rubric steps run only for the names in `DUE`; in slice mode deepening also
-needs `DEEPEN_HIT`, and its own skip line stands when that is empty. A
-rubric note goes in the end-of-session summary. In place of the steps not
-due, write this one line, naming them:
+The engine's thermo, deepening and rubric steps run only for the names in
+`DUE`; in slice mode deepening also needs `DEEPEN_HIT`. A rubric note goes
+in the end-of-session summary. In place of the steps not due, write:
 
-`Specialists skipped: <names> (each runs at most once per PR; thermo runs once, at the end of a PRD or bug brief).`
+`Specialists skipped: <names> (recorded on this PR, or thermo left to the capstone).`
 
-In bug-brief mode the due specialists run with the first child only; the
-later children write the skip line. Coordinated, the `SUBAGENT_REQUEST`
-holds only the due subagent passes, and none due means no request.
+In bug-brief mode the due specialists run with the first child only.
+Coordinated, the `SUBAGENT_REQUEST` holds only the due subagent passes;
+none due, no request.
 
 Run the engine sub-file's critique over that delta, with
 `DIFF_RANGE=<BASE_SHA>..<HEAD_SHA>` written at the top of each of its commands that reads it, so the engine's diff inputs — its patch and its deepening trigger — read that range
@@ -251,8 +246,8 @@ note_specialists "$PR" "$HEAD_SHA" \
   || <stop: the record was not posted; report it, no terminal line>
 ```
 
-A pass that stops here reruns them once on its retry; the fingerprints
-dedup their threads.
+A pass that stops here reruns them on its retry; the fingerprints dedup
+their threads.
 
 Only now cache `last_reviewed_sha=$HEAD_SHA` in `$STATE`. A pass that
 stopped earlier leaves it unchanged, so the retry reviews the same delta.

@@ -190,23 +190,20 @@ the diff; in `review-loop`, only when the loop's `DUE` lists `rubric`. Its findi
 
 ### Thermo subagent pass (aggressive maintainability)
 
-Thermo runs once, at the end of the delivery unit: a standalone slice, or a
-PRD or bug brief. In `review-loop` it runs when the loop's `DUE` lists
-`thermo`. Outside it, a slice of a PRD or bug brief with two or more slices (open
-or closed as completed) leaves it to the parent's capstone review:
+Thermo runs at the end of the delivery unit. In `review-loop`, when `DUE`
+lists `thermo`. Outside it, ask the same rule:
 
 ```bash
 source "{plugin}/scripts/extractors.sh"
 PRD_REF=$(get_fm prd_ref /tmp/slice-$ARGUMENTS.md)
-SLICES=0
-[ -z "$PRD_REF" ] || SLICES=$(bash "{plugin}/scripts/delivery.sh" delivery_count "$PRD_REF") || exit 1
-echo "PRD_REF=$PRD_REF SLICES=$SLICES"   # SLICES of 2 or more: thermo waits
+WAITS=$(bash "{plugin}/scripts/delivery.sh" thermo_waits "$PRD_REF" no) \
+  || { echo "cannot tell whether thermo waits; it runs" >&2; WAITS=no; }
+echo "PRD_REF=$PRD_REF WAITS=$WAITS"   # yes: thermo waits for the capstone
 ```
 
-With two or more, write this line in its place and go on to the deepening
-pass:
+`yes`: write this line in its place and go on to the deepening pass:
 
-`Thermo: skipped (runs once in the capstone review of #<PRD_REF>, which has two or more slices).`
+`Thermo: skipped (runs once in the capstone review of #<PRD_REF>).`
 
 Otherwise, after the five perspectives, dispatch a **read-only** thermo subagent on the
 staged diff per

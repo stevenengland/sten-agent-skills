@@ -207,6 +207,24 @@ assert_eq "one of them closed as not planned: one slice, none" "$(due 40)" "no"$
 set_issue 42 '.state = "closed" | .state_reason = "completed"'
 assert_eq "closed as completed, it counts" "$(due 40)" "yes"$'\n'"rc=0"
 assert_eq "the same from the router's observation" "$(dl capstone_due 40 "$(dl delivery_state 40)")" "yes"
+# delivery_eligible: the one selection, which delivery_count, capstone_due,
+# review-loop's and a slice review's thermo placement and the bug-brief
+# skills read. A slice only the manifest lists counts like a sub-issue.
+mkdir -p .stenswf/40 && echo '{"slices": [44]}' > .stenswf/40/manifest.json
+issue 44 "slice — AFK" true 40
+assert_eq "delivery_eligible lists the open and completed members, the manifest's included" \
+  "$(dl delivery_eligible 40 | paste -sd, -)" "41 open,42 closed,44 open"
+assert_eq "and the same from the router's observation" "$(dl delivery_eligible 40 "$(dl delivery_state 40)" | paste -sd, -)" "41 open,42 closed,44 open"
+set_issue 44 '.state = "closed" | .state_reason = "not_planned"'
+assert_eq "a slice closed as not planned is not eligible" "$(dl delivery_eligible 40 | paste -sd, -)" "41 open,42 closed"
+rm -rf .stenswf/40
+# thermo_waits: the one "does thermo wait for the capstone?" rule, which
+# review-loop's specialists_due and a slice review both read.
+tw() { STENSWF_PR_SCOPE=$1 dl thermo_waits "${@:2}" 2>&1; }
+assert_eq "thermo_waits: two slices, slice scope: it waits" "$(tw slice 40 no)" "yes"
+assert_eq "thermo_waits: a review that closes the parent is the end" "$(tw slice 40 yes)" "no"
+assert_eq "thermo_waits: PRD scope routes no capstone" "$(tw prd 40 no)" "no"
+assert_eq "thermo_waits: no parent" "$(tw slice "" no)" "no"
 # delivery_count: the one counting rule, which a slice review's thermo gate reads too.
 assert_eq "delivery_count counts the open and the completed slices" "$(dl delivery_count 40)" "2"
 assert_eq "and the same from the router's observation" "$(dl delivery_count 40 "$(dl delivery_state 40)")" "2"

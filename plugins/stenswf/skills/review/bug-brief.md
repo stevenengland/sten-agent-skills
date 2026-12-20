@@ -1,19 +1,6 @@
 # Bug-brief-mode — slice-mode review on children, or the capstone
 
-A bug-brief is PRD-shaped and usually owns one slice (the fix).
-Review behavior:
-
-- Gating mirrors PRD-mode: refuse to run while any child slice is
-  still open.
-- **Two or more slices** (open or closed as completed; one closed as not
-  planned does not count): the bug brief gets the PRD-mode capstone. Load
-  [prd.md](prd.md) and run it with the bug brief as the PRD: its
-  `prd_base_sha`, its slices, its `prd-review.xml`. Its end of the
-  delivery is the capstone, as a PRD's
-  ([capstone](../../references/coordination-route.md#capstone)).
-- **One slice:** no capstone synthesis. Iterate the child slice and run
-  the full slice-mode logic from [slice.md](slice.md) against it (Steps
-  1–2 below).
+A bug brief is PRD-shaped and usually owns one slice (the fix).
 
 ## Step 0 — Strict gating
 
@@ -43,22 +30,25 @@ CAPSTONE=$(bash "{plugin}/scripts/delivery.sh" capstone_due "$ARGUMENTS") || exi
 echo "capstone: $CAPSTONE"
 ```
 
-`yes` → load [prd.md](prd.md) and run it from its Step 0 with
-`$ARGUMENTS` the bug brief; skip the rest of this file. Its
-[coordinated end](prd.md#coordinated-end) names `apply` on the bug brief.
-`no` → go on below.
+`yes` ([capstone](../../references/coordination-route.md#capstone)) → load
+[prd.md](prd.md) and run it from its Step 0 with `$ARGUMENTS` the bug brief
+(its `prd_base_sha`, its slices, its `prd-review.xml`); skip the rest of
+this file. Its [coordinated end](prd.md#coordinated-end) names `apply` on
+the bug brief. `no` → go on below.
 
-## Step 1 — Enumerate children
+## Step 1 — Enumerate eligible children
+
+Only the children that count (`delivery_eligible`, the one count rule):
 
 ```bash
-CHILDREN=$(bash "{plugin}/scripts/delivery.sh" delivery_members "$ARGUMENTS" closed) || exit 1
-
-[ -n "$CHILDREN" ] || {
-  echo "No child slices found for bug-brief #$ARGUMENTS." >&2
-  exit 1
-}
+ELIG=$(bash "{plugin}/scripts/delivery.sh" delivery_eligible "$ARGUMENTS") || exit 1
+CHILDREN=$(awk '{ print $1 }' <<<"$ELIG")
+[ -n "$CHILDREN" ] || { echo "Bug-brief-review stopped: no eligible child of #$ARGUMENTS; close it by hand." >&2; exit 1; }
 echo "CHILDREN=$(echo $CHILDREN)"
 ```
+
+None eligible: stop with that line; [coordinated](../../references/coordination.md),
+end `BLOCKED: <that line>`.
 
 ## Step 2 — Run slice-mode review per child
 
@@ -72,8 +62,8 @@ For each child issue number `$CHILD` in `$CHILDREN`:
 3. After the child review completes, restore `$ARGUMENTS` to the
    bug-brief number for the next iteration.
 
-With one slice the bug-brief itself receives **no** `prd-review.xml` and
-**no** `review/slice.md`. It is purely an orchestration step over its
+Here the bug brief itself receives **no** `prd-review.xml` and **no**
+`review/slice.md`. It is purely an orchestration step over its
 children.
 
 Tell the user:

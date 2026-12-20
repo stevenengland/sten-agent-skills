@@ -20,15 +20,22 @@
 #                     exit 0 when the capstone review covers what was
 #                     delivered: for the PRD, from its prd_base_sha, and
 #                     reviewed at a commit holding every merged slice PR
+#   delivery_eligible <parent> [<state-json>]
+#                     print the slices that count toward "two or more",
+#                     "<number> <state>" one per line, in issue order: the
+#                     members _DL_COUNTS keeps. The one count rule
 #   delivery_count <parent> [<state-json>]
-#                     print how many slices <parent> delivers: those open or
-#                     closed as completed (one closed as not planned does not
-#                     count)
+#                     print how many slices delivery_eligible lists
 #   capstone_due <parent> [<state-json>]
 #                     print yes when <parent> gets the capstone once every
 #                     slice is closed, else no: a PRD always; a bug brief
-#                     only with two or more slices that are open or closed as
-#                     completed (one closed as not planned does not count)
+#                     with two or more slices (delivery_count)
+#   thermo_waits [<parent>] [yes|no]
+#                     print yes when thermo waits for <parent>'s capstone:
+#                     in slice scope, for a review that does not close the
+#                     parent (yes|no: whether it does), with two or more
+#                     slices (delivery_count); else no. Read by review-loop
+#                     (specialists_due) and a slice review alike
 #
 # One definition each. A slice PR is the open PR into the default branch
 # whose closing references include the slice (no PR is stacked on another).
@@ -216,32 +223,32 @@ capstone_fresh() {
   done < <(jq -r '.slices[] | select(.member and .merged_by) | "\(.number) \(.merged_by.number) \(.merged_by.merge_sha)"' <<<"$st")
 }
 
-# How many slices <parent> delivers: its members open or closed as
-# completed. A slice closed as not planned delivers nothing. The one
-# counting rule for "two or more slices": capstone_due and a slice review's
-# thermo gate both read it here. Fails, naming the read, when a slice
-# cannot be read.
-delivery_count() {
-  local p=${1:?usage: delivery_count <parent> [<state-json>]} st=${2:-} members s r n=0
-  if [ -n "$st" ]; then
-    jq '[.slices[] | select(.member and (.state != "closed" or .state_reason == "completed"))] | length' <<<"$st"
-    return
+# The members that count toward "two or more slices", as a jq condition on
+# {state, state_reason}: one closed as not planned delivers nothing. The one
+# count rule (#130): every reader goes through delivery_eligible.
+_DL_COUNTS='.state != "closed" or .state_reason == "completed"'
+
+delivery_eligible() {
+  local p=${1:?usage: delivery_eligible <parent> [<state-json>]} st=${2:-} members s r all=""
+  if [ -z "$st" ]; then
+    members=$(delivery_members "$p") || return 1
+    for s in $members; do
+      r=$(gh api "repos/{owner}/{repo}/issues/$s" -q '.state + ":" + (.state_reason // "")' 2>/dev/null) \
+        || { echo "delivery: cannot read slice #$s" >&2; return 1; }
+      all+="$s:$r"$'\n'
+    done
+    st=$(jq -Rsc '{slices: [split("\n")[] | select(. != "") | split(":")
+      | {number: (.[0] | tonumber), state: .[1], state_reason: (.[2] | if . == "" then null else . end), member: true}]}' <<<"$all") || return 1
   fi
-  members=$(delivery_members "$p") || return 1
-  for s in $members; do
-    r=$(gh api "repos/{owner}/{repo}/issues/$s" -q '.state + ":" + (.state_reason // "")' 2>/dev/null) \
-      || { echo "delivery: cannot read slice #$s" >&2; return 1; }
-    case $r in closed:completed|open:*) n=$((n + 1)) ;; esac
-  done
-  echo "$n"
+  jq -r ".slices[] | select(.member) | select($_DL_COUNTS) | \"\\(.number) \\(.state)\"" <<<"$st"
 }
 
-# Whether <parent> gets the capstone once every slice is closed: a PRD
-# always; a bug brief only with two or more slices (delivery_count). One
-# slice keeps the light flow (its own PR is the delivery's end, and the
-# driver closes the brief); with more, the capstone is the end of the
-# delivery, where thermo runs (#130). Prints yes or no; fails, naming the
-# read, when the parent or a slice cannot be read.
+delivery_count() {
+  local e
+  e=$(delivery_eligible "${1:?usage: delivery_count <parent> [<state-json>]}" "${2:-}") || return 1
+  grep -c . <<<"$e" || true
+}
+
 capstone_due() {
   local p=${1:?usage: capstone_due <parent> [<state-json>]} st=${2:-} j f TYPE t n=0
   if [ -n "$st" ]; then
@@ -260,9 +267,20 @@ capstone_due() {
   esac
 }
 
+# No capstone is routed in PRD scope, so thermo never waits there; a review
+# that closes the parent is the delivery's end.
+thermo_waits() {
+  local p=${1:-} closes=${2:-no} scope n
+  [ -n "$p" ] && [ "$closes" != yes ] || { echo no; return 0; }
+  scope=$(stenswf_config prScope) || return 1
+  [ "$scope" = slice ] || { echo no; return 0; }
+  n=$(delivery_count "$p") || return 1
+  if [ "$n" -ge 2 ]; then echo yes; else echo no; fi
+}
+
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    delivery_members|delivery_state|capstone_fresh|delivery_count|capstone_due) "$@" ;;
-    *) echo "usage: delivery.sh delivery_members <parent> [open|closed]|delivery_state <issue>|capstone_fresh <prd> <review-xml>|delivery_count <parent>|capstone_due <parent>" >&2; exit 2 ;;
+    delivery_members|delivery_state|capstone_fresh|delivery_eligible|delivery_count|capstone_due|thermo_waits) "$@" ;;
+    *) echo "usage: delivery.sh delivery_members <parent> [open|closed]|delivery_state <issue>|capstone_fresh <prd> <review-xml>|delivery_eligible <parent>|delivery_count <parent>|capstone_due <parent>|thermo_waits <parent> [yes|no]" >&2; exit 2 ;;
   esac
 fi

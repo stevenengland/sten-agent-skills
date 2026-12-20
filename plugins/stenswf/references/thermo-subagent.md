@@ -13,7 +13,8 @@ Module structure — whether an abstraction, wrapper or pass-through earns its k
 Each review dispatches it at most once, and only where it is due: once per
 PR, and once per delivery unit, at its end (a standalone slice's PR, a
 one-slice PRD's slice PR, or the capstone of a PRD or bug brief with two or
-more slices). It starts at `strong/medium` per
+more slices). Recorded runs are skipped; an unread record or an unposted
+one reruns it. It starts at `strong/medium` per
 [subagent-tiers.md](subagent-tiers.md).
 
 ## Dispatch

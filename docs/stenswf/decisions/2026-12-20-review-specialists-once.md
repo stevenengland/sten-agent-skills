@@ -1,4 +1,4 @@
-# Decision: the review specialists run once per PR (2026-12-20)
+# Decision: the review specialists skip recorded work (2026-12-20)
 
 Status: **adopted**.
 Source: issues #130 and #49.
@@ -13,6 +13,7 @@ Refs: `plugins/stenswf/skills/review-loop/SKILL.md`,
 `plugins/stenswf/skills/review/slice.md`,
 `plugins/stenswf/skills/review/prd.md`,
 `plugins/stenswf/skills/review/bug-brief.md`,
+`plugins/stenswf/skills/apply/prd.md`,
 `plugins/stenswf/skills/apply/bug-brief.md`,
 `plugins/stenswf/scripts/pr-threads.sh`,
 `plugins/stenswf/scripts/route.sh`,
@@ -34,68 +35,99 @@ thermo, deepening and the review rubric (the specialists), the PRD capstone
 ran thermo and deepening again over the whole PRD, and the cleanup PR's
 loop ran them a third time.
 
-- **Once per PR.** Within one PR each specialist runs at most once. Update
-  branch, a rebase or force-push, a fresh clone, a replacement worker and a
-  bug brief's children never rerun one.
+**The guarantee: skip recorded work, retry uncertain work.** A specialist
+that the PR's marker records is skipped; for the capstone, the review XML
+is the record. When the record cannot be read, or a pass stopped between
+its findings and its record, the specialist runs again. Running twice costs
+tokens; never running loses the review.
+
 - **The record is a PR comment.** The pass that ran specialists posts a
   plain comment right after its findings: a visible line naming what ran at
   which head with the counts, then a hidden last line
   `<!-- stenswf-specialists: <40-hex head SHA> <names> -->`, `<names>` a
   sorted subset of `deepening rubric thermo`. As with the convergence
-  marker, a quoted, abbreviated or non-last-line marker never counts. A
-  crash between the findings and the marker reruns the specialists once;
-  finding fingerprints dedup the threads. When the comments cannot be read,
-  the pass runs them and says so: at least once wins over at most once.
-- **Trigger: a full pass, not yet listed.** A specialist runs on a full pass
-  when no marker on the PR lists it. A delta pass runs none. A PR's first
-  pass is always full, so each runs exactly once.
-- **Placement by delivery unit** (a standalone slice, a PRD, a bug brief):
-  - Deepening and the rubric run once on each slice PR; deepening keeps its
-    `DEEPEN_HIT` gate.
-  - Thermo runs once, at the end of the unit. A standalone slice runs it on
-    its PR. A PRD or bug brief with one slice runs it on that slice PR; the
-    capstone checks that PR's marker and runs thermo only if it is missing.
-    With two or more slices the slice PRs skip thermo with a line naming the
-    capstone, and the capstone runs it over the whole delivered diff.
-    Slices closed as not planned do not count.
-  - PRD scope (`prScope=prd`) has one PR, which is both the slices and the
-    end: it runs all three once. No capstone is routed, as before.
-  - For two or more slices the capstone drops deepening and the rubric:
-    they ran per slice. Axis 3 keeps its own coherence check.
-  - The cleanup PR runs no specialists: the capstone ran them.
-- **Manual review follows the same rule.** `/stenswf:review <slice>` on a
-  slice of a PRD or bug brief with two or more slices defers thermo to the
-  capstone and says so.
-- **Bug briefs with two or more slices get a capstone** like a PRD's: once
-  every slice is closed the driver routes the capstone review, then `apply`,
-  then the cleanup PR's pair and checks. A bug brief with one slice keeps
-  the driver's `CLOSE` once the slice has merged.
+  marker, a quoted, abbreviated or non-last-line marker never counts. A PR
+  comment survives a fresh clone and a replacement worker. Finding
+  fingerprints dedup the threads of a retried run.
+- **Trigger: a full pass, not yet recorded.** A specialist runs on a full
+  pass when no marker on the PR lists it. A delta pass runs none. Update
+  branch, a rebase or force-push, a fresh clone, a replacement worker and a
+  bug brief's children rerun none that the marker lists.
+- **One eligible member set.** A delivery's members are its sub-issues and
+  its manifest. The eligible ones are open or closed as completed; slices
+  closed as not planned do not count. The loop, the manual slice review,
+  the route and both bug-brief skills select this set once and count the
+  same slices. The bug-brief skills iterate only eligible children and stop
+  with zero.
 
-## Owner answers
+## Placement
 
-- **Once per PR**, for thermo, deepening and the rubric alike.
-- **A history rewrite never reruns them.**
-- **The record lives on the PR as a comment**, so a fresh clone or a
-  replacement worker finds it.
-- **Full pass, no marker** decides when a specialist runs.
-- **Thermo at the end, deepening and the rubric per slice.** If a PRD has
-  ten slices, thermo runs once for the PRD; with one slice there is no need
-  for another review.
-- **The capstone drops deepening** for two or more slices.
-- **Manual slice review defers too.**
-- **Bug briefs get a capstone only with two or more slices**, built in the
-  same PR as this change.
-- **A new record** for the reversal, with notes in the records it reverses.
+Each delivery unit (a standalone slice, a PRD, a bug brief) gets each
+specialist once. "Eligible" counts as above.
+
+| Where | Deepening | Rubric | Thermo |
+| --- | --- | --- | --- |
+| Standalone slice PR | once | once | once |
+| Slice PR, one eligible slice | once | once | once |
+| Slice PR, two or more eligible | once | once | skipped, names the capstone |
+| PRD-scope PR (`prScope=prd`) | once | once | once |
+| Capstone, one eligible slice | none | none | only if the slice PR's marker lacks it\* |
+| Capstone, two or more eligible | none | none | once, over the whole delivered patch |
+| Cleanup PR | none | none | none |
+
+Deepening keeps its `DEEPEN_HIT` gate. Manual `/stenswf:review <slice>`
+follows the same rows and says when it defers thermo.
+
+\* A one-slice PRD always has a capstone. A one-slice bug brief has none
+by default: the driver `CLOSE`s it once the slice has merged. The capstone
+checks the slice PR's marker because a delivery can shrink: slice A's PR
+deferred thermo while B was open, then B was closed as not planned. For a
+bug brief in that state, the route sends the capstone as a fallback, so A
+still gets thermo. Closing a brief with a not-planned sibling stays the
+owner's call: the fallback's apply does not close it. When the marker
+cannot be read, the route hands back blocked and names the read.
+
+**The capstone's record.** The capstone writes thermo's coverage (the
+delivered slices and the SHA) into its review XML. A later review over the
+same delivered slices skips thermo. When the delivery changed, thermo runs
+again over the whole delivered patch (`$PRD_BASE..$REVIEW_SHA`); the
+ordinary axes keep the delta since the last review.
+
+Why each row:
+
+- **Deepening and the rubric per slice.** They judge a slice's design while
+  it can still change cheaply. Each slice's deepening reads the merged code
+  of earlier slices.
+- **Thermo at the end.** If a PRD has ten slices, thermo runs once for the
+  PRD; with one slice it runs on that PR and the capstone does not repeat
+  it.
+- **PRD scope** has one PR that is both the slices and the end, so it runs
+  all three. No capstone is routed, as before.
+- **The capstone drops deepening and the rubric**: they ran per slice. Axis
+  3 keeps its own coherence check.
+- **The cleanup PR runs none**: the capstone ran them.
+- **Bug briefs with two or more eligible slices get a capstone** like a
+  PRD's: once every slice is closed the driver routes the capstone review,
+  then `apply`, then the cleanup PR's pair and checks. The owner wanted it
+  in this PR.
+
+Invariants:
+
+- Thermo covers each delivery unit at its end; recorded coverage is
+  skipped, uncertain coverage is retried.
+- Deepening and the rubric run on each slice PR and PRD-scope PR unless its
+  marker records them.
+- Review never interviews the user.
+- `review-loop` never converges while a deliberation is open.
 
 ## Consequences
 
 - **Fewer strong subagent runs.** A PRD with ten slices went from ten
   slice-PR thermo runs, the capstone's and the cleanup PR's to one. A
   bug-brief PR no longer runs thermo once per child.
-- **Thermo sees the unit late.** A structural or code-quality problem
-  introduced by slice 1 reaches thermo only after every slice has merged,
-  and is fixed in the cleanup PR. Plan-time `codebase-design` and per-slice
-  deepening keep this rare.
+- **Thermo sees the unit late.** A problem slice 1 introduces reaches
+  thermo only after every slice has merged, and is fixed in the cleanup PR.
+  Plan-time `codebase-design` and per-slice deepening keep this rare.
 - **A full pass after Update branch or a rebase reruns no specialist.** This
   reverses #103's stance (e11f972), which treated a base-merge pass that
   skipped thermo as a bug. Commits after the marker are seen by the five
@@ -105,35 +137,23 @@ loop ran them a third time.
   [subagent-tiers.md](../../../plugins/stenswf/references/subagent-tiers.md#matrix):
   a large diff with subtle cross-module effects goes to `strong/high`.
 - **PRs mid-loop at upgrade** have no marker and are past their first pass.
-  They keep the old behaviour until their next full pass, which runs what
-  no marker lists.
+  Their next full pass runs what no marker lists.
 
 ## Rejected alternatives
 
 - **Every pass.** Multiplies the most expensive dispatches by the number of
   fix-up rounds.
 - **Keep the full-pass rule.** Reruns every specialist after each Update
-  branch or rebase, which is what #49 and #130 asked to stop.
+  branch or rebase, which #49 and #130 asked to stop.
 - **A local cache only.** Breaks "the pass must be correct with the cache
   deleted": a fresh clone or a replacement worker would run them again.
-- **Infer it from the threads.** A run with zero findings leaves no thread,
-  so nothing would show it ran.
+- **Infer it from the threads.** A run with zero findings leaves no thread.
 - **The marker in the review body.** Needs a second reader, and a pass with
   zero findings would have to post an empty review.
-- **All three at the PRD end.** Deepening and the rubric judge each slice's
-  design while it can still change cheaply; at the end they would only feed
-  the cleanup PR.
-- **Deepening at both the slice and the capstone.** The same modules read
-  twice; each slice's deepening already reads the merged code of earlier
-  slices.
+- **All three at the PRD end.** Deepening and the rubric would only feed the
+  cleanup PR.
+- **Deepening at both the slice and the capstone.** Reads the same modules
+  twice.
 - **A bug-brief capstone always, even for one slice.** Adds a review step to
   almost every bug fix.
 - **The bug-brief capstone as a follow-up issue.** The owner wanted one PR.
-
-## Carved invariants
-
-- Thermo runs exactly once per delivery unit, at its end.
-- Deepening and the rubric run once per PR that is a slice PR or a
-  PRD-scope PR.
-- Review never interviews the user.
-- `review-loop` never converges while a deliberation is open.

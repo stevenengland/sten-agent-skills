@@ -1049,6 +1049,20 @@ assert_eq "capstone_due: a slice closed as not planned does not count" "$(capsto
 assert_eq "a two-slice bug brief, one closed as not planned: no capstone; blocked, for the owner to close it" "$(bb 660)" \
   "HANDBACK blocked $U/660 — every slice of bug brief #660 is closed, #662 as not planned: close #660 by hand"
 assert_eq "in PRD scope a bug brief is never closed by the driver" "$(STENSWF_PR_SCOPE=prd route_next 660 2>/dev/null | grep -c '^CLOSE')" "0"
+# The bug-brief skills' Step 1 iterates only the children that count
+# (delivery_eligible), and stops when none does.
+for sk in review apply; do
+  B=$(between '^## Step 1' "$ROOT/skills/$sk/bug-brief.md" '^## Step 2' | awk '/^```bash$/ { on = 1; next } on && /^```$/ { exit } on')
+  OUT=$(ARGUMENTS=660 bash -c "${B//\{plugin\}\/scripts\//$ROOT/scripts/}" 2>&1)
+  assert_nomatch "$sk bug-brief: the child closed as not planned is never iterated" "$OUT" "662"
+  set_issue 661 '.state = "closed" | .state_reason = "not_planned"'
+  OUT=$(ARGUMENTS=660 bash -c "${B//\{plugin\}\/scripts\//$ROOT/scripts/}" 2>&1; echo "rc=$?")
+  assert_match "$sk bug-brief: no child that counts: it stops" "$OUT" "stopped: no eligible child of #660; close it by hand."
+  assert_match "…failing" "$OUT" "rc=1"
+  set_issue 661 '.state = "closed" | .state_reason = "completed"'
+done
+assert_match "review bug-brief: the child that counts is iterated" \
+  "$(ARGUMENTS=660 bash -c "$(between '^## Step 1' "$ROOT/skills/review/bug-brief.md" '^## Step 2' | awk '/^```bash$/ { on = 1; next } on && /^```$/ { exit } on' | sed "s#{plugin}/scripts/#$ROOT/scripts/#")" 2>&1)" "CHILDREN=661"
 
 # A bug brief with two or more slices gets the capstone, exactly as a PRD
 # (#130): thermo runs once, at the end of the delivery.
@@ -1065,8 +1079,31 @@ mkdir -p .stenswf/665/review
 printf '<prd-review for="#665" reviewed-at="%s" base="%s">\n<summary>s</summary>\n<counts>critical: 0 | high: 0 | medium: 0 | low: 0</counts>\n</prd-review>\n' \
   "$M666" "$B665" > .stenswf/665/review/prd-review.xml
 assert_eq "a capstone review from before the last slice merged: review again" "$(bb2 665)" "DISPATCH review 665"
-sed -i "s/reviewed-at=\"$M666\"/reviewed-at=\"$M667\"/" .stenswf/665/review/prd-review.xml
+sed -i.bak "s/reviewed-at=\"$M666\"/reviewed-at=\"$M667\"/" .stenswf/665/review/prd-review.xml
 assert_eq "a fresh capstone review on disk: apply it" "$(bb2 665)" "DISPATCH apply 665 @master"
+# The capstone's thermo block (review/prd.md, Axis 3), run as written. A
+# re-review whose prior review is fresh for the delivered slices skips it; a
+# changed delivery runs it on the whole delivered patch.
+THERMO_BLOCK=$(between '^\*\*Thermo subagent pass' "$ROOT/skills/review/prd.md" '^- Empty' \
+  | awk '/^```bash$/ { on = 1; next } on && /^```$/ { exit } on')
+thermo_block() { local b=${THERMO_BLOCK//\/tmp\//$WORK/}
+  b=${b//\{plugin\}\/scripts\//$ROOT/scripts/}; b=${b//<the PRD_BASE Step 2 printed>/$B665}; b=${b//<the REVIEW_SHA Step 2 printed>/$M667}
+  ARGUMENTS=665 bash -c "$b" 2>&1 | tail -1; }
+assert_eq "a repeat capstone review over the same delivery: thermo skipped" "$(thermo_block)" "THERMO=prior THERMO_DIFF=$WORK/prd-665-thermo.patch"
+sed -i.bak "s/reviewed-at=\"$M667\"/reviewed-at=\"$M666\"/" .stenswf/665/review/prd-review.xml
+assert_eq "a slice merged since the prior review: thermo runs" "$(thermo_block)" "THERMO=thermo THERMO_DIFF=$WORK/prd-665-thermo.patch"
+assert_match "…on the whole delivered patch, whatever delta the axes review" "$THERMO_BLOCK" 'git diff "$PRD_BASE..$REVIEW_SHA" > "$THERMO_DIFF"'
+rm .stenswf/665/review/prd-review.xml
+assert_eq "no prior review: thermo runs" "$(thermo_block)" "THERMO=thermo THERMO_DIFF=$WORK/prd-665-thermo.patch"
+jq '.pulls["6670"].comments = [{body: "x\n\n<!-- stenswf-specialists: 5e61eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee thermo -->"}]' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+set_issue 666 '.state = "closed" | .state_reason = "not_planned"'
+touch "$WORK/comments-fail"
+assert_eq "one slice PR whose marker cannot be read: thermo runs" "$(thermo_block)" "THERMO=thermo THERMO_DIFF=$WORK/prd-665-thermo.patch"
+rm -f "$WORK/comments-fail"
+assert_eq "one slice PR that ran thermo: the capstone skips it" "$(thermo_block)" "THERMO= THERMO_DIFF=$WORK/prd-665-thermo.patch"
+set_issue 666 '.state = "closed" | .state_reason = "completed"'
+printf '<prd-review for="#665" reviewed-at="%s" base="%s">\n<summary>s</summary>\n<counts>critical: 0 | high: 0 | medium: 0 | low: 0</counts>\n</prd-review>\n' \
+  "$M667" "$B665" > .stenswf/665/review/prd-review.xml
 assert_eq "the capstone review's end, replayed: apply" "$(bb2 665 "$(env_file "NEXT_STEP: /stenswf:apply 665")")" "DISPATCH apply 665 @master"
 PB=https://github.com/o/r/pull/668; HB=5c68888888888888888888888888888888888888
 jq --arg h "$HB" '.pulls["668"] = {number: 668, url: "https://github.com/o/r/pull/668", state: "OPEN", headRefName: "prd/665-cleanup",

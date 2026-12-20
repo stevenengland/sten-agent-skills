@@ -65,7 +65,7 @@ a child of a feature PRD.
    capstone, and the driver closes the bug brief once its slice merged.
    With two or more slices they run the PRD-mode capstone (cleanup PR
    `prd/<N>-cleanup`, or close with no PR), and the driver routes it as a
-   PRD's. A slice closed as not planned does not count. See
+   PRD's. The slices are counted by `delivery.sh delivery_eligible`. See
    [mode-detection.md](mode-detection.md) and
    [coordination-route.md](coordination-route.md#capstone).
 

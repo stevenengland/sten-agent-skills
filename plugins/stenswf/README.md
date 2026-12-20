@@ -150,8 +150,8 @@ idea already fits one PRD interview.
 used anywhere.
 
 - `type: PRD` → PRD-mode (capstone review / themed cleanup).
-- `type: bug-brief` → slice-mode-on-children with one slice (no
-  capstone); PRD-mode capstone with two or more. See
+- `type: bug-brief` → PRD-mode capstone when `capstone_due` says so, else
+  slice-mode-on-children. See
   [references/mode-detection.md](references/mode-detection.md).
 - `type: slice — HITL|AFK|spike` → Slice-mode.
 
@@ -322,10 +322,9 @@ follows from its demonstrated consequence.
 
 - **Trigger.** Slice review runs a read-only deepening subagent whenever the
   diff (staged, or review-loop's commit range) changes production code (`DEEPEN_HIT`: any file outside docs,
-  data files and test paths). A PRD-scope PR runs it in Axis 3; the
-  capstone does not, since each slice PR ran it. It runs at most once per
-  PR, like thermo and the review rubric, and thermo once per PRD or bug
-  brief, at its end
+  data files and test paths). A PRD-scope PR runs it in Axis 3, the
+  capstone never. It runs once per PR, like the review rubric, thermo once
+  per delivery; an unread or unposted record retries it
   ([decision](../../docs/stenswf/decisions/2026-12-20-review-specialists-once.md)).
 - **Ownership.** Deepening owns module structure — abstractions earning their
   keep, interface leaks, coupling, where logic lives. Thermo keeps code-level

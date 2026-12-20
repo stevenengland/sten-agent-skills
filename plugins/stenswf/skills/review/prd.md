@@ -119,7 +119,8 @@ fi
 
 If the prior review is at `$REVIEW_SHA`: tell the user and stop. Otherwise
 write the delta diff `<prior-sha>..$REVIEW_SHA` to `$DIFF_PATH` and review
-only the delta. Carry forward unresolved prior findings.
+only the delta. Carry forward unresolved prior findings. Thermo reads the
+whole delivered patch when it runs (Axis 3).
 
 ## Step 4 — Five-axis review (axis-by-axis)
 
@@ -173,31 +174,37 @@ Slices form a coherent architecture? Duplicated abstractions, mixed
 paradigms, dead code?
 
 **Thermo subagent pass.** In [PR scope](#pr-scope-review-loop), only when
-the loop's `DUE` lists `thermo`. In the capstone, thermo runs once per PRD
-or bug brief: with two or more slices their PRs left it to this review;
-with one, that slice's PR ran it unless its marker says otherwise. Ask:
+the loop's `DUE` lists `thermo`. In the capstone, thermo runs once per
+delivery: not when the one slice's PR ran it, nor on a re-review whose
+prior review is still fresh for the delivered slices (`capstone_fresh`).
+An unreadable marker runs it. Ask:
 
 ```bash
 source "{plugin}/scripts/delivery.sh"
 export STENSWF_SKILL=review STENSWF_ISSUE=$ARGUMENTS
+PRD_BASE=<the PRD_BASE Step 2 printed> REVIEW_SHA=<the REVIEW_SHA Step 2 printed>
 ST=$(delivery_state "$ARGUMENTS") || exit 1
 PRS=$(jq -r '.slices[] | select(.member and .merged_by) | .merged_by.number' <<<"$ST")
-THERMO=$(capstone_specialists $PRS) || exit 1
-echo "THERMO=$THERMO"   # thermo: run the pass; empty: the slice PR ran it
+THERMO=$(capstone_specialists $PRS) || { echo "marker unread: thermo runs" >&2; THERMO=thermo; }
+[ "$THERMO" != thermo ] || ! capstone_fresh "$ARGUMENTS" ".stenswf/$ARGUMENTS/review/prd-review.xml" "$ST" 2>/dev/null || THERMO=prior
+THERMO_DIFF="/tmp/prd-$ARGUMENTS-thermo.patch"
+[ "$THERMO" != thermo ] || git diff "$PRD_BASE..$REVIEW_SHA" > "$THERMO_DIFF"
+echo "THERMO=$THERMO THERMO_DIFF=$THERMO_DIFF"
 ```
 
-Empty: write `Thermo: skipped (the one slice's PR ran it).` and go on to
-Axis 4.
+- Empty: write `Thermo: skipped (the one slice's PR ran it).`
+- `prior`: write `Thermo: skipped (the prior capstone review covers the same delivered slices).`
+- `thermo`: dispatch a **read-only** thermo subagent on the whole delivered
+  patch, even when the axes review a delta, per
+  [../../references/thermo-subagent.md](../../references/thermo-subagent.md),
+  with `DIFF_PATH=<the printed THERMO_DIFF>` and `<N>=$ARGUMENTS`, starting
+  at `strong/medium` per [subagent-tiers.md](../../references/subagent-tiers.md).
+  Dedup its findings against this axis's native findings per that
+  reference; survivors are emitted into this axis's `<finding>` list at
+  Step 5 (continuing the `F`-number sequence). Thermo is code-quality only
+  — no `critical`, no `low`.
 
-Otherwise dispatch a **read-only** thermo subagent on the delivered diff per
-[../../references/thermo-subagent.md](../../references/thermo-subagent.md),
-with `DIFF_PATH=<the printed DIFF_PATH>` and `<N>=$ARGUMENTS`, starting at `strong/medium` per
-[subagent-tiers.md](../../references/subagent-tiers.md). Dedup its findings against this axis's native
-findings per that reference; survivors are emitted into this axis's
-`<finding>` list at Step 5 (continuing the `F`-number sequence). Thermo is
-code-quality only — no `critical`, no `low`.
-
-**Deepening subagent pass.** Only in [PR scope](#pr-scope-review-loop), when the loop's `DUE` lists `deepening`; the capstone runs none, since each slice PR ran it. Dispatch a **read-only** deepening subagent on the diff per
+**Deepening subagent pass.** Only in [PR scope](#pr-scope-review-loop), when the loop's `DUE` lists `deepening`; the capstone runs none: slice PRs run it in their review loop. Dispatch a **read-only** deepening subagent on the diff per
 [../../references/deepening-subagent.md](../../references/deepening-subagent.md), with `DIFF_PATH=<the printed DIFF_PATH>`, `<N>=$ARGUMENTS` and `<MODE>=prd`, starting at `strong/medium` per [subagent-tiers.md](../../references/subagent-tiers.md).
 Dedup its findings against this axis's native and thermo findings per that reference; survivors are emitted into this axis's `<finding>` list at Step 5 (continuing the `F`-number sequence) with the severity the subagent assigned. Deepening contributes no `critical` and no `low`.
 
@@ -216,7 +223,7 @@ Logging, observability, rollback, config, failure modes.
 ### Review rubric
 
 Only in [PR scope](#pr-scope-review-loop), when the loop's `DUE` lists
-`rubric`; the capstone skips it, since each slice PR asked it. Ask the
+`rubric`; the capstone skips it: slice PRs ask it in their review loop. Ask the
 [review rubric](../../references/review-proof.md#review-rubric) of the diff. Its findings join the axis they bear on, proven like
 any other; a note goes in `<rubric-note>`.
 

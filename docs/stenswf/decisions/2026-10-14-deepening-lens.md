@@ -95,7 +95,7 @@ Refs: `plugins/stenswf/skills/codebase-design/SKILL.md`,
 - `tdd` stays in every SKILLS TO LOAD list; the TDD ceremony invariant is
   untouched.
 - ~~Thermo runs on every review (on the first pass in `review-loop`).~~
-  Superseded by [2026-12-20-review-specialists-once.md](2026-12-20-review-specialists-once.md): thermo runs exactly once per delivery unit, at
-  its end.
+  Superseded by [2026-12-20-review-specialists-once.md](2026-12-20-review-specialists-once.md): thermo covers each delivery unit at
+  its end; recorded coverage is skipped, uncertain coverage is retried.
 - Review never interviews the user.
 - `review-loop` never converges while a deliberation is open.

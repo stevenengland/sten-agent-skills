@@ -45,9 +45,9 @@ deepening per its sibling), each starting at `strong/medium` per
 [subagent-tiers.md](../../references/subagent-tiers.md);
 this does not relax the plan-only invariant — the subagent makes no edits and
 the orchestrator's only writes remain those listed above. Thermo runs once
-per delivery unit, at its end: a slice of a PRD or bug brief with two or more
-slices leaves it to the capstone, which drops deepening and the rubric
-([slice.md](slice.md), [prd.md](prd.md)).
+per delivery unit, at its end, retried when its record is unread: a slice
+review leaves it to the capstone when `delivery.sh thermo_waits` says so; the
+capstone drops deepening and the rubric ([slice.md](slice.md), [prd.md](prd.md)).
 
 **No proof, no finding.** Every finding follows
 [../../references/review-proof.md](../../references/review-proof.md).

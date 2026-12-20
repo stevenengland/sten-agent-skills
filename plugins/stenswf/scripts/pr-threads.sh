@@ -915,8 +915,9 @@ read_convergence() {
 }
 
 # --- Review specialists: thermo, deepening and the review rubric -----------
-# Each runs at most once per PR, whatever happens to the PR afterwards
-# (#130, docs/stenswf/decisions/2026-12-20-review-specialists-once.md). The
+# Each runs once per PR: recorded work is skipped, uncertain work (an
+# unreadable record, an interrupted publication) is retried (#130,
+# docs/stenswf/decisions/2026-12-20-review-specialists-once.md). The
 # PR is the record, like the convergence and unverified markers, so a later
 # pass, a fresh clone and a replacement worker all read it from there.
 _SPECIALISTS="deepening rubric thermo"
@@ -969,47 +970,45 @@ specialists_ran() {
 
 # The specialists a review-loop pass runs, one per line. <ctx> is
 # pr_context's JSON, <scope> review_base's `full` or `delta`. The one
-# placement rule; the delivery unit is a standalone slice, a PRD or a bug
-# brief, the parent the PRD or bug brief:
+# placement rule; the parent is the PRD or bug brief, its members
+# delivery.sh's (sub-issues and manifest):
 #
-#   - A delta pass runs none: the specialists read a whole PR, once.
+#   - A delta pass runs none: the specialists read a whole PR.
 #   - The cleanup PR runs none: in slice scope, a PR that closes the parent
-#     once every slice is closed (`.slices` known, each `delivered` or
-#     `abandoned`). The capstone ran them for the delivery unit.
-#   - Thermo waits for the capstone, which reviews the whole delivered diff,
-#     on a slice-scope PR that does not close the parent, when the parent has
-#     two or more slices not `abandoned`. Mode does not matter: a bug-brief
-#     PR closing two children is no end either. A PR that closes the parent
-#     is the end and keeps it; so does every PR in PRD scope, where no
-#     capstone is routed, and a PR whose slices are unknown (`null`): at
-#     least once beats at most once.
+#     alone once no member is open. The capstone ran them.
+#   - Thermo waits for the capstone when delivery.sh thermo_waits says so,
+#     the one rule a slice review reads too.
 #   - Deepening and the rubric are due on every other full pass.
-#   - Whatever a marker on the PR lists already ran (specialists_ran). An
-#     unreadable record leaves every name due and warns on stderr, returning
-#     0: a specialist run twice costs one pass, one never run is a review
-#     the PR never gets.
+#   - Whatever a marker on the PR lists already ran (specialists_ran).
+# Skip recorded work, retry uncertain work: an unreadable record or member
+# list keeps the names due and warns on stderr, returning 0.
 #   specialists_due <ctx> <scope>
 specialists_due() {
-  local ctx="$1" scope="$2" prscope due ran pr
+  local ctx="$1" scope="$2" prscope due ran pr p closes open waits dl
   [ "$scope" = full ] || return 0
   prscope=$(stenswf_config prScope) || return 1
-  due=$(jq -r --arg prscope "$prscope" '
-    .parent as $p | .slices as $s
-    | ($p != null and any(.in_scope[]; . == $p)) as $closes_parent
-    | if $prscope == "slice" and $closes_parent and $s != null
-         and all($s[]; .status == "delivered" or .status == "abandoned") then empty
-      else "deepening", "rubric",
-        (if $prscope == "slice" and ($closes_parent | not) and $s != null
-            and ([$s[] | select(.status != "abandoned")] | length) >= 2
-         then empty else "thermo" end)
-      end' <<<"$ctx") || return 1
-  [ -n "$due" ] || return 0
+  dl="$(dirname -- "${BASH_SOURCE[0]}")/delivery.sh"
+  p=$(jq -r '.parent // empty' <<<"$ctx") || return 1
+  closes=$(jq -r '.parent as $p | if $p != null and any(.in_scope[]; . == $p) then "yes" else "no" end' <<<"$ctx") || return 1
+  if [ "$prscope" = slice ] && [ "$(jq -c '[.parent] == .in_scope' <<<"$ctx")" = true ]; then
+    if open=$(bash "$dl" delivery_members "$p" open); then
+      [ -n "$open" ] || return 0
+    else
+      printf 'specialists_due: could not read the slices of #%s; not treated as the cleanup PR\n' "$p" >&2
+    fi
+  fi
+  due="deepening rubric thermo"
+  if ! waits=$(bash "$dl" thermo_waits "$p" "$closes"); then
+    printf 'specialists_due: could not tell whether thermo waits for #%s; thermo stays due\n' "$p" >&2
+  elif [ "$waits" = yes ]; then
+    due="deepening rubric"
+  fi
   pr=$(jq -r .pr <<<"$ctx")
   if ! ran=$(specialists_ran "$pr"); then
     printf 'specialists_due: could not read the comments of PR %s; running every due specialist\n' "$pr" >&2
     ran=""
   fi
-  printf '%s\n' "$due" | grep -vxF -f <(printf '%s\n' "$ran" | sed '/^$/d') || true
+  printf '%s\n' $due | grep -vxF -f <(printf '%s\n' "$ran" | sed '/^$/d') || true
 }
 
 # Whether the capstone runs thermo: prints `thermo` or nothing, never

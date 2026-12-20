@@ -141,6 +141,7 @@ case "\$1 \$2" in
     n=\${2##*/}; f=body; case "\$args" in *.title*) f=title ;; esac
     case "\$args" in
       *state_reason*) jq -r --arg n "\$n" '.[\$n] | .state + ":" + (.state_reason // "")' "\$ISSUES" ;;
+      *" -q .state") jq -r --arg n "\$n" '.[\$n].state' "\$ISSUES" ;;
       *parent_issue_url*) jq -r --arg n "\$n" '.[\$n].parent // "" | tostring
         | if . == "" then . else "https://api.github.com/repos/o/r/issues/" + . end' "\$ISSUES" ;;
       *) [ -f "\$WORK/read-fails-\$n-\$f" ] && { echo "HTTP 502" >&2; exit 1; }
@@ -1421,76 +1422,71 @@ specialists_ran 91 >/dev/null 2>&1 && fail "specialists_ran fails on a failed re
   || ok "specialists_ran fails on a failed read"
 rm -f "$WORK/comments-fail"
 
-# specialists_due: one placement rule. PR 92 has no marker unless a case adds one.
+# specialists_due: one placement rule, over the parent's members as
+# delivery.sh reads them (sub-issues and manifest). PR 92 has no marker
+# unless a case adds one. PRD 300: sub-issue 301, and 302 only in the
+# manifest; bug brief 310: 311, 312.
 nojs 92
 due() { specialists_due "$1" "${2:-full}" 2>"$WORK/err" | paste -sd' ' -; }
-cx() { jq -nc --arg mode "$1" --argjson parent "$2" --argjson in "$3" --argjson s "$4" \
-  '{pr: 92, base: "b", head: "h", target: $in[0], mode: $mode, parent: $parent, in_scope: $in, slices: $s}'; }
-sl() { jq -nc '[$ARGS.positional[] | split(":") | {number: (.[0] | tonumber), status: .[1]}]' --args "$@"; }
-TWO=$(sl 54:proposed 55:not-in-pr)
+cx() { jq -nc --arg mode "$1" --argjson parent "$2" --argjson in "$3" \
+  '{pr: 92, base: "b", head: "h", target: $in[0], mode: $mode, parent: $parent, in_scope: $in, slices: null}'; }
+jq --arg prd "$(fm PRD '')" --arg bb "$(fm bug-brief '')" --arg s300 "$(fm 'slice — AFK' 300)" --arg s310 "$(fm 'slice — AFK' 310)" '. + {
+  "300": {body: $prd, state: "open", subs: [301]},
+  "301": {body: $s300, state: "open"}, "302": {body: $s300, state: "open"},
+  "310": {body: $bb, state: "open", subs: [311, 312]},
+  "311": {body: $s310, state: "open"}, "312": {body: $s310, state: "open"}}' "$ISSUES" > "$WORK/i.t" && mv "$WORK/i.t" "$ISSUES"
+TOP=$(git rev-parse --show-toplevel)
+mkdir -p "$TOP/.stenswf/300" && echo '{"slices": [302]}' > "$TOP/.stenswf/300/manifest.json"
+setst() { jq --arg n "$1" --arg s "$2" --arg r "${3:-}" '.[$n].state = $s | .[$n].state_reason = (if $r == "" then null else $r end)' \
+  "$ISSUES" > "$WORK/i.t" && mv "$WORK/i.t" "$ISSUES"; }
 export STENSWF_PR_SCOPE=slice
-assert_eq "a delta pass runs no specialist" "$(due "$(cx slice null '[121]' null)" delta)" ""
-assert_eq "a standalone slice runs all three" "$(due "$(cx slice null '[121]' null)")" "deepening rubric thermo"
-assert_eq "a slice of a 2+ slice PRD leaves thermo to the capstone" \
-  "$(due "$(cx slice 53 '[54]' "$TWO")")" "deepening rubric"
-assert_eq "an abandoned slice does not count toward 2+" \
-  "$(due "$(cx slice 53 '[54]' "$(sl 54:proposed 57:abandoned)")")" "deepening rubric thermo"
-assert_eq "a PRD's only slice keeps thermo" \
-  "$(due "$(cx slice 53 '[54]' "$(sl 54:proposed)")")" "deepening rubric thermo"
-assert_eq "unknown slices keep thermo" "$(due "$(cx slice 53 '[54]' null)")" "deepening rubric thermo"
+assert_eq "a delta pass runs no specialist" "$(due "$(cx slice null '[121]')" delta)" ""
+assert_eq "a standalone slice runs all three" "$(due "$(cx slice null '[121]')")" "deepening rubric thermo"
+assert_eq "a slice of a PRD whose second slice only its manifest lists: thermo waits for the capstone" \
+  "$(due "$(cx slice 300 '[301]')")" "deepening rubric"
+setst 302 closed not_planned
+assert_eq "that slice closed as not planned: one slice, thermo stays" "$(due "$(cx slice 300 '[301]')")" "deepening rubric thermo"
+setst 302 open
 assert_eq "a bug-brief PR closing two children leaves thermo to the capstone" \
-  "$(due "$(cx bug-brief 60 '[61,62]' "$(sl 61:proposed 62:proposed)")")" "deepening rubric"
-assert_eq "so does a PRD-mode PR closing two slices but not the PRD" \
-  "$(due "$(cx prd 53 '[54,55]' "$(sl 54:proposed 55:proposed 58:not-in-pr)")")" "deepening rubric"
+  "$(due "$(cx bug-brief 310 '[311,312]')")" "deepening rubric"
 assert_eq "a PR that closes the parent with its slices runs all three" \
-  "$(due "$(cx prd 53 '[53,54,55]' "$(sl 54:proposed 55:proposed)")")" "deepening rubric thermo"
-CLEAN=$(cx prd 53 '[53]' "$(sl 54:delivered 55:delivered 57:abandoned)")
-assert_eq "the cleanup PR runs none" "$(due "$CLEAN")" ""
-assert_eq "a bug brief's cleanup PR runs none" \
-  "$(due "$(cx bug-brief 60 '[60]' "$(sl 61:delivered 62:delivered)")")" ""
-assert_eq "a PR closing a parent without known slices is no cleanup PR" \
-  "$(due "$(cx prd 63 '[63]' null)")" "deepening rubric thermo"
-assert_eq "a PR closing the parent while a slice is still open is no cleanup PR" \
-  "$(due "$(cx prd 53 '[53]' "$(sl 54:delivered 55:not-in-pr)")")" "deepening rubric thermo"
+  "$(due "$(cx prd 310 '[310,311,312]')")" "deepening rubric thermo"
+assert_eq "a PR closing the parent alone while a manifest-only slice is open is no cleanup PR" \
+  "$(due "$(cx prd 300 '[300]')")" "deepening rubric thermo"
+setst 301 closed completed; setst 302 closed completed
+assert_eq "the cleanup PR runs none" "$(due "$(cx prd 300 '[300]')")" ""
+touch "$WORK/subs-fail"
+assert_eq "members unread: no cleanup PR assumed, thermo stays due" "$(due "$(cx prd 300 '[300]')")" "deepening rubric thermo"
+assert_match "and says so" "$(cat "$WORK/err")" "could not read the slices of #300"
+assert_eq "…and for a slice PR, thermo stays due" "$(due "$(cx slice 310 '[311]')")" "deepening rubric thermo"
+assert_match "and says so" "$(cat "$WORK/err")" "could not tell whether thermo waits for #310; thermo stays due"
+rm -f "$WORK/subs-fail"
+setst 301 open; setst 302 open
 STENSWF_PR_SCOPE=prd
-assert_eq "in PRD scope a slice of a 2+ slice PRD keeps thermo: no capstone is routed" \
-  "$(due "$(cx slice 53 '[54]' "$TWO")")" "deepening rubric thermo"
-assert_eq "in PRD scope a PR closing slices but not the PRD keeps thermo" \
-  "$(due "$(cx prd 53 '[54,55]' "$(sl 54:proposed 55:proposed)")")" "deepening rubric thermo"
-assert_eq "in PRD scope there is no cleanup PR" "$(due "$CLEAN")" "deepening rubric thermo"
+assert_eq "in PRD scope thermo never waits: no capstone is routed" "$(due "$(cx slice 300 '[301]')")" "deepening rubric thermo"
+setst 301 closed completed; setst 302 closed completed
+assert_eq "in PRD scope there is no cleanup PR" "$(due "$(cx prd 300 '[300]')")" "deepening rubric thermo"
 STENSWF_PR_SCOPE=slice
 said 92 "Specialists ran.
 
 <!-- stenswf-specialists: $SHA1 thermo -->"
-assert_eq "what a marker lists is not due again" \
-  "$(due "$(cx slice null '[121]' null)")" "deepening rubric"
+assert_eq "what a marker lists is not due again" "$(due "$(cx slice null '[121]')")" "deepening rubric"
 said 92 "Specialists ran.
 
 <!-- stenswf-specialists: $SHA1 deepening rubric -->"
-assert_eq "once all three ran, a full pass runs none" "$(due "$(cx slice null '[121]' null)")" ""
+assert_eq "once all three ran, a full pass runs none" "$(due "$(cx slice null '[121]')")" ""
 touch "$WORK/comments-fail"
-OUT=$(specialists_due "$(cx slice 53 '[54]' "$TWO")" full 2>"$WORK/err"); RC=$?
+OUT=$(specialists_due "$(cx bug-brief 310 '[311,312]')" full 2>"$WORK/err"); RC=$?
 rm -f "$WORK/comments-fail"
 assert_eq "an unreadable record still returns 0" "$RC" "0"
 assert_eq "and leaves every name due by the other rules" "$(printf '%s' "$OUT" | paste -sd' ' -)" "deepening rubric"
 assert_match "and warns" "$(cat "$WORK/err")" "could not read the comments of PR 92; running every due specialist"
-STENSWF_PR_SCOPE=bogus specialists_due "$(cx slice null '[121]' null)" full >/dev/null 2>&1 \
+STENSWF_PR_SCOPE=bogus specialists_due "$(cx slice null '[121]')" full >/dev/null 2>&1 \
   && fail "an invalid prScope fails" || ok "an invalid prScope fails"
+rm -rf "$TOP/.stenswf/300"
 
 # The rule matches what pr_context really reports (PR 77 reads $PRCOMMENTS).
 : > "$PRCOMMENTS"
-jq --arg prd "$(fm PRD '')" --arg s70 "$(fm 'slice — AFK' 70)" '. + {
-  "70": {body: $prd, state: "open", subs: [71, 72, 73]},
-  "71": {body: $s70, state: "closed", state_reason: "completed"},
-  "72": {body: $s70, state: "closed", state_reason: "completed"},
-  "73": {body: $s70, state: "closed", state_reason: "not_planned"}}' "$ISSUES" > "$WORK/i.t" && mv "$WORK/i.t" "$ISSUES"
-printf '70\n' > "$CLOSES"
-assert_eq "pr_context's cleanup PR (closes only the PRD) runs none" "$(due "$(pr_context 77)")" ""
-printf '54\n' > "$CLOSES"
-assert_eq "pr_context's slice of a 2+ slice PRD runs deepening and the rubric" \
-  "$(due "$(pr_context 77)")" "deepening rubric"
-printf '121\n' > "$CLOSES"
-assert_eq "pr_context's standalone slice runs all three" "$(due "$(pr_context 77)")" "deepening rubric thermo"
 jq --arg bb "$(fm bug-brief '')" --arg s80 "$(fm 'slice — AFK' 80)" '. + {
   "80": {body: $bb, state: "open", subs: [81, 82]},
   "81": {body: $s80, state: "closed", state_reason: "completed"},
