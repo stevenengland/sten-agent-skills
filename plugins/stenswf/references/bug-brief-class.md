@@ -104,7 +104,9 @@ no remote tag.
   Nothing delivered (every slice not planned, or closed by hand): no
   capstone; closing is the owner's call. After a capstone, `apply` closes
   the brief like a PRD's: the capstone judged the delivery, so a sibling
-  closed as not planned no longer blocks it.
+  closed as not planned no longer blocks it. A brief that entered the
+  capstone stays in it until its review is consumed, even when a marker
+  unreadable at the start later reads thermo (`capstone_started`).
 - Keeping the type distinct preserves PRD-mode capstone semantics for
   feature deliveries (its original purpose) without diluting it with
   every accepted bug.

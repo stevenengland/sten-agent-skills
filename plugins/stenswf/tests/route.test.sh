@@ -1145,6 +1145,37 @@ set_issue 665 '.state = "open" | .state_reason = null | .sub_issues = [666, 667,
 assert_eq "a third slice, not planned: #666's PR still lacks thermo, still the capstone" "$(bb2 665)" "DISPATCH apply 665 @master"
 rm -rf .stenswf/665
 
+# A started capstone stays required (#137 review): a brief that entered the
+# capstone because a marker could not be read stays in it once the marker
+# reads thermo, until its review is consumed; a stale review is reviewed
+# again, never applied. A brief that never entered it keeps the light flow.
+B675=$(git rev-parse HEAD); git commit -q --allow-empty -m "merge #676"; M676=$(git rev-parse HEAD)
+prd 675 bug-brief; set_issue 675 ".body |= sub(\"class: capability\"; \"class: bug-brief\\nprd_base_sha: $B675\")"
+issue 676 "slice — AFK" true 675; set_issue 675 '.sub_issues = [676]'
+mergedpr 6760 676 "$M676"; marked 6760 "deepening rubric thermo"
+bb3() { STENSWF_ROUTE_ENTRY=675 route_next "$@"; }
+touch "$WORK/comments-fail"
+assert_eq "recovery: its slice PR's marker cannot be read: the capstone review" "$(bb3 675)" "DISPATCH review 675"
+rm -f "$WORK/comments-fail"
+mkdir -p .stenswf/675/review
+printf '<prd-review for="#675" reviewed-at="%s" base="%s">\n<summary>s</summary>\n<counts>critical: 0 | high: 0 | medium: 0 | low: 0</counts>\n</prd-review>\n' \
+  "$M676" "$B675" > .stenswf/675/review/prd-review.xml
+assert_eq "recovery: the marker now reads thermo, a fresh capstone review on disk: apply it, never CLOSE" "$(bb3 675)" "DISPATCH apply 675 @master"
+MODE=$(fenced_bash 'Then decide the mode, once the gate passed:' "$ROOT/skills/apply/bug-brief.md")
+assert_eq "recovery: a direct apply on the brief stays in the capstone" \
+  "$(ARGUMENTS=675 bash -c "${MODE//\{plugin\}\/scripts\//$ROOT/scripts/}" 2>&1)" "capstone: yes"
+sed -i.bak "s/reviewed-at=\"$M676\"/reviewed-at=\"$B675\"/" .stenswf/675/review/prd-review.xml
+assert_eq "recovery: a stale capstone review: reviewed again, never applied, never CLOSE" "$(bb3 675)" "DISPATCH review 675"
+rm -rf .stenswf/675/review
+mkdir -p .stenswf/_runs/apply-20261220T000000Z; printf '# Run x\n\nphase: phase1\nissue: 675\n' > .stenswf/_runs/apply-20261220T000000Z/state.md
+assert_eq "recovery: an open apply run on it, no review on disk: reviewed again, never CLOSE" "$(bb3 675)" "DISPATCH review 675"
+rm -rf .stenswf/_runs/apply-20261220T000000Z
+assert_eq "no capstone artifact, every slice PR marked thermo: CLOSE as before" "$(bb3 675)" \
+  "CLOSE 675 — every slice of bug brief #675 has merged: #676 by https://github.com/o/r/pull/6760"
+assert_eq "…and a direct apply runs on the children" \
+  "$(ARGUMENTS=675 bash -c "${MODE//\{plugin\}\/scripts\//$ROOT/scripts/}" 2>&1)" "capstone: no"
+rm -rf .stenswf/675
+
 # --- the lite workers end tool failures BLOCKED, never ROUTE_HEAVY -----------------
 # Each block runs as the skill runs it, from the repo root, with the scripts
 # path made absolute and /tmp moved into the work directory.

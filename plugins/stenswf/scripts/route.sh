@@ -500,10 +500,11 @@ _route_report_to() {
 
 # Every slice of <prd> is closed. A PRD gets its capstone, and so does a bug
 # brief when a delivered slice's PR lacks thermo (capstone_due: evidence,
-# never a count): its open cleanup PR gets the pair and the checks; else an
-# open review run resumes; else apply, which resumes an open apply run, once
-# a fresh capstone review is on disk (capstone_fresh), else review: a stale
-# review is never applied. A bug brief without it: _route_close_brief. A
+# never a count), or once it entered the capstone (capstone_started: it
+# stays there until its review is consumed): its open cleanup PR gets the
+# pair and the checks; else an open review run resumes; else apply, which
+# resumes an open apply run, once a fresh capstone review is on disk
+# (capstone_fresh), else review: a stale review is never applied. A bug brief without it: _route_close_brief. A
 # closed PRD or bug brief is done.
 #   _route_finish <prd>
 _route_finish() {
@@ -512,7 +513,9 @@ _route_finish() {
   [ -z "$u" ] || { _route_on_pr "$u"; return 0; }
   [ "$(_route_s .parent.state)" != closed ] || { _route_handback done "$p" "#$p is closed, and every slice of it"; return 0; }
   case $(_route_s .parent.type) in
-    bug-brief) [ "$(capstone_due "$p" "$_ROUTE_S")" = yes ] || { _route_close_brief "$p"; return 0; } ;;
+    bug-brief) u=$(capstone_due "$p" "$_ROUTE_S") \
+                 || { _route_handback blocked "$p" "cannot tell whether bug brief #$p gets the capstone"; return 0; }
+               [ "$u" = yes ] || { _route_close_brief "$p"; return 0; } ;;
     prd) ;;
     *) _route_handback stopped "$p" "every slice of #$p is closed"; return 0 ;;
   esac

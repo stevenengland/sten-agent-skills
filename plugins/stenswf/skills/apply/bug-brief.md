@@ -26,6 +26,9 @@ echo "capstone: $CAPSTONE"
 
 `capstone_due` decides by evidence, never by count:
 [the rule](../../references/bug-brief-class.md#why-bug-brief-is-not-just-type-prd).
+A brief already in the capstone (`capstone_started`: its capstone review on
+disk, an open `review` or `apply` run on it, or its open cleanup PR) stays
+`yes` until that review is consumed, even when every marker now reads thermo.
 `yes` ([capstone](../../references/coordination-route.md#capstone)) → run the
 [prerequisites](SKILL.md#prerequisites-slice--prd-modes) in PRD mode, then
 load [prd.md](prd.md) and run it from its Step 0 with `$ARGUMENTS` the bug

@@ -33,7 +33,15 @@
 #                     by evidence, never by count: yes when a delivered
 #                     slice's PR (merged_by) lacks thermo by
 #                     capstone_specialists (an unreadable marker lacks
-#                     it), no when every one lists it or none delivered
+#                     it), or once it entered the capstone
+#                     (capstone_started); no when every one lists it or
+#                     none delivered
+#   capstone_started <bug-brief> [<state-json>]
+#                     print yes while the open bug brief is in the
+#                     capstone: a capstone review for it on disk, an open
+#                     review or apply run on it, or its open cleanup PR;
+#                     else no. A started capstone stays due until its
+#                     review is consumed
 #   thermo_waits [<parent>] [yes|no]
 #                     print yes when thermo waits for <parent>'s capstone:
 #                     in slice scope, for a review that does not close the
@@ -56,6 +64,7 @@
 # back `blocked`, never act on a partial view. Nothing is stored.
 
 . "$(dirname -- "${BASH_SOURCE[0]}")/pr-threads.sh" || return 1 2>/dev/null || exit 1
+_DL_HOME=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 delivery_members() {
   local p=${1:?usage: delivery_members <parent> [open|closed]} want=${2:-} subs ms="" all n st
@@ -273,9 +282,32 @@ capstone_due() {
     *) echo "delivery: #$p is neither a PRD nor a bug brief" >&2; return 1 ;;
   esac
   [ -n "$st" ] || st=$(delivery_state "$p") || return 1
+  t=$(capstone_started "$p" "$st") || return 1
+  [ "$t" = no ] || { echo yes; return 0; }
   prs=$(jq -r '.slices[] | select(.member and .merged_by) | .merged_by.number' <<<"$st") || return 1
   # shellcheck disable=SC2086 # $prs is a list of PR numbers
   if [ -n "$prs" ] && [ "$(capstone_specialists $prs)" = thermo ]; then echo yes; else echo no; fi
+}
+
+# A bug brief that entered the capstone stays in it until its review is
+# consumed, whatever the markers read now (one unreadable at the start may
+# read thermo later): a capstone review for it on disk (a stale one is
+# reviewed again, never applied: capstone_fresh), an open review or apply
+# run on it, or its open cleanup PR. Consumed: apply opened the cleanup PR,
+# which then routes like any PR, or closed the brief (`DONE:`). A closed
+# brief is out of it.
+capstone_started() {
+  local p=${1:?usage: capstone_started <bug-brief> [<state-json>]} st=${2:-} h k r
+  [ -n "$st" ] || st=$(delivery_state "$p") || return 1
+  [ "$(jq -r '.parent.state // empty' <<<"$st")" != closed ] || { echo no; return 0; }
+  [ -z "$(jq -r '.parent.cleanup_pr.url // empty' <<<"$st")" ] || { echo yes; return 0; }
+  h=$(grep -m1 -o '<prd-review[^>]*>' "$STENSWF_TOP/.stenswf/$p/review/prd-review.xml" 2>/dev/null)
+  [[ $h != *"for=\"#$p\""* ]] || { echo yes; return 0; }
+  for k in review apply; do
+    r=$(bash "$_DL_HOME/run-record.sh" run_find "$k" "$p") || { echo "delivery: cannot read the $k runs of #$p" >&2; return 1; }
+    [ -z "$r" ] || { echo yes; return 0; }
+  done
+  echo no
 }
 
 # No capstone is routed in PRD scope, so thermo never waits there; a review
@@ -291,7 +323,7 @@ thermo_waits() {
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    delivery_members|delivery_state|capstone_fresh|delivery_eligible|delivery_count|capstone_due|thermo_waits) "$@" ;;
-    *) echo "usage: delivery.sh delivery_members <parent> [open|closed]|delivery_state <issue>|capstone_fresh <prd> <review-xml>|delivery_eligible <parent>|delivery_count <parent>|capstone_due <parent>|thermo_waits <parent> [yes|no]" >&2; exit 2 ;;
+    delivery_members|delivery_state|capstone_fresh|delivery_eligible|delivery_count|capstone_due|capstone_started|thermo_waits) "$@" ;;
+    *) echo "usage: delivery.sh delivery_members <parent> [open|closed]|delivery_state <issue>|capstone_fresh <prd> <review-xml>|delivery_eligible <parent>|delivery_count <parent>|capstone_due <parent>|capstone_started <bug-brief>|thermo_waits <parent> [yes|no]" >&2; exit 2 ;;
   esac
 fi

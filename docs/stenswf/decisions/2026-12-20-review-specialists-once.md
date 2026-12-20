@@ -93,11 +93,24 @@ the owner, as before. Nothing delivered: no capstone. Example: slice A's PR
 deferred thermo while B was open, then B was closed as not planned; A's
 marker lacks thermo, so the brief gets the capstone and A gets thermo.
 
-**The capstone's record.** The capstone writes thermo's coverage (the
-delivered slices and the SHA) into its review XML. A later review over the
-same delivered slices skips thermo. When the delivery changed, thermo runs
-again over the whole delivered patch (`$PRD_BASE..$REVIEW_SHA`); the
-ordinary axes keep the delta since the last review.
+**No separate thermo record.** The review XML holds no record of whether
+thermo ran: by the owner's choice, this change adds no state. A fresh prior
+capstone review (`capstone_fresh`: for this parent, from its
+`prd_base_sha`, reviewed at a commit holding every merged slice PR) stands
+in for coverage, since that review ran thermo unless every delivered slice
+PR's marker listed it. A later review over the same delivered slices skips
+thermo. When the delivery changed, thermo runs again over the whole
+delivered patch (`$PRD_BASE..$REVIEW_SHA`); the ordinary axes keep the
+delta since the last review.
+
+**A started capstone stays required.** A bug brief can enter the capstone
+because a marker could not be read; if it later reads thermo, the brief
+still stays in the capstone until its review is consumed (apply opened the
+cleanup PR, or closed the brief with `DONE:`). It entered once a capstone
+review for it is on disk, a `review` or `apply` run on it is open, or its
+cleanup PR is open (`delivery.sh capstone_started`, which `capstone_due`
+consults). Freshness is unchanged: a stale review is reviewed again, never
+applied.
 
 Why each row:
 

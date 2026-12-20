@@ -217,6 +217,35 @@ touch "$WORK/comments-fail"
 assert_eq "a marker that cannot be read: the capstone, never a failure" "$(dl capstone_due 45 2>/dev/null; echo "rc=$?")" "yes"$'\n'"rc=0"
 rm -f "$WORK/comments-fail"
 assert_eq "the same from the router's observation" "$(dl capstone_due 45 "$(dl delivery_state 45)")" "no"
+# capstone_started (#137 review): a bug brief that entered the capstone stays
+# in it until its review is consumed, whatever its markers read now.
+started() { dl capstone_started 45 "$@" 2>&1; echo "rc=$?"; }
+assert_eq "capstone_started: no capstone review, run or cleanup PR: no" "$(started)" "no"$'\n'"rc=0"
+mkdir -p .stenswf/45/review
+printf '<prd-review for="#44" reviewed-at="%s" base="%s">\n</prd-review>\n' "$R2" "$BASE" > .stenswf/45/review/prd-review.xml
+assert_eq "capstone_started: a review of another issue on its path: no" "$(started)" "no"$'\n'"rc=0"
+printf '<prd-review for="#45" reviewed-at="%s" base="%s">\n</prd-review>\n' "$R2" "$BASE" > .stenswf/45/review/prd-review.xml
+assert_eq "capstone_started: its capstone review on disk: yes" "$(started)" "yes"$'\n'"rc=0"
+assert_eq "…and from the router's observation" "$(started "$(dl delivery_state 45)")" "yes"$'\n'"rc=0"
+assert_eq "capstone_due: every marker reads thermo, but the capstone started: still the capstone" "$(due 45)" "yes"$'\n'"rc=0"
+set_issue 45 '.state = "closed" | .state_reason = "completed"'
+assert_eq "capstone_started: the brief closed (DONE:): consumed, no" "$(started)" "no"$'\n'"rc=0"
+set_issue 45 '.state = "open" | .state_reason = null'
+rm -rf .stenswf/45/review
+for k in review apply; do
+  mkdir -p ".stenswf/_runs/$k-20261220T000000Z"; printf '# Run x\n\nphase: phase1\nissue: 45\n' > ".stenswf/_runs/$k-20261220T000000Z/state.md"
+  assert_eq "capstone_started: an open $k run on it: yes" "$(started)" "yes"$'\n'"rc=0"
+  rm -rf ".stenswf/_runs/$k-20261220T000000Z"
+done
+mv .stenswf/_runs "$WORK/runs.saved" 2>/dev/null; : > .stenswf/_runs
+assert_eq "capstone_started: runs that cannot be read fail, naming them, never a guess" "$(started)" \
+  "run-record: cannot list the runs in $PWD/.stenswf/_runs"$'\n'"delivery: cannot read the review runs of #45"$'\n'"rc=1"
+rm .stenswf/_runs; [ ! -e "$WORK/runs.saved" ] || mv "$WORK/runs.saved" .stenswf/_runs
+jq '.pulls["4599"] = {number: 4599, url: "https://github.com/o/r/pull/4599", state: "OPEN", headRefName: "prd/45-cleanup",
+  baseRefName: "master", headRefOid: "5c45", closingIssuesReferences: [{number: 45}], comments: [], checks: []}' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+assert_eq "capstone_started: its open cleanup PR: yes" "$(started)" "yes"$'\n'"rc=0"
+jq 'del(.pulls["4599"])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+assert_eq "capstone_started: none of them again: no" "$(started)" "no"$'\n'"rc=0"
 set_issue 46 '.state = "closed" | .state_reason = "not_planned"'
 assert_eq "every slice closed as not planned: nothing delivered, none" "$(due 45)" "no"$'\n'"rc=0"
 # delivery_eligible: the one selection, which delivery_count, review-loop's

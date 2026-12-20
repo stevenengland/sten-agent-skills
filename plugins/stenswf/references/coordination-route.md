@@ -81,7 +81,8 @@ only completion claims (a bug brief's close) need `merged_by`.
 `capstone_due <parent>` says whether the parent gets the
 [capstone](#capstone): a PRD always, a bug brief by its delivered slice
 PRs' thermo markers, never by count
-([the rule](bug-brief-class.md#why-bug-brief-is-not-just-type-prd)).
+([the rule](bug-brief-class.md#why-bug-brief-is-not-just-type-prd)), or
+once it entered the capstone (`capstone_started <bug-brief>`).
 
 ## Entry
 
@@ -176,7 +177,14 @@ Slice PRs close only their slice, so the PRD stays open once every slice is
 closed (as completed or not planned). In slice scope the driver then routes
 the PRD-mode capstone; so it does for a bug brief when `capstone_due`
 ([delivery](#delivery)) says so, its review and apply in PRD mode with the
-bug brief as the parent. The first that fits decides:
+bug brief as the parent. A bug brief that entered the capstone stays in it
+until its review is consumed, even when a slice PR's marker that could not
+be read at the start now reads thermo (`capstone_started`, which
+`capstone_due` consults): it entered once a capstone review for it is on
+disk, a `review` or `apply` run on it is open, or its cleanup PR is open;
+the review is consumed once apply opened the cleanup PR or closed the brief
+with `DONE:`. Freshness is unchanged: a stale review is reviewed again,
+never applied. The first that fits decides:
 
 - an open PR that closes the PRD (the cleanup PR, `prd/<PRD>-cleanup`): its
   loop pair, then its [checks](#checks) and [merge check](#merge-check),
