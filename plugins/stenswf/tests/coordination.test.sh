@@ -473,7 +473,7 @@ bad=""
 while IFS= read -r f; do
   while IFS= read -r link; do
     p=${link%%#*}; a=${link#"$p"}; a=${a#\#}; t=$(dirname "$f")/$p; [ -n "$p" ] || t=$f
-    [ -e "$t" ] && { [ -z "$a" ] || [ -d "$t" ] || anchors "$t" | grep -qxF -- "$a"; } || bad="$bad ${f#"$REPO"/}:$link"
+    [ -e "$t" ] && { [ -z "$a" ] || [ -d "$t" ] || anchors "$t" | grep -xF -- "$a" >/dev/null; } || bad="$bad ${f#"$REPO"/}:$link"
   # paths.md quotes the SKILL.md header, whose link resolves from a skill
   # directory; plugin-paths.test.sh checks it there.
   done < <(grep -v '^\*\*Paths:\*\* ' "$f" | grep -oE '\]\([^) :{}]*[.#][^) :{}]*\)' | sed 's/^](//; s/)$//' | sort -u)
