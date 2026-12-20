@@ -523,6 +523,12 @@ paths=$(read_file "$ROOT/references/paths.md")
 assert_match "paths.md states the rule" "$paths" '## State across shell calls'
 assert_match "paths.md says a block prints what a later step needs" "$paths" \
   'A block prints every value a later step needs'
+assert_match "paths.md states the feedback identity rule" "$paths" '### Feedback identity'
+for rel in references/feedback-session.md references/extractors.md; do
+  t=$(read_file "$ROOT/$rel")
+  assert_match "$rel links to the rule" "$t" 'paths.md#feedback-identity'
+  assert_nomatch "$rel does not restate it" "$t" 'fresh shell'
+done
 assert_nomatch "coordinate's brief does not rely on a lasting export" \
   "$(read_file "$ROOT/skills/coordinate/SKILL.md")" 'every shell you run'
 

@@ -41,7 +41,10 @@ Apply context-hygiene per
 
 Fetch and read front-matter via
 [../../references/extractors.md](../../references/extractors.md)
-(canonical source: `{plugin}/scripts/extractors.sh`):
+(canonical source: `{plugin}/scripts/extractors.sh`). Each blocker must be
+met, as in [plan-light](../plan-light/SKILL.md#phase-0--preflight);
+otherwise end with
+`BLOCKED: blocked by #<n> — re-run /stenswf:ship-light $ARGUMENTS once it is met`:
 
 ```bash
 export STENSWF_SKILL=ship-light STENSWF_ISSUE=$ARGUMENTS
@@ -61,15 +64,6 @@ HITL_STATE=$(hitl_status /tmp/slice-$ARGUMENTS.md) || {
   echo "aborting — invalid HITL front-matter; see log"; exit 1; }
 printf 'TYPE=%s MODE=%s LITE=%s DISQ=%s OVERRIDE=%s HITL_OK=%s BLOCKED=%s HITL_STATE=%s\n' \
   "$TYPE" "$MODE" "$LITE" "$DISQ" "$OVERRIDE" "$HITL_OK" "$BLOCKED" "$HITL_STATE"
-```
-
-Each blocker must be met, as in
-[plan-light](../plan-light/SKILL.md#phase-0--preflight); otherwise end with
-`BLOCKED: blocked by #<n> — re-run /stenswf:ship-light $ARGUMENTS once it is met`:
-
-```bash
-source "{plugin}/scripts/extractors.sh"
-BLOCKED=$(get_fm blocked_by /tmp/slice-$ARGUMENTS.md)
 source "{plugin}/scripts/pr-threads.sh"
 UNMET=$(blockers_unmet "$ARGUMENTS" $BLOCKED) || exit 1
 echo "UNMET=$UNMET"

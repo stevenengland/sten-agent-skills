@@ -55,7 +55,6 @@ sub-issues and the slices its manifest lists, as the driver counts them
 ([delivery](../../references/coordination-route.md#delivery)):
 
 ```bash
-export STENSWF_SKILL=review STENSWF_ISSUE=$ARGUMENTS
 OPEN=$(bash "{plugin}/scripts/delivery.sh" delivery_members "$ARGUMENTS" open) || exit 1
 [ -z "$OPEN" ] || { echo "slices still open: $(printf '#%s ' $OPEN)"; exit 1; }
 ```
@@ -72,13 +71,8 @@ Abandoned slices should be manually closed
 
 ## Step 1 — Resolve the PRD base
 
-Resolved exclusively from the PRD issue front-matter `prd_base_sha`:
-
-```bash
-source "{plugin}/scripts/extractors.sh"
-PRD_BASE=$(get_fm prd_base_sha "/tmp/slice-$ARGUMENTS.md")
-[ -n "$PRD_BASE" ] || { echo "PRD #$ARGUMENTS missing prd_base_sha in front-matter" >&2; exit 1; }
-```
+Resolved exclusively from the PRD issue front-matter `prd_base_sha`, at the
+top of Step 2's block, which stops when it is missing.
 
 ## Step 2 — Compute the delivered diff
 
@@ -89,13 +83,14 @@ be the last slice's branch, which lacks the other merged slices.
 ```bash
 source "{plugin}/scripts/extractors.sh"
 PRD_BASE=$(get_fm prd_base_sha "/tmp/slice-$ARGUMENTS.md")
+[ -n "$PRD_BASE" ] || { echo "PRD #$ARGUMENTS missing prd_base_sha in front-matter" >&2; exit 1; }
 mkdir -p ".stenswf/$ARGUMENTS/review"
 REVIEW_SHA=$(bash "{plugin}/scripts/base-ref.sh" integration_base --fetch) || exit 1
 DIFF_PATH="/tmp/prd-$ARGUMENTS-diff.patch"
 git diff "$PRD_BASE..$REVIEW_SHA" --stat > "/tmp/prd-$ARGUMENTS-stat.txt"
 git diff "$PRD_BASE..$REVIEW_SHA"       > "$DIFF_PATH"
 wc -l "$DIFF_PATH"
-echo "REVIEW_SHA=$REVIEW_SHA DIFF_PATH=$DIFF_PATH"
+echo "PRD_BASE=$PRD_BASE REVIEW_SHA=$REVIEW_SHA DIFF_PATH=$DIFF_PATH"
 ```
 
 Every read of the delivered code and every proof uses `$REVIEW_SHA`: proofs
@@ -141,7 +136,6 @@ without a proof is dropped. Still blocked by the environment after the
 from all slice anchors (live or archived):
 
 ```bash
-export STENSWF_SKILL=review STENSWF_ISSUE=$ARGUMENTS
 for S in $(bash "{plugin}/scripts/delivery.sh" delivery_members "$ARGUMENTS" closed); do
   ANCHOR=".stenswf/$S/decisions.md"
   [ ! -s "$ANCHOR" ] && ANCHOR=$(ls -1 .stenswf/.archive/$S-*/decisions.md 2>/dev/null | head -1)

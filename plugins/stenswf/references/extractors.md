@@ -16,11 +16,11 @@ Schema: [front-matter-schema.md](front-matter-schema.md).
 source "{plugin}/scripts/extractors.sh"
 ```
 
-After sourcing, the helpers below are available in that shell call only:
-each bash block is a fresh shell, so source it in every block that calls a
-helper. `hitl_status` and `extract_acs` log a `contract_violation`, so a block
-that calls them also sets the feedback identity
-([feedback-session.md](feedback-session.md#during-the-session-logging)).
+After sourcing, the helpers below are available in that shell call only
+([state across shell calls](paths.md#state-across-shell-calls)), so source
+it in every block that calls a helper. `hitl_status` and `extract_acs` log
+a `contract_violation`, so a block that calls them also exports the
+[feedback identity](paths.md#feedback-identity).
 
 ## Fetch issue body into scratch
 

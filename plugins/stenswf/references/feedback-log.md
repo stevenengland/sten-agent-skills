@@ -43,8 +43,8 @@ driver's run ID ([feedback-session.md](feedback-session.md#during-the-session-lo
 
 ## Write path
 
-Via the canonical wrapper, with the feedback identity in the same shell call
-([feedback-session.md](feedback-session.md#during-the-session-logging)):
+Via the canonical wrapper, with the
+[feedback identity](paths.md#feedback-identity) on its command:
 
 ```bash
 STENSWF_SKILL=<skill> STENSWF_ISSUE=<issue> \

@@ -15,7 +15,6 @@ Review behavior:
 Refuse to run while any slice of this bug-brief is still open:
 
 ```bash
-export STENSWF_SKILL=review STENSWF_ISSUE=$ARGUMENTS
 OPEN=$(bash "{plugin}/scripts/delivery.sh" delivery_members "$ARGUMENTS" open) || exit 1
 [ -z "$OPEN" ] || { echo "slices still open: $(printf '#%s ' $OPEN)"; exit 1; }
 ```
@@ -34,7 +33,6 @@ Abandoned slices should be manually closed
 ## Step 1 — Enumerate children
 
 ```bash
-export STENSWF_SKILL=review STENSWF_ISSUE=$ARGUMENTS
 CHILDREN=$(bash "{plugin}/scripts/delivery.sh" delivery_members "$ARGUMENTS" closed) || exit 1
 
 [ -n "$CHILDREN" ] || {

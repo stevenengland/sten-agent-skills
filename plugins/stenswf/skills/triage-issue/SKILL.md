@@ -73,12 +73,6 @@ It does:
 
 ## Phase 0 — Preflight
 
-```bash
-export STENSWF_SKILL=triage-issue
-export STENSWF_ISSUE=$ARGUMENTS
-export STENSWF_PHASE=preflight
-```
-
 Capture the feedback baseline per
 [feedback-session.md](../../references/feedback-session.md#at-session-start-capture-baseline);
 the boundary ping at exit uses it.
