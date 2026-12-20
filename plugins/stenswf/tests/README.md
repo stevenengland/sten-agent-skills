@@ -101,7 +101,7 @@ Dev-only. Not packaged for end users.
   executed on sample artifacts. A guard (#96) fails when a skill or reference documents a
   proof or evidence filename under `.stenswf/` that does not end in `.txt`.
   The review rubric (#109): one section, linked from every review mode and
-  asked by `review-loop` on every full pass, restated by no other file; a
+  asked by `review-loop` once per PR, restated by no other file; a
   redundant or misplaced ADR is a provable Low `docs` finding and a note
   stays uncounted, through the extracted schema checks.
 

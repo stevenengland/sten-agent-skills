@@ -37,14 +37,17 @@ No other writes; no `git add/commit/push/reset/rebase/merge`, no
 `gh issue comment`.
 
 **Coordinated:** follow [coordination](../../references/coordination.md); the digest is never posted.
-Thermo and deepening via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request), in one request.
+The due thermo and deepening passes via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request), in one request; none due, no request.
 
 `review` MAY dispatch **read-only** maintainability subagents (thermo per
 [../../references/thermo-subagent.md](../../references/thermo-subagent.md),
 deepening per its sibling), each starting at `strong/medium` per
 [subagent-tiers.md](../../references/subagent-tiers.md);
 this does not relax the plan-only invariant — the subagent makes no edits and
-the orchestrator's only writes remain those listed above.
+the orchestrator's only writes remain those listed above. Thermo runs once
+per delivery unit, at its end: a slice of a PRD or bug brief with two or more
+slices leaves it to the capstone, which drops deepening and the rubric
+([slice.md](slice.md), [prd.md](prd.md)).
 
 **No proof, no finding.** Every finding follows
 [../../references/review-proof.md](../../references/review-proof.md).

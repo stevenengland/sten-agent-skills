@@ -322,8 +322,11 @@ follows from its demonstrated consequence.
 
 - **Trigger.** Slice review runs a read-only deepening subagent whenever the
   diff (staged, or review-loop's commit range) changes production code (`DEEPEN_HIT`: any file outside docs,
-  data files and test paths). PRD review runs it in Axis 3 every time. Each
-  review dispatches it once; `review-loop` only on a full pass.
+  data files and test paths). A PRD-scope PR runs it in Axis 3; the
+  capstone does not, since each slice PR ran it. It runs at most once per
+  PR, like thermo and the review rubric, and thermo once per PRD or bug
+  brief, at its end
+  ([decision](../../docs/stenswf/decisions/2026-12-20-review-specialists-once.md)).
 - **Ownership.** Deepening owns module structure — abstractions earning their
   keep, interface leaks, coupling, where logic lives. Thermo keeps code-level
   quality and hands module structure over.
@@ -361,7 +364,8 @@ A reviewer asked to find problems finds them whether they exist or not.
 - **Implementer side.** `apply` and `apply-loop` never run a reviewer's
   proof: they reproduce the claim with their own test and reject one that
   only reproduces through internals.
-- **Review rubric.** One set of questions for every review; in driver runs
+- **Review rubric.** One set of questions for every slice PR, once per PR;
+  the capstone leaves it to them. In driver runs
   a [plan review](references/plan-review.md) asks the first three of each
   plan before shipping.
 

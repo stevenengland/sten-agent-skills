@@ -210,7 +210,7 @@ names 'the proof files under `.stenswf/<issue>/pr-<pr>/proofs/`, and one' 0
 
 # --- 8. One review rubric (#109) ---------------------------------------------
 # One section holds the questions; every review mode links it; review-loop asks
-# it on every full pass; a redundant ADR is a provable Low docs finding; notes
+# it once per PR; a redundant ADR is a provable Low docs finding; notes
 # are optional and never counted.
 assert_eq "review-proof.md has one rubric section" "$(grep -c '^## Review rubric$' "$REF")" "1"
 RUB=$(between '^## Review rubric$' "$REF" '^## ')
@@ -219,10 +219,10 @@ has "rubric" <(printf '%s' "$RUB") "(#severity-floor)" "(#what-the-proof-holds)"
 for f in review/slice.md review/prd.md review-loop/SKILL.md; do
   assert_match "$f links the rubric" "$(read_file "$SK/$f")" "../../references/review-proof.md#review-rubric"
 done
-assert_match "the rubric's timing is every full pass" "$(flat "$RUB")" "every full pass"
-has "review-loop folds the rubric into the full-pass rule" "$RL" \
-  "**Thermo, deepening and the review rubric run on a full pass only.**" \
-  "\`Thermo, deepening and the review rubric: skipped (run on a full pass only).\`"
+assert_match "the rubric's timing is once per PR" "$(flat "$RUB")" "\`review-loop\` once per PR like deepening; the capstone does not"
+has "review-loop folds the rubric into the once-per-PR rule" "$RL" \
+  "**The specialists run once per PR.** Thermo, deepening and the [review rubric]" \
+  "\`Specialists skipped: <names> (each runs at most once per PR; thermo runs once, at the end of a PRD or bug brief).\`"
 # Only review-proof.md asks the rubric questions; everyone else links them.
 assert_eq "no file but review-proof.md restates the rubric" "$(grep -rlE --include='*.md' \
   'root cause right and sufficient|documented elsewhere, or not at all' "$ROOT" | grep -vxF "$REF")" ""

@@ -207,8 +207,16 @@ assert_eq "one of them closed as not planned: one slice, none" "$(due 40)" "no"$
 set_issue 42 '.state = "closed" | .state_reason = "completed"'
 assert_eq "closed as completed, it counts" "$(due 40)" "yes"$'\n'"rc=0"
 assert_eq "the same from the router's observation" "$(dl capstone_due 40 "$(dl delivery_state 40)")" "yes"
+# delivery_count: the one counting rule, which a slice review's thermo gate reads too.
+assert_eq "delivery_count counts the open and the completed slices" "$(dl delivery_count 40)" "2"
+assert_eq "and the same from the router's observation" "$(dl delivery_count 40 "$(dl delivery_state 40)")" "2"
+set_issue 42 '.state = "closed" | .state_reason = "not_planned"'
+assert_eq "delivery_count leaves out a slice closed as not planned" "$(dl delivery_count 40)" "1"
+set_issue 42 '.state = "closed" | .state_reason = "completed"'
 mkdir -p .stenswf/40 && echo '{"slices": [43]}' > .stenswf/40/manifest.json
 assert_eq "a slice that cannot be read fails, naming it" "$(due 40)" "delivery: cannot read slice #43"$'\n'"rc=1"
+assert_eq "delivery_count fails the same way" "$(dl delivery_count 40 2>&1; echo "rc=$?")" \
+  "delivery: cannot read slice #43"$'\n'"rc=1"
 rm -rf .stenswf/40
 assert_eq "a slice is no parent: fails, naming it" "$(due 41)" "delivery: #41 is neither a PRD nor a bug brief"$'\n'"rc=1"
 

@@ -1,5 +1,7 @@
 # PRD-mode — cleanup PR from capstone findings
 
+A bug brief with two or more slices is applied here too, as the PRD.
+
 **Ceremony invariant (TDD-as-lens).** This mode MUST NOT (a)
 instruct skipping tests for ACs annotated `(behavior)`, (b) remove
 `tdd` from any SKILLS TO LOAD list, (c) accept `manual check` or

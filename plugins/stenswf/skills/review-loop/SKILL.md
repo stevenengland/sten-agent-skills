@@ -31,8 +31,8 @@ It gains **no** other write power — it MUST NOT edit source/test files,
 `git add/commit/push`, or resolve threads. The implementer (`apply-loop`) is
 the **sole git writer** (D4). Restate before loading the engine sub-file:
 **reviewer is read-only against git; the only new writes are `post_findings`,
-`reraise_thread`, `note_unverified`, `clear_unverified` and
-`converge_or_hold` via
+`reraise_thread`, `note_unverified`, `clear_unverified`, `note_specialists`
+and `converge_or_hold` via
 [../../scripts/pr-threads.sh](../../scripts/pr-threads.sh), B's moves in a
 deliberation `apply-loop` opened, the disposable
 `.stenswf/<issue>/pr-<pr>/loop-state.reviewer.json` cache, the pass's
@@ -143,7 +143,34 @@ T=$(mktemp -d) && git worktree add --quiet --detach "$T" "$HEAD_SHA"
 git worktree remove --force "$T"
 ```
 
-**Thermo, deepening and the review rubric run on a full pass only.** A `full` pass runs the engine sub-file's thermo and deepening subagent passes and its [review rubric](../../references/review-proof.md#review-rubric) step as written; a rubric note goes in the end-of-session summary. A `delta` pass skips all three and writes `Thermo, deepening and the review rubric: skipped (run on a full pass only).` in their place: a full pass already judged the PR's structure.
+**The specialists run once per PR.** Thermo, deepening and the
+[review rubric](../../references/review-proof.md#review-rubric) each run at
+most once on a PR, and thermo once at the end of a PRD or bug brief
+([decision](../../../../docs/stenswf/decisions/2026-12-20-review-specialists-once.md)).
+Ask which are due on this pass:
+
+```bash
+source "{plugin}/scripts/pr-threads.sh"
+CTX='<the CTX line Phase 0 printed>' SCOPE=<the SCOPE review_base printed>
+DUE=$(specialists_due "$CTX" "$SCOPE") || exit 1
+echo "DUE=$(echo $DUE)"   # write these names into the later steps; empty: none
+```
+
+`specialists_due` reads the PR's specialists markers and the delivery unit:
+a delta pass runs none, a specialist a marker lists already ran, the cleanup
+PR runs none, and a slice PR of a PRD or bug brief with two or more slices
+leaves thermo to the capstone review. When it cannot read the markers it
+says so and leaves them due. The engine sub-file's thermo, deepening and
+rubric steps run only for the names in `DUE`; in slice mode deepening also
+needs `DEEPEN_HIT`, and its own skip line stands when that is empty. A
+rubric note goes in the end-of-session summary. In place of the steps not
+due, write this one line, naming them:
+
+`Specialists skipped: <names> (each runs at most once per PR; thermo runs once, at the end of a PRD or bug brief).`
+
+In bug-brief mode the due specialists run with the first child only; the
+later children write the skip line. Coordinated, the `SUBAGENT_REQUEST`
+holds only the due subagent passes, and none due means no request.
 
 Run the engine sub-file's critique over that delta, with
 `DIFF_RANGE=<BASE_SHA>..<HEAD_SHA>` written at the top of each of its commands that reads it, so the engine's diff inputs — its patch and its deepening trigger — read that range
@@ -212,6 +239,20 @@ or nothing for an empty queue; see
 `clear_unverified` clears only a live claim whose fingerprint a thread on
 the PR carries, so nothing but a posted finding releases the hold on
 approval.
+
+When this pass ran any specialist, record it on the PR, naming those that
+ran (a deepening `DEEPEN_HIT` skipped did not run) with their finding counts:
+
+```bash
+source "{plugin}/scripts/pr-threads.sh"
+PR=<PR number> HEAD_SHA=<the head SHA this pass fetched>
+note_specialists "$PR" "$HEAD_SHA" \
+  "Review specialists ran at ${HEAD_SHA:0:7}: <name> (<n> findings), …" <the names that ran> \
+  || <stop: the record was not posted; report it, no terminal line>
+```
+
+A pass that stops here reruns them once on its retry; the fingerprints
+dedup their threads.
 
 Only now cache `last_reviewed_sha=$HEAD_SHA` in `$STATE`. A pass that
 stopped earlier leaves it unchanged, so the retry reviews the same delta.

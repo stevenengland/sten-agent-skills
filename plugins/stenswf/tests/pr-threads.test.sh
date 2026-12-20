@@ -1450,6 +1450,8 @@ assert_eq "a bug brief's cleanup PR runs none" \
   "$(due "$(cx bug-brief 60 '[60]' "$(sl 61:delivered 62:delivered)")")" ""
 assert_eq "a PR closing a parent without known slices is no cleanup PR" \
   "$(due "$(cx prd 63 '[63]' null)")" "deepening rubric thermo"
+assert_eq "a PR closing the parent while a slice is still open is no cleanup PR" \
+  "$(due "$(cx prd 53 '[53]' "$(sl 54:delivered 55:not-in-pr)")")" "deepening rubric thermo"
 STENSWF_PR_SCOPE=prd
 assert_eq "in PRD scope a slice of a 2+ slice PRD keeps thermo: no capstone is routed" \
   "$(due "$(cx slice 53 '[54]' "$TWO")")" "deepening rubric thermo"
@@ -1489,6 +1491,14 @@ assert_eq "pr_context's slice of a 2+ slice PRD runs deepening and the rubric" \
   "$(due "$(pr_context 77)")" "deepening rubric"
 printf '121\n' > "$CLOSES"
 assert_eq "pr_context's standalone slice runs all three" "$(due "$(pr_context 77)")" "deepening rubric thermo"
+jq --arg bb "$(fm bug-brief '')" --arg s80 "$(fm 'slice — AFK' 80)" '. + {
+  "80": {body: $bb, state: "open", subs: [81, 82]},
+  "81": {body: $s80, state: "closed", state_reason: "completed"},
+  "82": {body: $s80, state: "closed", state_reason: "completed"}}' "$ISSUES" > "$WORK/i.t" && mv "$WORK/i.t" "$ISSUES"
+printf '80\n' > "$CLOSES"
+assert_eq "a PR closing a bug brief alone is its cleanup PR, in prd mode" \
+  "$(pr_context 77 | jq -c '[.mode, .target, .parent, .in_scope]')" '["prd",80,80,[80]]'
+assert_eq "and runs no specialist" "$(due "$(pr_context 77)")" ""
 unset STENSWF_PR_SCOPE
 
 # capstone_specialists: thermo at the end of the delivery unit, once.

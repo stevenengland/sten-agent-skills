@@ -73,8 +73,9 @@ one below it is not fixed, per
 
 ## Review rubric
 
-`review` asks these in every mode, `review-loop` on every full pass, like
-thermo and deepening. The [plan review](plan-review.md) asks the first three.
+A slice review and a PRD-scope PR ask these, `review-loop` once per PR
+like deepening; the capstone does not, since each slice asked them. The
+[plan review](plan-review.md) asks the first three.
 
 1. Are the analysis and root cause right and sufficient?
 2. Is the solution sound, and the best one for the architecture and the business rules?

@@ -204,7 +204,8 @@ never counts. Candidates that are not ancestors of the head are dropped, and
   covers the whole PR; the merge-base keeps changes merged into the base out.
 
 Every candidate is a reviewed point, so the pass never skips an unreviewed
-commit. If comments are unreadable, use the cache and merge-base alone. A push
+commit. A full pass reruns no specialist a
+[specialists marker](#review-specialists) lists. If comments are unreadable, use the cache and merge-base alone. A push
 after convergence is reviewed only once someone restarts the loop.
 
 **`<pr-head>` is the remote head, fetched.** Both loops wake on the PR's
@@ -364,6 +365,21 @@ that could give one. `apply-loop` reads `converged`, stops, and repeats the
 claims in its summary. The PR stays unapproved, so a person must look
 before merging. The terminal line is still `LOOP_CONVERGED`.
 
+### Review specialists
+
+Thermo, deepening and the review rubric run at most once per PR
+([decision](../../../docs/stenswf/decisions/2026-12-20-review-specialists-once.md)).
+The pass that ran any posts, right after its findings,
+`note_specialists <pr> <reviewed-sha> <line> <name>...`: a plain PR comment
+whose last line is `<!-- stenswf-specialists: <40-hex SHA> <names> -->`,
+`<names>` a sorted subset of `deepening rubric thermo`. As with the
+convergence marker, a quoted, abbreviated or non-last-line marker never
+counts. `specialists_ran <pr>` prints the union of the names every marker
+lists, and fails when the comments cannot be read.
+`specialists_due <ctx> <scope>` prints what a pass runs: none on a delta
+pass, on the cleanup PR, or once a marker lists it; and no thermo on a slice
+PR of a PRD or bug brief with two or more slices, whose capstone runs it.
+
 ### Terminal line
 
 Each loop's session ends with exactly one final line, after its summary, so
@@ -497,7 +513,8 @@ one JSON object both loops read:
   target when it names a closed issue or their parent; any other value fails
   and names the allowed set.
 - `mode` is the PR's: the parent's (`prd` or `bug-brief`) when it closes
-  several issues, else the closed issue's. The target never changes it.
+  several issues, else the closed issue's. A PR that closes a bug brief
+  alone is its cleanup PR and takes `prd`. The target never changes it.
 - `slices` lists the parent's sub-issues: closed as not planned is
   `abandoned`, other closed is `delivered`, open and in scope is
   `proposed`, other open is `not-in-pr`. It is `null` when the parent has

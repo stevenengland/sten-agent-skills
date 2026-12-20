@@ -1,7 +1,8 @@
 # Deepening subagent — dispatch + harmonization contract
 
 Shared by `review/slice.md` (when `DEEPEN_HIT` is set) and `review/prd.md`
-(Axis 3, every review). Applies the `codebase-design` lens — module,
+(Axis 3, in a PRD-scope PR's `review-loop`; the capstone runs none). Each
+runs it at most once per PR. Applies the `codebase-design` lens — module,
 interface, depth, seam, adapter, leverage, locality and the deletion test —
 in an **isolated, read-only subagent**, so it can read the modules a diff
 touches and their callers without bloating the main review session. Findings

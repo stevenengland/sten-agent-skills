@@ -154,6 +154,10 @@ pr_context() {
   mp=$(_issue_mode_parent "$target") || return 1
   # The mode is the PR's; an explicit target only picks the issue context.
   mode=${mp% *}
+  # A PR that closes a bug brief alone is its cleanup PR: the brief had two
+  # or more slices and a capstone, so the PR is reviewed and applied as a
+  # PRD's cleanup PR, not as slice mode on children it does not close.
+  [ "$count" -eq 1 ] && [ "$mode" = bug-brief ] && mode=prd
   [ "$parent" = "-" ] && parent=""
   if [ -n "${STENSWF_LOOP_TARGET:-}" ]; then
     if ! printf '%s\n' $nums $parent | grep -x -- "$STENSWF_LOOP_TARGET" >/dev/null; then
@@ -970,8 +974,8 @@ specialists_ran() {
 #
 #   - A delta pass runs none: the specialists read a whole PR, once.
 #   - The cleanup PR runs none: in slice scope, a PR that closes the parent
-#     when no slice is left to propose (`.slices` known, none `proposed`).
-#     The capstone ran them for the delivery unit.
+#     once every slice is closed (`.slices` known, each `delivered` or
+#     `abandoned`). The capstone ran them for the delivery unit.
 #   - Thermo waits for the capstone, which reviews the whole delivered diff,
 #     on a slice-scope PR that does not close the parent, when the parent has
 #     two or more slices not `abandoned`. Mode does not matter: a bug-brief
@@ -993,7 +997,7 @@ specialists_due() {
     .parent as $p | .slices as $s
     | ($p != null and any(.in_scope[]; . == $p)) as $closes_parent
     | if $prscope == "slice" and $closes_parent and $s != null
-         and all($s[]; .status != "proposed") then empty
+         and all($s[]; .status == "delivered" or .status == "abandoned") then empty
       else "deepening", "rubric",
         (if $prscope == "slice" and ($closes_parent | not) and $s != null
             and ([$s[] | select(.status != "abandoned")] | length) >= 2

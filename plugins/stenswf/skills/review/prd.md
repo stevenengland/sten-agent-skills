@@ -13,6 +13,8 @@ to write a test follows from the AC tag, not from this skill. See
 
 PRD-mode reviews an entire delivered PRD: the union of all merged
 slices since the PRD was recorded. Strategic review, not per-file.
+A bug brief with two or more slices is reviewed here too, as the PRD
+([bug-brief.md](bug-brief.md)).
 
 ## PR scope (review-loop)
 
@@ -48,6 +50,9 @@ findings otherwise run as written.
   `prd-review.xml`, which neither loop reads.
 - **Decisions.** Axis 1 reads the anchors of
   `jq -r '.slices[] | select(.status == "delivered" or .status == "proposed") | .number'`.
+- **Specialists.** The thermo and deepening passes and the review rubric
+  run only for the names in the loop's `DUE`: a PRD-scope PR gets all three
+  once, the cleanup PR none. The capstone's own rule below does not apply.
 
 ## Step 0 — Strict gating
 
@@ -155,7 +160,8 @@ Code with no PRD basis?
 **User-story / AC coverage matrix.** Row per PRD user story / AC:
 `covered | partially covered | not covered` with `file:line`.
 `not covered` → **High**. `partially covered` → **Medium**. Skip matrix
-if PRD has no enumerated stories/ACs.
+if PRD has no enumerated stories/ACs. For a bug brief, rows are its
+restored expected behavior and each `## Invariants Preserved` item.
 
 ### Axis 2 — Scope
 
@@ -166,8 +172,24 @@ Scope-creep or scope-cuts?
 Slices form a coherent architecture? Duplicated abstractions, mixed
 paradigms, dead code?
 
-**Thermo subagent pass.** Dispatch a **read-only** thermo subagent on the
-delivered diff per
+**Thermo subagent pass.** In [PR scope](#pr-scope-review-loop), only when
+the loop's `DUE` lists `thermo`. In the capstone, thermo runs once per PRD
+or bug brief: with two or more slices their PRs left it to this review;
+with one, that slice's PR ran it unless its marker says otherwise. Ask:
+
+```bash
+source "{plugin}/scripts/delivery.sh"
+export STENSWF_SKILL=review STENSWF_ISSUE=$ARGUMENTS
+ST=$(delivery_state "$ARGUMENTS") || exit 1
+PRS=$(jq -r '.slices[] | select(.member and .merged_by) | .merged_by.number' <<<"$ST")
+THERMO=$(capstone_specialists $PRS) || exit 1
+echo "THERMO=$THERMO"   # thermo: run the pass; empty: the slice PR ran it
+```
+
+Empty: write `Thermo: skipped (the one slice's PR ran it).` and go on to
+Axis 4.
+
+Otherwise dispatch a **read-only** thermo subagent on the delivered diff per
 [../../references/thermo-subagent.md](../../references/thermo-subagent.md),
 with `DIFF_PATH=<the printed DIFF_PATH>` and `<N>=$ARGUMENTS`, starting at `strong/medium` per
 [subagent-tiers.md](../../references/subagent-tiers.md). Dedup its findings against this axis's native
@@ -175,7 +197,7 @@ findings per that reference; survivors are emitted into this axis's
 `<finding>` list at Step 5 (continuing the `F`-number sequence). Thermo is
 code-quality only — no `critical`, no `low`.
 
-**Deepening subagent pass.** On every PRD review (no gate), dispatch a **read-only** deepening subagent on the delivered diff per
+**Deepening subagent pass.** Only in [PR scope](#pr-scope-review-loop), when the loop's `DUE` lists `deepening`; the capstone runs none, since each slice PR ran it. Dispatch a **read-only** deepening subagent on the diff per
 [../../references/deepening-subagent.md](../../references/deepening-subagent.md), with `DIFF_PATH=<the printed DIFF_PATH>`, `<N>=$ARGUMENTS` and `<MODE>=prd`, starting at `strong/medium` per [subagent-tiers.md](../../references/subagent-tiers.md).
 Dedup its findings against this axis's native and thermo findings per that reference; survivors are emitted into this axis's `<finding>` list at Step 5 (continuing the `F`-number sequence) with the severity the subagent assigned. Deepening contributes no `critical` and no `low`.
 
@@ -193,8 +215,9 @@ Logging, observability, rollback, config, failure modes.
 
 ### Review rubric
 
-Ask the [review rubric](../../references/review-proof.md#review-rubric) of
-the delivered diff. Its findings join the axis they bear on, proven like
+Only in [PR scope](#pr-scope-review-loop), when the loop's `DUE` lists
+`rubric`; the capstone skips it, since each slice PR asked it. Ask the
+[review rubric](../../references/review-proof.md#review-rubric) of the diff. Its findings join the axis they bear on, proven like
 any other; a note goes in `<rubric-note>`.
 
 ### Hunk-level reads
