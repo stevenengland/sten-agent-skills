@@ -56,6 +56,8 @@ CTX=$(pr_context "$PR") || exit 1      # target, mode, parent, scope, slices
 ISSUE=$(jq -r .target <<<"$CTX")
 MODE=$(jq -r .mode <<<"$CTX")
 STATE=".stenswf/$ISSUE/pr-$PR/loop-state.reviewer.json"   # per PR and role: see reference
+echo "PR=$PR ISSUE=$ISSUE MODE=$MODE STATE=$STATE"
+echo "CTX=$CTX"   # one line of JSON; later steps read .parent, .in_scope and .slices from it
 source "{plugin}/scripts/deliberation.sh"
 
 # GitHub refuses an approval from the PR's own author. Say so once, up
@@ -73,8 +75,8 @@ its output from local artifacts to PR threads (below). The engine's
 `$ARGUMENTS` is the issue under review, never the PR:
 
 - `MODE == prd` → [../review/prd.md](../review/prd.md#pr-scope-review-loop), scoped to this PR.
-- `MODE == bug-brief` → slice mode on each child the PR closes
-  (`jq -r '.parent as $p | .in_scope[] | select(. != $p)' <<<"$CTX"`),
+- `MODE == bug-brief` → slice mode on each child the PR closes (each
+  `in_scope` issue other than `parent` in the printed `CTX`),
   with that child as `$ARGUMENTS` and its body written to
   `/tmp/slice-<child>.md` as above.
 - `MODE == slice` → [../review/slice.md](../review/slice.md), with `$ISSUE`
@@ -284,6 +286,7 @@ loop forever.
   source "{plugin}/scripts/pr-threads.sh"
   PR=<PR number> HEAD_SHA=<the head SHA this pass fetched>
   OUT=$(converge_or_hold "$PR" "$HEAD_SHA"); RC=$?
+  echo "RC=$RC OUT=$OUT"
   ```
 
   - `RC=0`: converged. With no live claim it approved where this identity

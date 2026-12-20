@@ -16,11 +16,11 @@ Schema: [front-matter-schema.md](front-matter-schema.md).
 source "{plugin}/scripts/extractors.sh"
 ```
 
-After sourcing, the helpers below are available in that shell call only:
-each bash block is a fresh shell, so source it in every block that calls a
-helper. `hitl_status` and `extract_acs` log a `contract_violation`, so a block
-that calls them also sets the feedback identity
-([feedback-session.md](feedback-session.md#during-the-session-logging)).
+After sourcing, the helpers below are available in that shell call only
+([state across shell calls](paths.md#state-across-shell-calls)), so source
+it in every block that calls a helper. `hitl_status` and `extract_acs` log
+a `contract_violation`, so a block that calls them also exports the
+[feedback identity](paths.md#feedback-identity).
 
 ## Fetch issue body into scratch
 
@@ -73,6 +73,8 @@ DISQ=$(get_fm disqualifier /tmp/slice-$ARGUMENTS.md)
 CLASS=$(get_fm class /tmp/slice-$ARGUMENTS.md)        # PRD/bug-brief only
 BUG_REF=$(get_fm bug_ref /tmp/slice-$ARGUMENTS.md)    # slice (optional)
 AFFECTS_PRD=$(get_fm affects_prd /tmp/slice-$ARGUMENTS.md)  # bug-brief (optional)
+printf 'TYPE=%s LITE=%s CONV_SRC=%s PRD_REF=%s DISQ=%s CLASS=%s BUG_REF=%s AFFECTS_PRD=%s\n' \
+  "$TYPE" "$LITE" "$CONV_SRC" "$PRD_REF" "$DISQ" "$CLASS" "$BUG_REF" "$AFFECTS_PRD"
 ```
 
 ## `extract_section <heading> <body-path>`
@@ -143,6 +145,7 @@ in [hitl-escape-hatch.md](hitl-escape-hatch.md).
 source "{plugin}/scripts/extractors.sh"
 export STENSWF_SKILL=<skill> STENSWF_ISSUE=<issue>   # the caller's feedback identity, in this shell call
 HITL_STATE=$(hitl_status /tmp/slice-$ARGUMENTS.md) || exit 1   # already logged
+echo "HITL_STATE=$HITL_STATE"
 ```
 
 ## PRD base SHA
@@ -179,6 +182,7 @@ BEHAVIOR_ACS=$(printf '%s\n' "$ACS_TSV" \
   | awk -F'\t' '$2=="behavior"  {print $1}' | tr '\n' ' ' | sed 's/ *$//')
 STRUCTURAL_ACS=$(printf '%s\n' "$ACS_TSV" \
   | awk -F'\t' '$2=="structural"{print $1}' | tr '\n' ' ' | sed 's/ *$//')
+echo "BEHAVIOR_ACS=$BEHAVIOR_ACS STRUCTURAL_ACS=$STRUCTURAL_ACS"
 ```
 
 The documentation task added by `plan` (`T<last>`) is hardcoded

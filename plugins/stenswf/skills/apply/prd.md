@@ -29,7 +29,6 @@ on an old PRD whose children have since drifted back to open
 (reverted, reopened, or new follow-up slices linked to the same PRD):
 
 ```bash
-export STENSWF_SKILL=apply STENSWF_ISSUE=$ARGUMENTS
 OPEN=$(bash "{plugin}/scripts/delivery.sh" delivery_members "$ARGUMENTS" open) || exit 1
 if [ -n "$OPEN" ]; then
   echo "PRD-apply blocked: slices still open: $(printf '#%s ' $OPEN)" >&2
@@ -58,6 +57,7 @@ at a commit holding every merged slice PR. A slice that merged after it
 makes it stale; then stop and close nothing:
 
 ```bash
+export STENSWF_SKILL=apply STENSWF_ISSUE=$ARGUMENTS   # capstone_fresh reads each slice's HITL state, which can log
 bash "{plugin}/scripts/delivery.sh" capstone_fresh "$ARGUMENTS" .stenswf/$ARGUMENTS/review/prd-review.xml \
   || { echo "capstone review is stale; re-run /stenswf:review $ARGUMENTS" >&2; exit 1; }
 ```

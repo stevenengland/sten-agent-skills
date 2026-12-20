@@ -69,7 +69,7 @@ route_goal() {
   local n=${1:?usage: route_goal <issue>} f TYPE MODE SLICE_TYPE p
   f=$(_route_body "$n") || { echo "route: cannot read issue #$n to find its PRD" >&2; return 1; }
   TYPE=$(get_fm type "$f"); p=$(_route_prd_ref "$f")
-  if ! head -5 "$f" | grep -q '^<!-- stenswf:v1'; then
+  if ! head -5 "$f" | grep '^<!-- stenswf:v1' >/dev/null; then
     rm -f "$f"; p=$(_route_triaged "$n") || { echo "route: cannot read the comments of #$n" >&2; return 1; }
     echo "parent $n${p:+ $p}"; return 0
   fi
@@ -111,7 +111,7 @@ _route_entry() {
   local _ROUTE_SEEN="${_ROUTE_SEEN:-} $n"
   f=$(_route_body "$n") || { _route_handback stopped "$n" "cannot read issue #$n"; return 0; }
   TYPE=$(get_fm type "$f")
-  if ! head -5 "$f" | grep -q '^<!-- stenswf:v1'; then
+  if ! head -5 "$f" | grep '^<!-- stenswf:v1' >/dev/null; then
     _route_raw "$n"
   elif [ "$TYPE" = wayfinder ] || [ "$TYPE" = wayfinder-ticket ]; then
     _route_handback stopped "$n" "#$n is a $TYPE issue; the driver routes requests, PRDs, bug briefs and slices"
@@ -155,7 +155,7 @@ _route_triaged() {
   for m in "$STENSWF_TOP"/.stenswf/*/manifest.json; do
     [ -f "$m" ] || continue
     jq -r --argjson n "$1" 'select(.kind == "bug-brief" and .bug_ref == $n) | .issue' "$m" 2>/dev/null
-  done | head -1
+  done | sed -n 1p
 }
 
 # The one observation this call decides from: delivery_state of <issue>,
@@ -242,7 +242,7 @@ _route_members() { _route_s '.slices[] | select(.member) | .number'; }
 _route_met() {
   _route_s --argjson n "$1" --arg sc "$(_route_scope)" '
     ([.slices[], .others[] | select(.number == $n) | .state + ":" + (.state_reason // "")] | first) == "closed:completed"
-    or ($sc == "prd" and ((.parent.prd_scope_pr.closes // []) | index($n)) != null)' | grep -qx true
+    or ($sc == "prd" and ((.parent.prd_scope_pr.closes // []) | index($n)) != null)' | grep -x true >/dev/null
 }
 
 # The blockers of <slice> that have not pushed, in its blocked_by order.
@@ -273,7 +273,7 @@ _route_prd() {
     return 0
   fi
   [ -n "$url" ] || ! _route_slicing "$p" || return 0
-  if [ "$(_route_scope)" = slice ] && [ "$e" != "$p" ] && _route_members | grep -qxF -- "$e"; then
+  if [ "$(_route_scope)" = slice ] && [ "$e" != "$p" ] && _route_members | grep -xF -- "$e" >/dev/null; then
     _route_slice "$e"   # started on one slice: that slice alone
   elif ! _route_guard "$p"; then :
   elif [ "$(_route_scope)" = prd ]; then _route_prd_scope "$p" "$url"
@@ -369,7 +369,7 @@ _route_hold() {
     more=""
     while read -r s b; do
       [[ " $held " != *" $s "* ]] || continue
-      tr ' ' '\n' <<<"$b" | grep -qxF -f <(printf '%s\n' $held) || continue
+      tr ' ' '\n' <<<"$b" | grep -xF -f <(printf '%s\n' $held) >/dev/null || continue
       held="$held $s"; more=1
     done <<<"$deps"
   done
@@ -494,7 +494,7 @@ _route_report_to() {
   [ -n "${STENSWF_ROUTE_REPORT:-}" ] && [[ $3 == HANDBACK* ]] || return 0
   { _route_report "$1" "$2"
     for s in $(_route_s '.slices[] | select(.member and .state != "closed") | .number'); do
-      cut -f2 <<<"$2" | grep -qxF -- "$s" || echo "#$s not inspected: the route stopped first"
+      cut -f2 <<<"$2" | grep -xF -- "$s" >/dev/null || echo "#$s not inspected: the route stopped first"
     done; } > "$STENSWF_ROUTE_REPORT"
 }
 
@@ -624,7 +624,7 @@ _route_driven() {
   [ "$(_route_scope)" = slice ] || return 0
   f=$(_route_body "$e") || return 1
   TYPE=$(get_fm type "$f")
-  if ! head -5 "$f" | grep -q '^<!-- stenswf:v1'; then rm -f "$f"; _route_triaged "$e"; return; fi
+  if ! head -5 "$f" | grep '^<!-- stenswf:v1' >/dev/null; then rm -f "$f"; _route_triaged "$e"; return; fi
   rm -f "$f"
   parse_type 2>/dev/null || return 0
   [ "$MODE" = slice ] || printf '%s\n' "$e"
@@ -645,13 +645,20 @@ _route_settled_at() {
 
 # A slice PR's verdict at <head>, one line: settled `capped` or `blocked —
 # <reason>`; else `pair` until the pair has converged on <head>; else the
-# checks' and merge check's (_route_ci_verdict).
+# checks' and merge check's (_route_ci_verdict). PR comments that cannot be
+# read are blocked, never the pair: the pair may have converged.
 #   _route_verdict <pr-url> <head> [<envelope>]
 _route_verdict() {
-  local v
+  local v rc=0
   v=$(_route_settled_at "$1" "$2")
   case $v in capped*|blocked*) printf '%s\n' "$v"; return 0 ;; esac
-  if [ -n "$2" ] && _converged_on "$1" "$2"; then _route_ci_verdict "$1" "$2" "${3:-}"; else echo pair; fi
+  [ -n "$2" ] || { echo pair; return 0; }
+  _converged_on "$1" "$2" || rc=$?
+  case $rc in
+    0) _route_ci_verdict "$1" "$2" "${3:-}" ;;
+    1) echo pair ;;
+    *) echo "blocked — cannot read the PR's comments to tell whether the pair converged" ;;
+  esac
 }
 
 # A verdict as the route's action on that PR: pair → the loop pair, wait →
@@ -687,7 +694,7 @@ _route_plans() {
 _route_rerouted() {
   local a
   a=$(bash "$ROUTE_HOME/run-record.sh" run_applied coordinate 2>/dev/null) || return 1
-  cut -f2 <<<"$a" | grep -qxF "Re-route #$1 to plan and ship"
+  cut -f2 <<<"$a" | grep -xF "Re-route #$1 to plan and ship" >/dev/null
 }
 
 _route_both() {

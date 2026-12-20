@@ -43,12 +43,13 @@ conventions, and why this is the best solution for the underlying problem, the a
 
 5-field identity stub. `ship-light` recomputes `source_signature` at
 consume time — mismatch → plan treated as stale, ignored.
-`behavior_change_acs` mirrors AC tags from the issue body (per
+`behavior_change_acs` mirrors the AC tags Phase 2 settled (per
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md))
-as a JSON array of AC ids whose tag is `(behavior)`. The list is
-computed from `extract_acs` (per
-[../../references/extractors.md](../../references/extractors.md));
-never hand-authored.
+as a JSON array of AC ids whose tag is `(behavior)`: the issue body's tags
+from `extract_acs` (per
+[../../references/extractors.md](../../references/extractors.md)), with
+Phase 2's re-tags applied. Write in the ids Phase 2 left tagged
+`(behavior)`; the block builds the array from them.
 
 **Kind values.** `"slice-light"` is the intentional vocabulary for
 lite plan-ahead artifacts (distinct from heavy `manifest.json`'s
@@ -62,19 +63,12 @@ touch, so pre-existing signatures are unchanged. `ship-light`
 recomputes the same four sections — all sites must match.
 
 ```bash
-export STENSWF_SKILL=plan-light STENSWF_ISSUE=$ARGUMENTS
-source "{plugin}/scripts/extractors.sh"
+BEHAVIOR_ACS="<the AC ids tagged behavior after Phase 2, space-separated>"
 SIG=$( { cat /tmp/slice-$ARGUMENTS-what.md; \
          cat /tmp/slice-$ARGUMENTS-conv.md; \
          cat /tmp/slice-$ARGUMENTS-acs.md; \
          cat /tmp/slice-$ARGUMENTS-hitl.md; \
        } | sha256sum | cut -d' ' -f1)
-
-# extract_acs hard-errors itself on untagged ACs; BEHAVIOR_ACS is the
-# space-separated id list it produces.
-ACS_TSV=$(extract_acs /tmp/slice-$ARGUMENTS.md) || exit 1
-BEHAVIOR_ACS=$(printf '%s\n' "$ACS_TSV" \
-  | awk -F'\t' '$2=="behavior"  {print $1}' | tr '\n' ' ' | sed 's/ *$//')
 ACS_JSON=$(printf '%s' "${BEHAVIOR_ACS}" \
   | tr ' ' '\n' | awk 'NF{printf "%s\"%s\"", (n++?",":""), $0} END{print ""}')
 

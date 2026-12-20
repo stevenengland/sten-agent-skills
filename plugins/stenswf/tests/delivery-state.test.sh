@@ -121,6 +121,10 @@ issue 15 "slice — AFK" true 10; set_issue 15 '.body |= sub("prd_ref: 10\n"; ""
 assert_eq "a slice with no PRD: itself alone" "$(st 15 '[.parent, [.slices[].number]]')" '[null,[15]]'
 issue 16 "slice — AFK" true 10 "disqualifier: hitl-cat3"
 assert_eq "invalid HITL front-matter is said so" "$(st 16 '.slices[] | select(.number == 16) | .hitl' 2>/dev/null)" '"invalid"'
+STENSWF_SKILL=coordinate STENSWF_ISSUE=10 dl delivery_state 16 >/dev/null 2>&1
+assert_eq "and logged on that slice, under the caller's skill" \
+  "$(tail -qn1 .stenswf/_feedback/*.jsonl 2>/dev/null | jq -c '[.skill, .issue, .summary]')" \
+  '["coordinate",16,"hitl contract violated on #16"]'
 
 # --- a read that fails fails the whole call --------------------------------------------------
 fails() { local out; out=$(dl delivery_state "$1" 2>&1 >/dev/null); printf '%s rc=%s' "$out" "$?"; }

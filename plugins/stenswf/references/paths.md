@@ -33,8 +33,30 @@ that is cheap and deterministic, derived from `$ARGUMENTS`
 Keep no state file for this: every session in the checkout, a peer loop
 included, shares `.stenswf/`. `$ARGUMENTS` is substituted into the skill
 text, so any block may read it.
+
+A block prints every value a later step needs. A result it captures in a
+variable is gone when the block ends, so it prints it
+(`echo "PR_URL=$PR_URL"`), and the later step writes the printed value in
+its placeholder.
+
+### Feedback identity
+
+`log-issue.sh` files each entry under `STENSWF_SKILL` and `STENSWF_ISSUE`;
+unset, the entry goes under skill `unknown`, which the boundary ping does
+not count. So a block exports both before every step that can log, or sets
+them on that step's command: a plain assignment does not reach the script.
+A step can log when it calls `log-issue.sh`, `hitl_status` or
+`extract_acs` (they log a `contract_violation` on a bad body),
+`delivery.sh` `delivery_state` or `capstone_fresh`, which run `hitl_status`
+on each open slice, or sources `route.sh`, whose route runs
+`delivery_state`. `delivery_members` does not log. The skill is the
+skill's name and the issue the one its Feedback section names; a skill
+without an issue sets `STENSWF_ISSUE=` empty.
+
 [shell-state.test.sh](../tests/shell-state.test.sh) holds every block of the
-skills and references to this.
+skills and references to all of this, but checks neither that a `source`
+comes before the call it serves nor whether a later step needs a value
+the block uses without printing it.
 
 ## Working directory
 

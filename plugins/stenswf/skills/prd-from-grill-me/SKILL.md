@@ -34,6 +34,7 @@ Coordinated runs only — open the run record:
 ```bash
 source "{plugin}/scripts/run-record.sh"
 RUN=$(run_start prd-from-grill-me)   # a replacement worker: RUN=<run ID from its prompt>
+echo "RUN=$RUN"
 ```
 
 If `$ARGUMENTS` is a GitHub issue number, treat it as an existing
@@ -57,6 +58,7 @@ if printf '%s' "${ARGUMENTS:-}" | grep -Eq '^[0-9]+$'; then
 else
   ORIG=""
 fi
+echo "ORIG=$ORIG"
 ```
 
 If `$ORIG` is set:

@@ -41,7 +41,10 @@ Apply context-hygiene per
 
 Fetch and read front-matter via
 [../../references/extractors.md](../../references/extractors.md)
-(canonical source: `{plugin}/scripts/extractors.sh`):
+(canonical source: `{plugin}/scripts/extractors.sh`). Each blocker must be
+met, as in [plan-light](../plan-light/SKILL.md#phase-0--preflight);
+otherwise end with
+`BLOCKED: blocked by #<n> — re-run /stenswf:ship-light $ARGUMENTS once it is met`:
 
 ```bash
 export STENSWF_SKILL=ship-light STENSWF_ISSUE=$ARGUMENTS
@@ -59,17 +62,11 @@ parse_type   # normalises $TYPE, exports MODE + SLICE_TYPE
 # contradictory front-matter or a malformed attestation, having logged it.
 HITL_STATE=$(hitl_status /tmp/slice-$ARGUMENTS.md) || {
   echo "aborting — invalid HITL front-matter; see log"; exit 1; }
-```
-
-Each blocker must be met, as in
-[plan-light](../plan-light/SKILL.md#phase-0--preflight); otherwise end with
-`BLOCKED: blocked by #<n> — re-run /stenswf:ship-light $ARGUMENTS once it is met`:
-
-```bash
-source "{plugin}/scripts/extractors.sh"
-BLOCKED=$(get_fm blocked_by /tmp/slice-$ARGUMENTS.md)
+printf 'TYPE=%s MODE=%s LITE=%s DISQ=%s OVERRIDE=%s HITL_OK=%s BLOCKED=%s HITL_STATE=%s\n' \
+  "$TYPE" "$MODE" "$LITE" "$DISQ" "$OVERRIDE" "$HITL_OK" "$BLOCKED" "$HITL_STATE"
 source "{plugin}/scripts/pr-threads.sh"
 UNMET=$(blockers_unmet "$ARGUMENTS" $BLOCKED) || exit 1
+echo "UNMET=$UNMET"
 ```
 
 Abort to `/stenswf:plan` + `/stenswf:ship` (one-line reason to user,
@@ -96,17 +93,12 @@ nothing posted to issue) if any:
         ;;
     esac
   fi
+  echo "LITE=$LITE"
   ```
   `lite_override` is NOT honored for `schema-migration` or
   `arch-unknown` — these signal work the lite path is structurally
   unfit to handle. `hitl-cat3` means HITL is the *only* blocker, so it
-  is cleared by the HITL gate below, not by `lite_override`:
-  ```bash
-  source "{plugin}/scripts/extractors.sh"
-  DISQ=$(get_fm disqualifier /tmp/slice-$ARGUMENTS.md)
-  # hitl_status has already rejected hitl-cat3 on a non-HITL slice.
-  [ "$DISQ" = "hitl-cat3" ] && LITE=true
-  ```
+  is cleared by the HITL gate below, not by `lite_override`.
 - Scope plausibly exceeds the Lite envelope (> 15 files, multi-module,
   schema migration, unresolved arch decision). When `lite_override`
   was honored above, the blast-radius sub-clauses (>15 files,
@@ -184,6 +176,7 @@ if [ -s "$PLAN_MD" ] && [ -s "$PLAN_JSON" ]; then
 else
   PLAN_BEHAVIOR_ACS=""
 fi
+echo "PLAN_BEHAVIOR_ACS=$PLAN_BEHAVIOR_ACS"
 ```
 
 **Precedence.** Issue body ACs are authoritative for "done."
@@ -236,6 +229,7 @@ fires `behavior_change_override`.
     exit 1
   }
   BASE_SHA=$(git rev-parse HEAD)               # branch base — used for scope-drift diff in Phase 3
+  echo "BR=$BR BASE_SHA=$BASE_SHA ORIG_HEAD=$ORIG_HEAD"
   ```
 
   With `prScope=prd`, establish the branch per
@@ -249,7 +243,7 @@ MUST hold:
 
 ```bash
 source "{plugin}/scripts/pr-threads.sh"
-DEFAULT=$(bash "{plugin}/scripts/base-ref.sh" default_branch) || exit 1
+DEFAULT=$(bash "{plugin}/scripts/base-ref.sh" fetch_default) || exit 1
 T=$(prd_scope "$ARGUMENTS") || exit 1
 BR=<the branch Phase 1 checked out>
 CUR=$(git branch --show-current)

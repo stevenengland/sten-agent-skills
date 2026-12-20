@@ -19,7 +19,6 @@ renders the unfiltered block that `ship` / `ship-light` publish to the
 PR and issue.
 
 ```bash
-export STENSWF_SKILL=apply STENSWF_ISSUE=$ARGUMENTS
 mkdir -p docs/stenswf/decisions
 EXCERPT="docs/stenswf/decisions/prd-$ARGUMENTS.md"
 TITLE=$(gh issue view $ARGUMENTS --json title -q .title)

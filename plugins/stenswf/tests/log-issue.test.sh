@@ -216,7 +216,7 @@ ERR=$(bash "$LOG" tool_failure "no identity" 2>&1 >/dev/null)
 assert_eq "an entry without an identity is still written, as unknown" \
   "$(tail -qn1 "$FB/$(date -u +%F).jsonl" | jq -c '[.skill, .issue, .summary]')" '["unknown",null,"no identity"]'
 assert_match "and log-issue.sh warns that STENSWF_SKILL is unset" "$ERR" "STENSWF_SKILL is unset"
-assert_match "naming where the identity goes" "$ERR" "feedback-session.md"
+assert_match "naming where the identity goes" "$ERR" "paths.md#feedback-identity"
 assert_eq "an entry with an identity writes no warning" \
   "$(STENSWF_SKILL=ship STENSWF_ISSUE=5 bash "$LOG" tool_failure "with identity" 2>&1 >/dev/null)" ""
 

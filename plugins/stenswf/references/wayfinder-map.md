@@ -144,7 +144,6 @@ The `.stenswf/` tree is excluded per-clone via `.git/info/exclude` (see
 ## Create a ticket
 
 ```bash
-MAP=<map-number>
 gh issue create \
   --title "<ticket title>" \
   --body-file /tmp/ticket-body.md   # from the ticket template above
@@ -179,7 +178,7 @@ Claim first, before any work — and check that the claim was **won**:
 ```bash
 source "{plugin}/scripts/wayfinder.sh"
 
-SID=$(claim_ticket <ticket>) || {   # non-zero: someone else holds it
+claim_ticket <ticket> || {   # prints the session ID; non-zero: someone else holds it
   echo "claim lost — taking the next frontier ticket"
   # pick the next frontier candidate and try again
 }

@@ -40,6 +40,7 @@ if [ -z "$CLAUDE_PLAN" ] || [ "$CLAUDE_PLAN" = "null" ]; then
   echo "warn: $D/manifest.json predates claude_md_sha seeding; CLAUDE/AGENTS drift not checked" >&2
   CLAUDE_PLAN="$CLAUDE_NOW"   # neutralize the comparison below
 fi
+echo "NOW_SHA=$NOW_SHA PLAN_SHA=$PLAN_SHA CLAUDE_NOW=$CLAUDE_NOW CLAUDE_PLAN=$CLAUDE_PLAN"
 ```
 
 If `NOW_SHA != PLAN_SHA` OR `CLAUDE_NOW != CLAUDE_PLAN`, show:
@@ -90,6 +91,7 @@ elif [ -s "$D/anchor.json" ]; then
 else
   PLAN_SIG=""
 fi
+echo "CUR_SIG=$CUR_SIG PLAN_SIG=$PLAN_SIG"
 ```
 
 Lite drift is silent: if `CUR_SIG != PLAN_SIG`, ignore the plan and

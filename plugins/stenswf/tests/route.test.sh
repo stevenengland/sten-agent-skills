@@ -355,6 +355,12 @@ set_issue 300 '.' ; jq --arg m "reviewer loop: nothing more to say
 <!-- stenswf-converged: $H3 -->" '.pulls["310"].comments = [{body: $m}] | .pulls["310"].checks = [{name: "test", state: "IN_PROGRESS", required: true}]' \
   "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 at "converged on the PR's head, a check running: wait for the checks" "WAIT checks $PR3" 300 302
+# Comments that cannot be read hide the marker: blocked, naming the read,
+# never back to the pair, which may already have converged.
+touch "$WORK/comments-fail"
+at "the PR's comments cannot be read: blocked, not the pair" \
+  "HANDBACK blocked $PR3 — cannot read the PR's comments to tell whether the pair converged" 300
+rm -f "$WORK/comments-fail"
 jq '.pulls["310"].checks = [{name: "test", state: "SUCCESS", required: true}]' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 at "converged, checks green: the merge hand-back" "HANDBACK merge $PR3" 300
 # A green PR is never left blocked for want of evidence (#126 review,
@@ -693,6 +699,12 @@ assert_eq "nothing else can start: one merge hand-back for the PRD, with counts"
   "HANDBACK merge $U/600 — 2 PRs ready, 1 slice waits"
 assert_eq "under bash -e, the PRD's hand-back prints the same line" "$(STENSWF_ROUTE_ENTRY=600 under_e 600 "")" \
   "HANDBACK merge $U/600 — 2 PRs ready, 1 slice waits"
+touch "$WORK/comments-fail"
+assert_eq "slice scope, the PRs' comments unreadable: each PR blocked, none back to the pair" "$(drive 600)" \
+  "HANDBACK blocked $U/600 — 2 PRs blocked, 1 slice waits"
+assert_eq "the report names the failed read" "$(report | sed -n 1p)" \
+  "#601 $PA at $HA: blocked — cannot read the PR's comments to tell whether the pair converged"
+rm -f "$WORK/comments-fail"
 assert_eq "the report: a block per slice PR, then what waits" "$(report)" \
 "#601 $PA at $HA: ready
 #602 $PB at $HB: ready
@@ -1144,10 +1156,12 @@ assert_match "plan-light: a failed artifact write ends BLOCKED" \
 # ROUTE_HEAVY → plan → ship, each step's documented coordinated end replayed;
 # ship's merge-wait block runs coordinated (a run ID set) and standalone.
 WAIT_BLOCK=$(given "$(fenced_bash '## Merge wait (`WAIT_FOR_MERGE=yes` only)' "$ROOT/references/pr-ci-merge.md")" RUN T | grep -v '^source ')
-assert_match "the merge-wait block is found" "$WAIT_BLOCK" "WAIT_FOR_MERGE=no"
-mw() { (prd_waits() { return 0; }; WAIT_FOR_MERGE=yes T='{"prd":107}' RUN=$1; eval "$WAIT_BLOCK"; echo "$WAIT_FOR_MERGE"); }
-assert_eq "coordinated ship skips the merge wait, also for the slice that closes the PRD" "$(mw ship-20261216T000000Z)" no
-assert_eq "standalone ship still waits for the slice that closes the PRD" "$(mw "")" yes
+assert_match "the merge-wait block is found" "$WAIT_BLOCK" "no merge wait"
+# The PR reads as merged at once; the manifest write is not under test.
+mw() { (prd_waits() { return 0; }; gh() { echo MERGED; }; jq() { :; }; mv() { :; }
+  ARGUMENTS=108 T='{"prd":107}' RUN=$1; eval "$WAIT_BLOCK"; echo waited); }
+assert_eq "coordinated ship skips the merge wait, also for the slice that closes the PRD" "$(mw ship-20261216T000000Z)" "no merge wait"
+assert_eq "standalone ship still waits for the slice that closes the PRD" "$(mw "")" waited
 step=$(route_next 108 "$(env_file "ROUTE_HEAVY: scope >6 tasks — needs heavy plan")")
 assert_eq "re-route step 1: ROUTE_HEAVY dispatches plan" "$step" "DISPATCH plan 108"
 END=$(tr -s '[:space:]' ' ' < "$ROOT/skills/plan/SKILL.md" | grep -oE '`NEXT_STEP: /stenswf:ship [$]ARGUMENTS`' | tr -d '`')

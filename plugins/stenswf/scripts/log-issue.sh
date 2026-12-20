@@ -93,7 +93,7 @@ esac
 
 # Each shell call is a fresh shell, so an identity exported in an earlier one
 # is gone (#131). Keep the entry, but say why it reads `unknown`.
-[ -n "${STENSWF_SKILL:-}" ] || echo "log-issue: STENSWF_SKILL is unset; this entry is filed as skill unknown. Set STENSWF_SKILL and STENSWF_ISSUE in the same shell call as the logging step (references/feedback-session.md)." >&2
+[ -n "${STENSWF_SKILL:-}" ] || echo "log-issue: STENSWF_SKILL is unset; this entry is filed as skill unknown. Export STENSWF_SKILL and STENSWF_ISSUE in the same shell call as the logging step (references/paths.md#feedback-identity)." >&2
 
 DATE_UTC=$(date -u +%Y-%m-%d)
 TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)

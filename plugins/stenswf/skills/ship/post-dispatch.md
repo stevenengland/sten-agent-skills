@@ -90,7 +90,10 @@ Mark the manifest only once the pass ran; a skipped pass stays pending.
 reviewed when it changed nothing, with `REPORT` saying so in one line:
 
 ```bash
-REPORT="<the one-line report, empty when none>"
+REPORT=$(cat <<'END_REPORT'
+<the one-line report, empty when none>
+END_REPORT
+)
 jq --arg sha "$(git rev-parse HEAD)" --arg r "${REPORT:-}" \
   '.refactor_pass |= (.status="done" | .sha=$sha | if $r == "" then . else .report=$r end)' \
   .stenswf/$ARGUMENTS/manifest.json > /tmp/m.json \
@@ -146,7 +149,10 @@ Mark the manifest only once the pass ran; `sha` is the HEAD it reviewed and
 `REPORT` names any justified absence:
 
 ```bash
-REPORT="<the justified absences, empty when none>"
+REPORT=$(cat <<'END_REPORT'
+<the justified absences, empty when none>
+END_REPORT
+)
 jq --arg sha "$(git rev-parse HEAD)" --arg r "${REPORT:-}" \
   '.review_step |= (.status="done" | .sha=$sha | if $r == "" then . else .report=$r end)' \
   .stenswf/$ARGUMENTS/manifest.json > /tmp/m.json \
@@ -256,6 +262,7 @@ Read the parent PRD before the archive moves the manifest:
 
 ```bash
 PARENT=$(jq -r '.prd // empty' ".stenswf/$ARGUMENTS/manifest.json")
+echo "PARENT=$PARENT"
 ```
 
 Archive the local plan tree, then sweep every other closed one, per
