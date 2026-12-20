@@ -327,6 +327,14 @@ for SEV in critical high medium low; do
   C=$(grep -oE '<counts>.*</counts>' "$OUT" | grep -oE "$SEV: [0-9]+" | grep -oE '[0-9]+')
   [ "$N" = "${C:-0}" ] || { echo "schema: <counts> $SEV=${C:-0}, findings $N"; exit 1; }
 done
+# Every coverage gap has its counted finding (Axis 1): `not covered` needs a
+# high, `partially covered` a high or a medium.
+H=$(grep -oE '<finding[^>]*severity="high"' "$OUT" | wc -l | tr -d ' ')
+HM=$(grep -oE '<finding[^>]*severity="(high|medium)"' "$OUT" | wc -l | tr -d ' ')
+if { grep -q '<row [^>]*status="not covered"' "$OUT" && [ "$H" = 0 ]; } \
+  || { grep -q '<row [^>]*status="partially covered"' "$OUT" && [ "$HM" = 0 ]; }; then
+  echo "schema: coverage gap without a counted finding"; exit 1
+fi
 # Optional XML well-formedness (if xmllint available).
 command -v xmllint >/dev/null 2>&1 && xmllint --noout "$OUT" 2>/dev/null \
   || true   # do not fail when xmllint is not installed
