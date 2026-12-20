@@ -57,6 +57,7 @@ at a commit holding every merged slice PR. A slice that merged after it
 makes it stale; then stop and close nothing:
 
 ```bash
+export STENSWF_SKILL=apply STENSWF_ISSUE=$ARGUMENTS   # capstone_fresh reads each slice's HITL state, which can log
 bash "{plugin}/scripts/delivery.sh" capstone_fresh "$ARGUMENTS" .stenswf/$ARGUMENTS/review/prd-review.xml \
   || { echo "capstone review is stale; re-run /stenswf:review $ARGUMENTS" >&2; exit 1; }
 ```
@@ -68,6 +69,7 @@ driver reviews again on its next route.
 1. Post `No cleanup needed — capstone review returned zero findings.` and
    close the PRD issue, both [effects](../../references/coordination.md#intake):
    ```bash
+   RUN=<run ID, empty when uncoordinated>
    echo "No cleanup needed — capstone review returned zero findings." > /tmp/prd-$ARGUMENTS-clean.md
    bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_comment "prd-$ARGUMENTS-clean" "$ARGUMENTS" /tmp/prd-$ARGUMENTS-clean.md >/dev/null \
      && bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_close "$ARGUMENTS" completed >/dev/null \
@@ -187,6 +189,7 @@ For each approved axis group (severity order: critical → low):
    [SKILL.md](SKILL.md) forbids overwriting terminal states):
 
    ```bash
+   export STENSWF_SKILL=apply STENSWF_ISSUE=$ARGUMENTS
    ID="F1"
    SHA=$(git rev-parse HEAD)
    STATE=".stenswf/$ARGUMENTS/apply-state.json"

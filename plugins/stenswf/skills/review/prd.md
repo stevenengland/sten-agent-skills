@@ -17,17 +17,20 @@ slices since the PRD was recorded. Strategic review, not per-file.
 ## PR scope (review-loop)
 
 In `review-loop`, PRD mode reviews one PR, read from its
-[PR context](../../references/pr-conversation-loop.md#pr-context) `$CTX`.
+[PR context](../../references/pr-conversation-loop.md#pr-context): the
+`CTX` that review-loop's Phase 0 printed.
 These rules replace Steps 0–3 and Axis 1's anchor loop; Axes 1–5 and the
 findings otherwise run as written.
 
 - **Diff.** The loop's delta, `$DIFF_RANGE`, never `prd_base_sha..HEAD`. No
   open-slice gate. Write it to a path no other run shares, which the thermo
-  and deepening passes then read:
+  and deepening passes then read as the `DIFF_PATH` the block prints:
 
   ```bash
+  PR=<PR number> DIFF_RANGE=<the loop delta>
   DIFF_PATH=$(mktemp "/tmp/prd-$ARGUMENTS-pr$PR-diff.XXXXXX")
   git diff "$DIFF_RANGE" > "$DIFF_PATH"
+  echo "DIFF_PATH=$DIFF_PATH"
   ```
 - **Context.** The parent PRD body (`/tmp/rl-prd-$PR.md`) and the delivered
   slices, for cross-slice coherence.
@@ -54,6 +57,7 @@ sub-issues and the slices its manifest lists, as the driver counts them
 
 ```bash
 OPEN=$(bash "{plugin}/scripts/delivery.sh" delivery_members "$ARGUMENTS" open) || exit 1
+[ -z "$OPEN" ] || { echo "slices still open: $(printf '#%s ' $OPEN)"; exit 1; }
 ```
 
 If any are listed, stop:
@@ -68,13 +72,8 @@ Abandoned slices should be manually closed
 
 ## Step 1 — Resolve the PRD base
 
-Resolved exclusively from the PRD issue front-matter `prd_base_sha`:
-
-```bash
-source "{plugin}/scripts/extractors.sh"
-PRD_BASE=$(get_fm prd_base_sha "/tmp/slice-$ARGUMENTS.md")
-[ -n "$PRD_BASE" ] || { echo "PRD #$ARGUMENTS missing prd_base_sha in front-matter" >&2; exit 1; }
-```
+Resolved exclusively from the PRD issue front-matter `prd_base_sha`, at the
+top of Step 2's block, which stops when it is missing.
 
 ## Step 2 — Compute the delivered diff
 
@@ -83,12 +82,16 @@ freshly fetched `origin/<default>` and diff up to it. The local `HEAD` may
 be the last slice's branch, which lacks the other merged slices.
 
 ```bash
+source "{plugin}/scripts/extractors.sh"
+PRD_BASE=$(get_fm prd_base_sha "/tmp/slice-$ARGUMENTS.md")
+[ -n "$PRD_BASE" ] || { echo "PRD #$ARGUMENTS missing prd_base_sha in front-matter" >&2; exit 1; }
 mkdir -p ".stenswf/$ARGUMENTS/review"
 REVIEW_SHA=$(bash "{plugin}/scripts/base-ref.sh" integration_base --fetch) || exit 1
 DIFF_PATH="/tmp/prd-$ARGUMENTS-diff.patch"
 git diff "$PRD_BASE..$REVIEW_SHA" --stat > "/tmp/prd-$ARGUMENTS-stat.txt"
 git diff "$PRD_BASE..$REVIEW_SHA"       > "$DIFF_PATH"
 wc -l "$DIFF_PATH"
+echo "PRD_BASE=$PRD_BASE REVIEW_SHA=$REVIEW_SHA DIFF_PATH=$DIFF_PATH"
 ```
 
 Every read of the delivered code and every proof uses `$REVIEW_SHA`: proofs
@@ -105,6 +108,7 @@ if [ -s ".stenswf/$ARGUMENTS/review/prd-review.xml" ]; then
   PRIOR_SHA=$(grep -oE 'reviewed-at="[0-9a-f]+' \
     ".stenswf/$ARGUMENTS/review/prd-review.xml" \
     | awk -F'"' '{print $2}' | head -1)
+  echo "PRIOR_SHA=$PRIOR_SHA"
 fi
 ```
 
@@ -165,14 +169,14 @@ paradigms, dead code?
 **Thermo subagent pass.** Dispatch a **read-only** thermo subagent on the
 delivered diff per
 [../../references/thermo-subagent.md](../../references/thermo-subagent.md),
-with `DIFF_PATH=$DIFF_PATH` and `<N>=$ARGUMENTS`, starting at `strong/medium` per
+with `DIFF_PATH=<the printed DIFF_PATH>` and `<N>=$ARGUMENTS`, starting at `strong/medium` per
 [subagent-tiers.md](../../references/subagent-tiers.md). Dedup its findings against this axis's native
 findings per that reference; survivors are emitted into this axis's
 `<finding>` list at Step 5 (continuing the `F`-number sequence). Thermo is
 code-quality only — no `critical`, no `low`.
 
 **Deepening subagent pass.** On every PRD review (no gate), dispatch a **read-only** deepening subagent on the delivered diff per
-[../../references/deepening-subagent.md](../../references/deepening-subagent.md), with `DIFF_PATH=$DIFF_PATH`, `<N>=$ARGUMENTS` and `<MODE>=prd`, starting at `strong/medium` per [subagent-tiers.md](../../references/subagent-tiers.md).
+[../../references/deepening-subagent.md](../../references/deepening-subagent.md), with `DIFF_PATH=<the printed DIFF_PATH>`, `<N>=$ARGUMENTS` and `<MODE>=prd`, starting at `strong/medium` per [subagent-tiers.md](../../references/subagent-tiers.md).
 Dedup its findings against this axis's native and thermo findings per that reference; survivors are emitted into this axis's `<finding>` list at Step 5 (continuing the `F`-number sequence) with the severity the subagent assigned. Deepening contributes no `critical` and no `low`.
 
 ### Axis 4 — Test strategy
@@ -196,6 +200,7 @@ any other; a note goes in `<rubric-note>`.
 ### Hunk-level reads
 
 ```bash
+DIFF_PATH=<the DIFF_PATH Step 2 or the PR scope printed>
 awk '/^diff --git .*<path>/{p=1} p{print} /^diff --git/ && !/<path>/ && p{exit}' \
   "$DIFF_PATH"
 ```

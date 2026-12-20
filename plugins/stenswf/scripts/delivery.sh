@@ -88,7 +88,7 @@ _dl_slice() {
   jq -r '.body // ""' <<<"$j" > "$f"
   n=$(jq -r .number <<<"$j"); st=$(jq -r .state <<<"$j")
   if [ "$st" != closed ]; then
-    hitl=$(hitl_status "$f" 2>/dev/null) || hitl=invalid
+    hitl=$(STENSWF_ISSUE=$n hitl_status "$f" 2>/dev/null) || hitl=invalid   # logged on the slice
     rec=$(delivery_recorded_branch "$n"); left=$(_dl_left "impl/$n-*")
   fi
   jq -c --argjson member "$member" --arg bb "$(get_fm blocked_by "$f")" --arg lite "$(get_fm lite_eligible "$f")" \

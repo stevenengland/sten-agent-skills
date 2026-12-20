@@ -61,6 +61,8 @@ DISQ=$(get_fm disqualifier /tmp/slice-$ARGUMENTS.md)
 OVERRIDE=$(get_fm lite_override /tmp/slice-$ARGUMENTS.md)
 HITL_OK=$(get_fm hitl_resolved /tmp/slice-$ARGUMENTS.md)
 BLOCKED=$(get_fm blocked_by /tmp/slice-$ARGUMENTS.md)
+printf 'TYPE=%s LITE=%s DISQ=%s OVERRIDE=%s HITL_OK=%s BLOCKED=%s\n' \
+  "$TYPE" "$LITE" "$DISQ" "$OVERRIDE" "$HITL_OK" "$BLOCKED"
 ```
 
 Gate:
@@ -79,16 +81,21 @@ Gate:
   blocker (see *HITL gate* below).
 
 ```bash
+export STENSWF_SKILL=plan-light STENSWF_ISSUE=$ARGUMENTS
+source "{plugin}/scripts/extractors.sh"
+TYPE=$(get_fm type /tmp/slice-$ARGUMENTS.md)
 parse_type   # normalises $TYPE, exports MODE + SLICE_TYPE
 # Classify the HITL blocker once: not-hitl | open | cleared. Hard-errors on
 # contradictory front-matter or a malformed attestation, having logged it.
 HITL_STATE=$(hitl_status /tmp/slice-$ARGUMENTS.md) || {
   echo "BLOCKED: invalid HITL front-matter — see log"; exit 1; }
+echo "MODE=$MODE SLICE_TYPE=${SLICE_TYPE:-} HITL_STATE=$HITL_STATE"
 ```
 
 Extract envelope-check inputs (body sections):
 
 ```bash
+source "{plugin}/scripts/extractors.sh"
 CONV_SRC=$(get_fm conventions_source /tmp/slice-$ARGUMENTS.md)
 extract_section 'What to build'            /tmp/slice-$ARGUMENTS.md > /tmp/slice-$ARGUMENTS-what.md
 if [ "$CONV_SRC" = "none" ]; then
@@ -119,6 +126,11 @@ override is honored, log `user_override` with the reason as evidence
 and continue normally:
 
 ```bash
+export STENSWF_SKILL=plan-light STENSWF_ISSUE=$ARGUMENTS
+source "{plugin}/scripts/extractors.sh"
+LITE=$(get_fm lite_eligible /tmp/slice-$ARGUMENTS.md)
+DISQ=$(get_fm disqualifier /tmp/slice-$ARGUMENTS.md)
+OVERRIDE=$(get_fm lite_override /tmp/slice-$ARGUMENTS.md)
 if [ "$LITE" = "false" ] && [ -n "$OVERRIDE" ]; then
   case "$DISQ" in
     files\>15|cross-module)
@@ -131,6 +143,7 @@ fi
 # hitl-cat3 = "HITL is the sole blocker", so nothing else to clear here.
 # hitl_status has already rejected it on a non-HITL slice.
 [ "$DISQ" = "hitl-cat3" ] && LITE=true
+echo "LITE=$LITE"
 ```
 
 Blockers: each must be [met](../../scripts/pr-threads.sh) (closed as
@@ -140,7 +153,9 @@ never `ROUTE_HEAVY`: heavy waits on the same blocker.
 
 ```bash
 source "{plugin}/scripts/pr-threads.sh"
+BLOCKED=$(get_fm blocked_by /tmp/slice-$ARGUMENTS.md)
 UNMET=$(blockers_unmet "$ARGUMENTS" $BLOCKED) || exit 1
+echo "UNMET=$UNMET"
 ```
 
 Lite envelope check — emit `ROUTE_HEAVY` as FINAL line and exit if any:
@@ -170,12 +185,16 @@ did NOT resolve is still unresolved.
 **HITL gate (LAST — every check above must have passed).** Reaching here
 means HITL is the sole remaining blocker, the hatch's precondition. Running
 it earlier would write resolutions onto an issue another blocker then routes
-heavy anyway. `$HITL_STATE` was classified in Phase 0 by `hitl_status`
-(contract in
+heavy anyway. `hitl_status` classifies `$HITL_STATE` again here, as in
+Phase 0 (contract in
 [../../references/extractors.md](../../references/extractors.md); protocol in
 [../../references/hitl-escape-hatch.md](../../references/hitl-escape-hatch.md)).
 
 ```bash
+export STENSWF_SKILL=plan-light STENSWF_ISSUE=$ARGUMENTS
+source "{plugin}/scripts/extractors.sh"
+HITL_OK=$(get_fm hitl_resolved /tmp/slice-$ARGUMENTS.md)
+HITL_STATE=$(hitl_status /tmp/slice-$ARGUMENTS.md) || exit 1   # already logged
 case "$HITL_STATE" in
   not-hitl) : ;;                    # nothing to clear
   cleared)  bash "{plugin}/scripts/log-issue.sh" user_override \
@@ -371,7 +390,12 @@ done
 - All three present and non-empty → continue to the checks below.
 - Still missing after the loop (3rd pass) → do NOT print `READY`. Print
   `BLOCKED: plan-light artifact write failed — <which files>` as the
-  FINAL line and log `tool_failure` via `bash "{plugin}/scripts/log-issue.sh"`.
+  FINAL line and log `tool_failure`:
+
+  ```bash
+  STENSWF_SKILL=plan-light STENSWF_ISSUE=$ARGUMENTS \
+    bash "{plugin}/scripts/log-issue.sh" tool_failure "plan-light artifact write failed" "<which files>"
+  ```
 
 The loop body is an instruction to *you*: on each iteration where a file is
 reported missing, issue the actual write tool call for that file before the
@@ -398,6 +422,7 @@ non-decision even when it rejected an alternative: it stays in
 Then publish, whether or not an entry was added:
 
 ```bash
+RUN=<run ID, empty when uncoordinated>
 bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
 ```
 

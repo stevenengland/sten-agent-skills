@@ -16,7 +16,11 @@ Schema: [front-matter-schema.md](front-matter-schema.md).
 source "{plugin}/scripts/extractors.sh"
 ```
 
-After sourcing, the helpers below are available.
+After sourcing, the helpers below are available in that shell call only
+([state across shell calls](paths.md#state-across-shell-calls)), so source
+it in every block that calls a helper. `hitl_status` and `extract_acs` log
+a `contract_violation`, so a block that calls them also exports the
+[feedback identity](paths.md#feedback-identity).
 
 ## Fetch issue body into scratch
 
@@ -35,6 +39,7 @@ design marker. Call it at every content read of an issue; never write it into
 a parsed or hashed body file (`concept.md`, drift check).
 
 ```bash
+source "{plugin}/scripts/extractors.sh"
 get_comments $ARGUMENTS
 ```
 
@@ -59,6 +64,7 @@ fi
 Read a single front-matter key. Examples:
 
 ```bash
+source "{plugin}/scripts/extractors.sh"
 TYPE=$(get_fm type /tmp/slice-$ARGUMENTS.md)
 LITE=$(get_fm lite_eligible /tmp/slice-$ARGUMENTS.md)
 CONV_SRC=$(get_fm conventions_source /tmp/slice-$ARGUMENTS.md)
@@ -67,6 +73,8 @@ DISQ=$(get_fm disqualifier /tmp/slice-$ARGUMENTS.md)
 CLASS=$(get_fm class /tmp/slice-$ARGUMENTS.md)        # PRD/bug-brief only
 BUG_REF=$(get_fm bug_ref /tmp/slice-$ARGUMENTS.md)    # slice (optional)
 AFFECTS_PRD=$(get_fm affects_prd /tmp/slice-$ARGUMENTS.md)  # bug-brief (optional)
+printf 'TYPE=%s LITE=%s CONV_SRC=%s PRD_REF=%s DISQ=%s CLASS=%s BUG_REF=%s AFFECTS_PRD=%s\n' \
+  "$TYPE" "$LITE" "$CONV_SRC" "$PRD_REF" "$DISQ" "$CLASS" "$BUG_REF" "$AFFECTS_PRD"
 ```
 
 ## `extract_section <heading> <body-path>`
@@ -75,6 +83,7 @@ Print the body of `## <heading>` up to the next `## ` heading (the
 opening heading line itself is excluded).
 
 ```bash
+source "{plugin}/scripts/extractors.sh"
 extract_section 'Acceptance criteria'      /tmp/slice-$ARGUMENTS.md > /tmp/slice-$ARGUMENTS-acs.md
 extract_section 'What to build'            /tmp/slice-$ARGUMENTS.md > /tmp/slice-$ARGUMENTS-what.md
 extract_section 'Conventions \(from PRD\)' /tmp/slice-$ARGUMENTS.md > /tmp/slice-$ARGUMENTS-conv.md
@@ -89,6 +98,7 @@ variants (Postel's law: `--` and `–` both fold to `—`), and exports
 spike`) when applicable. Returns non-zero on an unrecognised type.
 
 ```bash
+source "{plugin}/scripts/extractors.sh"
 TYPE=$(get_fm type /tmp/slice-$ARGUMENTS.md)
 parse_type
 echo "MODE=$MODE${SLICE_TYPE:+ SLICE_TYPE=$SLICE_TYPE}"
@@ -132,7 +142,10 @@ A "decision" is a bullet whose text is bolded (`- **…**`), matching the shape
 in [hitl-escape-hatch.md](hitl-escape-hatch.md).
 
 ```bash
+source "{plugin}/scripts/extractors.sh"
+export STENSWF_SKILL=<skill> STENSWF_ISSUE=<issue>   # the caller's feedback identity, in this shell call
 HITL_STATE=$(hitl_status /tmp/slice-$ARGUMENTS.md) || exit 1   # already logged
+echo "HITL_STATE=$HITL_STATE"
 ```
 
 ## PRD base SHA
@@ -140,6 +153,7 @@ HITL_STATE=$(hitl_status /tmp/slice-$ARGUMENTS.md) || exit 1   # already logged
 Resolved exclusively from the PRD issue front-matter:
 
 ```bash
+source "{plugin}/scripts/extractors.sh"
 PRD_BASE=$(get_fm prd_base_sha /tmp/slice-$ARGUMENTS.md)
 [ -n "$PRD_BASE" ] || { echo "PRD #$ARGUMENTS missing prd_base_sha in front-matter" >&2; exit 1; }
 ```
@@ -158,6 +172,8 @@ need only invoke it; no external guard required. See
 [behavior-change-signal.md](behavior-change-signal.md).
 
 ```bash
+source "{plugin}/scripts/extractors.sh"
+export STENSWF_SKILL=<skill> STENSWF_ISSUE=<issue>   # the caller's feedback identity, in this shell call
 # Canonical caller pattern — `extract_acs` itself stops on untagged ACs.
 ACS_TSV=$(extract_acs /tmp/slice-$ARGUMENTS.md) || exit 1
 
@@ -166,6 +182,7 @@ BEHAVIOR_ACS=$(printf '%s\n' "$ACS_TSV" \
   | awk -F'\t' '$2=="behavior"  {print $1}' | tr '\n' ' ' | sed 's/ *$//')
 STRUCTURAL_ACS=$(printf '%s\n' "$ACS_TSV" \
   | awk -F'\t' '$2=="structural"{print $1}' | tr '\n' ' ' | sed 's/ *$//')
+echo "BEHAVIOR_ACS=$BEHAVIOR_ACS STRUCTURAL_ACS=$STRUCTURAL_ACS"
 ```
 
 The documentation task added by `plan` (`T<last>`) is hardcoded

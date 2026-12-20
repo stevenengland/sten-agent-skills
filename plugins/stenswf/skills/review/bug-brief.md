@@ -16,6 +16,7 @@ Refuse to run while any slice of this bug-brief is still open:
 
 ```bash
 OPEN=$(bash "{plugin}/scripts/delivery.sh" delivery_members "$ARGUMENTS" open) || exit 1
+[ -z "$OPEN" ] || { echo "slices still open: $(printf '#%s ' $OPEN)"; exit 1; }
 ```
 
 If any are listed, stop:
@@ -38,6 +39,7 @@ CHILDREN=$(bash "{plugin}/scripts/delivery.sh" delivery_members "$ARGUMENTS" clo
   echo "No child slices found for bug-brief #$ARGUMENTS." >&2
   exit 1
 }
+echo "CHILDREN=$(echo $CHILDREN)"
 ```
 
 ## Step 2 — Run slice-mode review per child

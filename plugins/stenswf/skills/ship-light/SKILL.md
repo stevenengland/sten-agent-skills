@@ -41,9 +41,13 @@ Apply context-hygiene per
 
 Fetch and read front-matter via
 [../../references/extractors.md](../../references/extractors.md)
-(canonical source: `{plugin}/scripts/extractors.sh`):
+(canonical source: `{plugin}/scripts/extractors.sh`). Each blocker must be
+met, as in [plan-light](../plan-light/SKILL.md#phase-0--preflight);
+otherwise end with
+`BLOCKED: blocked by #<n> — re-run /stenswf:ship-light $ARGUMENTS once it is met`:
 
 ```bash
+export STENSWF_SKILL=ship-light STENSWF_ISSUE=$ARGUMENTS
 source "{plugin}/scripts/extractors.sh"
 gh issue view $ARGUMENTS --json body -q .body > /tmp/slice-$ARGUMENTS.md
 get_comments $ARGUMENTS
@@ -58,15 +62,11 @@ parse_type   # normalises $TYPE, exports MODE + SLICE_TYPE
 # contradictory front-matter or a malformed attestation, having logged it.
 HITL_STATE=$(hitl_status /tmp/slice-$ARGUMENTS.md) || {
   echo "aborting — invalid HITL front-matter; see log"; exit 1; }
-```
-
-Each blocker must be met, as in
-[plan-light](../plan-light/SKILL.md#phase-0--preflight); otherwise end with
-`BLOCKED: blocked by #<n> — re-run /stenswf:ship-light $ARGUMENTS once it is met`:
-
-```bash
+printf 'TYPE=%s MODE=%s LITE=%s DISQ=%s OVERRIDE=%s HITL_OK=%s BLOCKED=%s HITL_STATE=%s\n' \
+  "$TYPE" "$MODE" "$LITE" "$DISQ" "$OVERRIDE" "$HITL_OK" "$BLOCKED" "$HITL_STATE"
 source "{plugin}/scripts/pr-threads.sh"
 UNMET=$(blockers_unmet "$ARGUMENTS" $BLOCKED) || exit 1
+echo "UNMET=$UNMET"
 ```
 
 Abort to `/stenswf:plan` + `/stenswf:ship` (one-line reason to user,
@@ -79,6 +79,11 @@ nothing posted to issue) if any:
   `cross-module` — honor the override and continue. Log `user_override`
   with the reason as evidence:
   ```bash
+  export STENSWF_SKILL=ship-light STENSWF_ISSUE=$ARGUMENTS
+  source "{plugin}/scripts/extractors.sh"
+  LITE=$(get_fm lite_eligible /tmp/slice-$ARGUMENTS.md)
+  DISQ=$(get_fm disqualifier /tmp/slice-$ARGUMENTS.md)
+  OVERRIDE=$(get_fm lite_override /tmp/slice-$ARGUMENTS.md)
   if [ "$LITE" = "false" ] && [ -n "$OVERRIDE" ]; then
     case "$DISQ" in
       files\>15|cross-module)
@@ -88,15 +93,12 @@ nothing posted to issue) if any:
         ;;
     esac
   fi
+  echo "LITE=$LITE"
   ```
   `lite_override` is NOT honored for `schema-migration` or
   `arch-unknown` — these signal work the lite path is structurally
   unfit to handle. `hitl-cat3` means HITL is the *only* blocker, so it
-  is cleared by the HITL gate below, not by `lite_override`:
-  ```bash
-  # hitl_status has already rejected hitl-cat3 on a non-HITL slice.
-  [ "$DISQ" = "hitl-cat3" ] && LITE=true
-  ```
+  is cleared by the HITL gate below, not by `lite_override`.
 - Scope plausibly exceeds the Lite envelope (> 15 files, multi-module,
   schema migration, unresolved arch decision). When `lite_override`
   was honored above, the blast-radius sub-clauses (>15 files,
@@ -106,12 +108,16 @@ nothing posted to issue) if any:
 **HITL gate (LAST — every abort clause above must have passed).**
 Reaching here means HITL is the sole remaining blocker, the hatch's
 precondition; running it earlier would write resolutions onto an issue
-another blocker then routes heavy anyway. `$HITL_STATE` was classified in
-Phase 0 by `hitl_status` (contract in
+another blocker then routes heavy anyway. `hitl_status` classifies
+`$HITL_STATE` again here, as in Phase 0 (contract in
 [../../references/extractors.md](../../references/extractors.md); protocol in
 [../../references/hitl-escape-hatch.md](../../references/hitl-escape-hatch.md)).
 
 ```bash
+export STENSWF_SKILL=ship-light STENSWF_ISSUE=$ARGUMENTS
+source "{plugin}/scripts/extractors.sh"
+HITL_OK=$(get_fm hitl_resolved /tmp/slice-$ARGUMENTS.md)
+HITL_STATE=$(hitl_status /tmp/slice-$ARGUMENTS.md) || exit 1   # already logged
 case "$HITL_STATE" in
   not-hitl) : ;;                    # nothing to clear
   cleared)  bash "{plugin}/scripts/log-issue.sh" user_override \
@@ -143,6 +149,7 @@ If `plan-light` has been run, its pair of artifacts is on disk. Detect
 and (if current) consume as advisory:
 
 ```bash
+source "{plugin}/scripts/extractors.sh"
 PLAN_MD=".stenswf/$ARGUMENTS/plan-light.md"
 PLAN_JSON=".stenswf/$ARGUMENTS/plan-light.json"
 
@@ -169,6 +176,7 @@ if [ -s "$PLAN_MD" ] && [ -s "$PLAN_JSON" ]; then
 else
   PLAN_BEHAVIOR_ACS=""
 fi
+echo "PLAN_BEHAVIOR_ACS=$PLAN_BEHAVIOR_ACS"
 ```
 
 **Precedence.** Issue body ACs are authoritative for "done."
@@ -185,6 +193,7 @@ fires `behavior_change_override`.
   and leave the conventions file empty:
 
   ```bash
+  source "{plugin}/scripts/extractors.sh"
   CONV_SRC=$(get_fm conventions_source /tmp/slice-$ARGUMENTS.md)
   if [ "$CONV_SRC" = "none" ]; then
     : > /tmp/slice-$ARGUMENTS-conventions.md
@@ -220,6 +229,7 @@ fires `behavior_change_override`.
     exit 1
   }
   BASE_SHA=$(git rev-parse HEAD)               # branch base — used for scope-drift diff in Phase 3
+  echo "BR=$BR BASE_SHA=$BASE_SHA ORIG_HEAD=$ORIG_HEAD"
   ```
 
   With `prScope=prd`, establish the branch per
@@ -232,6 +242,10 @@ Before any Phase 2 work (no test, no code, no commit) the following
 MUST hold:
 
 ```bash
+source "{plugin}/scripts/pr-threads.sh"
+DEFAULT=$(bash "{plugin}/scripts/base-ref.sh" fetch_default) || exit 1
+T=$(prd_scope "$ARGUMENTS") || exit 1
+BR=<the branch Phase 1 checked out>
 CUR=$(git branch --show-current)
 UP="origin/$DEFAULT"   # PRD scope: earlier slices already on origin/$BR are not "ahead"
 [ -z "${T:-}" ] || ! git rev-parse -q --verify "origin/$BR" >/dev/null || UP="origin/$BR"
@@ -425,6 +439,7 @@ the `plan-light.json` shape with `kind: "slice-shipped"`. Skip if a
 `plan-light.json` is already present (the lite plan-ahead path):
 
 ```bash
+source "{plugin}/scripts/extractors.sh"
 ANCHOR=".stenswf/$ARGUMENTS/anchor.json"
 PLAN_JSON=".stenswf/$ARGUMENTS/plan-light.json"
 if [ ! -s "$PLAN_JSON" ] && [ ! -s "$ANCHOR" ]; then
@@ -508,6 +523,7 @@ post `CI_BLOCKER (ship-light cap reached)` and log `tool_failure`.
 ## Phase 6 — Decision comment
 
 ```bash
+RUN=<run ID, empty when uncoordinated>
 bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
 ```
 

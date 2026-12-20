@@ -37,11 +37,11 @@ block() { awk -v h="$1" '!s && $0 ~ h { s = 1; next }
   on { print substr($0, ind + 1) }' "$2"; }
 
 # The decision trailer comes from a stub: this suite pins git, not anchors.
-FIX=$(block 'Commit by path' "$SKILL" \
+FIX=$(given "$(block 'Commit by path' "$SKILL")" ISSUE \
   | sed -e 's#bash "{plugin}/scripts/publish-decisions\.sh" trailer "\$ISSUE"#printf ""#' \
         -e 's#<fix paths that exist>#${ADD_PATHS:-$FIX_PATHS}#' -e 's#<fix paths>#$FIX_PATHS#g' -e 's#"<node-id>"#"$NODE"#' \
         -e 's#<type>(<scope>): <imperative summary>#fix: resolve $NODE#')
-END=$(block '^### End of pass' "$SKILL" \
+END=$(given "$(block '^### End of pass' "$SKILL")" ISSUE \
   | sed 's#bash "{plugin}/scripts/publish-decisions\.sh" trailer "\$ISSUE"#printf "%s" "$DECISIONS"#')
 LOOKUP=$(block '^\*\*Commits from the stopped run' "$LOOP" | sed 's#<node-id>#$NODE#')
 [ -n "$FIX" ] && [ -n "$END" ] && [ -n "$LOOKUP" ] \
@@ -70,8 +70,8 @@ F=$(git -C "$WORK/me" rev-parse HEAD)
 assert_ne "the stopped run left its fix unpushed" "$(remote_head)" "$F"
 
 # The restart: the pass finds the fix by its trailer and makes no commit.
-assert_eq "the trailer lookup finds the stopped run's fix" "$(run "$LOOKUP; echo \$SHA" NODE=PRRT_1)" "$F"
-assert_eq "a miss prints nothing and still succeeds" "$(run "$LOOKUP; echo \"[\$SHA] \$?\"" NODE=PRRT_9)" "[] 0"
+assert_eq "the trailer lookup finds the stopped run's fix, and prints it" "$(run "$LOOKUP" NODE=PRRT_1)" "SHA=$F"
+assert_eq "a miss prints an empty SHA and still succeeds" "$(run "$LOOKUP; echo \"rc=\$?\"" NODE=PRRT_9)" $'SHA=\nrc=0'
 run "$END" DECISIONS= >/dev/null 2>&1
 assert_eq "End of pass publishes it before any reply, with no new commit" "$(remote_head)" "$F"
 

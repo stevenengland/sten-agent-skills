@@ -56,6 +56,8 @@ CTX=$(pr_context "$PR") || exit 1      # target, mode, parent, scope, slices
 ISSUE=$(jq -r .target <<<"$CTX")
 MODE=$(jq -r .mode <<<"$CTX")
 STATE=".stenswf/$ISSUE/pr-$PR/loop-state.reviewer.json"   # per PR and role: see reference
+echo "PR=$PR ISSUE=$ISSUE MODE=$MODE STATE=$STATE"
+echo "CTX=$CTX"   # one line of JSON; later steps read .parent, .in_scope and .slices from it
 source "{plugin}/scripts/deliberation.sh"
 
 # GitHub refuses an approval from the PR's own author. Say so once, up
@@ -73,8 +75,8 @@ its output from local artifacts to PR threads (below). The engine's
 `$ARGUMENTS` is the issue under review, never the PR:
 
 - `MODE == prd` → [../review/prd.md](../review/prd.md#pr-scope-review-loop), scoped to this PR.
-- `MODE == bug-brief` → slice mode on each child the PR closes
-  (`jq -r '.parent as $p | .in_scope[] | select(. != $p)' <<<"$CTX"`),
+- `MODE == bug-brief` → slice mode on each child the PR closes (each
+  `in_scope` issue other than `parent` in the printed `CTX`),
   with that child as `$ARGUMENTS` and its body written to
   `/tmp/slice-<child>.md` as above.
 - `MODE == slice` → [../review/slice.md](../review/slice.md), with `$ISSUE`
@@ -89,6 +91,8 @@ to the delta would review a head it has already seen. Take every one it opened,
 in turn, before anything else:
 
 ```bash
+source "{plugin}/scripts/deliberation.sh"
+ISSUE=<issue number>
 delib_open_for_issue "$ISSUE" apply-loop    # one directory per line
 ```
 
@@ -105,17 +109,25 @@ commit the last pass already saw. Read the base with it; the one in `$CTX` is
 as old as the loop:
 
 ```bash
+source "{plugin}/scripts/pr-threads.sh"
+PR=<PR number>
 read -r HEAD_SHA BASE_REF <<<"$(fetch_pr_head "$PR" --with-base)"   # fetches the branch
 [ -n "$BASE_REF" ] || exit 1
+echo "HEAD_SHA=$HEAD_SHA BASE_REF=$BASE_REF"   # write both into this pass's later commands
 ```
 
 Then review only `$BASE_SHA..$HEAD_SHA`, from
 [`review_base`](../../references/pr-conversation-loop.md#re-review-scope--delta):
 
 ```bash
+source "{plugin}/scripts/pr-threads.sh"
+ISSUE=<issue number> PR=<PR number>
+HEAD_SHA=<the head SHA this pass fetched> BASE_REF=<the base ref fetched with it>
+STATE=".stenswf/$ISSUE/pr-$PR/loop-state.reviewer.json"
 read -r SCOPE BASE_SHA <<<"$(review_base "$PR" "$BASE_REF" "$HEAD_SHA" \
   "$(jq -r '.last_reviewed_sha // empty' "$STATE" 2>/dev/null)")"
 [ -n "$BASE_SHA" ] || exit 1   # SCOPE: full | delta
+echo "SCOPE=$SCOPE BASE_SHA=$BASE_SHA"
 ```
 
 Reading fetched objects needs no checkout, so this stays read-only against
@@ -125,6 +137,7 @@ head, never in the checkout `apply-loop` writes in, and only the targeted
 proof, never the full suite:
 
 ```bash
+HEAD_SHA=<the head SHA this pass fetched>
 T=$(mktemp -d) && git worktree add --quiet --detach "$T" "$HEAD_SHA"
 ( cd "$T" && <the proof's command> )   # one per finding, same copy
 git worktree remove --force "$T"
@@ -133,10 +146,11 @@ git worktree remove --force "$T"
 **Thermo, deepening and the review rubric run on a full pass only.** A `full` pass runs the engine sub-file's thermo and deepening subagent passes and its [review rubric](../../references/review-proof.md#review-rubric) step as written; a rubric note goes in the end-of-session summary. A `delta` pass skips all three and writes `Thermo, deepening and the review rubric: skipped (run on a full pass only).` in their place: a full pass already judged the PR's structure.
 
 Run the engine sub-file's critique over that delta, with
-`DIFF_RANGE=$BASE_SHA..$HEAD_SHA` set so the engine's diff inputs — its patch and its deepening trigger — read that range
+`DIFF_RANGE=<BASE_SHA>..<HEAD_SHA>` written at the top of each of its commands that reads it, so the engine's diff inputs — its patch and its deepening trigger — read that range
 instead of the index. Start the pass with an empty findings queue:
 
 ```bash
+ISSUE=<issue number> PR=<PR number>
 FINDINGS=".stenswf/$ISSUE/pr-$PR/findings.jsonl"
 { mkdir -p "$(dirname "$FINDINGS")" && : > "$FINDINGS"; } \
   || <stop: the findings queue could not be created; report it, no terminal line>
@@ -162,6 +176,9 @@ For each finding it produces:
    short reproduction, never the file:
 
    ```bash
+   source "{plugin}/scripts/pr-threads.sh"
+   ISSUE=<issue number> PR=<PR number> fp=<the finding fingerprint>
+   FINDINGS=".stenswf/$ISSUE/pr-$PR/findings.jsonl"
    queue_finding "$FINDINGS" <path> <line> "$fp" "<message>
 
    Class: <class>
@@ -178,6 +195,9 @@ Once every finding is queued, post them all as one submitted review, then
 clear the claims they prove:
 
 ```bash
+source "{plugin}/scripts/pr-threads.sh"
+ISSUE=<issue number> PR=<PR number>
+FINDINGS=".stenswf/$ISSUE/pr-$PR/findings.jsonl"
 POSTED=$(post_findings "$PR" "$FINDINGS") \
   || <stop: the review was not posted, so its claims stay live; report it, no terminal line>
 for fp in $POSTED; do
@@ -208,6 +228,8 @@ is not a finding: no thread. Record it on the PR, under the fingerprint the
 finding would get:
 
 ```bash
+source "{plugin}/scripts/pr-threads.sh"
+PR=<PR number> fp=<the finding fingerprint>
 note_unverified "$PR" "$fp" "Unverified (environment): <claim> — needs <X>" \
   || <stop: report the failed read, no terminal line>
 ```
@@ -224,6 +246,8 @@ do not resolve (resolving is the implementer's job).
 left open — `disposition` `left-open`, with a fingerprint:
 
 ```bash
+source "{plugin}/scripts/pr-threads.sh"
+PR=<PR number>
 list_left_open_threads "$PR" || <stop: report the failed read, no terminal line>
 ```
 
@@ -232,6 +256,7 @@ Verify its `<!-- stenswf-left-open: <reason> -->` against your finding per
 If the finding still holds, say why the reason fails, with evidence:
 
 ```bash
+source "{plugin}/scripts/pr-threads.sh"
 reraise_thread <node-id> <fingerprint> "<the evidence the reason misses>"
 ```
 
@@ -244,6 +269,8 @@ code whose disputed question has no answer yet, and stopping would strand the
 implementer on a peer that has gone home:
 
 ```bash
+source "{plugin}/scripts/deliberation.sh"
+ISSUE=<issue number>
 [ -z "$(delib_open_for_issue "$ISSUE" apply-loop)" ] || <start the next pass now>
 ```
 
@@ -256,7 +283,10 @@ loop forever.
   and writes nothing unless both reads succeed:
 
   ```bash
+  source "{plugin}/scripts/pr-threads.sh"
+  PR=<PR number> HEAD_SHA=<the head SHA this pass fetched>
   OUT=$(converge_or_hold "$PR" "$HEAD_SHA"); RC=$?
+  echo "RC=$RC OUT=$OUT"
   ```
 
   - `RC=0`: converged. With no live claim it approved where this identity
@@ -273,6 +303,9 @@ loop forever.
 - Otherwise bump the cycle and wait for the implementer to move:
 
   ```bash
+  source "{plugin}/scripts/pr-threads.sh"
+  ISSUE=<issue number> PR=<PR number> HEAD_SHA=<the head SHA this pass fetched>
+  STATE=".stenswf/$ISSUE/pr-$PR/loop-state.reviewer.json"
   loop_cycle_bump "$STATE" || { <post cap summary comment, then LOOP_CAPPED>; exit 0; }
   wait_for_implementer "$PR" "$HEAD_SHA"   # head-advanced <sha> | threads-changed | timeout
   ```

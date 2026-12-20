@@ -108,6 +108,7 @@ assert_match "the PR evidence lists tasks already on the base" \
 # 3. Already on the base — ship's acceptance block, on real git
 # ---------------------------------------------------------------------------
 ACCEPT=$(item_bash "- [ ] **On \`DONE\` already on the base**" "$DISPATCH")
+ACCEPT=$(given "${ACCEPT//D=.stenswf\/\$ARGUMENTS /}" BASE_SHA REPORTED REPORT)
 [ -n "$ACCEPT" ] && ok "dispatch 1b has the already-on-the-base block" \
   || fail "dispatch 1b has the already-on-the-base block"
 
@@ -128,10 +129,9 @@ jq -n '{tasks: [{id: "T10", acs: [{id: "AC1", behavior_change: true}, {id: "AC2"
   > "$WORK/d/manifest.json"
 EVIDENCE="recovered: AC1 parser.test.ts fails at $DELIVERED^, passes at HEAD"
 # accept <reported-sha> <base-sha> [<report>]: run the block with a stale
-# TASK_SHA from an earlier task; print TASK_SHA or the failure.
+# TASK_SHA from an earlier task; it prints the failure, then TASK_SHA.
 accept() { (cd "$R" && TASK_SHA=stale REPORTED="$1" BASE_SHA="$2" REPORT="${3-$EVIDENCE}" D="$WORK/d" \
-  bash -c "${ACCEPT//T<id>/T10}"'
-printf "TASK_SHA=%s\n" "${TASK_SHA:-}"' 2>&1); }
+  bash -c "${ACCEPT//T<id>/T10}" 2>&1); }
 OUT=$(accept "$DELIVERED" "$BASE")
 assert_eq "an ancestor SHA is accepted while HEAD has not moved" "$OUT" "TASK_SHA=$DELIVERED"
 OUT=$(accept "$OFF" "$BASE")
@@ -208,6 +208,7 @@ assert_eq "the PR evidence lists a task whose note is not first" \
 # 4. 1c records the delivering SHA and the adaptation
 # ---------------------------------------------------------------------------
 UPDATE=$(between '^## 1c[.]' "$DISPATCH" '^## ' | first_bash)
+UPDATE=$(given "${UPDATE//D=.stenswf\/\$ARGUMENTS /}" TASK_SHA ADAPTED)
 mkdir -p "$WORK/m"
 jq -n '{tasks: [{id: "T10", status: "pending", sha: null}, {id: "T20", status: "pending", sha: null}]}' > "$WORK/m/manifest.json"
 (cd "$WORK" && D=m TASK_SHA=abc ADAPTED="already on the base in abc — the parser exists" \

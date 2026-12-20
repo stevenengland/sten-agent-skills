@@ -16,7 +16,8 @@
 # exits 1, after printing what it could read, when a day log cannot be read.
 #
 # Env (optional, set by the caller):
-#   STENSWF_SKILL        — current skill name (e.g. ship-light). Default: "unknown".
+#   STENSWF_SKILL        — current skill name (e.g. ship-light). Default: "unknown",
+#                          with a warning on stderr: set it in the same shell call.
 #   STENSWF_PHASE        — current phase (e.g. preflight). Default: "".
 #   STENSWF_ISSUE        — current issue number. Default: "".
 #   STENSWF_TRACE        — the run-wide trace (a driver's `Trace:`). Recorded as
@@ -89,6 +90,10 @@ case "$CATEGORY" in
     exit 2
     ;;
 esac
+
+# Each shell call is a fresh shell, so an identity exported in an earlier one
+# is gone (#131). Keep the entry, but say why it reads `unknown`.
+[ -n "${STENSWF_SKILL:-}" ] || echo "log-issue: STENSWF_SKILL is unset; this entry is filed as skill unknown. Export STENSWF_SKILL and STENSWF_ISSUE in the same shell call as the logging step (references/paths.md#feedback-identity)." >&2
 
 DATE_UTC=$(date -u +%Y-%m-%d)
 TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)

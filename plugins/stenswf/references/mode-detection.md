@@ -9,6 +9,7 @@ source "{plugin}/scripts/extractors.sh"
 gh issue view $ARGUMENTS --json body -q .body > /tmp/slice-$ARGUMENTS.md
 get_comments $ARGUMENTS
 TYPE=$(get_fm type /tmp/slice-$ARGUMENTS.md)
+echo "TYPE=$TYPE"
 ```
 
 (See `get_fm` in [extractors.md](extractors.md); canonical source is

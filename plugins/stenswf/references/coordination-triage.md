@@ -13,9 +13,11 @@ read and the intake hash of the issue body plus its comments
 after it posts any digest comment, so its own comment cannot stale the file:
 
 ```bash
+READ_SHA=<the pinned read SHA, empty when reads are not pinned>
 source "{plugin}/scripts/extractors.sh"
-CODE_SHA=${READ_SHA:-$(git rev-parse HEAD)}   # READ_SHA when reads are pinned
+CODE_SHA=${READ_SHA:-$(git rev-parse HEAD)}
 HASH=$(intake_hash <N>)
+echo "CODE_SHA=$CODE_SHA HASH=$HASH"
 ```
 
 ```

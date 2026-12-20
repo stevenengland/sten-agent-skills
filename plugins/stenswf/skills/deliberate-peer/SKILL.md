@@ -38,6 +38,9 @@ DIR="$ARGUMENTS"
 [ "$(delib_status "$DIR")" != none ] || { echo "no deliberation at $DIR"; exit 1; }
 ```
 
+Every later command runs with these first two lines above it: a shell call
+keeps neither the function nor `DIR`.
+
 ## Phase 1 — Study before you argue
 
 **This phase is what earns your seat.** What you bring is not a second opinion
@@ -66,6 +69,8 @@ source — no `gh`, no network — say that in `## Read` too.**
 Loop:
 
 ```bash
+source "{plugin}/scripts/deliberation.sh"
+DIR="$ARGUMENTS"
 delib_wait "$DIR" B    # open B <move> | ended <outcome> <move> | timeout
 ```
 
@@ -98,6 +103,8 @@ A proposal is owed a verdict, not a turn. Verify it independently against your
 own reading, then exactly one of:
 
 ```bash
+source "{plugin}/scripts/deliberation.sh"
+DIR="$ARGUMENTS"
 delib_move "$DIR" B accept                  # only if you would defend it
 delib_move "$DIR" B reject rejection.md     # which clauses fail, and the evidence
 ```

@@ -79,6 +79,8 @@ CTX=$(pr_context "$PR") || exit 1      # target, mode, parent, scope, slices
 ISSUE=$(jq -r .target <<<"$CTX")
 MODE=$(jq -r .mode <<<"$CTX")
 STATE=".stenswf/$ISSUE/pr-$PR/loop-state.implementer.json"   # per PR and role: see reference
+echo "PR=$PR ISSUE=$ISSUE MODE=$MODE STATE=$STATE"
+echo "CTX=$CTX"   # one line of JSON; later steps read .parent, .in_scope and .slices from it
 gh issue view "$ISSUE" --json body -q .body > /tmp/al-$ISSUE.md
 [ "$MODE" != prd ] || gh issue view "$(jq -r .parent <<<"$CTX")" --json body -q .body > /tmp/al-prd-$PR.md
 get_comments "$ISSUE"
@@ -94,7 +96,8 @@ threads, not a local artifact:
 
 - `MODE == prd` → [../apply/prd.md](../apply/prd.md#in-apply-loop): fix on
   the PR branch and resolve threads there.
-- `MODE == bug-brief` → slice mode on each child the PR closes.
+- `MODE == bug-brief` → slice mode on each child the PR closes (each
+  `in_scope` issue other than `parent` in the printed `CTX`).
 - `MODE == slice` → [../apply/slice.md](../apply/slice.md).
 
 ## Phase 1 — Per-thread pass
@@ -106,6 +109,9 @@ pass; this wait is not a cycle. A convergence that cannot be read is not
 `pending`: stop `BLOCKED:` rather than wait on it:
 
 ```bash
+source "{plugin}/scripts/pr-threads.sh"
+PR=<PR number>
+CTX=$(pr_context "$PR") || exit 1
 [ -n "$(list_threads "$PR")" ] || {
   CONV=$(read_convergence "$PR") || { echo "BLOCKED: cannot read whether PR $PR has converged"; exit 1; }
   [ "$CONV" != pending ] || wait_for_change "$PR" "$(jq -r .head <<<"$CTX")"
@@ -119,6 +125,8 @@ verifying and committing on top of what that push replaced is how a fix
 silently reverts a human's:
 
 ```bash
+source "{plugin}/scripts/pr-threads.sh"
+PR=<PR number>
 sync_to_pr_head "$PR" || exit 1   # fast-forwards, keeps unpushed commits, or stops before any edit
 ```
 
@@ -133,6 +141,8 @@ replies, so restarting without `$STATE` won't repeat them. Escalate disputes
 below.
 
 ```bash
+source "{plugin}/scripts/pr-threads.sh"
+PR=<PR number>
 list_unmarked_threads "$PR"
 ```
 
@@ -157,6 +167,7 @@ For each remaining thread — **regardless of author** (the paired reviewer
    those that exist:
 
    ```bash
+   ISSUE=<issue number>
    DEC=$(bash "{plugin}/scripts/publish-decisions.sh" trailer "$ISSUE")
    git add -- <fix paths that exist>
    git commit -m "<type>(<scope>): <imperative summary>" \
@@ -199,6 +210,8 @@ wearing a thread's clothes, and looping harder on them only burns cycles:
    with `reraise_thread`. Its `disposition` is `disputed` and it is listed by:
 
    ```bash
+   source "{plugin}/scripts/pr-threads.sh"
+   PR=<PR number>
    list_reraised "$PR"
    ```
 2. **A finding whose correct fix is heavy** per
@@ -211,6 +224,7 @@ files, so it needs both loops in one checkout
 *PR-loop mode*):
 
 ```bash
+ISSUE=<issue number> PR=<PR number>
 source "{plugin}/scripts/deliberation.sh"
 delib_pr_peer_ready "$ISSUE" "$PR" || <the existing ASK / PARK — no deliberation>
 ```
@@ -221,6 +235,8 @@ When it passes, run [../deliberate/SKILL.md](../deliberate/SKILL.md) as agent
 which is quiet while you argue:
 
 ```bash
+source "{plugin}/scripts/pr-threads.sh"
+DIR=<deliberation directory>
 add_reply <node-id> "Taken into peer deliberation $(basename "$DIR"): <one line>.
 
 <!-- stenswf-delib: $(basename "$DIR") -->"
@@ -230,6 +246,8 @@ and make your **first** wait the handshake — no reviewer move by then means it
 is not here, so `cancelled`, then ASK / PARK:
 
 ```bash
+source "{plugin}/scripts/deliberation.sh"
+DIR=<deliberation directory>
 delib_wait "$DIR" A "${DELIB_HANDSHAKE_TIMEOUT:-600}"
 ```
 
@@ -252,6 +270,7 @@ still needs its trailer, so an empty commit carries whatever the trailer
 command from step 2 still prints:
 
 ```bash
+ISSUE=<issue number>
 DEC=$(bash "{plugin}/scripts/publish-decisions.sh" trailer "$ISSUE")
 # --only with no path leaves anything staged out of the commit
 [ -z "$DEC" ] || git commit --only --allow-empty -m "chore(decisions): record #$ISSUE decisions" \
@@ -285,16 +304,22 @@ moved yet.
   `BLOCKED:`, never another cycle, because the reviewer may have converged.
 
   ```bash
+  source "{plugin}/scripts/pr-threads.sh"
+  PR=<PR number>
   CONVERGED=$(read_convergence "$PR") \
     || { echo "BLOCKED: cannot read whether PR $PR has converged"; exit 1; }
   case "$CONVERGED" in
     approved|converged) ;;
     *) CONVERGED="" ;;
   esac
+  echo "CONVERGED=$CONVERGED"
   ```
 - Otherwise bump the cycle and wait for the reviewer to move:
 
   ```bash
+  source "{plugin}/scripts/pr-threads.sh"
+  ISSUE=<issue number> PR=<PR number>
+  STATE=".stenswf/$ISSUE/pr-$PR/loop-state.implementer.json"
   loop_cycle_bump "$STATE" || { <post cap summary comment, then the end-of-session summary>; exit 0; }
   wait_for_change "$PR" "$(git rev-parse HEAD)"
   ```
@@ -315,6 +340,8 @@ never loop forever.
 the converged and the cap-reached path:
 
 ```bash
+RUN=<run ID, empty when uncoordinated>
+ISSUE=<issue number> PR=<PR number>
 # effects: coordination.md#intake
 bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" publish_pr "$ISSUE" "$PR"
 bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" publish_issue "$ISSUE"

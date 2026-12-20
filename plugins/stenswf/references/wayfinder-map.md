@@ -41,6 +41,7 @@ you verified. Verifying cannot catch that; only serialising can. Take the map
 lock around **any** body edit:
 
 ```bash
+source "{plugin}/scripts/wayfinder.sh"
 with_map_lock <map> <command> [args...]   # acquire, run, release
 ```
 
@@ -143,7 +144,6 @@ The `.stenswf/` tree is excluded per-clone via `.git/info/exclude` (see
 ## Create a ticket
 
 ```bash
-MAP=<map-number>
 gh issue create \
   --title "<ticket title>" \
   --body-file /tmp/ticket-body.md   # from the ticket template above
@@ -178,7 +178,7 @@ Claim first, before any work — and check that the claim was **won**:
 ```bash
 source "{plugin}/scripts/wayfinder.sh"
 
-SID=$(claim_ticket <ticket>) || {   # non-zero: someone else holds it
+claim_ticket <ticket> || {   # prints the session ID; non-zero: someone else holds it
   echo "claim lost — taking the next frontier ticket"
   # pick the next frontier candidate and try again
 }
@@ -228,6 +228,8 @@ trusting it:
 1. **Is it a ticket of THIS map?** Fetch the body and confirm
    `type: wayfinder-ticket` **and** `map_ref` equals `$MAP`:
    ```bash
+   source "{plugin}/scripts/extractors.sh"
+   MAP=<map number>
    gh issue view <cand> --json body -q .body > /tmp/c.md
    [ "$(get_fm type /tmp/c.md)" = "wayfinder-ticket" ] || continue
    [ "$(get_fm map_ref /tmp/c.md)" = "$MAP" ] || continue

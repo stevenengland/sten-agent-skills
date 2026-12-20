@@ -14,9 +14,11 @@ date -u +%FT%TZ   # keep the printed value as FB_SINCE
 
 ## During the session (logging)
 
+Every block that can log carries the skill and issue
+([feedback identity](paths.md#feedback-identity)):
+
 ```bash
-export STENSWF_SKILL=<skill-name>
-export STENSWF_ISSUE=$ARGUMENTS
+export STENSWF_SKILL=<skill-name> STENSWF_ISSUE=$ARGUMENTS
 export STENSWF_TRACE=<the brief's Trace: value>   # only when the brief has one
 bash "{plugin}/scripts/log-issue.sh" <category> "<summary>" [evidence]
 ```

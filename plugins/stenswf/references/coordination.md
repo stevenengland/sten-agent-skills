@@ -225,8 +225,10 @@ branch: in PRD scope, while the PRD has an open PR, the slice reads that PR's
 branch, where it will ship (`prd_read_ref` prints nothing otherwise):
 
 ```bash
+RUN=<run ID, empty when uncoordinated>
 source "{plugin}/scripts/base-ref.sh"
 REF=$(prd_read_ref <N>) && READ_SHA=$(base_ref "$RUN" "$REF") && CODE_ROOT=$(base_tree "$READ_SHA")
+echo "READ_SHA=$READ_SHA CODE_ROOT=$CODE_ROOT"
 ```
 
 Other skills pass no ref. An explicit ref re-pins the run. With no ref, no

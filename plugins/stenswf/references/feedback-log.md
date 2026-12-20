@@ -43,10 +43,12 @@ driver's run ID ([feedback-session.md](feedback-session.md#during-the-session-lo
 
 ## Write path
 
-Via the canonical wrapper:
+Via the canonical wrapper, with the
+[feedback identity](paths.md#feedback-identity) on its command:
 
 ```bash
-bash "{plugin}/scripts/log-issue.sh" <category> "<summary>" [evidence]
+STENSWF_SKILL=<skill> STENSWF_ISSUE=<issue> \
+  bash "{plugin}/scripts/log-issue.sh" <category> "<summary>" [evidence]
 ```
 
 See [../scripts/log-issue.sh](../scripts/log-issue.sh).
@@ -74,6 +76,7 @@ Craft skills
 its run's trace:
 
 ```bash
+RUN=<driver run ID>
 STENSWF_SKILL=coordinate STENSWF_ISSUE=<issue> STENSWF_TRACE="${RUN:-}" \
   bash "{plugin}/scripts/log-issue.sh" <category> "<summary>" "<evidence>"
 ```

@@ -424,7 +424,7 @@ assert_eq "a blocker of another PRD: blocked, naming it" "$(route_next 461)" \
 # coordination-route.md#unattended gives, replayed. PRD 500: 502 waits for
 # 501, 503 for 502 (transitively for 501); 504 is independent.
 unset STENSWF_UNATTENDED
-PARK_BLOCK=$(fenced_bash "comment to a file and post it on the checkpoint's issue, keyed by its ID:" "$ROOT/references/coordination-route.md")
+PARK_BLOCK=$(given "$(fenced_bash "comment to a file and post it on the checkpoint's issue, keyed by its ID:" "$ROOT/references/coordination-route.md")" RUN)
 assert_match "the route reference has the park block" "$PARK_BLOCK" "run_effect"
 prd 500
 issue 501 "slice — AFK" true 500; issue 502 "slice — AFK" true 500 "blocked_by: 501"
@@ -626,7 +626,7 @@ assert_eq "the driver's entry on an issue gh cannot read starts no run" "$(ls .s
 ENV_BLOCK=$(fenced_bash "prints the line from the scope the driver resolved:" "$ROOT/skills/coordinate/SKILL.md")
 ENV_BLOCK=${ENV_BLOCK//\{plugin\}\/scripts\//$ROOT/scripts/}
 assert_match "coordinate's brief has the Environment: block" "$ENV_BLOCK" "prScope"
-envline() { echo "Environment: STENSWF_PR_SCOPE=$1 (export it in every shell you run)"; }
+envline() { echo "Environment: STENSWF_PR_SCOPE=$1 (export it at the top of every shell call)"; }
 scope_of() { env -u STENSWF_PR_SCOPE "$@" bash -c ". '$ROOT/scripts/route.sh' && _route_scope"; }
 assert_eq "nothing set: the brief names slice" "$(env -u STENSWF_PR_SCOPE bash -c "$ENV_BLOCK")" "$(envline slice)"
 assert_eq "nothing set: route.sh routes in slice scope" "$(scope_of)" "slice"
@@ -973,7 +973,7 @@ assert_match "and a stale one ends BLOCKED, so the driver reviews again" "$APPLY
 # state is archived. The comment-and-close block runs as written against a
 # stub run-record.sh (whose path holds a space) that fails the named effect.
 CLOSE_FX=$(awk '/^   ```bash$/ { n++; if (n == 1) { on = 1; next } } on && /^   ```$/ { exit } on' "$ROOT/skills/apply/prd.md")
-CLOSE_FX=${CLOSE_FX//\/tmp\//$WORK/}
+CLOSE_FX=${CLOSE_FX//\/tmp\//$WORK/}; CLOSE_FX=$(given "$CLOSE_FX" RUN)
 assert_match "apply's comment-and-close block is found" "$CLOSE_FX" 'issue_close "$ARGUMENTS" completed'
 STUB="$WORK/stub plugin"; mkdir -p "$STUB/scripts"
 printf '%s\n' 'case " $* " in *" $STUB_FAIL "*) exit 1 ;; esac; echo "$4" >> "$STUB_LOG"' > "$STUB/scripts/run-record.sh"
@@ -1064,7 +1064,7 @@ assert_eq "ship-light: an unresolved default branch ends BLOCKED" \
 echo master > "$WORK/default-branch"; git -C "$SHIP" branch impl/108-route-test
 assert_match "ship-light: a failed branch creation ends BLOCKED" \
   "$(run_block "$BRANCH_BLOCK" ARGUMENTS=108)" "BLOCKED: branch creation failed"
-GATE_BLOCK=$(fenced_bash "## Phase 1 exit gate — HARD INVARIANT" "$SL")
+GATE_BLOCK=$(given "$(fenced_bash "## Phase 1 exit gate — HARD INVARIANT" "$SL")" BR DEFAULT)
 # replay <issue> <output>: a worker's output through route_next, as the driver passes it.
 replay() { printf '%s\n' "$2" > "$WORK/replay.txt"; route_next "$1" "$WORK/replay.txt"; }
 # The whole output of a block, run as run_block runs it.
@@ -1074,7 +1074,7 @@ out_block() { local b=$1; shift
 assert_eq "ship-light: a failed phase-1 gate, replayed, hands back blocked (its hint comes first)" \
   "$(replay 108 "$(out_block "$GATE_BLOCK" BR=impl/108-route-test DEFAULT=master)")" \
   "HANDBACK blocked $U/108 — phase 1 gate failed (on=master, ahead=0) — recover with the command above"
-PUSH_BLOCK=$(fenced_bash 'When `$PR_URL` is still empty:' "$ROOT/references/pr-ci-merge.md")
+PUSH_BLOCK=$(given "$(fenced_bash 'When `$PR_URL` is still empty:' "$ROOT/references/pr-ci-merge.md")" RUN PR_TITLE PR_BODY_FILE)
 assert_match "the shared push block is found" "$PUSH_BLOCK" 'bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" push "$BR"'
 git -C "$SHIP" checkout -q -b impl/108-route-test-2
 git -C "$SHIP" remote set-url origin "$WORK/no-such-remote.git"
@@ -1117,11 +1117,13 @@ assert_match "plan-light: a failed artifact write ends BLOCKED" \
 # --- a heavy re-route reaches review without a merge wait ---------------------------
 # ROUTE_HEAVY → plan → ship, each step's documented coordinated end replayed;
 # ship's merge-wait block runs coordinated (a run ID set) and standalone.
-WAIT_BLOCK=$(fenced_bash '## Merge wait (`WAIT_FOR_MERGE=yes` only)' "$ROOT/references/pr-ci-merge.md")
-assert_match "the merge-wait block is found" "$WAIT_BLOCK" "WAIT_FOR_MERGE=no"
-mw() { (prd_waits() { return 0; }; WAIT_FOR_MERGE=yes T='{"prd":107}' RUN=$1; eval "$WAIT_BLOCK"; echo "$WAIT_FOR_MERGE"); }
-assert_eq "coordinated ship skips the merge wait, also for the slice that closes the PRD" "$(mw ship-20261216T000000Z)" no
-assert_eq "standalone ship still waits for the slice that closes the PRD" "$(mw "")" yes
+WAIT_BLOCK=$(given "$(fenced_bash '## Merge wait (`WAIT_FOR_MERGE=yes` only)' "$ROOT/references/pr-ci-merge.md")" RUN T | grep -v '^source ')
+assert_match "the merge-wait block is found" "$WAIT_BLOCK" "no merge wait"
+# The PR reads as merged at once; the manifest write is not under test.
+mw() { (prd_waits() { return 0; }; gh() { echo MERGED; }; jq() { :; }; mv() { :; }
+  ARGUMENTS=108 T='{"prd":107}' RUN=$1; eval "$WAIT_BLOCK"; echo waited); }
+assert_eq "coordinated ship skips the merge wait, also for the slice that closes the PRD" "$(mw ship-20261216T000000Z)" "no merge wait"
+assert_eq "standalone ship still waits for the slice that closes the PRD" "$(mw "")" waited
 step=$(route_next 108 "$(env_file "ROUTE_HEAVY: scope >6 tasks — needs heavy plan")")
 assert_eq "re-route step 1: ROUTE_HEAVY dispatches plan" "$step" "DISPATCH plan 108"
 END=$(tr -s '[:space:]' ' ' < "$ROOT/skills/plan/SKILL.md" | grep -oE '`NEXT_STEP: /stenswf:ship [$]ARGUMENTS`' | tr -d '`')

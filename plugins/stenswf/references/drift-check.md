@@ -27,6 +27,7 @@ gh issue view $ARGUMENTS --json body -q .body > /tmp/slice-$ARGUMENTS-now.md
 ## Check (heavy path)
 
 ```bash
+D=.stenswf/$ARGUMENTS
 NOW_SHA=$(sha256sum /tmp/slice-$ARGUMENTS-now.md | cut -d' ' -f1)
 PLAN_SHA=$(jq -r .concept_sha256 "$D/manifest.json")
 
@@ -39,6 +40,7 @@ if [ -z "$CLAUDE_PLAN" ] || [ "$CLAUDE_PLAN" = "null" ]; then
   echo "warn: $D/manifest.json predates claude_md_sha seeding; CLAUDE/AGENTS drift not checked" >&2
   CLAUDE_PLAN="$CLAUDE_NOW"   # neutralize the comparison below
 fi
+echo "NOW_SHA=$NOW_SHA PLAN_SHA=$PLAN_SHA CLAUDE_NOW=$CLAUDE_NOW CLAUDE_PLAN=$CLAUDE_PLAN"
 ```
 
 If `NOW_SHA != PLAN_SHA` OR `CLAUDE_NOW != CLAUDE_PLAN`, show:
@@ -73,6 +75,8 @@ compare to `plan-light.json:source_signature` (lite plan-ahead) or
 `anchor.json:source_signature` (lite shortest, seeded by `ship-light`):
 
 ```bash
+source "{plugin}/scripts/extractors.sh"
+D=.stenswf/$ARGUMENTS
 CUR_SIG=$( { \
   extract_section 'What to build'            /tmp/slice-$ARGUMENTS-now.md; \
   extract_section 'Conventions \(from PRD\)' /tmp/slice-$ARGUMENTS-now.md; \
@@ -87,6 +91,7 @@ elif [ -s "$D/anchor.json" ]; then
 else
   PLAN_SIG=""
 fi
+echo "CUR_SIG=$CUR_SIG PLAN_SIG=$PLAN_SIG"
 ```
 
 Lite drift is silent: if `CUR_SIG != PLAN_SIG`, ignore the plan and

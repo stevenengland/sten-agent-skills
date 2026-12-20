@@ -21,6 +21,7 @@ Output section). Refuse to apply against a working diff that no
 longer matches the reviewed diff:
 
 ```bash
+export STENSWF_SKILL=apply STENSWF_ISSUE=$ARGUMENTS
 ART=".stenswf/$ARGUMENTS/review/slice.md"
 REVIEWED_SHA=$(grep -oE 'reviewed-at: [0-9a-f]+' "$ART" | awk '{print $2}' | head -1)
 REVIEWED_DIFF=$(grep -oE 'diff-sha256: [0-9a-f]+' "$ART" | awk '{print $2}' | head -1)
@@ -77,6 +78,8 @@ For each numbered suggestion:
    [SKILL.md](SKILL.md)):
 
    ```bash
+   N=<suggestion number>
+   export STENSWF_SKILL=apply STENSWF_ISSUE=$ARGUMENTS
    ID="S$N"
    STATUS="approved"   # or "skipped" with a reason
    REASON=""           # verification/decline reason when skipped
@@ -196,6 +199,7 @@ strikethrough the old header per
   the existing block in place and preserves everything around it:
 
   ```bash
+  RUN=<run ID, empty when uncoordinated>
   source "{plugin}/scripts/pr-threads.sh"
   # No-arg resolve_pr = the current branch's PR, which is where slice-mode
   # already is. Never pass $ARGUMENTS: resolve_pr returns a numeric argument

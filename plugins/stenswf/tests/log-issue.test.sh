@@ -109,7 +109,7 @@ OUT=$(bash "$LOG" --trace 2>&1); RC=$?
 assert_eq "--trace without an ID is a usage error" "$RC" "2"
 
 # The coordinator's logging block in feedback-log.md, replayed as written.
-FBLOCK=$(fenced_bash "## Coordinator friction" "$FL")
+FBLOCK=$(given "$(fenced_bash "## Coordinator friction" "$FL")" RUN)
 FBLOCK=${FBLOCK//\{plugin\}\/scripts/$SCRIPTS}
 FBLOCK=${FBLOCK//<issue>/41}; FBLOCK=${FBLOCK//<category>/contract_violation}
 FBLOCK=${FBLOCK//<summary>/ship ended without NEXT_STEP}; FBLOCK=${FBLOCK//<evidence>/.stenswf/_runs/$RUN/envelope.txt}
@@ -120,7 +120,7 @@ assert_eq "the driver's own entry is under its trace, as coordinate on the worke
 assert_eq "without a driver run the coordinator logs with no trace" "$(last | jq -c '[.skill, has("trace")]')" '["coordinate",false]'
 
 # The merge hand-back's report, replayed from coordination-route.md.
-RBLOCK=$(fenced_bash "## Friction report" "$ROUTE")
+RBLOCK=$(given "$(fenced_bash "## Friction report" "$ROUTE")" RUN)
 RBLOCK=${RBLOCK//\{plugin\}\/scripts/$SCRIPTS}
 report() { ( RUN=$1; eval "$RBLOCK" ) 2>/dev/null; }
 REPORT=$(report "$RUN")
@@ -208,6 +208,17 @@ loggers=$(grep -rlE 'feedback-(session|log)[.]md|log-issue[.]sh' "$HERE/../skill
 listed=$(between '^## Who must log' "$FL" '^Craft skills' | grep -oE '`[a-z-]+`' | tr -d '`' | sort -u)
 assert_match "coordinate logs" "$loggers" "coordinate"
 assert_eq "\"Who must log\" names every skill that logs" "$listed" "$loggers"
+
+# No identity in the shell (#131): the entry is still written, as skill
+# "unknown", and a warning names the missing variable so the agent notices.
+SINCE=$(date -u +%FT%TZ)
+ERR=$(bash "$LOG" tool_failure "no identity" 2>&1 >/dev/null)
+assert_eq "an entry without an identity is still written, as unknown" \
+  "$(tail -qn1 "$FB/$(date -u +%F).jsonl" | jq -c '[.skill, .issue, .summary]')" '["unknown",null,"no identity"]'
+assert_match "and log-issue.sh warns that STENSWF_SKILL is unset" "$ERR" "STENSWF_SKILL is unset"
+assert_match "naming where the identity goes" "$ERR" "paths.md#feedback-identity"
+assert_eq "an entry with an identity writes no warning" \
+  "$(STENSWF_SKILL=ship STENSWF_ISSUE=5 bash "$LOG" tool_failure "with identity" 2>&1 >/dev/null)" ""
 
 # The reference captures a start time, never a line count.
 FS=$(cat "$HERE/../references/feedback-session.md")

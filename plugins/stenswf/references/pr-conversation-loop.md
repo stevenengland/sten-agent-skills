@@ -246,6 +246,7 @@ fix commit carries a `Stenswf-Thread: <node-id>` trailer:
 
 ```bash
 SHA=$(git log -1 --format=%H --grep="^Stenswf-Thread: <node-id>\$" HEAD)
+echo "SHA=$SHA"
 ```
 
 A match is only a candidate: check the fix and its evidence at `$SHA^`
@@ -387,6 +388,8 @@ exit on `BLOCKED:` ends without a terminal line.
 A non-converged pass ends by calling the role's wait:
 
 ```bash
+source "{plugin}/scripts/pr-threads.sh"
+PR=<PR number> LAST_SHA=<the head SHA the pass ended on>
 wait_for_change "$PR" "$LAST_SHA" "${WAIT_TIMEOUT:-600}" "${WAIT_INTERVAL:-20}"       # implementer
 # => head-advanced <sha> | converged <sha> | threads-changed | timeout
 wait_for_implementer "$PR" "$LAST_SHA" "${WAIT_TIMEOUT:-600}" "${WAIT_INTERVAL:-20}"  # reviewer

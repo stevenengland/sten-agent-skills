@@ -90,6 +90,10 @@ Mark the manifest only once the pass ran; a skipped pass stays pending.
 reviewed when it changed nothing, with `REPORT` saying so in one line:
 
 ```bash
+REPORT=$(cat <<'END_REPORT'
+<the one-line report, empty when none>
+END_REPORT
+)
 jq --arg sha "$(git rev-parse HEAD)" --arg r "${REPORT:-}" \
   '.refactor_pass |= (.status="done" | .sha=$sha | if $r == "" then . else .report=$r end)' \
   .stenswf/$ARGUMENTS/manifest.json > /tmp/m.json \
@@ -104,6 +108,7 @@ one from the issue body's `Acceptance criteria` section and any
 `plan-light.json` hints on disk:
 
 ```bash
+export STENSWF_SKILL=ship STENSWF_ISSUE=$ARGUMENTS
 source "{plugin}/scripts/extractors.sh"
 RS=".stenswf/$ARGUMENTS/review-step.md"
 if [ ! -s "$RS" ]; then
@@ -144,6 +149,10 @@ Mark the manifest only once the pass ran; `sha` is the HEAD it reviewed and
 `REPORT` names any justified absence:
 
 ```bash
+REPORT=$(cat <<'END_REPORT'
+<the justified absences, empty when none>
+END_REPORT
+)
 jq --arg sha "$(git rev-parse HEAD)" --arg r "${REPORT:-}" \
   '.review_step |= (.status="done" | .sha=$sha | if $r == "" then . else .report=$r end)' \
   .stenswf/$ARGUMENTS/manifest.json > /tmp/m.json \
@@ -238,6 +247,7 @@ Post it, then upsert the issue's **separate** decisions comment — the one
 [effects](../../references/coordination.md#intake):
 
 ```bash
+RUN=<run ID, empty when uncoordinated>
 bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_comment "wrap-up-$ARGUMENTS" "$ARGUMENTS" ".stenswf/$ARGUMENTS/wrap-up.md" >/dev/null
 bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" publish_issue "$ARGUMENTS"
 ```
@@ -252,6 +262,7 @@ Read the parent PRD before the archive moves the manifest:
 
 ```bash
 PARENT=$(jq -r '.prd // empty' ".stenswf/$ARGUMENTS/manifest.json")
+echo "PARENT=$PARENT"
 ```
 
 Archive the local plan tree, then sweep every other closed one, per
