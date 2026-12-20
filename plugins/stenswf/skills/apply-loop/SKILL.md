@@ -80,6 +80,7 @@ ISSUE=$(jq -r .target <<<"$CTX")
 MODE=$(jq -r .mode <<<"$CTX")
 STATE=".stenswf/$ISSUE/pr-$PR/loop-state.implementer.json"   # per PR and role: see reference
 echo "PR=$PR ISSUE=$ISSUE MODE=$MODE STATE=$STATE"
+echo "CTX=$CTX"   # one line of JSON; later steps read .parent, .in_scope and .slices from it
 gh issue view "$ISSUE" --json body -q .body > /tmp/al-$ISSUE.md
 [ "$MODE" != prd ] || gh issue view "$(jq -r .parent <<<"$CTX")" --json body -q .body > /tmp/al-prd-$PR.md
 get_comments "$ISSUE"
@@ -95,7 +96,8 @@ threads, not a local artifact:
 
 - `MODE == prd` → [../apply/prd.md](../apply/prd.md#in-apply-loop): fix on
   the PR branch and resolve threads there.
-- `MODE == bug-brief` → slice mode on each child the PR closes.
+- `MODE == bug-brief` → slice mode on each child the PR closes (each
+  `in_scope` issue other than `parent` in the printed `CTX`).
 - `MODE == slice` → [../apply/slice.md](../apply/slice.md).
 
 ## Phase 1 — Per-thread pass

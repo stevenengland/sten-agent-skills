@@ -17,7 +17,8 @@ slices since the PRD was recorded. Strategic review, not per-file.
 ## PR scope (review-loop)
 
 In `review-loop`, PRD mode reviews one PR, read from its
-[PR context](../../references/pr-conversation-loop.md#pr-context) `$CTX`.
+[PR context](../../references/pr-conversation-loop.md#pr-context): the
+`CTX` that review-loop's Phase 0 printed.
 These rules replace Steps 0–3 and Axis 1's anchor loop; Axes 1–5 and the
 findings otherwise run as written.
 

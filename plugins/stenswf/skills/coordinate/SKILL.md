@@ -142,6 +142,7 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
    bash "{plugin}/scripts/writer-checkout.sh" writer_fetch || exit 1   # GitHub's view and origin/<default> agree
    GOAL=$(route_goal <issue>) && RUN=$(route_run <issue>) || exit 1
    [ -n "$RUN" ] || RUN=$(bash "{plugin}/scripts/run-record.sh" run_start coordinate)
+   export STENSWF_TRACE=$RUN   # the route's entries land in this run's friction report
    bash "{plugin}/scripts/run-record.sh" run_goal "$RUN" $GOAL || exit 1
    bash "{plugin}/scripts/run-record.sh" run_settled "$RUN" -   # settled verdicts hold for one invocation
    final_checks_drop_failed   # a final-only verification that did not pass is retried
@@ -155,7 +156,7 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
 
    ```bash
    RUN=<driver run ID>
-   export STENSWF_SKILL=coordinate STENSWF_ISSUE=<issue> STENSWF_PR_SCOPE=<the scope printed in step 1>
+   export STENSWF_TRACE=$RUN STENSWF_SKILL=coordinate STENSWF_ISSUE=<issue> STENSWF_PR_SCOPE=<the scope printed in step 1>
    export STENSWF_ROUTE_ENTRY=<issue> STENSWF_ROUTE_REPORT=.stenswf/_runs/$RUN/report.txt
    source "{plugin}/scripts/route.sh"
    route_next <the worker's issue> .stenswf/_runs/$RUN/envelope.txt   # no envelope: route_next <issue>
