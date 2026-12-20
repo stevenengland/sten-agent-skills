@@ -255,7 +255,7 @@ MUST hold:
 
 ```bash
 source "{plugin}/scripts/pr-threads.sh"
-DEFAULT=$(bash "{plugin}/scripts/base-ref.sh" fetch_default) || exit 1   # origin's current default, fetched
+DEFAULT=$(bash "{plugin}/scripts/base-ref.sh" fetch_default) || exit 1
 T=$(prd_scope "$ARGUMENTS") || exit 1
 BR=<the branch Phase 1 checked out>
 CUR=$(git branch --show-current)
