@@ -1,6 +1,7 @@
 # PRD-mode — cleanup PR from capstone findings
 
-A bug brief with two or more slices is applied here too, as the PRD.
+A bug brief whose `capstone_due` says `yes` is applied here too, as the
+PRD, and closed like one.
 
 **Ceremony invariant (TDD-as-lens).** This mode MUST NOT (a)
 instruct skipping tests for ACs annotated `(behavior)`, (b) remove

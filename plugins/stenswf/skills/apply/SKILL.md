@@ -55,16 +55,16 @@ then load the matching sub-file:
 
 - `TYPE == "PRD"` → load [prd.md](prd.md).
 - `TYPE == "bug-brief"` → load [bug-brief.md](bug-brief.md) (gates
-  like PRD-mode; with two or more slices runs the PRD-mode capstone apply,
-  [prd.md](prd.md), with the bug brief as the PRD; with one, iterates
-  children running slice-mode apply).
+  like PRD-mode; when `delivery.sh capstone_due` says `yes`, runs the
+  PRD-mode capstone apply, [prd.md](prd.md), with the bug brief as the PRD;
+  else iterates children running slice-mode apply).
 - `TYPE` starts with `slice` → load [slice.md](slice.md).
 
 ## Prerequisites (slice + PRD modes)
 
-*(Skipped for a bug brief with one slice — see [bug-brief.md](bug-brief.md),
-which enforces per-child prerequisites. A bug brief with two or more slices
-is PRD-mode here, as its Step 0 decides.)*
+*(Skipped for a bug brief without the capstone — see [bug-brief.md](bug-brief.md),
+which enforces per-child prerequisites. A bug brief with the capstone
+(`capstone_due`) is PRD-mode here, as its Step 0 decides.)*
 
 - Confirm the review artifact exists on disk:
   - Slice-mode: `.stenswf/$ARGUMENTS/review/slice.md`.

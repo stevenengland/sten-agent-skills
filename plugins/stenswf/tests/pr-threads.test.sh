@@ -1497,22 +1497,27 @@ assert_eq "a PR closing a bug brief alone is its cleanup PR, in prd mode" \
 assert_eq "and runs no specialist" "$(due "$(pr_context 77)")" ""
 unset STENSWF_PR_SCOPE
 
-# capstone_specialists: thermo at the end of the delivery unit, once.
+# capstone_specialists: the end of the delivery decides by evidence, never by count.
 nojs 93; said 93 "Specialists ran.
 
 <!-- stenswf-specialists: $SHA1 deepening rubric thermo -->"
 nojs 94; said 94 "Specialists ran.
 
 <!-- stenswf-specialists: $SHA1 deepening rubric -->"
+nojs 95; said 95 "Specialists ran.
+
+<!-- stenswf-specialists: $SHA1 thermo -->"
 assert_eq "no delivering PR known: the capstone runs thermo" "$(capstone_specialists)" "thermo"
 assert_eq "one PR that ran thermo: the capstone runs none" "$(capstone_specialists 93)" ""
 assert_eq "one PR that deferred thermo: the capstone runs it" "$(capstone_specialists 94)" "thermo"
 assert_eq "a PR given as number and URL counts once" \
   "$(capstone_specialists 93 https://github.com/o/r/pull/93)" ""
+assert_eq "every PR lists thermo: the capstone runs none" "$(capstone_specialists 93 95)" ""
+assert_eq "one PR lacks thermo: the capstone runs it" "$(capstone_specialists 93 94 95)" "thermo"
 touch "$WORK/comments-fail"
-assert_eq "two or more PRs: thermo, without reading a marker" "$(capstone_specialists 93 94)" "thermo"
-capstone_specialists 93 >/dev/null 2>"$WORK/err" && fail "a failed read of the one PR fails" \
-  || ok "a failed read of the one PR fails"
+OUT=$(capstone_specialists 93 2>"$WORK/err"); RC=$?
+assert_eq "an unreadable marker counts as lacking thermo" "$OUT" "thermo"
+assert_eq "and still succeeds" "$RC" "0"
 rm -f "$WORK/comments-fail"
 assert_match "and says so" "$(cat "$WORK/err")" "could not read the comments of PR 93"
 

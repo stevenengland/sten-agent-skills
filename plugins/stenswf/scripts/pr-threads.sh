@@ -1011,23 +1011,25 @@ specialists_due() {
   printf '%s\n' $due | grep -vxF -f <(printf '%s\n' "$ran" | sed '/^$/d') || true
 }
 
-# Whether the capstone runs thermo: prints `thermo` or nothing, never
-# deepening or the rubric (they ran per slice). The caller passes the PR
-# that delivered each slice of the PRD or bug brief, not counting slices
-# closed as not planned (delivery.sh's `merged_by`), as a number or URL; a PR
-# given twice counts once. Two or more PRs: thermo, over the whole delivered diff. One PR: thermo
-# unless its markers list it. None: thermo, since no PR is known to have
-# run it. Non-zero when the one PR's comments cannot be read.
+# Whether the end of a PRD or bug brief runs thermo: prints `thermo` or
+# nothing, never deepening or the rubric (they ran per slice). The caller
+# passes the PR that delivered each slice (delivery.sh's `merged_by`), as a
+# number or URL; a PR given twice counts once. By evidence, never by count:
+# nothing unless every PR's markers list thermo. No PR given: thermo, since
+# none is known to have run it. A PR whose comments cannot be read lacks it:
+# warned on stderr, still returning 0 (retry uncertain work).
 #   capstone_specialists <slice-pr>...
 capstone_specialists() {
-  local prs ran
+  local prs pr ran
   prs=$(printf '%s\n' "$@" | sed -E '/^$/d; s#^.*/pull/([0-9]+).*$#\1#' | sort -u)
-  if [ "$(grep -c . <<<"$prs")" -eq 1 ]; then
-    ran=$(specialists_ran "$prs") \
-      || { printf 'capstone_specialists: could not read the comments of PR %s\n' "$prs" >&2; return 1; }
-    grep -qxF thermo <<<"$ran" && return 0
-  fi
-  printf 'thermo\n'
+  [ -n "$prs" ] || { printf 'thermo\n'; return 0; }
+  for pr in $prs; do
+    if ! ran=$(specialists_ran "$pr"); then
+      printf 'capstone_specialists: could not read the comments of PR %s; thermo runs\n' "$pr" >&2
+      printf 'thermo\n'; return 0
+    fi
+    grep -qxF thermo <<<"$ran" || { printf 'thermo\n'; return 0; }
+  done
 }
 
 # Fetch the PR's head from the remote and print its SHA.

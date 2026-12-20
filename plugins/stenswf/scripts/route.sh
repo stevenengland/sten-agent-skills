@@ -499,13 +499,12 @@ _route_report_to() {
 }
 
 # Every slice of <prd> is closed. A PRD gets its capstone, and so does a bug
-# brief with two or more slices (capstone_due): its open cleanup PR gets the
-# pair and the checks; else an open review run resumes; else apply, which
-# resumes an open apply run, once a fresh capstone review is on disk
-# (capstone_fresh), else review: a stale review is never applied. A bug
-# brief with one slice has none: once that slice is closed as completed by a
-# merged PR, CLOSE asks the driver to close it; a slice closed by hand or as
-# not planned leaves that to the owner. A closed PRD or bug brief is done.
+# brief when a delivered slice's PR lacks thermo (capstone_due: evidence,
+# never a count): its open cleanup PR gets the pair and the checks; else an
+# open review run resumes; else apply, which resumes an open apply run, once
+# a fresh capstone review is on disk (capstone_fresh), else review: a stale
+# review is never applied. A bug brief without it: _route_close_brief. A
+# closed PRD or bug brief is done.
 #   _route_finish <prd>
 _route_finish() {
   local p=$1 u x
@@ -525,8 +524,9 @@ _route_finish() {
   else printf 'DISPATCH review %s\n' "$p"; fi
 }
 
-# A bug brief with one slice, every slice closed: CLOSE once that slice
-# merged; a slice closed as not planned, or by hand, is the owner's call.
+# A bug brief with no capstone due, every slice closed: CLOSE once every
+# slice merged; a slice closed as not planned, or by hand, is the owner's
+# call.
 #   _route_close_brief <bug-brief>
 _route_close_brief() {
   local p=$1 u

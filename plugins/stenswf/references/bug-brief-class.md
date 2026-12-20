@@ -60,12 +60,13 @@ a child of a feature PRD.
    `conventions_source: bug-brief#<N>`, and `bug_ref: <bug-N>`.
 3. `/stenswf:plan-light <slice>` (or `plan` if heavy) treats the
    bug-brief as the PRD for purposes of conventions extraction.
-4. With one slice, `/stenswf:review <bug-brief-N>` and
-   `/stenswf:apply <bug-brief-N>` run **slice-mode-on-children**, not
-   capstone, and the driver closes the bug brief once its slice merged.
-   With two or more slices they run the PRD-mode capstone (cleanup PR
-   `prd/<N>-cleanup`, or close with no PR), and the driver routes it as a
-   PRD's. The slices are counted by `delivery.sh delivery_eligible`. See
+4. Once every slice is closed, `delivery.sh capstone_due` decides
+   ([why](#why-bug-brief-is-not-just-type-prd)). `no`: `/stenswf:review
+   <bug-brief-N>` and `/stenswf:apply <bug-brief-N>` run
+   **slice-mode-on-children**, not capstone, and the driver closes the
+   bug brief once every slice merged. `yes`: they run the PRD-mode
+   capstone (cleanup PR `prd/<N>-cleanup`, or close with no PR), and the
+   driver routes it as a PRD's. See
    [mode-detection.md](mode-detection.md) and
    [coordination-route.md](coordination-route.md#capstone).
 
@@ -86,17 +87,24 @@ no remote tag.
 ## Why bug-brief is not just `type: PRD`
 
 - PRD-mode `review` is a 5-axis architectural capstone — overkill for
-  a single defect fix. A bug brief with one slice stays light: its one
-  PR runs every review specialist and is the end of the delivery.
+  a single defect fix. A bug brief whose slice PRs all ran thermo stays
+  light: those PRs ran every review specialist and are the end of the
+  delivery.
 - PRD-mode gating ("refuses while any slice is open") still applies;
-  with one slice the *output* is slice-mode-on-children, not capstone
-  synthesis.
-- **With two or more slices it gets the capstone** (#130). A fix spread
-  over several PRs needs one place at the end of the delivery where thermo
-  sees the whole change once, instead of once per slice PR; the PRD's
-  capstone is that place, so the bug brief reuses it rather than growing a
-  second one. Two slices is the threshold because one slice's PR already
-  covers the whole delivery.
+  without the capstone the *output* is slice-mode-on-children, not
+  capstone synthesis.
+- **It gets the capstone when a delivered slice's PR lacks thermo** (#130,
+  `delivery.sh capstone_due`). A slice PR defers thermo to the end when it
+  sees two or more slices (`thermo_waits`); that count is only a cost hint,
+  since a sibling can later be closed as not planned or a slice added. So
+  the end decides by evidence: it reads the specialists marker of every
+  delivered slice's PR (`merged_by`) and routes the capstone unless all list
+  thermo; an unreadable marker lacks it. The PRD's capstone is the one
+  place where thermo sees the whole change, so the bug brief reuses it.
+  Nothing delivered (every slice not planned, or closed by hand): no
+  capstone; closing is the owner's call. After a capstone, `apply` closes
+  the brief like a PRD's: the capstone judged the delivery, so a sibling
+  closed as not planned no longer blocks it.
 - Keeping the type distinct preserves PRD-mode capstone semantics for
   feature deliveries (its original purpose) without diluting it with
   every accepted bug.

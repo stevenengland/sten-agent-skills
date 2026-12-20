@@ -13,8 +13,8 @@ to write a test follows from the AC tag, not from this skill. See
 
 PRD-mode reviews an entire delivered PRD: the union of all merged
 slices since the PRD was recorded. Strategic review, not per-file.
-A bug brief with two or more slices is reviewed here too, as the PRD
-([bug-brief.md](bug-brief.md)).
+A bug brief whose `capstone_due` says `yes` is reviewed here too, as the
+PRD ([bug-brief.md](bug-brief.md)).
 
 ## PR scope (review-loop)
 
@@ -175,9 +175,10 @@ paradigms, dead code?
 
 **Thermo subagent pass.** In [PR scope](#pr-scope-review-loop), only when
 the loop's `DUE` lists `thermo`. In the capstone, thermo runs once per
-delivery: not when the one slice's PR ran it, nor on a re-review whose
-prior review is still fresh for the delivered slices (`capstone_fresh`).
-An unreadable marker runs it. Ask:
+delivery: not when every delivered slice's PR ran it (`capstone_specialists`,
+by evidence, never by count), nor on a re-review whose prior review is still
+fresh for the delivered slices (`capstone_fresh`). An unreadable marker runs
+it. Ask:
 
 ```bash
 source "{plugin}/scripts/delivery.sh"
@@ -185,14 +186,14 @@ export STENSWF_SKILL=review STENSWF_ISSUE=$ARGUMENTS
 PRD_BASE=<the PRD_BASE Step 2 printed> REVIEW_SHA=<the REVIEW_SHA Step 2 printed>
 ST=$(delivery_state "$ARGUMENTS") || exit 1
 PRS=$(jq -r '.slices[] | select(.member and .merged_by) | .merged_by.number' <<<"$ST")
-THERMO=$(capstone_specialists $PRS) || { echo "marker unread: thermo runs" >&2; THERMO=thermo; }
+THERMO=$(capstone_specialists $PRS)
 [ "$THERMO" != thermo ] || ! capstone_fresh "$ARGUMENTS" ".stenswf/$ARGUMENTS/review/prd-review.xml" "$ST" 2>/dev/null || THERMO=prior
 THERMO_DIFF="/tmp/prd-$ARGUMENTS-thermo.patch"
 [ "$THERMO" != thermo ] || git diff "$PRD_BASE..$REVIEW_SHA" > "$THERMO_DIFF"
 echo "THERMO=$THERMO THERMO_DIFF=$THERMO_DIFF"
 ```
 
-- Empty: write `Thermo: skipped (the one slice's PR ran it).`
+- Empty: write `Thermo: skipped (every delivered slice's PR ran it).`
 - `prior`: write `Thermo: skipped (the prior capstone review covers the same delivered slices).`
 - `thermo`: dispatch a **read-only** thermo subagent on the whole delivered
   patch, even when the axes review a delta, per

@@ -80,9 +80,9 @@ then load the matching sub-file:
 - `TYPE == "PRD"` → load [prd.md](prd.md); in `review-loop`, scoped to
   the PR per [its PR scope](prd.md#pr-scope-review-loop).
 - `TYPE == "bug-brief"` → load [bug-brief.md](bug-brief.md) (gates
-  like PRD-mode; with two or more slices runs the PRD-mode capstone,
-  [prd.md](prd.md), with the bug brief as the PRD; with one, iterates
-  children running slice-mode logic).
+  like PRD-mode; when `delivery.sh capstone_due` says `yes`, runs the
+  PRD-mode capstone, [prd.md](prd.md), with the bug brief as the PRD;
+  else iterates children running slice-mode logic).
 - `TYPE` starts with `slice` → load [slice.md](slice.md).
 
 ## Drift check (both modes)

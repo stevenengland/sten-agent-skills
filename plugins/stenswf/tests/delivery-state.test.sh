@@ -194,22 +194,35 @@ rm -f "$XML"
 assert_eq "no review on disk: stale" "$(fresh)" "capstone review is stale: there is none"$'\n'"rc=1"
 
 # --- capstone_due: who gets the capstone (#130) ----------------------------------------
-# A PRD always; a bug brief only with two or more slices, open or closed as
-# completed. A slice closed as not planned does not count.
+# A PRD always; a bug brief by evidence, never by count: yes when a delivered
+# slice's PR lacks thermo, no when every one lists it or none delivered.
 due() { dl capstone_due "$@" 2>&1; echo "rc=$?"; }
 assert_eq "a PRD gets the capstone" "$(due 30)" "yes"$'\n'"rc=0"
-prd 40 bug-brief; issue 41 "slice — AFK" true 40; set_issue 40 '.sub_issues = [41]'
-assert_eq "a bug brief with one slice: none" "$(due 40)" "no"$'\n'"rc=0"
-issue 42 "slice — AFK" true 40; set_issue 40 '.sub_issues = [41, 42]'
-assert_eq "a bug brief with two open slices: the capstone" "$(due 40)" "yes"$'\n'"rc=0"
-set_issue 42 '.state = "closed" | .state_reason = "not_planned"'
-assert_eq "one of them closed as not planned: one slice, none" "$(due 40)" "no"$'\n'"rc=0"
+prd 45 bug-brief; issue 46 "slice — AFK" true 45; set_issue 45 '.sub_issues = [46]'
+assert_eq "a bug brief with nothing delivered: none" "$(due 45)" "no"$'\n'"rc=0"
+mergedpr 460 46 5e46eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+assert_eq "its one slice's PR has no marker: the capstone" "$(due 45)" "yes"$'\n'"rc=0"
+marked 460 "deepening rubric thermo"
+assert_eq "its one slice's PR ran thermo: none" "$(due 45)" "no"$'\n'"rc=0"
+issue 47 "slice — AFK" true 45; set_issue 45 '.sub_issues = [46, 47]'
+mergedpr 470 47 5e47eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee; marked 470 "thermo"
+assert_eq "two slices, both PRs ran thermo: none, whatever the count" "$(due 45)" "no"$'\n'"rc=0"
+marked 470 "deepening rubric"
+assert_eq "one PR deferred thermo: the capstone" "$(due 45)" "yes"$'\n'"rc=0"
+set_issue 47 '.state = "closed" | .state_reason = "not_planned"'
+marked 460 "deepening rubric"
+assert_eq "A deferred thermo while B was open, B closed as not planned: the capstone" "$(due 45)" "yes"$'\n'"rc=0"
+marked 460 "deepening rubric thermo"
+touch "$WORK/comments-fail"
+assert_eq "a marker that cannot be read: the capstone, never a failure" "$(dl capstone_due 45 2>/dev/null; echo "rc=$?")" "yes"$'\n'"rc=0"
+rm -f "$WORK/comments-fail"
+assert_eq "the same from the router's observation" "$(dl capstone_due 45 "$(dl delivery_state 45)")" "no"
+set_issue 46 '.state = "closed" | .state_reason = "not_planned"'
+assert_eq "every slice closed as not planned: nothing delivered, none" "$(due 45)" "no"$'\n'"rc=0"
+# delivery_eligible: the one selection, which delivery_count, review-loop's
+# and a slice review's thermo placement and the bug-brief skills read. A slice only the manifest lists counts like a sub-issue.
+prd 40 bug-brief; issue 41 "slice — AFK" true 40; issue 42 "slice — AFK" true 40; set_issue 40 '.sub_issues = [41, 42]'
 set_issue 42 '.state = "closed" | .state_reason = "completed"'
-assert_eq "closed as completed, it counts" "$(due 40)" "yes"$'\n'"rc=0"
-assert_eq "the same from the router's observation" "$(dl capstone_due 40 "$(dl delivery_state 40)")" "yes"
-# delivery_eligible: the one selection, which delivery_count, capstone_due,
-# review-loop's and a slice review's thermo placement and the bug-brief
-# skills read. A slice only the manifest lists counts like a sub-issue.
 mkdir -p .stenswf/40 && echo '{"slices": [44]}' > .stenswf/40/manifest.json
 issue 44 "slice — AFK" true 40
 assert_eq "delivery_eligible lists the open and completed members, the manifest's included" \

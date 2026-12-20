@@ -23,19 +23,25 @@
 #   delivery_eligible <parent> [<state-json>]
 #                     print the slices that count toward "two or more",
 #                     "<number> <state>" one per line, in issue order: the
-#                     members _DL_COUNTS keeps. The one count rule
+#                     members _DL_COUNTS keeps. The one count rule, a cost
+#                     hint for thermo_waits; the end never counts
 #   delivery_count <parent> [<state-json>]
 #                     print how many slices delivery_eligible lists
 #   capstone_due <parent> [<state-json>]
 #                     print yes when <parent> gets the capstone once every
 #                     slice is closed, else no: a PRD always; a bug brief
-#                     with two or more slices (delivery_count)
+#                     by evidence, never by count: yes when a delivered
+#                     slice's PR (merged_by) lacks thermo by
+#                     capstone_specialists (an unreadable marker lacks
+#                     it), no when every one lists it or none delivered
 #   thermo_waits [<parent>] [yes|no]
 #                     print yes when thermo waits for <parent>'s capstone:
 #                     in slice scope, for a review that does not close the
 #                     parent (yes|no: whether it does), with two or more
 #                     slices (delivery_count); else no. Read by review-loop
-#                     (specialists_due) and a slice review alike
+#                     (specialists_due) and a slice review alike. A
+#                     prediction: a wrong one costs a thermo run at the
+#                     end, never loses one (capstone_specialists)
 #
 # One definition each. A slice PR is the open PR into the default branch
 # whose closing references include the slice (no PR is stacked on another).
@@ -225,7 +231,9 @@ capstone_fresh() {
 
 # The members that count toward "two or more slices", as a jq condition on
 # {state, state_reason}: one closed as not planned delivers nothing. The one
-# count rule (#130): every reader goes through delivery_eligible.
+# count rule (#130): every reader goes through delivery_eligible. A slice
+# PR's thermo deferral and the bug-brief skills' children read it; whether
+# the end runs thermo is decided by evidence (capstone_due, the capstone).
 _DL_COUNTS='.state != "closed" or .state_reason == "completed"'
 
 delivery_eligible() {
@@ -250,7 +258,7 @@ delivery_count() {
 }
 
 capstone_due() {
-  local p=${1:?usage: capstone_due <parent> [<state-json>]} st=${2:-} j f TYPE t n=0
+  local p=${1:?usage: capstone_due <parent> [<state-json>]} st=${2:-} j f TYPE t prs
   if [ -n "$st" ]; then
     t=$(jq -r '.parent.type // empty' <<<"$st")
   else
@@ -259,12 +267,15 @@ capstone_due() {
     jq -r '.body // ""' <<<"$j" > "$f"; TYPE=$(get_fm type "$f"); rm -f "$f"
     case $TYPE in PRD) t=prd ;; *) t=$TYPE ;; esac
   fi
-  [ "$t" != bug-brief ] || n=$(delivery_count "$p" "$st") || return 1
   case $t in
-    prd) echo yes ;;
-    bug-brief) if [ "$n" -ge 2 ]; then echo yes; else echo no; fi ;;
+    prd) echo yes; return 0 ;;
+    bug-brief) ;;
     *) echo "delivery: #$p is neither a PRD nor a bug brief" >&2; return 1 ;;
   esac
+  [ -n "$st" ] || st=$(delivery_state "$p") || return 1
+  prs=$(jq -r '.slices[] | select(.member and .merged_by) | .merged_by.number' <<<"$st") || return 1
+  # shellcheck disable=SC2086 # $prs is a list of PR numbers
+  if [ -n "$prs" ] && [ "$(capstone_specialists $prs)" = thermo ]; then echo yes; else echo no; fi
 }
 
 # No capstone is routed in PRD scope, so thermo never waits there; a review

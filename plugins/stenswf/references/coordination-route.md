@@ -79,7 +79,9 @@ PRD-scope PRs, has none chosen: the PRs are named instead
 Dependencies still count a slice closed as completed as met;
 only completion claims (a bug brief's close) need `merged_by`.
 `capstone_due <parent>` says whether the parent gets the
-[capstone](#capstone) ([the rule](bug-brief-class.md#why-bug-brief-is-not-just-type-prd)).
+[capstone](#capstone): a PRD always, a bug brief by its delivered slice
+PRs' thermo markers, never by count
+([the rule](bug-brief-class.md#why-bug-brief-is-not-just-type-prd)).
 
 ## Entry
 
@@ -193,7 +195,7 @@ bug brief as the parent. The first that fits decides:
   no PR and ends `DONE:`, which gives `HANDBACK done`. Stale by then, it ends
   `BLOCKED:` and closes nothing; the next route reviews again.
 
-A bug brief without the capstone: once its slice is closed as completed by
+A bug brief without the capstone: once every slice is closed as completed by
 a merged PR (its `merged_by`), `CLOSE <N>`: the driver closes it, its
 comment naming the merged PR, and the next route gives `HANDBACK done`. A slice closed as not planned, or closed as completed
 by hand with no merged PR, leaves that to the owner: `HANDBACK blocked`,

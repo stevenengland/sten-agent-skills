@@ -75,10 +75,10 @@ refused "B owes a verdict, not a turn" delib_move "$D" B turn "$WORK/t.md"
 allowed "B accepts" delib_move "$D" B accept
 assert_eq "acceptance verifies" "$(proposal_verify "$D")" "accepted"
 assert_match "the acceptance names the proposal it covers" "$(cat "$D/03-B-accept.md")" "02-A-proposal.md"
-sed -i 's/Retry at the adapter\./Retry at the caller./' "$D/02-A-proposal.md"
+sed -i.bak 's/Retry at the adapter\./Retry at the caller./' "$D/02-A-proposal.md" && rm -f "$D/02-A-proposal.md.bak"
 assert_eq "editing an accepted proposal makes it stale" "$(proposal_verify "$D")" "stale"
 refused "a stale acceptance cannot be agreed" delib_move "$D" A agreed "$WORK/res.md"
-sed -i 's/Retry at the caller\./Retry at the adapter.  /' "$D/02-A-proposal.md"
+sed -i.bak 's/Retry at the caller\./Retry at the adapter.  /' "$D/02-A-proposal.md" && rm -f "$D/02-A-proposal.md.bak"
 assert_eq "trailing whitespace does not invalidate acceptance" "$(proposal_verify "$D")" "accepted"
 
 R=$(delib_new 43 "$WORK/tension.md")

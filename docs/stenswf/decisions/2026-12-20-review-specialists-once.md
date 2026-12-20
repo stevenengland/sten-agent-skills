@@ -7,7 +7,8 @@ the PRD-review trigger, the Cost clause, the "Later commits get no
 specialist pass" consequence and the invariant "Thermo runs on every
 review"; in the [slice-scope driver record](2026-12-17-slice-scope-driver.md),
 "each PR gets the full treatment" as far as the specialists go, and "bug
-briefs get no capstone" for a bug brief with two or more slices; the
+briefs get no capstone" for a bug brief whose delivered slice PRs lack
+thermo; the
 "full pass only" rule of #103 (commits f3d363d, 02b1705, e11f972).
 Refs: `plugins/stenswf/skills/review-loop/SKILL.md`,
 `plugins/stenswf/skills/review/slice.md`,
@@ -55,10 +56,18 @@ tokens; never running loses the review.
   bug brief's children rerun none that the marker lists.
 - **One eligible member set.** A delivery's members are its sub-issues and
   its manifest. The eligible ones are open or closed as completed; slices
-  closed as not planned do not count. The loop, the manual slice review,
-  the route and both bug-brief skills select this set once and count the
-  same slices. The bug-brief skills iterate only eligible children and stop
-  with zero.
+  closed as not planned do not count. The loop and the manual slice review
+  count this set to decide whether a slice PR defers thermo; the bug-brief
+  skills iterate only eligible children and stop with zero.
+- **The count is a cost hint; the end decides by evidence.** A slice PR's
+  deferral is a prediction: a sibling may later be closed as not planned or
+  a slice added. A wrong guess may cost one extra thermo run, never a lost
+  one, because the end of every PRD or bug brief reads the specialists
+  marker of every delivered slice's PR (`merged_by`) and runs thermo unless
+  all list it, or the prior capstone review is fresh. An unreadable marker
+  lacks it. A bug brief gets the capstone exactly when that evidence lacks
+  thermo (`delivery.sh capstone_due`); after its capstone, `apply` closes it
+  as a PRD's.
 
 ## Placement
 
@@ -71,21 +80,18 @@ specialist once. "Eligible" counts as above.
 | Slice PR, one eligible slice | once | once | once |
 | Slice PR, two or more eligible | once | once | skipped, names the capstone |
 | PRD-scope PR (`prScope=prd`) | once | once | once |
-| Capstone, one eligible slice | none | none | only if the slice PR's marker lacks it\* |
-| Capstone, two or more eligible | none | none | once, over the whole delivered patch |
+| Capstone\* | none | none | over the whole delivered patch, unless every delivered slice PR's marker lists it |
 | Cleanup PR | none | none | none |
 
 Deepening keeps its `DEEPEN_HIT` gate. Manual `/stenswf:review <slice>`
 follows the same rows and says when it defers thermo.
 
-\* A one-slice PRD always has a capstone. A one-slice bug brief has none
-by default: the driver `CLOSE`s it once the slice has merged. The capstone
-checks the slice PR's marker because a delivery can shrink: slice A's PR
-deferred thermo while B was open, then B was closed as not planned. For a
-bug brief in that state, the route sends the capstone as a fallback, so A
-still gets thermo. Closing a brief with a not-planned sibling stays the
-owner's call: the fallback's apply does not close it. When the marker
-cannot be read, the route hands back blocked and names the read.
+\* A PRD always has a capstone. A bug brief has one when a delivered slice
+PR's marker lacks thermo; else the driver `CLOSE`s it once every slice has
+merged, and a slice closed as not planned or by hand leaves the close to
+the owner, as before. Nothing delivered: no capstone. Example: slice A's PR
+deferred thermo while B was open, then B was closed as not planned; A's
+marker lacks thermo, so the brief gets the capstone and A gets thermo.
 
 **The capstone's record.** The capstone writes thermo's coverage (the
 delivered slices and the SHA) into its review XML. A later review over the
@@ -99,15 +105,14 @@ Why each row:
   it can still change cheaply. Each slice's deepening reads the merged code
   of earlier slices.
 - **Thermo at the end.** If a PRD has ten slices, thermo runs once for the
-  PRD; with one slice it runs on that PR and the capstone does not repeat
-  it.
+  PRD; when every slice PR ran it, the capstone does not repeat it.
 - **PRD scope** has one PR that is both the slices and the end, so it runs
   all three. No capstone is routed, as before.
 - **The capstone drops deepening and the rubric**: they ran per slice. Axis
   3 keeps its own coherence check.
 - **The cleanup PR runs none**: the capstone ran them.
-- **Bug briefs with two or more eligible slices get a capstone** like a
-  PRD's: once every slice is closed the driver routes the capstone review,
+- **A bug brief whose delivered slice PRs lack thermo gets a capstone** like
+  a PRD's: once every slice is closed the driver routes the capstone review,
   then `apply`, then the cleanup PR's pair and checks. The owner wanted it
   in this PR.
 
@@ -138,6 +143,11 @@ Invariants:
   a large diff with subtle cross-module effects goes to `strong/high`.
 - **PRs mid-loop at upgrade** have no marker and are past their first pass.
   Their next full pass runs what no marker lists.
+- **A slice merged without a review loop gets no deepening or rubric.** The
+  capstone no longer runs them and does not check that they ran; slice PRs
+  run them in their review loop, and nothing says when one was skipped.
+  Before this change the capstone caught that case. The owner keeps the
+  decision to drop them at the capstone; this records the gap.
 
 ## Rejected alternatives
 
@@ -157,3 +167,8 @@ Invariants:
 - **A bug-brief capstone always, even for one slice.** Adds a review step to
   almost every bug fix.
 - **The bug-brief capstone as a follow-up issue.** The owner wanted one PR.
+- **Count every member at the end**, closed as not planned included. Still a
+  prediction: a slice added after an earlier slice PR ran thermo breaks it.
+- **The last open slice runs thermo before its merge.** Still decides from
+  sibling state, and GitHub accepts review threads only on lines in the
+  PR's diff, so findings in earlier merged slices could not be posted.
