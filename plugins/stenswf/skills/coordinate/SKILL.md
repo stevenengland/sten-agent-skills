@@ -225,6 +225,8 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
      other kind leaves the run open, so the re-run after the owner acts
      reuses it. After a close, the next invocation starts a new run.
 
+   When a skill run ends, check it per [Evidence lines](#evidence-lines).
+
    Before each wait on a worker or on checks, beat as `driver`, naming what
    you wait on (the worker's skill, or `checks`):
 
@@ -278,3 +280,27 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
    ```
 
    You never merge: the merge is the owner's.
+
+## Evidence lines
+
+As the driver, check each skill run for the
+[evidence lines](../../references/reasoning-effects.md#evidence-line) it
+owes. A skill run is the workers this invocation dispatched for `<skill>
+<issue>` up to the line the run ends on; checkpoints, resumes and `ship`'s
+batches stay one run. Read only skill workers' final outputs, not
+`SUBAGENT_REQUEST` items. A line counts if any worker of the run printed it.
+Skip a run that had a replacement worker (a brief with `Run ID:`): the
+earlier output is lost. Check a run only by how it ended:
+
+| Skill | Ended with | Lines owed |
+|---|---|---|
+| `triage-issue` | `NEXT_STEP` to `plan`, `plan-light` or `prd-to-issues` | `Reflection triage:` |
+| `prd-from-grill-me` | `NEXT_STEP` to `prd-to-issues` | `Pre-mortem:`, `Reflection 4b:` |
+| `prd-to-issues` | `NEXT_STEP` to `plan` or `plan-light` | `Reflection 5b:` |
+| `plan` | `NEXT_STEP` to `ship` | `Pre-mortem:`, `Reflection plan:` |
+| `plan-light` | `NEXT_STEP` to `ship-light` | `Reflection plan-light:` |
+| `ship` | `PR_OPENED` | `Seams:` |
+
+Log each missing line per
+[Coordinator friction](../../references/feedback-log.md#coordinator-friction),
+on the run's issue; the friction report lists it.

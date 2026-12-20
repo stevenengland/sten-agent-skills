@@ -139,6 +139,10 @@ one, is the line before exactly one final line:
 NEXT_STEP: /stenswf:<skill> <args>
 ```
 
+A worker repeats each [evidence line](reasoning-effects.md#evidence-line)
+its run printed above the result envelope, or above the final line when
+there is none, never between the envelope and the final line.
+
 `ROUTE_HEAVY`, `PARKED`, `CI_BLOCKER` and `BLOCKED: <reason>` end the turn without one.
 `ROUTE_HEAVY: <reason>` only ever means "re-plan with the full planner".
 A failing tool or environment ends `BLOCKED: <reason>`, and an unmet blocker

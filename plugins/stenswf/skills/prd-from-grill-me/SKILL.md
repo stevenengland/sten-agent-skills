@@ -260,6 +260,16 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
     Any decision this reflection surfaces or changes goes through the lens
     pass's changed-premises rule; if the design approved in Step 4a changes,
     ask for approval again before Step 5.
+
+    Then print this line. It is required
+    ([evidence line](../../references/reasoning-effects.md#evidence-line)):
+    `Reflection 4b: class <class>; implicit decisions <n>; unlocked conventions <n>; contested defaults <n>`.
+    Each count answers one question above. A count above zero names its
+    items in parentheses; a zero stays bare. For example:
+    `Reflection 4b: class integration; implicit decisions 1 (retry budget); unlocked conventions 0; contested defaults 0`.
+    Print it before any new approval this step asks for, and before
+    Step 5. A coordinated worker also repeats it in its final output
+    ([NEXT_STEP](../../references/coordination.md#next_step)).
 5. Write the PRD using the template at
    [../../references/prd-template.md](../../references/prd-template.md).
    Create as an issue (CLI when available; otherwise present formatted

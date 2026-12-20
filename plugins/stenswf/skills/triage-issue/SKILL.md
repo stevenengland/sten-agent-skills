@@ -341,7 +341,10 @@ Always ask. Triage decisions are durable.
 
 ### 4.1 Present the decision panel
 
-Render verbatim (substitute fields from prior phases):
+First run the
+[pre-finalize reflection](#pre-finalize-reflection-before-phase-4-user-prompt)
+and print its `Reflection triage:` line, outside the fence below. Then
+render the panel verbatim (substitute fields from prior phases):
 
 ```
 Triage panel — issue #<N>: <title>
@@ -763,6 +766,16 @@ Per
 >   cause is incomplete.)
 >
 > If any answer changes the panel, revise before presenting.
+
+Then print this line. It is required
+([evidence line](../../references/reasoning-effects.md#evidence-line)):
+`Reflection triage: missed duplicates <n>; open calls not heavy <n>; uncited resolutions <n>; files over 15 <yes|no>; symptom as root cause <n>`.
+Each field answers one question above. A count above zero names its
+items in parentheses; a zero stays bare. For example:
+`Reflection triage: missed duplicates 0; open calls not heavy 1 (config default); uncited resolutions 0; files over 15 no; symptom as root cause 0`.
+Print it directly above the Phase 4.1 panel, outside the panel's fence.
+A coordinated worker also repeats it in its final output
+([NEXT_STEP](../../references/coordination.md#next_step)).
 
 ---
 

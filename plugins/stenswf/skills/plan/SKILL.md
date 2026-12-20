@@ -395,6 +395,20 @@ artifact shape, not reasoning quality. Pause and step back:
 
 If the answer changes the plan, revise and re-run the validator.
 
+The reflection leaves a required line, printed in every run before plan
+review and the boundary ping. It gives one count per question above and
+names each non-zero item in parentheses, per
+[reasoning-effects.md](../../references/reasoning-effects.md#evidence-line),
+and ends with ponytail's own text, as
+[ponytail-pass.md](../../references/ponytail-pass.md#visibility) defines it:
+
+`Reflection plan: <n> tasks; not zero-context <n>; Done-when gaps <n>; oversized <n>; missing first-read <n>; implicit deps <n>; ponytail: …`
+
+For example:
+`Reflection plan: 5 tasks; not zero-context 0; Done-when gaps 1 (T30 names AC2 but does not prove it); oversized 0; missing first-read 0; implicit deps 0; ponytail: -30 lines — stdlib retry helper`.
+A coordinated worker repeats the line in its final output, per
+[coordination.md](../../references/coordination.md#next_step).
+
 **Plan review.** When the brief carries `Plan review: required`, request
 it and act on it per [plan-review.md](../../references/plan-review.md).
 

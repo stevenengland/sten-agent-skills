@@ -199,6 +199,19 @@ Dev-only. Not packaged for end users.
   acceptance-criteria phrases are pinned on purpose; the rest of the wording
   is free. A green run says the lens pass is wired up, never that
   its verdicts are right.
+- [`reflection-lines.test.sh`](reflection-lines.test.sh) — structural
+  check for the reflection evidence lines (#132): each row of the
+  `## Evidence line` table in `references/reasoning-effects.md` appears
+  verbatim in its skill or reference, and every line template there is a
+  row; in each file the reflection comes first, then the line, then the step
+  it is printed before; triage's panel and `ship`'s all-done resume run the
+  reflection first; only `ponytail-pass.md` writes the ponytail text;
+  `coordination.md#next_step` tells a worker to repeat the line; `coordinate`
+  owes each skill run its lines and logs a missing one as Coordinator
+  friction; the decision record gives a verdict for each step.
+
+  **Not covered:** that an agent prints the line, or that its counts and
+  named items are honest.
 - [`subagent-prompt.test.sh`](subagent-prompt.test.sh) — the prompt builder
   (`scripts/subagent-prompt.sh`, #127): the thermo and deepening prompts are
   their reference's template block with every slot filled and nothing else,
@@ -317,6 +330,7 @@ bash plugins/stenswf/tests/shell-state.test.sh
 bash plugins/stenswf/tests/feedback-isolation.test.sh
 bash plugins/stenswf/tests/delivery.test.sh
 bash plugins/stenswf/tests/log-issue.test.sh
+bash plugins/stenswf/tests/reflection-lines.test.sh
 ```
 
 The GitHub-facing suites inject a fake `gh` on `PATH` rather than calling

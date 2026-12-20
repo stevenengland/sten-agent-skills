@@ -108,6 +108,15 @@ assert_eq "PR_OPENED, then NEXT_STEP review-loop: the review-loop / apply-loop p
   "$(route_next 108 "$(env_file "PR_OPENED $PR" "NEXT_STEP: /stenswf:review-loop $PR")")" \
   "DISPATCH review-loop+apply-loop $PR @impl/130-x"
 
+# Evidence lines (reasoning-effects.md#evidence-line) sit above the envelope;
+# the terminal line is still the one read.
+assert_eq "evidence lines above PR_OPENED and NEXT_STEP: still the loop pair" \
+  "$(route_next 108 "$(env_file "Seams: 4 tasks; unowned 0" "PR_OPENED $PR" "NEXT_STEP: /stenswf:review-loop $PR")")" \
+  "DISPATCH review-loop+apply-loop $PR @impl/130-x"
+assert_eq "evidence lines above a bare NEXT_STEP: dispatched unchanged" \
+  "$(route_next 108 "$(env_file "Pre-mortem: 3 recommendations (1 via orientation); flipped 0" "Reflection plan: 2 tasks; not zero-context 0; Done-when gaps 0; oversized 0; missing first-read 0; implicit deps 0; ponytail: lean already" "NEXT_STEP: /stenswf:ship 108")")" \
+  "DISPATCH ship 108 @master"
+
 # --- BATCH_DONE: ship's own NEXT_STEP, dispatched as it is (#111) ---------------
 BD="$WORK/batch-envelope.txt"; printf 'BATCH_DONE T30\nNEXT_STEP: /stenswf:ship 108\n' > "$BD"
 assert_eq "BATCH_DONE: the next ship worker" "$(route_next 108 "$BD")" "DISPATCH ship 108 @master"
