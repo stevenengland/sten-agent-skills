@@ -33,6 +33,12 @@ that is cheap and deterministic, derived from `$ARGUMENTS`
 Keep no state file for this: every session in the checkout, a peer loop
 included, shares `.stenswf/`. `$ARGUMENTS` is substituted into the skill
 text, so any block may read it.
+
+A block prints every value a later step needs. A result it captures in a
+variable is gone when the block ends, so it prints it
+(`echo "PR_URL=$PR_URL"`), and the later step writes the printed value in
+its placeholder.
+
 [shell-state.test.sh](../tests/shell-state.test.sh) holds every block of the
 skills and references to this.
 

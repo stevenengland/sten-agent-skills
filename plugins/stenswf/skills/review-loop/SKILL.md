@@ -56,6 +56,7 @@ CTX=$(pr_context "$PR") || exit 1      # target, mode, parent, scope, slices
 ISSUE=$(jq -r .target <<<"$CTX")
 MODE=$(jq -r .mode <<<"$CTX")
 STATE=".stenswf/$ISSUE/pr-$PR/loop-state.reviewer.json"   # per PR and role: see reference
+echo "PR=$PR ISSUE=$ISSUE MODE=$MODE STATE=$STATE"
 source "{plugin}/scripts/deliberation.sh"
 
 # GitHub refuses an approval from the PR's own author. Say so once, up
@@ -284,6 +285,7 @@ loop forever.
   source "{plugin}/scripts/pr-threads.sh"
   PR=<PR number> HEAD_SHA=<the head SHA this pass fetched>
   OUT=$(converge_or_hold "$PR" "$HEAD_SHA"); RC=$?
+  echo "RC=$RC OUT=$OUT"
   ```
 
   - `RC=0`: converged. With no live claim it approved where this identity

@@ -242,6 +242,7 @@ fix commit carries a `Stenswf-Thread: <node-id>` trailer:
 
 ```bash
 SHA=$(git log -1 --format=%H --grep="^Stenswf-Thread: <node-id>\$" HEAD)
+echo "SHA=$SHA"
 ```
 
 A match is only a candidate: check the fix and its evidence at `$SHA^`

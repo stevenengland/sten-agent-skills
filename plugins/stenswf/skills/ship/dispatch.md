@@ -41,6 +41,7 @@ would still succeed with a bare `Refs:` and nobody would notice.
 DEC=$(bash "{plugin}/scripts/publish-decisions.sh" trailer "$ARGUMENTS")
 REFS="Refs: #$ARGUMENTS T<id>"   # idLabels=false drops the task id
 [ "$(bash "{plugin}/scripts/config.sh" idLabels)" = false ] && REFS="Refs: #$ARGUMENTS"
+printf '%s\n%s\n' "$REFS" "$DEC"
 ```
 
 Recompute per dispatch — task N+1 must not repeat what task N's commit
@@ -56,7 +57,7 @@ dispatch, and paste the same text into every tail:
 
 ```bash
 D=.stenswf/$ARGUMENTS
-grep -q '^STRUCTURAL COMPLETION' "$D/stable-prefix.md" || SC=$(
+grep -q '^STRUCTURAL COMPLETION' "$D/stable-prefix.md" || (
   source "{plugin}/scripts/extractors.sh"
   extract_section 'Structural completion' "{plugin}/references/behavior-change-signal.md"
   extract_section 'Coverage invariant'    "{plugin}/references/behavior-change-signal.md")
@@ -68,7 +69,7 @@ the codebase. Compute it the same way:
 
 ```bash
 D=.stenswf/$ARGUMENTS
-grep -q '^DRIFT RULE' "$D/stable-prefix.md" || DR=$(
+grep -q '^DRIFT RULE' "$D/stable-prefix.md" || (
   source "{plugin}/scripts/extractors.sh"
   extract_section 'Code drift' "{plugin}/references/drift-check.md")
 ```
@@ -96,14 +97,14 @@ TEST SCOPE: Run only the affected tests (those that cover this task's
       the full suite, even where the fragment's Verify line names it: the orchestrator
       runs it once, at the clean-tree gate before the push.
 --- STRUCTURAL COMPLETION ---
-<the $SC block computed above, verbatim; omit this whole section when
+<the structural-completion block printed above, verbatim; omit this whole section when
  the prefix already carries it>
 --- DRIFT RULE ---
 It overrides a house rule to pause on any conflict with the codebase.
-<the $DR block computed above, verbatim; omit this whole section when
+<the code-drift block printed above, verbatim; omit this whole section when
  the prefix already carries it>
 --- COMMIT TRAILERS ---
-<the $DEC block computed above, verbatim; omit this whole section when empty>
+<the decision trailers printed above, verbatim; omit this whole section when empty>
 
 RE-VALIDATE: Before any test or implementation edit, re-evaluate AC
       tags against the Done-when text and the files you have read. The current
@@ -286,6 +287,7 @@ It prints one of:
   TASK_SHA=
   HEAD_SHA=$(git rev-parse HEAD)
   [ "$HEAD_SHA" != "$BASE_SHA" ] && TASK_SHA=$HEAD_SHA || { echo "FAIL — no commit"; }
+  echo "TASK_SHA=$TASK_SHA HEAD_SHA=$HEAD_SHA"
   ```
 
 - [ ] **On `DONE` already on the base** — the report carries an
@@ -319,6 +321,7 @@ It prints one of:
     awk -v f="$F" '$1 == "recovered:" && ($3 == f || index($3, f "::") == 1) { hit = 1 } END { exit !hit }' <<<"$REPORT" \
       || { echo "FAIL — $F changed since dispatch but is no recovery test"; TASK_SHA=; }
   done < <(git log -m --format= --name-only "$BASE_SHA..HEAD" 2>/dev/null | sort -u)
+  echo "TASK_SHA=$TASK_SHA HEAD_SHA=$HEAD_SHA"
   ```
 
   `<test>` in a `recovered:` line is the test file's path, optionally

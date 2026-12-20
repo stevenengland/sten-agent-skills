@@ -73,6 +73,7 @@ get_comments $ARGUMENTS
 TYPE=$(get_fm type /tmp/slice-$ARGUMENTS.md)
 PRD_REF=$(get_fm prd_ref /tmp/slice-$ARGUMENTS.md)
 BLOCKED=$(get_fm blocked_by /tmp/slice-$ARGUMENTS.md)
+echo "TYPE=$TYPE PRD_REF=$PRD_REF BLOCKED=$BLOCKED"
 ```
 
 Record:
@@ -163,6 +164,7 @@ Record:
     contract-changing)   FALLBACK_TAG=behavior   ;; # public-symbol signal weighs more
     "")                  FALLBACK_TAG=behavior   ;; # the classifier's plain fallback
   esac
+  echo "FALLBACK_TAG=$FALLBACK_TAG"
   ```
 
   When the classifier cannot tell after clarifying, use

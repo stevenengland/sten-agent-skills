@@ -59,6 +59,8 @@ parse_type   # normalises $TYPE, exports MODE + SLICE_TYPE
 # contradictory front-matter or a malformed attestation, having logged it.
 HITL_STATE=$(hitl_status /tmp/slice-$ARGUMENTS.md) || {
   echo "aborting — invalid HITL front-matter; see log"; exit 1; }
+printf 'TYPE=%s MODE=%s LITE=%s DISQ=%s OVERRIDE=%s HITL_OK=%s BLOCKED=%s HITL_STATE=%s\n' \
+  "$TYPE" "$MODE" "$LITE" "$DISQ" "$OVERRIDE" "$HITL_OK" "$BLOCKED" "$HITL_STATE"
 ```
 
 Each blocker must be met, as in
@@ -70,6 +72,7 @@ source "{plugin}/scripts/extractors.sh"
 BLOCKED=$(get_fm blocked_by /tmp/slice-$ARGUMENTS.md)
 source "{plugin}/scripts/pr-threads.sh"
 UNMET=$(blockers_unmet "$ARGUMENTS" $BLOCKED) || exit 1
+echo "UNMET=$UNMET"
 ```
 
 Abort to `/stenswf:plan` + `/stenswf:ship` (one-line reason to user,
@@ -96,6 +99,7 @@ nothing posted to issue) if any:
         ;;
     esac
   fi
+  echo "LITE=$LITE"
   ```
   `lite_override` is NOT honored for `schema-migration` or
   `arch-unknown` — these signal work the lite path is structurally
@@ -184,6 +188,7 @@ if [ -s "$PLAN_MD" ] && [ -s "$PLAN_JSON" ]; then
 else
   PLAN_BEHAVIOR_ACS=""
 fi
+echo "PLAN_BEHAVIOR_ACS=$PLAN_BEHAVIOR_ACS"
 ```
 
 **Precedence.** Issue body ACs are authoritative for "done."
@@ -236,6 +241,7 @@ fires `behavior_change_override`.
     exit 1
   }
   BASE_SHA=$(git rev-parse HEAD)               # branch base — used for scope-drift diff in Phase 3
+  echo "BR=$BR BASE_SHA=$BASE_SHA ORIG_HEAD=$ORIG_HEAD"
   ```
 
   With `prScope=prd`, establish the branch per

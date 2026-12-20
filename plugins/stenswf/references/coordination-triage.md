@@ -17,6 +17,7 @@ READ_SHA=<the pinned read SHA, empty when reads are not pinned>
 source "{plugin}/scripts/extractors.sh"
 CODE_SHA=${READ_SHA:-$(git rev-parse HEAD)}
 HASH=$(intake_hash <N>)
+echo "CODE_SHA=$CODE_SHA HASH=$HASH"
 ```
 
 ```

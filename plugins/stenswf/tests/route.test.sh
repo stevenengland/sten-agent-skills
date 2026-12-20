@@ -1106,10 +1106,12 @@ assert_match "plan-light: a failed artifact write ends BLOCKED" \
 # ROUTE_HEAVY → plan → ship, each step's documented coordinated end replayed;
 # ship's merge-wait block runs coordinated (a run ID set) and standalone.
 WAIT_BLOCK=$(given "$(fenced_bash '## Merge wait (`WAIT_FOR_MERGE=yes` only)' "$ROOT/references/pr-ci-merge.md")" RUN T | grep -v '^source ')
-assert_match "the merge-wait block is found" "$WAIT_BLOCK" "WAIT_FOR_MERGE=no"
-mw() { (prd_waits() { return 0; }; WAIT_FOR_MERGE=yes T='{"prd":107}' RUN=$1; eval "$WAIT_BLOCK"; echo "$WAIT_FOR_MERGE"); }
-assert_eq "coordinated ship skips the merge wait, also for the slice that closes the PRD" "$(mw ship-20261216T000000Z)" no
-assert_eq "standalone ship still waits for the slice that closes the PRD" "$(mw "")" yes
+assert_match "the merge-wait block is found" "$WAIT_BLOCK" "no merge wait"
+# The PR reads as merged at once; the manifest write is not under test.
+mw() { (prd_waits() { return 0; }; gh() { echo MERGED; }; jq() { :; }; mv() { :; }
+  ARGUMENTS=108 T='{"prd":107}' RUN=$1; eval "$WAIT_BLOCK"; echo waited); }
+assert_eq "coordinated ship skips the merge wait, also for the slice that closes the PRD" "$(mw ship-20261216T000000Z)" "no merge wait"
+assert_eq "standalone ship still waits for the slice that closes the PRD" "$(mw "")" waited
 step=$(route_next 108 "$(env_file "ROUTE_HEAVY: scope >6 tasks — needs heavy plan")")
 assert_eq "re-route step 1: ROUTE_HEAVY dispatches plan" "$step" "DISPATCH plan 108"
 END=$(tr -s '[:space:]' ' ' < "$ROOT/skills/plan/SKILL.md" | grep -oE '`NEXT_STEP: /stenswf:ship [$]ARGUMENTS`' | tr -d '`')

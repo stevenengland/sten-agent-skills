@@ -79,6 +79,7 @@ CTX=$(pr_context "$PR") || exit 1      # target, mode, parent, scope, slices
 ISSUE=$(jq -r .target <<<"$CTX")
 MODE=$(jq -r .mode <<<"$CTX")
 STATE=".stenswf/$ISSUE/pr-$PR/loop-state.implementer.json"   # per PR and role: see reference
+echo "PR=$PR ISSUE=$ISSUE MODE=$MODE STATE=$STATE"
 gh issue view "$ISSUE" --json body -q .body > /tmp/al-$ISSUE.md
 [ "$MODE" != prd ] || gh issue view "$(jq -r .parent <<<"$CTX")" --json body -q .body > /tmp/al-prd-$PR.md
 get_comments "$ISSUE"
@@ -301,6 +302,7 @@ moved yet.
     approved|converged) CONVERGED=$(read_convergence "$PR") ;;
     *) CONVERGED="" ;;
   esac
+  echo "CONVERGED=$CONVERGED"
   ```
 - Otherwise bump the cycle and wait for the reviewer to move:
 

@@ -16,6 +16,7 @@ Refuse to run while any slice of this bug-brief is still open:
 ```bash
 export STENSWF_SKILL=apply STENSWF_ISSUE=$ARGUMENTS
 OPEN=$(bash "{plugin}/scripts/delivery.sh" delivery_members "$ARGUMENTS" open) || exit 1
+[ -z "$OPEN" ] || { echo "slices still open: $(printf '#%s ' $OPEN)"; exit 1; }
 ```
 
 If any are listed, stop:
@@ -41,6 +42,7 @@ done
   echo "No reviewed child slices found. Run /stenswf:review on each child first." >&2
   exit 1
 }
+echo "ELIGIBLE=$ELIGIBLE"
 ```
 
 ## Step 2 — Run slice-mode apply per child

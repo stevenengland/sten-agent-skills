@@ -256,6 +256,7 @@ Read the parent PRD before the archive moves the manifest:
 
 ```bash
 PARENT=$(jq -r '.prd // empty' ".stenswf/$ARGUMENTS/manifest.json")
+echo "PARENT=$PARENT"
 ```
 
 Archive the local plan tree, then sweep every other closed one, per

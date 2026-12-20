@@ -62,6 +62,7 @@ else
 
   CONV_FILE="$SYNTH"
 fi
+echo "CONV_FILE=$CONV_FILE"
 ```
 
 Downstream passes read `$CONV_FILE` — transparent to both real and

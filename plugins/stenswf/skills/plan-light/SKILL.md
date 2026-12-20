@@ -61,6 +61,8 @@ DISQ=$(get_fm disqualifier /tmp/slice-$ARGUMENTS.md)
 OVERRIDE=$(get_fm lite_override /tmp/slice-$ARGUMENTS.md)
 HITL_OK=$(get_fm hitl_resolved /tmp/slice-$ARGUMENTS.md)
 BLOCKED=$(get_fm blocked_by /tmp/slice-$ARGUMENTS.md)
+printf 'TYPE=%s LITE=%s DISQ=%s OVERRIDE=%s HITL_OK=%s BLOCKED=%s\n' \
+  "$TYPE" "$LITE" "$DISQ" "$OVERRIDE" "$HITL_OK" "$BLOCKED"
 ```
 
 Gate:
@@ -87,6 +89,7 @@ parse_type   # normalises $TYPE, exports MODE + SLICE_TYPE
 # contradictory front-matter or a malformed attestation, having logged it.
 HITL_STATE=$(hitl_status /tmp/slice-$ARGUMENTS.md) || {
   echo "BLOCKED: invalid HITL front-matter — see log"; exit 1; }
+echo "MODE=$MODE SLICE_TYPE=${SLICE_TYPE:-} HITL_STATE=$HITL_STATE"
 ```
 
 Extract envelope-check inputs (body sections):
@@ -140,6 +143,7 @@ fi
 # hitl-cat3 = "HITL is the sole blocker", so nothing else to clear here.
 # hitl_status has already rejected it on a non-HITL slice.
 [ "$DISQ" = "hitl-cat3" ] && LITE=true
+echo "LITE=$LITE"
 ```
 
 Blockers: each must be [met](../../scripts/pr-threads.sh) (closed as
@@ -151,6 +155,7 @@ never `ROUTE_HEAVY`: heavy waits on the same blocker.
 source "{plugin}/scripts/pr-threads.sh"
 BLOCKED=$(get_fm blocked_by /tmp/slice-$ARGUMENTS.md)
 UNMET=$(blockers_unmet "$ARGUMENTS" $BLOCKED) || exit 1
+echo "UNMET=$UNMET"
 ```
 
 Lite envelope check — emit `ROUTE_HEAVY` as FINAL line and exit if any:

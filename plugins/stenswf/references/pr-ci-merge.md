@@ -95,6 +95,7 @@ that will actually ship:
    DEFAULT=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)
    git fetch origin "$DEFAULT"
    BASE_SHA=$(git merge-base HEAD "origin/$DEFAULT")
+   echo "BASE_SHA=$BASE_SHA"
    ```
 
 2. Stage every intended change by explicit path, new files included
@@ -195,7 +196,7 @@ run can end in a PR that conflicts with it. The driver then hands back
 DEFAULT=$(bash "{plugin}/scripts/base-ref.sh" default_branch) || exit 1
 source "{plugin}/scripts/pr-threads.sh"
 T=$(prd_scope "$ARGUMENTS") || exit 1
-[ -z "$T" ] || { BR=$(jq -r .branch <<<"$T") && prd_checkout "$T" "$DEFAULT"; } || exit 1
+[ -z "$T" ] || prd_checkout "$T" "$DEFAULT" || exit 1
 ```
 
 The PR body's closing lines are one `Closes #<n>` per `.closes[]`. With an
@@ -228,8 +229,9 @@ PR, builds `PR_BODY_FILE` but appends no decision block either.
 
 Pass the [delivery checkpoint](#delivery-checkpoint) first. In
 [PRD scope](#prd-scope), the block re-runs the `T=` line above (it is
-idempotent); with an open PR, `prd_push` pushes, runs `prd_pr_close` and
-prints the PR's URL. The push, the PR and the body edits are the run's
+idempotent); with an open PR, `prd_push` pushes and runs `prd_pr_close`,
+and the block prints the PR's URL, or an empty `PR_URL=` when there is no PR
+yet. The push, the PR and the body edits are the run's
 [effects](coordination.md#intake) (`$RUN` is empty outside a coordinated run):
 
 ```bash
@@ -237,6 +239,7 @@ source "{plugin}/scripts/pr-threads.sh"
 RUN=<run ID, empty when uncoordinated>
 T=$(prd_scope "$ARGUMENTS") || exit 1
 PR_URL=""; [ -z "${T:-}" ] || PR_URL=$(prd_push "$T" "$ARGUMENTS" ".stenswf/$ARGUMENTS/pr-evidence.md" "${RUN:-}") || exit 1
+echo "PR_URL=$PR_URL"   # empty: no PR yet, open one below
 ```
 
 With an open PR the slice's description covers the whole PR: visual-pr writes
@@ -245,10 +248,8 @@ compose (`prd_push` already added the evidence). The refresh keeps every
 evidence block and `Closes` line, and saves the PR body as `pr-description.md`:
 
 ```bash
-source "{plugin}/scripts/pr-threads.sh"
-RUN=<run ID, empty when uncoordinated> PR_URL=<the URL prd_push printed, empty when none>
-T=$(prd_scope "$ARGUMENTS") || exit 1
-[ -z "$PR_URL" ] || bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" pr_region "$(jq -r .pr <<<"$T")" \
+RUN=<run ID, empty when uncoordinated> PR_URL=<the PR_URL the push printed, empty when none>
+[ -z "$PR_URL" ] || bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" pr_region "${PR_URL##*/}" \
   ".stenswf/$ARGUMENTS/pr-region.md" ".stenswf/$ARGUMENTS/pr-description.md" >/dev/null || exit 1
 ```
 
@@ -278,6 +279,7 @@ PR_URL=$(gh pr view "$BR" --json url -q .url 2>/dev/null) && [ -n "$PR_URL" ] ||
   echo "BLOCKED: no PR resolves for $BR"
   exit 1
 }
+echo "PR_URL=$PR_URL"
 ```
 
 `$PR_URL` is the canonical variable for downstream envelope emission.
@@ -385,18 +387,17 @@ A [coordinated](coordination.md) run never waits, in either PR scope: the
 coordinator owns the hand-back, so the run returns `PR_OPENED`. In
 [PRD scope](#prd-scope), only the slice whose PR closes the PRD or now
 closes ten issues waits; any other slice returns `PR_OPENED` and leaves its
-plan tree to the [archive sweep](#archive). The first block re-runs the `T=` line:
+plan tree to the [archive sweep](#archive). The block re-runs the `T=` line,
+and prints `no merge wait` when the run does not wait:
 
 ```bash
 source "{plugin}/scripts/pr-threads.sh"
 RUN=<run ID, empty when uncoordinated>
-T=$(prd_scope "$ARGUMENTS") || exit 1
-[ -z "${RUN:-}" ] || WAIT_FOR_MERGE=no
-[ -z "${T:-}" ] || prd_waits "$T" || WAIT_FOR_MERGE=no
-```
-
-```bash
 D=.stenswf/$ARGUMENTS
+T=$(prd_scope "$ARGUMENTS") || exit 1
+if [ -n "${RUN:-}" ] || { [ -n "${T:-}" ] && ! prd_waits "$T"; }; then
+  echo "no merge wait"; exit 0
+fi
 while true; do
   state=$(gh pr view --json state -q .state)
   [ "$state" = "MERGED" ] && break
