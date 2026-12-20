@@ -452,6 +452,12 @@ OUT=$(gh pr view --json url -q .url); RC=$?
 URL=$(gh pr view --json url -q .url)
 echo "URL=$URL"
 ```
+
+```bash
+SELF=$SELF
+echo "$SELF"
+LIT=example; echo "$LIT"
+```
 EOF
 assert_eq "the guard flags each read and call that leans on an earlier shell, each step that logs without its identity, and each value it loses" \
   "$(state_errors sample.md)" \
@@ -469,7 +475,8 @@ sample.md:37 calls delib_wait without sourcing scripts/deliberation.sh
 sample.md:43 logs without STENSWF_SKILL exported in its block
 sample.md:43 logs without STENSWF_ISSUE exported in its block
 sample.md:52 sets $OUT, which nothing after it in its block reads
-sample.md:52 sets $RC, which nothing after it in its block reads'
+sample.md:52 sets $RC, which nothing after it in its block reads
+sample.md:58 reads $SELF, set in no earlier line of its block'
 
 # 4. And on the real text: apply-loop without its placeholders and sources
 #    fails, ship-light without its identity fails, as does the driver
