@@ -867,8 +867,14 @@ _convergence_shas() {
 
 # Does the PR carry the convergence marker for <sha>? The marker rides on
 # both routes (see signal_convergence), so this is the one freshness test.
+# Returns 0 for a marker, 1 for none, 2 when the comments cannot be read,
+# so a failed read is never taken for "not converged yet".
 #   _converged_on <pr> <sha>
-_converged_on() { _convergence_shas "$1" 2>/dev/null | grep -xF "$2" >/dev/null; }
+_converged_on() {
+  local shas
+  shas=$(_convergence_shas "$1" 2>/dev/null) || return 2
+  [ -n "$shas" ] && grep -xF -- "$2" >/dev/null <<<"$shas"
+}
 
 # Has the reviewer said "nothing more to say" ABOUT THE CURRENT HEAD?
 # Prints one of:
@@ -876,6 +882,9 @@ _converged_on() { _convergence_shas "$1" 2>/dev/null | grep -xF "$2" >/dev/null;
 #   approved   — converged, and GitHub carries a formal approval
 #   converged  — converged by marker only; `reviewDecision` is unchanged
 #   pending    — no convergence signal for this head
+#
+# Prints nothing and returns 1, naming the read on stderr, when the PR's
+# head or its comments cannot be read: an unread marker is not `pending`.
 #
 # The two positive states are deliberately not collapsed. A marker is not
 # an approval: branch protection, merge automation and a human reading the
@@ -886,12 +895,14 @@ _converged_on() { _convergence_shas "$1" 2>/dev/null | grep -xF "$2" >/dev/null;
 # The SHA gate applies to both, so a signal never outlives the revision it
 # was made about.
 read_convergence() {
-  local pr="$1" sha
-  sha=$(gh pr view "$pr" --json headRefOid -q .headRefOid) || return 1
-  if ! _converged_on "$pr" "$sha"; then
-    printf 'pending\n'
-    return 0
-  fi
+  local pr="$1" sha rc=0
+  sha=$(gh pr view "$pr" --json headRefOid -q .headRefOid) \
+    || { echo "read_convergence: could not read the head of PR $pr" >&2; return 1; }
+  _converged_on "$pr" "$sha" || rc=$?
+  case $rc in
+    1) printf 'pending\n'; return 0 ;;
+    2) echo "read_convergence: could not read the comments of PR $pr" >&2; return 1 ;;
+  esac
   if [ "$(read_review_decision "$pr")" = "APPROVED" ]; then
     printf 'approved\n'
   else

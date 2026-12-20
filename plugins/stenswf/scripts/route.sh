@@ -636,13 +636,20 @@ _route_settled_at() {
 
 # A slice PR's verdict at <head>, one line: settled `capped` or `blocked —
 # <reason>`; else `pair` until the pair has converged on <head>; else the
-# checks' and merge check's (_route_ci_verdict).
+# checks' and merge check's (_route_ci_verdict). PR comments that cannot be
+# read are blocked, never the pair: the pair may have converged.
 #   _route_verdict <pr-url> <head> [<envelope>]
 _route_verdict() {
-  local v
+  local v rc=0
   v=$(_route_settled_at "$1" "$2")
   case $v in capped*|blocked*) printf '%s\n' "$v"; return 0 ;; esac
-  if [ -n "$2" ] && _converged_on "$1" "$2"; then _route_ci_verdict "$1" "$2" "${3:-}"; else echo pair; fi
+  [ -n "$2" ] || { echo pair; return 0; }
+  _converged_on "$1" "$2" || rc=$?
+  case $rc in
+    0) _route_ci_verdict "$1" "$2" "${3:-}" ;;
+    1) echo pair ;;
+    *) echo "blocked — cannot read the PR's comments to tell whether the pair converged" ;;
+  esac
 }
 
 # A verdict as the route's action on that PR: pair → the loop pair, wait →

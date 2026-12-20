@@ -34,6 +34,10 @@ still `REVIEW_REQUIRED`, because the reviewer could not approve or
 distinct on purpose: a marker satisfies *this protocol*, not branch
 protection, not merge automation, and not a human scanning the PR for a
 green check. A loop may stop on either; its summary must say which.
+When the PR's head or comments cannot be read, `read_convergence` prints
+nothing and fails, naming the read on stderr: an unread marker is not
+`pending`, and a loop that took it for one would wait out a convergence it
+never saw. The implementer then ends `BLOCKED:`.
 
 **Convergence is about a revision, not about a PR.** The marker carries
 the head SHA it was posted for and `read_convergence` requires it to
@@ -319,7 +323,8 @@ ignored one, and the protocol never converges.
 - **Implementer stops** when every open thread is handled and
   `read_convergence` is `approved` **or** `converged` — both mean "for
   this head, the reviewer has nothing more to say"; the summary reports
-  which one ended the run.
+  which one ended the run. A `read_convergence` that fails ends it
+  `BLOCKED:`, never another wait.
 - Both loops are bounded by **`LOOP_MAX_CYCLES` (default 5)**, enforced
   by `loop_cycle_bump <state-file>`: it increments the counter and
   **returns non-zero** once the cap is passed. The bound is an exit
@@ -531,7 +536,7 @@ mutation($prId:ID!,$event:PullRequestReviewEvent!,$body:String!,
 
 **Signal / read convergence** — `signal_convergence [--no-approve] <pr> [body] [reviewed-sha]` and
 `read_convergence <pr>` (`approved` | `converged` | `pending`, gated on
-the current head SHA). `--no-approve` posts the marker alone
+the current head SHA; non-zero with no output when a read fails). `--no-approve` posts the marker alone
 ([Needs a human](#needs-a-human)). These wrap the two primitives below and pick
 between them on identity; see
 [Prerequisite — reviewer identity](#prerequisite--reviewer-identity).

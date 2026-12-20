@@ -41,6 +41,9 @@ case "\$1" in
       view)
         u=\${3##*/}
         jq -e --arg u "\$u" '.pulls[\$u]' "\$GH" >/dev/null || { echo "no pull requests found" >&2; exit 1; }
+        # A PR's comments that cannot be read, on demand: $WORK/comments-fail.
+        [ ! -f "$WORK/comments-fail" ] || case " \$* " in
+          *" --json comments "*) echo "HTTP 502: Bad Gateway" >&2; exit 1 ;; esac
         # Mergeability GitHub has not computed yet: $WORK/mergeable-unknown
         # holds how many more reads of it say UNKNOWN.
         k=0; case "\$(q "\$@")" in *mergeable*) k=\$(cat "$WORK/mergeable-unknown" 2>/dev/null || echo 0) ;; esac

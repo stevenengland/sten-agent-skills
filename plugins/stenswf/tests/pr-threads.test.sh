@@ -491,6 +491,28 @@ assert_match "the marker names the reviewed commit, not the current head" \
 assert_eq "and a head the reviewer never read stays pending" "$(read_convergence 77)" "pending"
 printf '5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' > "$HEADOID"
 
+# Comments that cannot be read are not "no marker yet". A loop told
+# `pending` would wait out a convergence it never saw, so read_convergence
+# fails instead, printing no verdict, and _converged_on tells the two apart.
+printf 'pr-author\n' > "$ME"; : > "$PRCOMMENTS"; printf 'REVIEW_REQUIRED' > "$STATE"
+signal_convergence 77 "reviewer loop: nothing more to say"
+touch "$WORK/comments-fail"
+OUT=$(read_convergence 77 2>"$WORK/convergence-err"); RC=$?
+_converged_on 77 5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; RC_ON=$?
+rm -f "$WORK/comments-fail"
+assert_eq "unreadable comments: read_convergence fails" "$RC" "1"
+assert_eq "unreadable comments: read_convergence prints no verdict, not pending" "$OUT" ""
+assert_match "unreadable comments: read_convergence names the failed read" \
+  "$(cat "$WORK/convergence-err")" "could not read the comments of PR 77"
+assert_eq "unreadable comments: _converged_on returns 2" "$RC_ON" "2"
+_converged_on 77 5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; RC_ON=$?
+assert_eq "a marker for the head: _converged_on returns 0" "$RC_ON" "0"
+assert_eq "readable again: the marker reads as converged" "$(read_convergence 77)" "converged"
+: > "$PRCOMMENTS"
+_converged_on 77 5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; RC_ON=$?
+assert_eq "no marker: _converged_on returns 1" "$RC_ON" "1"
+assert_eq "readable comments with no marker still read as pending" "$(read_convergence 77)" "pending"
+
 # --- convergence without approval: claims that still need a human ---------
 # A claim the reviewer could not prove (references/review-proof.md) is not a
 # finding, but the PR must not look reviewed while it stands. --no-approve
