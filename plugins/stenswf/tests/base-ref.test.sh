@@ -106,7 +106,7 @@ git -C "$C" config --unset stenswf.baseRef
 git -C "$C" remote set-url origin "$WORK/gone.git"
 ERR=$(br base_ref 2>&1); RC=$?
 assert_eq "a fetch that fails fails, never reads the stale ref" "$RC" "1"
-assert_match "naming it" "$ERR" "base_ref: cannot fetch origin/main"
+assert_match "naming why" "$ERR" "base_ref: cannot"   # cannot resolve the default, or cannot fetch it
 git -C "$C" remote set-url origin "$WORK/origin.git"
 assert_eq "integration_base --fetch: the capstone review's head, fetched" "$(br integration_base --fetch)" \
   "$(git -C "$WORK/origin.git" rev-parse main)"
@@ -154,6 +154,23 @@ d"
 assert_eq "an export accepts a short SHA and caches by the full SHA" "$(br base_tree "${MAIN:0:7}")" "$T1"
 br base_tree nope >/dev/null 2>&1; assert_eq "an unknown SHA exits non-zero" "$?" "1"
 assert_eq "sourcing defines base_ref" "$( cd "$C" && . "$SCRIPT" && STENSWF_BASE_REF=origin/main base_ref )" "$MAIN"
+
+# --- fetch_default without a symref from origin ----------------------------------
+# A cached origin/HEAD can name a default GitHub has since changed, so when
+# ls-remote gives no symref, fetch_default asks GitHub, or stops; it never
+# falls back to the cache (#131 review).
+SHIM="$WORK/shim"; mkdir -p "$SHIM"; REAL_GIT=$(command -v git)
+printf '#!/bin/sh\n[ "$1" = ls-remote ] && exit 0\nexec "%s" "$@"\n' "$REAL_GIT" > "$SHIM/git"
+printf '#!/bin/sh\n[ -n "$FAKE_DEFAULT" ] || exit 1\necho "$FAKE_DEFAULT"\n' > "$SHIM/gh"
+chmod +x "$SHIM/git" "$SHIM/gh"
+git -C "$C" remote set-head origin impl/53-prd >/dev/null
+assert_eq "fetch_default takes GitHub's default over a stale origin/HEAD" \
+  "$( cd "$C" && PATH="$SHIM:$PATH" FAKE_DEFAULT=main bash "$SCRIPT" fetch_default )" "main"
+git -C "$C" remote set-head origin impl/53-prd >/dev/null
+ERR=$( cd "$C" && PATH="$SHIM:$PATH" FAKE_DEFAULT= bash "$SCRIPT" fetch_default 2>&1 ); RC=$?
+assert_eq "and stops when GitHub cannot say either" "$RC:$ERR" \
+  "1:base_ref: cannot resolve the current default branch"
+git -C "$C" remote set-head origin main >/dev/null
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
