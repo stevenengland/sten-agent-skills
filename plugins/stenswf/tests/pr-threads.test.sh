@@ -179,7 +179,11 @@ case "\$1 \$2" in
       cat "\$AUTHOR"
     elif printf '%s' "\$args" | grep -q 'comments'; then
       [ -f "\$WORK/comments-fail" ] && { echo "HTTP 502" >&2; exit 1; }
-      cat "\$PRCOMMENTS"
+      # A PR with a comments.<n>.json gets the caller's -q filter applied, as
+      # gh does, so a reader that looks only at each comment's last line is
+      # tested on what it really receives.
+      js="\$WORK/comments.\${3##*/}.json"
+      if [ -f "\$js" ]; then jq -r "\$(flagval -q "\$@")" "\$js"; else cat "\$PRCOMMENTS"; fi
     elif printf '%s' "\$args" | grep -q '\.id'; then
       echo "PR_node_abc"                               # pull request node id
     else
@@ -192,6 +196,10 @@ case "\$1 \$2" in
     touch "\$WORK/edited"; cp "\$(flagval --body-file "\$@")" "\$WORK/pr-body"
     echo "https://github.com/o/r/pull/\$3" ;;          # gh prints the URL to stdout
   "pr comment")
+    js="\$WORK/comments.\${3##*/}.json"
+    if [ -f "\$js" ]; then
+      jq --arg b "\$(flagval --body "\$@")" '.comments += [{body: \$b}]' "\$js" > "\$js.t" && mv "\$js.t" "\$js"
+    fi
     flagval --body "\$@" >> "\$PRCOMMENTS"; echo >> "\$PRCOMMENTS" ;;
   "pr review")
     printf '%s\n' "\$args" >> "\$WORK/review-calls"
@@ -1322,6 +1330,151 @@ assert_eq "marker order does not change a tie" "$(rbl 'forked reversed, cache pa
 assert_eq "a cache past every forked marker is the one tip" "$(rbl 'forked, cache past both')" "delta M"
 assert_eq "a base merged in after the marker makes a full pass" "$(rbl 'base merged in')" "full E"
 assert_match "review-loop takes its base from review_base" "$RL" 'review_base "$PR"'
+
+# --- Review specialists: once per PR (#130) --------------------------------
+# PRs 90-93 keep their comments as JSON, so the fake gh applies the reader's
+# own -q filter: a marker that is not a comment's last line never reaches it.
+SHA1=5ccccccccccccccccccccccccccccccccccccccc
+nojs() { printf '{"comments":[]}\n' > "$WORK/comments.$1.json"; }
+said() { jq -c --arg b "$2" '.comments += [{body: $b}]' "$WORK/comments.$1.json" > "$WORK/c.t" \
+  && mv "$WORK/c.t" "$WORK/comments.$1.json"; }
+ran() { specialists_ran "$1" | paste -sd' ' -; }
+
+nojs 90
+assert_eq "no marker: nothing ran" "$(ran 90)" ""
+note_specialists 90 "$SHA1" "Specialists ran at $SHA1: thermo 2, deepening 0." thermo deepening
+assert_eq "note_specialists posts the visible line, a blank line and the sorted marker" \
+  "$(jq -r '.comments[0].body' "$WORK/comments.90.json")" \
+  "Specialists ran at $SHA1: thermo 2, deepening 0.
+
+<!-- stenswf-specialists: $SHA1 deepening thermo -->"
+assert_eq "specialists_ran lists what the marker names" "$(ran 90)" "deepening thermo"
+note_specialists 90 "$SHA1" "Specialists ran: rubric." rubric thermo
+assert_eq "specialists_ran is the sorted, unique union over every marker" "$(ran 90)" "deepening rubric thermo"
+note_specialists 90 "$SHA1" "nothing ran"; RC=$?
+assert_eq "no names: note_specialists returns 0" "$RC" "0"
+assert_eq "and posts nothing" "$(jq '.comments | length' "$WORK/comments.90.json")" "2"
+note_specialists 90 "$SHA1" "x" thermo lint 2>"$WORK/err" && fail "an unknown name is refused" \
+  || ok "an unknown name is refused"
+assert_match "and named" "$(cat "$WORK/err")" "unknown specialist lint"
+note_specialists 90 "$SHA1" "x" "rubric thermo" 2>/dev/null && fail "two names in one word are refused" \
+  || ok "two names in one word are refused"
+note_specialists 90 "5ccccccc" "x" thermo 2>"$WORK/err" && fail "an abbreviated SHA is refused" \
+  || ok "an abbreviated SHA is refused"
+assert_match "and named" "$(cat "$WORK/err")" "not a full head SHA: 5ccccccc"
+assert_eq "a refused note posts nothing" "$(jq '.comments | length' "$WORK/comments.90.json")" "2"
+
+nojs 91
+said 91 "see <!-- stenswf-specialists: $SHA1 thermo --> above"
+assert_eq "a marker quoted inside text does not count" "$(ran 91)" ""
+said 91 "<!-- stenswf-specialists: 5ccccccc thermo -->"
+assert_eq "a marker with an abbreviated SHA does not count" "$(ran 91)" ""
+said 91 "<!-- stenswf-specialists: $SHA1 lint thermo -->"
+assert_eq "a marker with an unknown name does not count" "$(ran 91)" ""
+said 91 "<!-- stenswf-specialists: $SHA1 -->"
+assert_eq "a marker without names does not count" "$(ran 91)" ""
+said 91 "<!-- stenswf-specialists: $SHA1 thermo -->
+
+and a reply below it"
+assert_eq "a marker that is not the last line does not count" "$(ran 91)" ""
+said 91 "visible
+
+<!-- stenswf-specialists: $SHA1 rubric -->
+"
+assert_eq "trailing whitespace after the marker still counts" "$(ran 91)" "rubric"
+touch "$WORK/comments-fail"
+specialists_ran 91 >/dev/null 2>&1 && fail "specialists_ran fails on a failed read" \
+  || ok "specialists_ran fails on a failed read"
+rm -f "$WORK/comments-fail"
+
+# specialists_due: one placement rule. PR 92 has no marker unless a case adds one.
+nojs 92
+due() { specialists_due "$1" "${2:-full}" 2>"$WORK/err" | paste -sd' ' -; }
+cx() { jq -nc --arg mode "$1" --argjson parent "$2" --argjson in "$3" --argjson s "$4" \
+  '{pr: 92, base: "b", head: "h", target: $in[0], mode: $mode, parent: $parent, in_scope: $in, slices: $s}'; }
+sl() { jq -nc '[$ARGS.positional[] | split(":") | {number: (.[0] | tonumber), status: .[1]}]' --args "$@"; }
+TWO=$(sl 54:proposed 55:not-in-pr)
+export STENSWF_PR_SCOPE=slice
+assert_eq "a delta pass runs no specialist" "$(due "$(cx slice null '[121]' null)" delta)" ""
+assert_eq "a standalone slice runs all three" "$(due "$(cx slice null '[121]' null)")" "deepening rubric thermo"
+assert_eq "a slice of a 2+ slice PRD leaves thermo to the capstone" \
+  "$(due "$(cx slice 53 '[54]' "$TWO")")" "deepening rubric"
+assert_eq "an abandoned slice does not count toward 2+" \
+  "$(due "$(cx slice 53 '[54]' "$(sl 54:proposed 57:abandoned)")")" "deepening rubric thermo"
+assert_eq "a PRD's only slice keeps thermo" \
+  "$(due "$(cx slice 53 '[54]' "$(sl 54:proposed)")")" "deepening rubric thermo"
+assert_eq "unknown slices keep thermo" "$(due "$(cx slice 53 '[54]' null)")" "deepening rubric thermo"
+assert_eq "a bug-brief PR closing two children leaves thermo to the capstone" \
+  "$(due "$(cx bug-brief 60 '[61,62]' "$(sl 61:proposed 62:proposed)")")" "deepening rubric"
+assert_eq "so does a PRD-mode PR closing two slices but not the PRD" \
+  "$(due "$(cx prd 53 '[54,55]' "$(sl 54:proposed 55:proposed 58:not-in-pr)")")" "deepening rubric"
+assert_eq "a PR that closes the parent with its slices runs all three" \
+  "$(due "$(cx prd 53 '[53,54,55]' "$(sl 54:proposed 55:proposed)")")" "deepening rubric thermo"
+CLEAN=$(cx prd 53 '[53]' "$(sl 54:delivered 55:delivered 57:abandoned)")
+assert_eq "the cleanup PR runs none" "$(due "$CLEAN")" ""
+assert_eq "a bug brief's cleanup PR runs none" \
+  "$(due "$(cx bug-brief 60 '[60]' "$(sl 61:delivered 62:delivered)")")" ""
+assert_eq "a PR closing a parent without known slices is no cleanup PR" \
+  "$(due "$(cx prd 63 '[63]' null)")" "deepening rubric thermo"
+STENSWF_PR_SCOPE=prd
+assert_eq "in PRD scope a slice of a 2+ slice PRD keeps thermo: no capstone is routed" \
+  "$(due "$(cx slice 53 '[54]' "$TWO")")" "deepening rubric thermo"
+assert_eq "in PRD scope a PR closing slices but not the PRD keeps thermo" \
+  "$(due "$(cx prd 53 '[54,55]' "$(sl 54:proposed 55:proposed)")")" "deepening rubric thermo"
+assert_eq "in PRD scope there is no cleanup PR" "$(due "$CLEAN")" "deepening rubric thermo"
+STENSWF_PR_SCOPE=slice
+said 92 "Specialists ran.
+
+<!-- stenswf-specialists: $SHA1 thermo -->"
+assert_eq "what a marker lists is not due again" \
+  "$(due "$(cx slice null '[121]' null)")" "deepening rubric"
+said 92 "Specialists ran.
+
+<!-- stenswf-specialists: $SHA1 deepening rubric -->"
+assert_eq "once all three ran, a full pass runs none" "$(due "$(cx slice null '[121]' null)")" ""
+touch "$WORK/comments-fail"
+OUT=$(specialists_due "$(cx slice 53 '[54]' "$TWO")" full 2>"$WORK/err"); RC=$?
+rm -f "$WORK/comments-fail"
+assert_eq "an unreadable record still returns 0" "$RC" "0"
+assert_eq "and leaves every name due by the other rules" "$(printf '%s' "$OUT" | paste -sd' ' -)" "deepening rubric"
+assert_match "and warns" "$(cat "$WORK/err")" "could not read the comments of PR 92; running every due specialist"
+STENSWF_PR_SCOPE=bogus specialists_due "$(cx slice null '[121]' null)" full >/dev/null 2>&1 \
+  && fail "an invalid prScope fails" || ok "an invalid prScope fails"
+
+# The rule matches what pr_context really reports (PR 77 reads $PRCOMMENTS).
+: > "$PRCOMMENTS"
+jq --arg prd "$(fm PRD '')" --arg s70 "$(fm 'slice — AFK' 70)" '. + {
+  "70": {body: $prd, state: "open", subs: [71, 72, 73]},
+  "71": {body: $s70, state: "closed", state_reason: "completed"},
+  "72": {body: $s70, state: "closed", state_reason: "completed"},
+  "73": {body: $s70, state: "closed", state_reason: "not_planned"}}' "$ISSUES" > "$WORK/i.t" && mv "$WORK/i.t" "$ISSUES"
+printf '70\n' > "$CLOSES"
+assert_eq "pr_context's cleanup PR (closes only the PRD) runs none" "$(due "$(pr_context 77)")" ""
+printf '54\n' > "$CLOSES"
+assert_eq "pr_context's slice of a 2+ slice PRD runs deepening and the rubric" \
+  "$(due "$(pr_context 77)")" "deepening rubric"
+printf '121\n' > "$CLOSES"
+assert_eq "pr_context's standalone slice runs all three" "$(due "$(pr_context 77)")" "deepening rubric thermo"
+unset STENSWF_PR_SCOPE
+
+# capstone_specialists: thermo at the end of the delivery unit, once.
+nojs 93; said 93 "Specialists ran.
+
+<!-- stenswf-specialists: $SHA1 deepening rubric thermo -->"
+nojs 94; said 94 "Specialists ran.
+
+<!-- stenswf-specialists: $SHA1 deepening rubric -->"
+assert_eq "no delivering PR known: the capstone runs thermo" "$(capstone_specialists)" "thermo"
+assert_eq "one PR that ran thermo: the capstone runs none" "$(capstone_specialists 93)" ""
+assert_eq "one PR that deferred thermo: the capstone runs it" "$(capstone_specialists 94)" "thermo"
+assert_eq "a PR given as number and URL counts once" \
+  "$(capstone_specialists 93 https://github.com/o/r/pull/93)" ""
+touch "$WORK/comments-fail"
+assert_eq "two or more PRs: thermo, without reading a marker" "$(capstone_specialists 93 94)" "thermo"
+capstone_specialists 93 >/dev/null 2>"$WORK/err" && fail "a failed read of the one PR fails" \
+  || ok "a failed read of the one PR fails"
+rm -f "$WORK/comments-fail"
+assert_match "and says so" "$(cat "$WORK/err")" "could not read the comments of PR 93"
 
 # --- summary ---------------------------------------------------------------
 # macOS ships bash 3.2: no associative arrays in the scripts.
