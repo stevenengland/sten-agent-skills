@@ -256,7 +256,7 @@ cat > .stenswf/2/decisions.md <<'EOF'
 EOF
 P=plugins/stenswf/scripts
 rc 0 "publish-decisions issue (create)" bash $P/publish-decisions.sh issue 2
-sed -i 's/cannot disagree/can never disagree/' .stenswf/2/decisions.md
+sed -i.bak 's/cannot disagree/can never disagree/' .stenswf/2/decisions.md && rm -f .stenswf/2/decisions.md.bak
 rc 0 "publish-decisions issue (update in place)" bash $P/publish-decisions.sh issue 2
 eq "one decisions comment, updated" \
   "$(gh api "repos/{owner}/{repo}/issues/2/comments" --paginate --jq '[.[] | select(.body | contains("stenswf:decisions:start"))] | length')" 1

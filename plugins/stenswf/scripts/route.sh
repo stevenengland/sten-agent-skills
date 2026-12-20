@@ -498,12 +498,12 @@ _route_report_to() {
     done; } > "$STENSWF_ROUTE_REPORT"
 }
 
-# Every slice of <prd> is closed. A PRD gets its capstone: its open cleanup
-# PR gets the pair and the checks; else an open review run resumes; else
-# apply, which resumes an open apply run, once a fresh capstone review is on
-# disk (capstone_fresh), else review: a stale review is never applied. A bug brief has no capstone: once every slice is closed as
-# completed by a merged PR, CLOSE asks the driver to close it; a slice closed
-# by hand leaves that to the owner. A closed PRD or bug brief is done.
+# Every slice of <prd> is closed. A PRD gets its capstone, and so does a bug
+# brief when capstone_due says yes: its open cleanup PR gets the pair and the
+# checks; else an open review run resumes; else apply, which resumes an open
+# apply run, once a fresh capstone review is on disk (capstone_fresh), else
+# review: a stale review is never applied. A bug brief without it:
+# _route_close_brief. A closed PRD or bug brief is done.
 #   _route_finish <prd>
 _route_finish() {
   local p=$1 u x
@@ -511,22 +511,32 @@ _route_finish() {
   [ -z "$u" ] || { _route_on_pr "$u"; return 0; }
   [ "$(_route_s .parent.state)" != closed ] || { _route_handback done "$p" "#$p is closed, and every slice of it"; return 0; }
   case $(_route_s .parent.type) in
-    bug-brief)
-      u=$(_route_s '[.slices[] | select(.member and .state_reason != "completed") | "#\(.number)"] | join(", ")')
-      [ -z "$u" ] || { _route_handback blocked "$p" "every slice of bug brief #$p is closed, $u as not planned: close #$p by hand"; return 0; }
-      u=$(_route_s '[.slices[] | select(.member and .merged_by == null) | "#\(.number)"] | join(", ")')
-      [ -z "$u" ] || { _route_handback blocked "$p" "every slice of bug brief #$p is closed, but $u has no merged PR (closed by hand): close #$p yourself, or link the PR that delivered it"; return 0; }
-      printf 'CLOSE %s — every slice of bug brief #%s has merged: %s\n' "$p" "$p" \
-        "$(_route_s '[.slices[] | select(.member) | "#\(.number) by \(.merged_by.url)"] | join(", ")')" ;;
-    prd)
-      u=$(bash "$ROUTE_HOME/run-record.sh" run_find review "$p") \
-        || { _route_handback blocked "$p" "cannot read the review runs of #$p"; return 0; }
-      [ -z "$u" ] || { _route_dispatch review "$p"; return 0; }
-      x="$STENSWF_TOP/.stenswf/$p/review/prd-review.xml"
-      if capstone_fresh "$p" "$x" "$_ROUTE_S" 2>/dev/null; then _route_dispatch apply "$p"
-      else printf 'DISPATCH review %s\n' "$p"; fi ;;
-    *) _route_handback stopped "$p" "every slice of #$p is closed" ;;
+    bug-brief) u=$(capstone_due "$p" "$_ROUTE_S") \
+                 || { _route_handback blocked "$p" "cannot tell whether bug brief #$p gets the capstone"; return 0; }
+               [ "$u" = yes ] || { _route_close_brief "$p"; return 0; } ;;
+    prd) ;;
+    *) _route_handback stopped "$p" "every slice of #$p is closed"; return 0 ;;
   esac
+  u=$(bash "$ROUTE_HOME/run-record.sh" run_find review "$p") \
+    || { _route_handback blocked "$p" "cannot read the review runs of #$p"; return 0; }
+  [ -z "$u" ] || { _route_dispatch review "$p"; return 0; }
+  x="$STENSWF_TOP/.stenswf/$p/review/prd-review.xml"
+  if capstone_fresh "$p" "$x" "$_ROUTE_S" 2>/dev/null; then _route_dispatch apply "$p"
+  else printf 'DISPATCH review %s\n' "$p"; fi
+}
+
+# A bug brief with no capstone due, every slice closed: CLOSE once every
+# slice merged; a slice closed as not planned, or by hand, is the owner's
+# call.
+#   _route_close_brief <bug-brief>
+_route_close_brief() {
+  local p=$1 u
+  u=$(_route_s '[.slices[] | select(.member and .state_reason != "completed") | "#\(.number)"] | join(", ")')
+  [ -z "$u" ] || { _route_handback blocked "$p" "every slice of bug brief #$p is closed, $u as not planned: close #$p by hand"; return 0; }
+  u=$(_route_s '[.slices[] | select(.member and .merged_by == null) | "#\(.number)"] | join(", ")')
+  [ -z "$u" ] || { _route_handback blocked "$p" "every slice of bug brief #$p is closed, but $u has no merged PR (closed by hand): close #$p yourself, or link the PR that delivered it"; return 0; }
+  printf 'CLOSE %s — every slice of bug brief #%s has merged: %s\n' "$p" "$p" \
+    "$(_route_s '[.slices[] | select(.member) | "#\(.number) by \(.merged_by.url)"] | join(", ")')"
 }
 
 # The waiting slices of <survey> that no slice of the PRD will unblock, one

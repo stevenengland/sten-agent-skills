@@ -150,7 +150,8 @@ idea already fits one PRD interview.
 used anywhere.
 
 - `type: PRD` → PRD-mode (capstone review / themed cleanup).
-- `type: bug-brief` → slice-mode-on-children (no capstone). See
+- `type: bug-brief` → PRD-mode capstone when `capstone_due` says so, else
+  slice-mode-on-children. See
   [references/mode-detection.md](references/mode-detection.md).
 - `type: slice — HITL|AFK|spike` → Slice-mode.
 
@@ -321,8 +322,10 @@ follows from its demonstrated consequence.
 
 - **Trigger.** Slice review runs a read-only deepening subagent whenever the
   diff (staged, or review-loop's commit range) changes production code (`DEEPEN_HIT`: any file outside docs,
-  data files and test paths). PRD review runs it in Axis 3 every time. Each
-  review dispatches it once; `review-loop` only on a full pass.
+  data files and test paths). A PRD-scope PR runs it in Axis 3, the
+  capstone never. It runs once per PR, like the review rubric, thermo once
+  per delivery; an unread or unposted record retries it
+  ([decision](../../docs/stenswf/decisions/2026-12-20-review-specialists-once.md)).
 - **Ownership.** Deepening owns module structure — abstractions earning their
   keep, interface leaks, coupling, where logic lives. Thermo keeps code-level
   quality and hands module structure over.
@@ -360,7 +363,8 @@ A reviewer asked to find problems finds them whether they exist or not.
 - **Implementer side.** `apply` and `apply-loop` never run a reviewer's
   proof: they reproduce the claim with their own test and reject one that
   only reproduces through internals.
-- **Review rubric.** One set of questions for every review; in driver runs
+- **Review rubric.** One set of questions for every slice PR, once per PR;
+  the capstone leaves it to them. In driver runs
   a [plan review](references/plan-review.md) asks the first three of each
   plan before shipping.
 

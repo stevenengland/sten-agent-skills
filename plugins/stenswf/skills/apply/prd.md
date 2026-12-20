@@ -1,5 +1,8 @@
 # PRD-mode — cleanup PR from capstone findings
 
+A bug brief whose `capstone_due` says `yes` is applied here too, as the
+PRD, and closed like one.
+
 **Ceremony invariant (TDD-as-lens).** This mode MUST NOT (a)
 instruct skipping tests for ACs annotated `(behavior)`, (b) remove
 `tdd` from any SKILLS TO LOAD list, (c) accept `manual check` or
@@ -51,10 +54,18 @@ Parse `<counts>` from the XML:
 awk '/<counts>/,/<\/counts>/' .stenswf/$ARGUMENTS/review/prd-review.xml
 ```
 
-If all zero, finalize without a branch or PR. First check the review still
-covers what was delivered: for this PRD, from its `prd_base_sha`, reviewed
-at a commit holding every merged slice PR. A slice that merged after it
-makes it stale; then stop and close nothing:
+A `not covered` or `partially covered` matrix row is an implicit finding
+(see Phase 1's coverage matrix), so it voids the short-circuit:
+
+```bash
+grep -qE '<row [^>]*status="(not|partially) covered"' .stenswf/$ARGUMENTS/review/prd-review.xml \
+  && echo "coverage gaps: not a zero-findings review; go to Phase 1"
+```
+
+If all zero and that prints nothing, finalize without a branch or PR. First
+check the review still covers what was delivered: for this PRD, from its
+`prd_base_sha`, reviewed at a commit holding every merged slice PR. A slice
+that merged after it makes it stale; then stop and close nothing:
 
 ```bash
 export STENSWF_SKILL=apply STENSWF_ISSUE=$ARGUMENTS   # capstone_fresh reads each slice's HITL state, which can log

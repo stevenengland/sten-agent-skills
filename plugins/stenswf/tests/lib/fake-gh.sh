@@ -105,5 +105,9 @@ mergedpr() { jq --arg n "$1" --argjson s "$2" --arg m "$3" '.pulls[$n] = {number
   url: ("https://github.com/o/r/pull/" + $n), state: "MERGED", headRefName: "impl/\($s)-x", baseRefName: "master",
   headRefOid: $m, mergeCommit: {oid: $m}, closingIssuesReferences: [{number: $s}], comments: [], checks: []}
   | .issues[$s | tostring] |= (.state = "closed" | .state_reason = "completed")' "$GH" > "$GH.t" && mv "$GH.t" "$GH"; }
+# marked <pr> <names>: the PR's one comment is a specialists marker listing
+# <names> (note_specialists' shape).
+marked() { jq --arg n "$1" --arg m "$2" '.pulls[$n].comments = [{body: ("Specialists ran.\n\n<!-- stenswf-specialists: " + ("5e" * 20) + " " + $m + " -->")}]' \
+  "$GH" > "$GH.t" && mv "$GH.t" "$GH"; }
 dropr() { jq --arg n "$1" 'del(.pulls[$n])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"; }
 echo '{"issues": {}, "pulls": {}}' > "$GH"

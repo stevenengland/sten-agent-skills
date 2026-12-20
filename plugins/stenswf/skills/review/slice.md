@@ -185,17 +185,32 @@ Severity: implementation-coupled tests → **Medium** by default,
 ### Review rubric
 
 Ask the [review rubric](../../references/review-proof.md#review-rubric) of
-the diff. Its findings are proven below like any other; a note goes under
+the diff; in `review-loop`, only when the loop's `DUE` lists `rubric`. Its findings are proven below like any other; a note goes under
 `## Rubric note (not counted)`.
 
 ### Thermo subagent pass (aggressive maintainability)
 
-After the five perspectives, dispatch a **read-only** thermo subagent on the
+Thermo runs at the end of the delivery unit. In `review-loop`, when `DUE`
+lists `thermo`. Outside it, ask the same rule:
+
+```bash
+source "{plugin}/scripts/extractors.sh"
+PRD_REF=$(get_fm prd_ref /tmp/slice-$ARGUMENTS.md)
+WAITS=$(bash "{plugin}/scripts/delivery.sh" thermo_waits "$PRD_REF" no) \
+  || { echo "cannot tell whether thermo waits; it runs" >&2; WAITS=no; }
+echo "PRD_REF=$PRD_REF WAITS=$WAITS"   # yes: thermo waits for the capstone
+```
+
+`yes`: write this line in its place and go on to the deepening pass:
+
+`Thermo: skipped (runs once in the capstone review of #<PRD_REF>).`
+
+Otherwise, after the five perspectives, dispatch a **read-only** thermo subagent on the
 staged diff per
 [../../references/thermo-subagent.md](../../references/thermo-subagent.md),
 with `DIFF_PATH=/tmp/review-$ARGUMENTS-staged.patch` and `<N>=$ARGUMENTS`,
 starting at `strong/medium` per [subagent-tiers.md](../../references/subagent-tiers.md).
-This pass is always-on and additive — it does not replace any perspective.
+It is additive — it does not replace any perspective.
 
 Parse the returned finding blocks and apply the merge/dedup rules from that
 reference: dedup against the five-perspective findings (most overlap is with
@@ -205,7 +220,8 @@ list below. Thermo `severity` maps 1:1 to `**Priority:**`. If
 
 ### Deepening subagent pass (codebase-design lens)
 
-*Only if `DEEPEN_HIT` is set.* After the thermo pass, dispatch a **read-only** deepening subagent on the staged diff per
+*Only if `DEEPEN_HIT` is set*, and in `review-loop` only when the loop's
+`DUE` lists `deepening`. After the thermo pass, dispatch a **read-only** deepening subagent on the staged diff per
 [../../references/deepening-subagent.md](../../references/deepening-subagent.md), with `DIFF_PATH=/tmp/review-$ARGUMENTS-staged.patch`, `<N>=$ARGUMENTS` and `<MODE>=slice`, starting at `strong/medium` per [subagent-tiers.md](../../references/subagent-tiers.md).
 It judges module structure and replaces no perspective.
 

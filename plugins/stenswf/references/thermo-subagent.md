@@ -10,7 +10,12 @@ The thermo skill is **code-quality only**: no correctness, security, or
 critical-severity scope. Those stay with the native review perspectives/axes.
 Module structure — whether an abstraction, wrapper or pass-through earns its keep, interface leaks, coupling between modules, which module owns logic — belongs to the deepening subagent ([deepening-subagent.md](deepening-subagent.md)), never to thermo.
 
-Each review dispatches it at most once. It starts at `strong/medium` per
+Each review dispatches it at most once, and only where it is due: once per
+PR, and once per delivery unit, at its end. A slice PR runs it unless it
+defers to the capstone (`thermo_waits`, only a cost hint); the capstone of a
+PRD or bug brief runs it unless every delivered slice PR's specialists
+marker lists thermo (`capstone_specialists`). Recorded runs are skipped; an
+unread record or an unposted one reruns it. It starts at `strong/medium` per
 [subagent-tiers.md](subagent-tiers.md).
 
 ## Dispatch
@@ -45,10 +50,13 @@ work tree. Put these flags before the site:
   `$(bash "{plugin}/scripts/base-ref.sh" base_tree <SHA>)`
   ([base ref](coordination.md#base-ref)).
 
+A review requests only the passes due: thermo only, deepening only, both,
+or none. None takes no directory.
+
 Uncoordinated, each subagent replies with its full return inline. Once the
-review has merged the returns of every pass it requested — a slice review
-without `DEEPEN_HIT` requests thermo only — remove the directory with
-`rm -rf "<dir>"`; coordinated, per [dispatch](coordination-dispatch.md) step 5.
+review has merged the returns of every pass it requested, remove the
+directory with `rm -rf "<dir>"`; coordinated, per
+[dispatch](coordination-dispatch.md) step 5.
 
 ## Dispatch message template
 

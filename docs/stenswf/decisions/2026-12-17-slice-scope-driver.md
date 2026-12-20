@@ -22,6 +22,10 @@ In slice scope each slice ships on its own branch and PR, and each PR gets
 the full treatment: the loop pair until it converges, the checks, and the
 merge check. PRD scope (`prScope=prd`) is the manual override and keeps
 today's one PR per PRD unchanged.
+For the review specialists, the full treatment is superseded by
+[2026-12-20-review-specialists-once.md](2026-12-20-review-specialists-once.md):
+deepening and the rubric run once per slice PR, thermo once at the end of
+the PRD or bug brief.
 
 **Why one invocation hands back once.** A blocker counts as met only once
 it is closed as completed, which means merged, and the merge is the
@@ -64,8 +68,11 @@ and sees it closed.
   `apply`. Its cleanup PR gets the pair and the checks like any PR.
 - **A clean capstone hands back `done`**, a new kind: `apply` closed the PRD
   with no PR. `stopped` stays reserved for abnormal ends.
-- **The driver closes a bug brief** once every slice of it has merged: bug
-  briefs get no capstone.
+- ~~**The driver closes a bug brief** once every slice of it has merged: bug
+  briefs get no capstone.~~
+  Superseded by [2026-12-20-review-specialists-once.md](2026-12-20-review-specialists-once.md): this holds for a bug brief whose delivered
+  slice PRs' markers all list thermo; any other gets a capstone like a PRD's
+  (`capstone_due`).
 - **Slice entry drives that slice only.** Entry on a PRD, a bug brief or a
   request that became one drives every slice.
 - **The brief pins the resolved scope**, and an invalid value stops the
