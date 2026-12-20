@@ -193,7 +193,7 @@ run can end in a PR that conflicts with it. The driver then hands back
 ([merge check](coordination-route.md#merge-check)):
 
 ```bash
-DEFAULT=$(bash "{plugin}/scripts/base-ref.sh" default_branch) || exit 1
+DEFAULT=$(bash "{plugin}/scripts/base-ref.sh" fetch_default) || exit 1   # origin's current default, fetched
 source "{plugin}/scripts/pr-threads.sh"
 T=$(prd_scope "$ARGUMENTS") || exit 1
 [ -z "$T" ] || prd_checkout "$T" "$DEFAULT" || exit 1
