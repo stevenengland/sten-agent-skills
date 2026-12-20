@@ -95,7 +95,7 @@ for l in $LIBS; do DEPS="$DEPS $l=$(lib_deps "$l")"; done
 #   A <pos> <name> <kind> <cmd> <value>
 #                                 an assignment: plain, export or prefix (set
 #                                 for the command it heads alone); <cmd> is
-#                                 the command's first line
+#                                 the command, <line>.<column> (cid)
 #   X <pos> <name>                a bare `export NAME`
 #   F <pos> <name>                a function defined
 #   L <pos> <cmd>                 a step that can log
@@ -134,6 +134,14 @@ function cstart(t, at,   j, c, d) {
     else if (d == 0 && (c ~ /[;&|]/ || (c == "{" && substr(t, j + 1, 1) ~ /[ \t]/))) return j + 1
   }
   return 1
+}
+# The simple command that holds index at of t, as "<line>.<column of its
+# start>"; sh is 1 when t carries a leading space. A command a backslash
+# carried over from an earlier line keeps that line's id (ocid), so a prefix
+# and the command it heads match, and two commands on one line do not.
+function cid(t, at, sh,   c) {
+  c = cstart(t, at); c = (c == 1) ? 0 : c - 1 - sh
+  return (c == 0 && lid != NR) ? ocid : NR "." c
 }
 # Strip leading assignments from t; what is left.
 function noassign(t,   e) {
@@ -186,11 +194,11 @@ function emit(s, q,   rest, name, pre, n, i, w, qq, ss, p, at, aft, ve, kind, de
     post = noassign(substr(qq, ve))
     val = substr(ss, p, ve - p); gsub(/^"|"$/, "", val)
     # A line that ends in a backslash: the next line tells.
-    if (decl == "" && post ~ /^\\$/) { pa[++np] = (NR * 10000 + at) "\t" name "\t%s\t" lid "\t" val; ps[np] = NR * 10000 + ve - 1; continue }
+    if (decl == "" && post ~ /^\\$/) { pa[++np] = (NR * 10000 + at) "\t" name "\t%s\t" cid(qq, at + 1, 1) "\t" val; ps[np] = NR * 10000 + ve - 1; continue }
     if (decl == "export") kind = "export"
     else if (decl == "" && post ~ /^[^;&|)}]/) kind = "prefix"
     else kind = "plain"
-    print "A\t" (NR * 10000 + at) "\t" name "\t" kind "\t" lid "\t" val
+    print "A\t" (NR * 10000 + at) "\t" name "\t" kind "\t" cid(qq, at + 1, 1) "\t" val
     if (kind != "prefix") print "S\t" (NR * 10000 + ve - 1) "\t" name
   }
   rest = q; off = 0
@@ -223,9 +231,11 @@ function emit(s, q,   rest, name, pre, n, i, w, qq, ss, p, at, aft, ve, kind, de
   }
   # A step that can log: log-issue.sh (but --trace), a library function that
   # logs, or a source of route.sh, whose route reaches delivery_state.
-  if (match(s, /log-issue[.]sh"/) && s !~ /--trace/) print "L\t" (NR * 10000 + RSTART) "\t" lid
-  else if (match(" " q " ", /[^A-Za-z0-9_.\/-](hitl_status|extract_acs|delivery_state|capstone_fresh)[^A-Za-z0-9_.\/-]/)) print "L\t" (NR * 10000 + RSTART) "\t" lid
-  else if (match(s, /(source|\.) +"\{plugin\}\/scripts\/route[.]sh"/)) print "L\t" (NR * 10000 + RSTART) "\t" lid
+  if (match(s, /log-issue[.]sh"/) && s !~ /--trace/) print "L\t" (NR * 10000 + RSTART) "\t" cid(q, RSTART, 0)
+  else if (match(" " q " ", /[^A-Za-z0-9_.\/-](hitl_status|extract_acs|delivery_state|capstone_fresh)[^A-Za-z0-9_.\/-]/)) print "L\t" (NR * 10000 + RSTART) "\t" cid(q, RSTART, 0)
+  else if (match(s, /(source|\.) +"\{plugin\}\/scripts\/route[.]sh"/)) print "L\t" (NR * 10000 + RSTART) "\t" cid(q, RSTART, 0)
+  # A backslash carries the last command on to the next line.
+  if (cont) ocid = cid(q, length(q) + 1, 0)
 }
 /^[[:space:]]*```bash[[:space:]]*$/ && !on {
   on = 1; st = "N"; sp = 0; hd = ""; pending = ""; cont = 0; np = 0
@@ -458,6 +468,11 @@ SELF=$SELF
 echo "$SELF"
 LIT=example; echo "$LIT"
 ```
+
+```bash
+STENSWF_SKILL=a STENSWF_ISSUE=1 true; bash "{plugin}/scripts/log-issue.sh" tool_failure x
+true; STENSWF_SKILL=a STENSWF_ISSUE=1 bash "{plugin}/scripts/log-issue.sh" tool_failure x
+```
 EOF
 assert_eq "the guard flags each read and call that leans on an earlier shell, each step that logs without its identity, and each value it loses" \
   "$(state_errors sample.md)" \
@@ -476,7 +491,9 @@ sample.md:43 logs without STENSWF_SKILL exported in its block
 sample.md:43 logs without STENSWF_ISSUE exported in its block
 sample.md:52 sets $OUT, which nothing after it in its block reads
 sample.md:52 sets $RC, which nothing after it in its block reads
-sample.md:58 reads $SELF, set in no earlier line of its block'
+sample.md:58 reads $SELF, set in no earlier line of its block
+sample.md:64 logs without STENSWF_SKILL exported in its block
+sample.md:64 logs without STENSWF_ISSUE exported in its block'
 
 # 4. And on the real text: apply-loop without its placeholders and sources
 #    fails, ship-light without its identity fails, as does the driver
