@@ -129,10 +129,9 @@ jq -n '{tasks: [{id: "T10", acs: [{id: "AC1", behavior_change: true}, {id: "AC2"
   > "$WORK/d/manifest.json"
 EVIDENCE="recovered: AC1 parser.test.ts fails at $DELIVERED^, passes at HEAD"
 # accept <reported-sha> <base-sha> [<report>]: run the block with a stale
-# TASK_SHA from an earlier task; print TASK_SHA or the failure.
+# TASK_SHA from an earlier task; it prints the failure, then TASK_SHA.
 accept() { (cd "$R" && TASK_SHA=stale REPORTED="$1" BASE_SHA="$2" REPORT="${3-$EVIDENCE}" D="$WORK/d" \
-  bash -c "${ACCEPT//T<id>/T10}"'
-printf "TASK_SHA=%s\n" "${TASK_SHA:-}"' 2>&1); }
+  bash -c "${ACCEPT//T<id>/T10}" 2>&1); }
 OUT=$(accept "$DELIVERED" "$BASE")
 assert_eq "an ancestor SHA is accepted while HEAD has not moved" "$OUT" "TASK_SHA=$DELIVERED"
 OUT=$(accept "$OFF" "$BASE")

@@ -70,8 +70,8 @@ F=$(git -C "$WORK/me" rev-parse HEAD)
 assert_ne "the stopped run left its fix unpushed" "$(remote_head)" "$F"
 
 # The restart: the pass finds the fix by its trailer and makes no commit.
-assert_eq "the trailer lookup finds the stopped run's fix" "$(run "$LOOKUP; echo \$SHA" NODE=PRRT_1)" "$F"
-assert_eq "a miss prints nothing and still succeeds" "$(run "$LOOKUP; echo \"[\$SHA] \$?\"" NODE=PRRT_9)" "[] 0"
+assert_eq "the trailer lookup finds the stopped run's fix, and prints it" "$(run "$LOOKUP" NODE=PRRT_1)" "SHA=$F"
+assert_eq "a miss prints an empty SHA and still succeeds" "$(run "$LOOKUP; echo \"rc=\$?\"" NODE=PRRT_9)" $'SHA=\nrc=0'
 run "$END" DECISIONS= >/dev/null 2>&1
 assert_eq "End of pass publishes it before any reply, with no new commit" "$(remote_head)" "$F"
 
