@@ -372,7 +372,11 @@ It prints one of:
 ## 1c. Update manifest
 
 ```bash
-D=.stenswf/$ARGUMENTS TASK_SHA=<the SHA 1b accepted> ADAPTED="<ADAPTED from 1b, empty when none>"
+D=.stenswf/$ARGUMENTS TASK_SHA=<the SHA 1b accepted>
+ADAPTED=$(cat <<'END_ADAPTED'
+<ADAPTED from 1b, empty when none>
+END_ADAPTED
+)
 jq --arg id "T<id>" --arg sha "$TASK_SHA" --arg adapted "${ADAPTED:-}" \
   '(.tasks[] | select(.id==$id)) |= (.status="done" | .sha=$sha
      | if $adapted != "" then .adapted=$adapted else . end)' \

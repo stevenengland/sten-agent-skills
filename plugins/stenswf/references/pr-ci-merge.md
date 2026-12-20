@@ -257,7 +257,11 @@ When `$PR_URL` is still empty:
 
 ```bash
 RUN=<run ID, empty when uncoordinated>
-PR_TITLE="<the PR title from the caller>" PR_BODY_FILE=<the body file the caller built>
+PR_BODY_FILE=<the body file the caller built>
+PR_TITLE=$(cat <<'END_TITLE'
+<the PR title from the caller>
+END_TITLE
+)
 set -euo pipefail
 DEFAULT=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)
 BR=$(git branch --show-current)
