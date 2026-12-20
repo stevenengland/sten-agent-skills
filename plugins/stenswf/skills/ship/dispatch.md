@@ -306,7 +306,6 @@ It prints one of:
   END_REPORT
   )
   TASK_SHA=
-  HEAD_SHA=$(git rev-parse HEAD)
   if git merge-base --is-ancestor "$REPORTED" "$BASE_SHA" 2>/dev/null \
      && git merge-base --is-ancestor "$BASE_SHA" HEAD 2>/dev/null; then
     TASK_SHA=$REPORTED
@@ -321,7 +320,7 @@ It prints one of:
     awk -v f="$F" '$1 == "recovered:" && ($3 == f || index($3, f "::") == 1) { hit = 1 } END { exit !hit }' <<<"$REPORT" \
       || { echo "FAIL — $F changed since dispatch but is no recovery test"; TASK_SHA=; }
   done < <(git log -m --format= --name-only "$BASE_SHA..HEAD" 2>/dev/null | sort -u)
-  echo "TASK_SHA=$TASK_SHA HEAD_SHA=$HEAD_SHA"
+  echo "TASK_SHA=$TASK_SHA"
   ```
 
   `<test>` in a `recovered:` line is the test file's path, optionally
