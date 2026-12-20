@@ -1,14 +1,19 @@
-# Bug-brief-mode — slice-mode review on children
+# Bug-brief-mode — slice-mode review on children, or the capstone
 
-A bug-brief is PRD-shaped but typically owns one slice (the fix).
+A bug-brief is PRD-shaped and usually owns one slice (the fix).
 Review behavior:
 
 - Gating mirrors PRD-mode: refuse to run while any child slice is
   still open.
-- No capstone synthesis — a single-defect retrospective is not a
-  feature retrospective.
-- Iterates child slices and runs the full slice-mode logic from
-  [slice.md](slice.md) against each one.
+- **Two or more slices** (open or closed as completed; one closed as not
+  planned does not count): the bug brief gets the PRD-mode capstone. Load
+  [prd.md](prd.md) and run it with the bug brief as the PRD: its
+  `prd_base_sha`, its slices, its `prd-review.xml`. Its end of the
+  delivery is the capstone, as a PRD's
+  ([capstone](../../references/coordination-route.md#capstone)).
+- **One slice:** no capstone synthesis. Iterate the child slice and run
+  the full slice-mode logic from [slice.md](slice.md) against it (Steps
+  1–2 below).
 
 ## Step 0 — Strict gating
 
@@ -29,6 +34,19 @@ slices its manifest lists — see
 
 Abandoned slices should be manually closed
 (`gh issue close <N> --reason "not planned"`).
+
+Then decide the mode, once the gate passed:
+
+```bash
+export STENSWF_SKILL=review STENSWF_ISSUE=$ARGUMENTS
+CAPSTONE=$(bash "{plugin}/scripts/delivery.sh" capstone_due "$ARGUMENTS") || exit 1
+echo "capstone: $CAPSTONE"
+```
+
+`yes` → load [prd.md](prd.md) and run it from its Step 0 with
+`$ARGUMENTS` the bug brief; skip the rest of this file. Its
+[coordinated end](prd.md#coordinated-end) names `apply` on the bug brief.
+`no` → go on below.
 
 ## Step 1 — Enumerate children
 
@@ -54,8 +72,8 @@ For each child issue number `$CHILD` in `$CHILDREN`:
 3. After the child review completes, restore `$ARGUMENTS` to the
    bug-brief number for the next iteration.
 
-The bug-brief itself receives **no** `prd-review.xml` and **no**
-`review/slice.md`. It is purely an orchestration step over its
+With one slice the bug-brief itself receives **no** `prd-review.xml` and
+**no** `review/slice.md`. It is purely an orchestration step over its
 children.
 
 Tell the user:

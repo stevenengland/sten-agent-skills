@@ -1007,29 +1007,67 @@ assert_eq "re-entry once the PRD is closed (a clean capstone, or a merged cleanu
   "HANDBACK done $U/650 — #650 is closed, and every slice of it"
 assert_eq "in PRD scope the capstone is still never routed" "$(STENSWF_PR_SCOPE=prd route_next 650 2>/dev/null | grep -cE '^DISPATCH (review|apply) ')" "0"
 
-# A bug brief gets no capstone: once every slice is closed as completed, the
-# driver closes it (CLOSE), then routes it again: done.
-prd 660 bug-brief; issue 661 "slice — AFK" true 660; issue 662 "slice — AFK" true 660; set_issue 660 '.sub_issues = [661, 662]'
-# Closing it claims each slice was delivered: each needs the merged PR that
-# closed it. Dependencies still count a slice closed by hand as met.
-mergedpr 6610 661 5e61eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee; set_issue 662 '.state = "closed" | .state_reason = "completed"'
+# A bug brief with one slice gets no capstone: once that slice is closed as
+# completed, the driver closes it (CLOSE), then routes it again: done (#130:
+# its one PR is the end of the delivery).
+prd 660 bug-brief; issue 661 "slice — AFK" true 660; set_issue 660 '.sub_issues = [661]'
 bb() { STENSWF_ROUTE_ENTRY=660 route_next "$@"; }
-assert_eq "a slice closed as completed by hand, no merged PR: blocked, never closed" "$(bb 660)" \
-  "HANDBACK blocked $U/660 — every slice of bug brief #660 is closed, but #662 has no merged PR (closed by hand): close #660 yourself, or link the PR that delivered it"
-mergedpr 6620 662 5e62eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-assert_eq "a bug brief, every slice merged: close it, naming each merged PR" "$(bb 660)" \
-  "CLOSE 660 — every slice of bug brief #660 has merged: #661 by https://github.com/o/r/pull/6610, #662 by https://github.com/o/r/pull/6620"
-assert_eq "the same after the last slice's pair converged" "$(bb 661 "$(env_file "BLOCKED: blocked by #662")")" \
-  "CLOSE 660 — every slice of bug brief #660 has merged: #661 by https://github.com/o/r/pull/6610, #662 by https://github.com/o/r/pull/6620"
+# Closing it claims the slice was delivered: it needs the merged PR that
+# closed it. Dependencies still count a slice closed by hand as met.
+set_issue 661 '.state = "closed" | .state_reason = "completed"'
+assert_eq "a one-slice bug brief, its slice closed as completed by hand, no merged PR: blocked, never closed" "$(bb 660)" \
+  "HANDBACK blocked $U/660 — every slice of bug brief #660 is closed, but #661 has no merged PR (closed by hand): close #660 yourself, or link the PR that delivered it"
+mergedpr 6610 661 5e61eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+assert_eq "a one-slice bug brief, its slice merged: close it, naming the merged PR" "$(bb 660)" \
+  "CLOSE 660 — every slice of bug brief #660 has merged: #661 by https://github.com/o/r/pull/6610"
+assert_eq "the same after the slice's pair converged" "$(bb 661 "$(env_file "BLOCKED: blocked by #662")")" \
+  "CLOSE 660 — every slice of bug brief #660 has merged: #661 by https://github.com/o/r/pull/6610"
+assert_eq "capstone_due: a one-slice bug brief has none" "$(capstone_due 660)" "no"
 CLOSE_BLOCK=$(between '^   - `CLOSE <N>' "$ROOT/skills/coordinate/SKILL.md" '^   - `HANDBACK')
 assert_match "coordinate's CLOSE block comments first" "$CLOSE_BLOCK" 'bash "{plugin}/scripts/run-record.sh" run_effect "$RUN" issue_comment "close-<N>" <N>'
 assert_match "and closes only once the comment is on the issue" "$CLOSE_BLOCK" '&& bash "{plugin}/scripts/run-record.sh" run_effect "$RUN" issue_close <N> completed'
 set_issue 660 '.state = "closed" | .state_reason = "completed"'
 assert_eq "routed again once closed: done" "$(bb 660)" "HANDBACK done $U/660 — #660 is closed, and every slice of it"
-set_issue 660 '.state = "open" | .state_reason = null'; set_issue 662 '.state = "closed" | .state_reason = "not_planned"'
-assert_eq "a bug brief with a slice closed as not planned: blocked, for the owner to close it" "$(bb 660)" \
+set_issue 660 '.state = "open" | .state_reason = null'
+# A second slice closed as not planned does not count: still one slice, so
+# no capstone, and today's rule holds: a dropped slice is the owner's call.
+issue 662 "slice — AFK" true 660; set_issue 660 '.sub_issues = [661, 662]'
+set_issue 662 '.state = "closed" | .state_reason = "not_planned"'
+assert_eq "capstone_due: a slice closed as not planned does not count" "$(capstone_due 660)" "no"
+assert_eq "a two-slice bug brief, one closed as not planned: no capstone; blocked, for the owner to close it" "$(bb 660)" \
   "HANDBACK blocked $U/660 — every slice of bug brief #660 is closed, #662 as not planned: close #660 by hand"
 assert_eq "in PRD scope a bug brief is never closed by the driver" "$(STENSWF_PR_SCOPE=prd route_next 660 2>/dev/null | grep -c '^CLOSE')" "0"
+
+# A bug brief with two or more slices gets the capstone, exactly as a PRD
+# (#130): thermo runs once, at the end of the delivery.
+B665=$(git rev-parse HEAD); git commit -q --allow-empty -m "merge #666"; M666=$(git rev-parse HEAD)
+git commit -q --allow-empty -m "merge #667"; M667=$(git rev-parse HEAD)
+prd 665 bug-brief; set_issue 665 ".body |= sub(\"class: capability\"; \"class: bug-brief\\nprd_base_sha: $B665\")"
+issue 666 "slice — AFK" true 665; issue 667 "slice — AFK" true 665; set_issue 665 '.sub_issues = [666, 667]'
+bb2() { STENSWF_ROUTE_ENTRY=665 route_next "$@"; }
+assert_eq "capstone_due: a two-slice bug brief, both open" "$(capstone_due 665)" "yes"
+mergedpr 6660 666 "$M666"; mergedpr 6670 667 "$M667"
+assert_eq "a two-slice bug brief, every slice merged: its capstone review, never CLOSE" "$(bb2 665)" "DISPATCH review 665"
+assert_eq "capstone_due from the route's observation" "$(capstone_due 665 "$(delivery_state 665)")" "yes"
+mkdir -p .stenswf/665/review
+printf '<prd-review for="#665" reviewed-at="%s" base="%s">\n<summary>s</summary>\n<counts>critical: 0 | high: 0 | medium: 0 | low: 0</counts>\n</prd-review>\n' \
+  "$M666" "$B665" > .stenswf/665/review/prd-review.xml
+assert_eq "a capstone review from before the last slice merged: review again" "$(bb2 665)" "DISPATCH review 665"
+sed -i "s/reviewed-at=\"$M666\"/reviewed-at=\"$M667\"/" .stenswf/665/review/prd-review.xml
+assert_eq "a fresh capstone review on disk: apply it" "$(bb2 665)" "DISPATCH apply 665 @master"
+assert_eq "the capstone review's end, replayed: apply" "$(bb2 665 "$(env_file "NEXT_STEP: /stenswf:apply 665")")" "DISPATCH apply 665 @master"
+PB=https://github.com/o/r/pull/668; HB=5c68888888888888888888888888888888888888
+jq --arg h "$HB" '.pulls["668"] = {number: 668, url: "https://github.com/o/r/pull/668", state: "OPEN", headRefName: "prd/665-cleanup",
+  baseRefName: "master", headRefOid: $h, closingIssuesReferences: [{number: 665}], comments: [], checks: []}' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+assert_eq "its open cleanup PR: the pair" "$(bb2 665)" "DISPATCH review-loop+apply-loop $PB @prd/665-cleanup"
+converged 668 "$HB" test:SUCCESS
+assert_eq "the cleanup PR converged and green: its merge hand-back" "$(bb2 665)" "HANDBACK merge $PB"
+dropr 668; set_issue 665 '.state = "closed" | .state_reason = "completed"'
+assert_eq "closed by the capstone: done" "$(bb2 665)" "HANDBACK done $U/665 — #665 is closed, and every slice of it"
+issue 669 "slice — AFK" true 665; set_issue 669 '.state = "closed" | .state_reason = "not_planned"'
+set_issue 665 '.state = "open" | .state_reason = null | .sub_issues = [666, 667, 669]'
+assert_eq "three slices, one not planned: still two, still the capstone" "$(bb2 665)" "DISPATCH apply 665 @master"
+rm -rf .stenswf/665
 
 # --- the lite workers end tool failures BLOCKED, never ROUTE_HEAVY -----------------
 # Each block runs as the skill runs it, from the repo root, with the scripts

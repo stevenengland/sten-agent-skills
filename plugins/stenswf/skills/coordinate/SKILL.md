@@ -200,7 +200,9 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
      `bash "{plugin}/scripts/run-record.sh" run_settled "$RUN" <pr-url> <sha> <kind> [— <reason>]`,
      then `route_next <issue>` again, with no envelope
      ([settled](../../references/coordination-route.md#settled)).
-   - `CLOSE <N> — <reason>` — every slice of bug brief N has merged: the
+   - `CLOSE <N> — <reason>` — the one slice of bug brief N has merged (with
+     two or more slices it gets the capstone instead,
+     [capstone](../../references/coordination-route.md#capstone)): the
      driver posts the comment and closes the issue as run effects:
 
      ```bash
@@ -254,7 +256,7 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
    same blocks for `blocked` and `capped`.
 
    For `done` (the issue is closed: a clean capstone, a merged cleanup PR,
-   or a bug brief whose slices have all merged), the summary gives the
+   or a one-slice bug brief whose slice has merged), the summary gives the
    reason and ends with the friction report.
 
    For any other kind, the summary gives the reason and what waits, and where;

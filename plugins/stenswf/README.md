@@ -150,7 +150,8 @@ idea already fits one PRD interview.
 used anywhere.
 
 - `type: PRD` → PRD-mode (capstone review / themed cleanup).
-- `type: bug-brief` → slice-mode-on-children (no capstone). See
+- `type: bug-brief` → slice-mode-on-children with one slice (no
+  capstone); PRD-mode capstone with two or more. See
   [references/mode-detection.md](references/mode-detection.md).
 - `type: slice — HITL|AFK|spike` → Slice-mode.
 

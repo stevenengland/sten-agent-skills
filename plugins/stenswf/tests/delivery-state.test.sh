@@ -189,6 +189,25 @@ assert_eq "a merge commit this clone does not hold: stale, never assumed covered
 rm -f "$XML"
 assert_eq "no review on disk: stale" "$(fresh)" "capstone review is stale: there is none"$'\n'"rc=1"
 
+# --- capstone_due: who gets the capstone (#130) ----------------------------------------
+# A PRD always; a bug brief only with two or more slices, open or closed as
+# completed. A slice closed as not planned does not count.
+due() { dl capstone_due "$@" 2>&1; echo "rc=$?"; }
+assert_eq "a PRD gets the capstone" "$(due 30)" "yes"$'\n'"rc=0"
+prd 40 bug-brief; issue 41 "slice — AFK" true 40; set_issue 40 '.sub_issues = [41]'
+assert_eq "a bug brief with one slice: none" "$(due 40)" "no"$'\n'"rc=0"
+issue 42 "slice — AFK" true 40; set_issue 40 '.sub_issues = [41, 42]'
+assert_eq "a bug brief with two open slices: the capstone" "$(due 40)" "yes"$'\n'"rc=0"
+set_issue 42 '.state = "closed" | .state_reason = "not_planned"'
+assert_eq "one of them closed as not planned: one slice, none" "$(due 40)" "no"$'\n'"rc=0"
+set_issue 42 '.state = "closed" | .state_reason = "completed"'
+assert_eq "closed as completed, it counts" "$(due 40)" "yes"$'\n'"rc=0"
+assert_eq "the same from the router's observation" "$(dl capstone_due 40 "$(dl delivery_state 40)")" "yes"
+mkdir -p .stenswf/40 && echo '{"slices": [43]}' > .stenswf/40/manifest.json
+assert_eq "a slice that cannot be read fails, naming it" "$(due 40)" "delivery: cannot read slice #43"$'\n'"rc=1"
+rm -rf .stenswf/40
+assert_eq "a slice is no parent: fails, naming it" "$(due 41)" "delivery: #41 is neither a PRD nor a bug brief"$'\n'"rc=1"
+
 # --- wiring: every membership reader uses delivery_members ---------------------------------
 for f in skills/review/prd.md skills/apply/prd.md skills/review/bug-brief.md skills/apply/bug-brief.md skills/apply/decisions-excerpt.md; do
   body=$(cat "$ROOT/$f")

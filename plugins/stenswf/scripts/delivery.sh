@@ -20,6 +20,11 @@
 #                     exit 0 when the capstone review covers what was
 #                     delivered: for the PRD, from its prd_base_sha, and
 #                     reviewed at a commit holding every merged slice PR
+#   capstone_due <parent> [<state-json>]
+#                     print yes when <parent> gets the capstone once every
+#                     slice is closed, else no: a PRD always; a bug brief
+#                     only with two or more slices that are open or closed as
+#                     completed (one closed as not planned does not count)
 #
 # One definition each. A slice PR is the open PR into the default branch
 # whose closing references include the slice (no PR is stacked on another).
@@ -207,9 +212,41 @@ capstone_fresh() {
   done < <(jq -r '.slices[] | select(.member and .merged_by) | "\(.number) \(.merged_by.number) \(.merged_by.merge_sha)"' <<<"$st")
 }
 
+# Whether <parent> gets the capstone once every slice is closed: a PRD
+# always; a bug brief only with two or more slices, open or closed as
+# completed. One slice keeps the light flow (its own PR is the delivery's
+# end, and the driver closes the brief); with more, the capstone is the end
+# of the delivery, where thermo runs (#130). Prints yes or no; fails, naming
+# the read, when the parent or a slice cannot be read.
+capstone_due() {
+  local p=${1:?usage: capstone_due <parent> [<state-json>]} st=${2:-} j f TYPE t n=0 s r members
+  if [ -n "$st" ]; then
+    t=$(jq -r '.parent.type // empty' <<<"$st")
+    n=$(jq '[.slices[] | select(.member and (.state != "closed" or .state_reason == "completed"))] | length' <<<"$st")
+  else
+    j=$(_dl_issue "$p") || { echo "delivery: cannot read #$p" >&2; return 1; }
+    f=$(mktemp) || return 1
+    jq -r '.body // ""' <<<"$j" > "$f"; TYPE=$(get_fm type "$f"); rm -f "$f"
+    case $TYPE in PRD) t=prd ;; *) t=$TYPE ;; esac
+    if [ "$t" = bug-brief ]; then
+      members=$(delivery_members "$p") || return 1
+      for s in $members; do
+        r=$(gh api "repos/{owner}/{repo}/issues/$s" -q '.state + ":" + (.state_reason // "")' 2>/dev/null) \
+          || { echo "delivery: cannot read slice #$s" >&2; return 1; }
+        case $r in closed:completed|open:*) n=$((n + 1)) ;; esac
+      done
+    fi
+  fi
+  case $t in
+    prd) echo yes ;;
+    bug-brief) if [ "$n" -ge 2 ]; then echo yes; else echo no; fi ;;
+    *) echo "delivery: #$p is neither a PRD nor a bug brief" >&2; return 1 ;;
+  esac
+}
+
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    delivery_members|delivery_state|capstone_fresh) "$@" ;;
-    *) echo "usage: delivery.sh delivery_members <parent> [open|closed]|delivery_state <issue>|capstone_fresh <prd> <review-xml>" >&2; exit 2 ;;
+    delivery_members|delivery_state|capstone_fresh|capstone_due) "$@" ;;
+    *) echo "usage: delivery.sh delivery_members <parent> [open|closed]|delivery_state <issue>|capstone_fresh <prd> <review-xml>|capstone_due <parent>" >&2; exit 2 ;;
   esac
 fi

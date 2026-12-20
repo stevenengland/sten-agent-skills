@@ -1,13 +1,19 @@
-# Bug-brief-mode — apply slice-mode reviews across children
+# Bug-brief-mode — apply slice-mode reviews across children, or the capstone
 
 Apply behavior:
 
 - Gating mirrors PRD-mode: refuse to run while any child slice is
   still open.
-- No themed cleanup PR — a single-defect retrospective does not need
-  axis-grouped cleanup commits.
-- Iterates child slices and runs the full slice-mode `apply` logic
-  from [slice.md](slice.md) against each one.
+- **Two or more slices** (open or closed as completed; one closed as not
+  planned does not count): the PRD-mode capstone apply. Load
+  [prd.md](prd.md) and run it with the bug brief as the PRD: the cleanup PR
+  `prd/<N>-cleanup` from its `prd-review.xml`, or, with zero findings,
+  close the bug brief with no PR and end `DONE:`
+  ([capstone](../../references/coordination-route.md#capstone)).
+- **One slice:** no themed cleanup PR — a single-defect fix does not need
+  axis-grouped cleanup commits. Iterate the child slice and run the full
+  slice-mode `apply` logic from [slice.md](slice.md) against it (Steps
+  1–2 below).
 
 ## Step 0 — Strict gating
 
@@ -21,6 +27,18 @@ OPEN=$(bash "{plugin}/scripts/delivery.sh" delivery_members "$ARGUMENTS" open) |
 If any are listed, stop:
 
 > Bug-brief-apply blocked: slices still open (#A, #B, …). Ship them first.
+
+Then decide the mode, once the gate passed:
+
+```bash
+export STENSWF_SKILL=apply STENSWF_ISSUE=$ARGUMENTS
+CAPSTONE=$(bash "{plugin}/scripts/delivery.sh" capstone_due "$ARGUMENTS") || exit 1
+echo "capstone: $CAPSTONE"
+```
+
+`yes` → run the [prerequisites](SKILL.md#prerequisites-slice--prd-modes)
+in PRD mode, then load [prd.md](prd.md) and run it from its Step 0 with
+`$ARGUMENTS` the bug brief; skip the rest of this file. `no` → go on below.
 
 ## Step 1 — Enumerate children with reviews
 
@@ -56,8 +74,8 @@ For each child issue number `$CHILD` in `$ELIGIBLE`:
 4. Restore `$ARGUMENTS` to the bug-brief number for the next
    iteration.
 
-The bug-brief itself receives **no** cleanup PR and no closing
-operation here — child slices were already closed when their PRs
+With one slice the bug-brief itself receives **no** cleanup PR and no
+closing operation here — child slices were already closed when their PRs
 merged. Tell the user:
 
 > Bug-brief #$ARGUMENTS apply complete: <list of children processed>.
