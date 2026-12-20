@@ -30,11 +30,8 @@ CAPSTONE=$(bash "{plugin}/scripts/delivery.sh" capstone_due "$ARGUMENTS") || exi
 echo "capstone: $CAPSTONE"
 ```
 
-`capstone_due` decides by evidence, never by count:
-[the rule](../../references/bug-brief-class.md#why-bug-brief-is-not-just-type-prd).
-A brief already in the capstone (`capstone_started`: its capstone review on
-disk, an open `review` or `apply` run on it, or its open cleanup PR) stays
-`yes` until that review is consumed, even when every marker now reads thermo.
+`capstone_due` decides ([the rule](../../references/bug-brief-class.md#why-bug-brief-is-not-just-type-prd));
+a failure stops here (`exit 1`), never a mode.
 `yes` ([capstone](../../references/coordination-route.md#capstone)) → load
 [prd.md](prd.md) and run it from its Step 0 with `$ARGUMENTS` the bug brief
 (its `prd_base_sha`, its slices, its `prd-review.xml`); skip the rest of

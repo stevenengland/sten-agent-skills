@@ -70,8 +70,9 @@ and sees it closed.
   with no PR. `stopped` stays reserved for abnormal ends.
 - ~~**The driver closes a bug brief** once every slice of it has merged: bug
   briefs get no capstone.~~
-  Superseded by [2026-12-20-review-specialists-once.md](2026-12-20-review-specialists-once.md): this holds for a bug brief with one slice; one
-  with two or more slices gets a capstone like a PRD's.
+  Superseded by [2026-12-20-review-specialists-once.md](2026-12-20-review-specialists-once.md): this holds for a bug brief whose delivered
+  slice PRs' markers all list thermo; any other gets a capstone like a PRD's
+  (`capstone_due`).
 - **Slice entry drives that slice only.** Entry on a PRD, a bug brief or a
   request that became one drives every slice.
 - **The brief pins the resolved scope**, and an invalid value stops the

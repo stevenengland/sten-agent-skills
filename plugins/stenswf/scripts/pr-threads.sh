@@ -975,7 +975,9 @@ specialists_ran() {
 #
 #   - A delta pass runs none: the specialists read a whole PR.
 #   - The cleanup PR runs none: in slice scope, a PR that closes the parent
-#     alone once no member is open. The capstone ran them.
+#     alone once its members are known and none is open. The capstone ran
+#     them. No known member (a manifest-only slice in a fresh clone) is no
+#     cleanup PR.
 #   - Thermo waits for the capstone when delivery.sh thermo_waits says so,
 #     the one rule a slice review reads too.
 #   - Deepening and the rubric are due on every other full pass.
@@ -984,15 +986,15 @@ specialists_ran() {
 # list keeps the names due and warns on stderr, returning 0.
 #   specialists_due <ctx> <scope>
 specialists_due() {
-  local ctx="$1" scope="$2" prscope due ran pr p closes open waits dl
+  local ctx="$1" scope="$2" prscope due ran pr p closes all open waits dl
   [ "$scope" = full ] || return 0
   prscope=$(stenswf_config prScope) || return 1
   dl="$(dirname -- "${BASH_SOURCE[0]}")/delivery.sh"
   p=$(jq -r '.parent // empty' <<<"$ctx") || return 1
   closes=$(jq -r '.parent as $p | if $p != null and any(.in_scope[]; . == $p) then "yes" else "no" end' <<<"$ctx") || return 1
   if [ "$prscope" = slice ] && [ "$(jq -c '[.parent] == .in_scope' <<<"$ctx")" = true ]; then
-    if open=$(bash "$dl" delivery_members "$p" open); then
-      [ -n "$open" ] || return 0
+    if all=$(bash "$dl" delivery_members "$p") && open=$(bash "$dl" delivery_members "$p" open); then
+      [ -z "$all" ] || [ -n "$open" ] || return 0
     else
       printf 'specialists_due: could not read the slices of #%s; not treated as the cleanup PR\n' "$p" >&2
     fi

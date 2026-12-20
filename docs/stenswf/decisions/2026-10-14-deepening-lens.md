@@ -22,7 +22,7 @@ Refs: `plugins/stenswf/skills/codebase-design/SKILL.md`,
   inspects, and the subagent decides what is a finding. The Architect gate is
   unchanged. ~~PRD review has no trigger: Axis 3 runs the pass every time.~~
   Superseded by [2026-12-20-review-specialists-once.md](2026-12-20-review-specialists-once.md): a PRD-scope PR runs it once; the capstone of a
-  PRD or bug brief with two or more slices drops it, as each slice PR ran it.
+  PRD or bug brief drops it, as each slice PR ran it.
 - **Lens.** A read-only subagent loads `codebase-design`, reads the modules
   the diff touches and their callers whether or not an interface changed, and
   reads the full decision context (every active entry, inherited entries

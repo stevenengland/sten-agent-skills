@@ -499,13 +499,11 @@ _route_report_to() {
 }
 
 # Every slice of <prd> is closed. A PRD gets its capstone, and so does a bug
-# brief when a delivered slice's PR lacks thermo (capstone_due: evidence,
-# never a count), or once it entered the capstone (capstone_started: it
-# stays there until its review is consumed): its open cleanup PR gets the
-# pair and the checks; else an open review run resumes; else apply, which
-# resumes an open apply run, once a fresh capstone review is on disk
-# (capstone_fresh), else review: a stale review is never applied. A bug brief without it: _route_close_brief. A
-# closed PRD or bug brief is done.
+# brief when capstone_due says yes: its open cleanup PR gets the pair and the
+# checks; else an open review run resumes; else apply, which resumes an open
+# apply run, once a fresh capstone review is on disk (capstone_fresh), else
+# review: a stale review is never applied. A bug brief without it:
+# _route_close_brief. A closed PRD or bug brief is done.
 #   _route_finish <prd>
 _route_finish() {
   local p=$1 u x

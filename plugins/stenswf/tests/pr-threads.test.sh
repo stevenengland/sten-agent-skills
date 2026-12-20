@@ -1431,7 +1431,7 @@ due() { specialists_due "$1" "${2:-full}" 2>"$WORK/err" | paste -sd' ' -; }
 cx() { jq -nc --arg mode "$1" --argjson parent "$2" --argjson in "$3" \
   '{pr: 92, base: "b", head: "h", target: $in[0], mode: $mode, parent: $parent, in_scope: $in, slices: null}'; }
 jq --arg prd "$(fm PRD '')" --arg bb "$(fm bug-brief '')" --arg s300 "$(fm 'slice — AFK' 300)" --arg s310 "$(fm 'slice — AFK' 310)" '. + {
-  "300": {body: $prd, state: "open", subs: [301]},
+  "300": {body: $prd, state: "open", subs: [301]}, "320": {body: $prd, state: "open"},
   "301": {body: $s300, state: "open"}, "302": {body: $s300, state: "open"},
   "310": {body: $bb, state: "open", subs: [311, 312]},
   "311": {body: $s310, state: "open"}, "312": {body: $s310, state: "open"}}' "$ISSUES" > "$WORK/i.t" && mv "$WORK/i.t" "$ISSUES"
@@ -1455,6 +1455,7 @@ assert_eq "a PR closing the parent alone while a manifest-only slice is open is 
   "$(due "$(cx prd 300 '[300]')")" "deepening rubric thermo"
 setst 301 closed completed; setst 302 closed completed
 assert_eq "the cleanup PR runs none" "$(due "$(cx prd 300 '[300]')")" ""
+assert_eq "a PR closing a parent without known slices is no cleanup PR" "$(due "$(cx prd 320 '[320]')")" "deepening rubric thermo"
 touch "$WORK/subs-fail"
 assert_eq "members unread: no cleanup PR assumed, thermo stays due" "$(due "$(cx prd 300 '[300]')")" "deepening rubric thermo"
 assert_match "and says so" "$(cat "$WORK/err")" "could not read the slices of #300"

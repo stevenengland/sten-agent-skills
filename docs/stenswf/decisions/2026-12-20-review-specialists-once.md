@@ -37,8 +37,7 @@ ran thermo and deepening again over the whole PRD, and the cleanup PR's
 loop ran them a third time.
 
 **The guarantee: skip recorded work, retry uncertain work.** A specialist
-that the PR's marker records is skipped; for the capstone, the review XML
-is the record. When the record cannot be read, or a pass stopped between
+that the PR's marker records is skipped. When the record cannot be read, or a pass stopped between
 its findings and its record, the specialist runs again. Running twice costs
 tokens; never running loses the review.
 
@@ -65,33 +64,39 @@ tokens; never running loses the review.
   one, because the end of every PRD or bug brief reads the specialists
   marker of every delivered slice's PR (`merged_by`) and runs thermo unless
   all list it, or the prior capstone review is fresh. An unreadable marker
-  lacks it. A bug brief gets the capstone exactly when that evidence lacks
-  thermo (`delivery.sh capstone_due`); after its capstone, `apply` closes it
-  as a PRD's.
+  lacks it. Example: slice A's PR deferred thermo while B was open, then B
+  was closed as not planned; A's marker lacks thermo, so the end runs it.
+- **Which deliveries get a capstone.** A PRD always has one. A bug brief has
+  one exactly when that evidence lacks thermo (`delivery.sh capstone_due`):
+  once every slice is closed the driver routes the capstone review, then
+  `apply`, then the cleanup PR's pair and checks, as for a PRD; the owner
+  wanted it in this PR. Otherwise the driver `CLOSE`s the brief once every
+  slice has merged, and a slice closed as not planned or by hand leaves the
+  close to the owner, as before. Nothing delivered: no capstone.
+- **A started capstone stays required.** A bug brief can enter the capstone
+  because a marker could not be read; if it later reads thermo, the brief
+  stays in the capstone until its review is consumed (`apply` opened the
+  cleanup PR, or closed the brief with `DONE:`). It entered once a capstone
+  review for it is on disk or its cleanup PR is open
+  (`delivery.sh capstone_started`, which `capstone_due` consults). Freshness
+  is unchanged: a stale review is reviewed again, never applied.
 
 ## Placement
 
 Each delivery unit (a standalone slice, a PRD, a bug brief) gets each
 specialist once. "Eligible" counts as above.
 
-| Where | Deepening | Rubric | Thermo |
-| --- | --- | --- | --- |
-| Standalone slice PR | once | once | once |
-| Slice PR, one eligible slice | once | once | once |
-| Slice PR, two or more eligible | once | once | skipped, names the capstone |
-| PRD-scope PR (`prScope=prd`) | once | once | once |
-| Capstone\* | none | none | over the whole delivered patch, unless every delivered slice PR's marker lists it |
-| Cleanup PR | none | none | none |
+| Where | Deepening | Rubric | Thermo | Why |
+| --- | --- | --- | --- | --- |
+| Standalone slice PR | once | once | once | It is the unit's end |
+| Slice PR, one eligible slice | once | once | once | It is the unit's end |
+| Slice PR, two or more eligible | once | once | skipped, names the capstone | Deepening and the rubric judge a slice's design while it can still change cheaply, reading the merged code of earlier slices; thermo runs once at the end |
+| PRD-scope PR (`prScope=prd`) | once | once | once | One PR is both the slices and the end; no capstone is routed, as before |
+| Capstone (see above) | none | none | over the whole delivered patch, unless every delivered slice PR's marker lists it | Deepening and the rubric ran per slice; Axis 3 keeps its own coherence check |
+| Cleanup PR | none | none | none | The capstone ran them |
 
 Deepening keeps its `DEEPEN_HIT` gate. Manual `/stenswf:review <slice>`
 follows the same rows and says when it defers thermo.
-
-\* A PRD always has a capstone. A bug brief has one when a delivered slice
-PR's marker lacks thermo; else the driver `CLOSE`s it once every slice has
-merged, and a slice closed as not planned or by hand leaves the close to
-the owner, as before. Nothing delivered: no capstone. Example: slice A's PR
-deferred thermo while B was open, then B was closed as not planned; A's
-marker lacks thermo, so the brief gets the capstone and A gets thermo.
 
 **No separate thermo record.** The review XML holds no record of whether
 thermo ran: by the owner's choice, this change adds no state. A fresh prior
@@ -102,32 +107,6 @@ PR's marker listed it. A later review over the same delivered slices skips
 thermo. When the delivery changed, thermo runs again over the whole
 delivered patch (`$PRD_BASE..$REVIEW_SHA`); the ordinary axes keep the
 delta since the last review.
-
-**A started capstone stays required.** A bug brief can enter the capstone
-because a marker could not be read; if it later reads thermo, the brief
-still stays in the capstone until its review is consumed (apply opened the
-cleanup PR, or closed the brief with `DONE:`). It entered once a capstone
-review for it is on disk, a `review` or `apply` run on it is open, or its
-cleanup PR is open (`delivery.sh capstone_started`, which `capstone_due`
-consults). Freshness is unchanged: a stale review is reviewed again, never
-applied.
-
-Why each row:
-
-- **Deepening and the rubric per slice.** They judge a slice's design while
-  it can still change cheaply. Each slice's deepening reads the merged code
-  of earlier slices.
-- **Thermo at the end.** If a PRD has ten slices, thermo runs once for the
-  PRD; when every slice PR ran it, the capstone does not repeat it.
-- **PRD scope** has one PR that is both the slices and the end, so it runs
-  all three. No capstone is routed, as before.
-- **The capstone drops deepening and the rubric**: they ran per slice. Axis
-  3 keeps its own coherence check.
-- **The cleanup PR runs none**: the capstone ran them.
-- **A bug brief whose delivered slice PRs lack thermo gets a capstone** like
-  a PRD's: once every slice is closed the driver routes the capstone review,
-  then `apply`, then the cleanup PR's pair and checks. The owner wanted it
-  in this PR.
 
 Invariants:
 

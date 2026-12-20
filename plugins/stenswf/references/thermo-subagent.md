@@ -11,10 +11,11 @@ critical-severity scope. Those stay with the native review perspectives/axes.
 Module structure — whether an abstraction, wrapper or pass-through earns its keep, interface leaks, coupling between modules, which module owns logic — belongs to the deepening subagent ([deepening-subagent.md](deepening-subagent.md)), never to thermo.
 
 Each review dispatches it at most once, and only where it is due: once per
-PR, and once per delivery unit, at its end (a standalone slice's PR, a
-one-slice PRD's slice PR, or the capstone of a PRD or bug brief with two or
-more slices). Recorded runs are skipped; an unread record or an unposted
-one reruns it. It starts at `strong/medium` per
+PR, and once per delivery unit, at its end. A slice PR runs it unless it
+defers to the capstone (`thermo_waits`, only a cost hint); the capstone of a
+PRD or bug brief runs it unless every delivered slice PR's specialists
+marker lists thermo (`capstone_specialists`). Recorded runs are skipped; an
+unread record or an unposted one reruns it. It starts at `strong/medium` per
 [subagent-tiers.md](subagent-tiers.md).
 
 ## Dispatch

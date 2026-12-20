@@ -1099,6 +1099,10 @@ assert_eq "capstone_due: nothing delivered yet: none" "$(capstone_due 665)" "no"
 mergedpr 6660 666 "$M666"; mergedpr 6670 667 "$M667"; marked 6660 thermo; marked 6670 thermo
 assert_eq "a two-slice bug brief, both slice PRs ran thermo: the light path" "$(bb2 665)" \
   "CLOSE 665 — every slice of bug brief #665 has merged: #666 by https://github.com/o/r/pull/6660, #667 by https://github.com/o/r/pull/6670"
+mkdir -p .stenswf/665/review/prd-review.xml   # a review that cannot be read: grep exits 2 for every user, root included
+assert_eq "a capstone review that cannot be read: blocked, never CLOSE without its findings" "$(bb2 665 2>/dev/null)" \
+  "HANDBACK blocked $U/665 — cannot tell whether bug brief #665 gets the capstone"
+rm -rf .stenswf/665/review
 marked 6660 "deepening rubric"; marked 6670 "deepening rubric"
 assert_eq "a two-slice bug brief whose slice PRs deferred thermo, every slice merged: its capstone review, never CLOSE" "$(bb2 665)" "DISPATCH review 665"
 assert_eq "capstone_due from the route's observation" "$(capstone_due 665 "$(delivery_state 665)")" "yes"
@@ -1167,9 +1171,6 @@ assert_eq "recovery: a direct apply on the brief stays in the capstone" \
 sed -i.bak "s/reviewed-at=\"$M676\"/reviewed-at=\"$B675\"/" .stenswf/675/review/prd-review.xml
 assert_eq "recovery: a stale capstone review: reviewed again, never applied, never CLOSE" "$(bb3 675)" "DISPATCH review 675"
 rm -rf .stenswf/675/review
-mkdir -p .stenswf/_runs/apply-20261220T000000Z; printf '# Run x\n\nphase: phase1\nissue: 675\n' > .stenswf/_runs/apply-20261220T000000Z/state.md
-assert_eq "recovery: an open apply run on it, no review on disk: reviewed again, never CLOSE" "$(bb3 675)" "DISPATCH review 675"
-rm -rf .stenswf/_runs/apply-20261220T000000Z
 assert_eq "no capstone artifact, every slice PR marked thermo: CLOSE as before" "$(bb3 675)" \
   "CLOSE 675 — every slice of bug brief #675 has merged: #676 by https://github.com/o/r/pull/6760"
 assert_eq "…and a direct apply runs on the children" \

@@ -69,8 +69,8 @@ which enforces per-child prerequisites. A bug brief with the capstone
 - Confirm the review artifact exists on disk:
   - Slice-mode: `.stenswf/$ARGUMENTS/review/slice.md`.
   - PRD-mode: `.stenswf/$ARGUMENTS/review/prd-review.xml`.
-  - Bug-brief-mode with one slice delegates this check to each child
-    slice; see [bug-brief.md](bug-brief.md).
+  - Bug-brief-mode without a capstone (`capstone_due` says no) delegates
+    this check to each child slice; see [bug-brief.md](bug-brief.md).
 
   If missing, stop: `Run /stenswf:review $ARGUMENTS first.` Log
   `missing_artifact`.

@@ -265,7 +265,7 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
    same blocks for `blocked` and `capped`.
 
    For `done` (the issue is closed: a clean capstone, a merged cleanup PR,
-   or a one-slice bug brief whose slice has merged), the summary gives the
+   or a bug brief without a capstone whose slices have merged), the summary gives the
    reason and ends with the friction report.
 
    For any other kind, the summary gives the reason and what waits, and where;
