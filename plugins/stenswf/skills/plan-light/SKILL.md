@@ -390,7 +390,12 @@ done
 - All three present and non-empty → continue to the checks below.
 - Still missing after the loop (3rd pass) → do NOT print `READY`. Print
   `BLOCKED: plan-light artifact write failed — <which files>` as the
-  FINAL line and log `tool_failure` via `bash "{plugin}/scripts/log-issue.sh"`.
+  FINAL line and log `tool_failure`:
+
+  ```bash
+  STENSWF_SKILL=plan-light STENSWF_ISSUE=$ARGUMENTS \
+    bash "{plugin}/scripts/log-issue.sh" tool_failure "plan-light artifact write failed" "<which files>"
+  ```
 
 The loop body is an instruction to *you*: on each iteration where a file is
 reported missing, issue the actual write tool call for that file before the

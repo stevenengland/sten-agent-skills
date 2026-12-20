@@ -378,8 +378,12 @@ Suggested next steps:
 ─────────────────────────────────────────────
 ```
 
-Log to feedback (`scripts/log-issue.sh tool_failure "ci cap reached" <pr-url>`)
-before exit.
+Log it to feedback before exit, as the calling skill:
+
+```bash
+STENSWF_SKILL=<ship or ship-light> STENSWF_ISSUE=$ARGUMENTS \
+  bash "{plugin}/scripts/log-issue.sh" tool_failure "ci cap reached" "<pr-url>"
+```
 
 ## Merge wait (`WAIT_FOR_MERGE=yes` only)
 
