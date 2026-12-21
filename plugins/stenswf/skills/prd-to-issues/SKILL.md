@@ -201,6 +201,13 @@ slicing propagates everywhere. Pause and step back:
 - Did any slice exceed the Lite envelope without a recorded
   disqualifier?
 
+Print this required
+[evidence line](../../references/reasoning-effects.md#evidence-line)
+before the plan review and before step 6:
+`Reflection 5b: <n> slices; horizontal <n>; hidden HITL <n>; chains to collapse or split <n>; Lite overruns <n>`.
+For example:
+`Reflection 5b: 4 slices; horizontal 0; hidden HITL 1 (#3 → HITL); chains to collapse or split 0; Lite overruns 0`.
+
 **Plan review.** When the brief carries `Plan review: required`, request
 it and act on it per [plan-review.md](../../references/plan-review.md).
 

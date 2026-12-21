@@ -139,6 +139,23 @@ one, is the line before exactly one final line:
 NEXT_STEP: /stenswf:<skill> <args>
 ```
 
+A worker records each [evidence line](reasoning-effects.md#evidence-line)
+right after printing it. The worker ending the skill run (the `NEXT_STEP` to
+the next stage, or `ship`'s `PR_OPENED`) runs `run_evidence <run>` and repeats
+every line it prints above the envelope, or above the final line when there is
+none, so lines an earlier or replaced worker printed reach the one output the
+driver [checks](../skills/coordinate/SKILL.md#evidence-lines). A missing line
+is [coordinator friction](feedback-log.md#coordinator-friction).
+
+```bash
+RUN=<run ID, empty when uncoordinated>
+LINE=$(cat <<'EOF'
+<the evidence line>
+EOF
+)
+bash "{plugin}/scripts/run-record.sh" run_evidence "${RUN:--}" "$LINE"
+```
+
 `ROUTE_HEAVY`, `PARKED`, `CI_BLOCKER` and `BLOCKED: <reason>` end the turn without one.
 `ROUTE_HEAVY: <reason>` only ever means "re-plan with the full planner".
 A failing tool or environment ends `BLOCKED: <reason>`, and an unmet blocker

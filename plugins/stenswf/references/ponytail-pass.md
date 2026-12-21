@@ -119,7 +119,8 @@ outcome, and recording. Reachability is **not** derived from the slice TYPE.
 - A **safe** cut writes no decision entry — it gets only the marker below
   plus the one-line summary under Visibility. (Safe cuts are
   behavior-identical and touch nothing recorded; recording each one would
-  flood `decisions.md`, especially on the silent `plan-light` checkpoint.)
+  flood `decisions.md`, especially at the `plan-light` checkpoint, which
+  applies safe cuts without asking.)
 - Mark each deliberate simplification left in the code with a marker
   comment (below).
 
@@ -156,6 +157,13 @@ recorded decision.
   [decision-escalation.md](decision-escalation.md). The PR body gets only the
   park's one-line link.
 - Nothing to cut → `ponytail: lean already` and move on.
+- **At plan time** (`plan`, `plan-light`) there is no commit or PR body.
+  The ponytail text ends the reflection's
+  [evidence line](reasoning-effects.md#evidence-line), and `<N>` is the
+  estimated number of lines the cuts avoid. A contentious finding adds
+  `asked <n> (<thing>, …)` or `parked <n> (<thing>, …)`, after any safe
+  cuts: `ponytail: asked 1 (<thing>)`,
+  `ponytail: -<N> lines — <tag> <thing>; parked 1 (<thing>)`.
 
 ---
 
@@ -166,7 +174,7 @@ recorded decision.
   that builds a one-consumer abstraction, a dependency for what
   stdlib/native covers, speculative file-structure. Contentious leanings
   become ASK interview points; safe leanings simplify the plan in place.
-- **`plan-light`** — same target; safe leanings applied silently; a genuine
+- **`plan-light`** — same target; safe leanings applied without asking; a genuine
   build-vs-skip fork is a contentious finding → `decision-escalation.md`
   (ASK when available, PARK when unattended).
 - **`ship` Phase-2 refactor pass** — run over the combined subagent diff

@@ -618,6 +618,47 @@ mkdir "$WORK/badfind"; printf '#!/bin/sh\necho "find: boom" >&2\nexit 1\n' > "$W
 RC=$( cd "$N" && PATH="$WORK/badfind:$PATH" bash "$SCRIPT" run_find coordinate 7 >/dev/null 2>&1; echo $? )
 assert_eq "a find that exits non-zero: run_find fails" "$RC" "1"
 
+# --- run_evidence: the lines a run's workers printed -------------------------
+# The worker that ends a run repeats every evidence line the run owes, so the
+# driver checks one output; the lines printed by earlier workers reach it here.
+E=$(rr run_start prd-from-grill-me)
+EREC="$WORK/repo/.stenswf/_runs/$E/state.md"
+assert_eq "a run with no evidence line prints nothing" "$(rr run_evidence "$E"; echo "rc=$?")" "rc=0"
+rr run_evidence "$E" "Pre-mortem: 3 recommendations; flipped 0"
+rr run_evidence "$E" "Reflection 4b: class bug; implicit decisions 1 (retry cap); unlocked conventions 0; contested defaults 0"
+assert_eq "a later worker (a fresh process) prints every line, in order" "$(rr run_evidence "$E")" \
+"Pre-mortem: 3 recommendations; flipped 0
+Reflection 4b: class bug; implicit decisions 1 (retry cap); unlocked conventions 0; contested defaults 0"
+assert_match "each line is kept in the run record" "$(read_file "$EREC")" "evidence: Pre-mortem: 3 recommendations; flipped 0"
+rr run_evidence "$E" "Pre-mortem: 3 recommendations; flipped 0"
+assert_eq "a line printed again by a resumed worker is kept once" \
+  "$(grep -c '^evidence: Pre-mortem: ' "$EREC")" "1"
+rr run_evidence "$E" "Pre-mortem: 3 recommendations; flipped 1 (Q3 A→B)"
+assert_eq "an updated line replaces its prefix's line in place; other prefixes untouched" "$(rr run_evidence "$E")" \
+"Pre-mortem: 3 recommendations; flipped 1 (Q3 A→B)
+Reflection 4b: class bug; implicit decisions 1 (retry cap); unlocked conventions 0; contested defaults 0"
+BEFORE=$(cat "$EREC")
+ERR=$(rr run_evidence "$E" "no prefix here" 2>&1); RC=$?
+assert_eq "a line with no colon is refused, exit 2" "$RC" "2"
+assert_match "and says why" "$ERR" "prefix and a colon"
+assert_eq "a refused line leaves the record as it was" "$(cat "$EREC")" "$BEFORE"
+ERR=$(rr run_evidence "$E" "Seams: 2 tasks; unowned 0
+injected: x" 2>&1); RC=$?
+assert_eq "a line holding a newline is refused, exit 2" "$RC" "2"
+assert_match "and says why" "$ERR" "newline"
+assert_eq "a refused line leaves the record as it was" "$(cat "$EREC")" "$BEFORE"
+assert_eq "an attended run (-) records nothing, exit 0" \
+  "$(rr run_evidence - "Seams: 2 tasks; unowned 0"; echo "rc=$?")" "rc=0"
+assert_eq "an attended run (-) prints nothing, exit 0" "$(rr run_evidence -; echo "rc=$?")" "rc=0"
+assert_eq "an attended run (-) writes no record" "$(ls "$WORK/repo/.stenswf/_runs" | grep -c '^-')" "0"
+ERR=$(rr run_evidence prd-from-grill-me-20000101T000000Z "Seams: 2 tasks; unowned 0" 2>&1); RC=$?
+assert_eq "an unknown run fails" "$RC" "1"
+assert_match "and names it" "$ERR" "unknown run"
+assert_eq "an unknown run fails when printing too" \
+  "$(rr run_evidence prd-from-grill-me-20000101T000000Z 2>/dev/null; echo "rc=$?")" "rc=1"
+assert_eq "run_evidence needs a run" "$(rr run_evidence 2>/dev/null; echo $?)" "2"
+assert_eq "the other record lines are untouched" "$(rr run_phase "$E")" "intake"
+
 # --- outside a git repository ---------------------------------------------------
 mkdir "$WORK/plain"
 ERR=$( cd "$WORK/plain" && bash "$SCRIPT" run_start plan 2>&1 ); RC=$?

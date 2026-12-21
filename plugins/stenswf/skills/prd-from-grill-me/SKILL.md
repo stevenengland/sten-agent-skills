@@ -257,6 +257,13 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
     against the classifier per
     [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md#heuristic-ladder).
 
+    Print this required
+    [evidence line](../../references/reasoning-effects.md#evidence-line)
+    before any new approval and before Step 5:
+    `Reflection 4b: class <class>; implicit decisions <n>; unlocked conventions <n>; contested defaults <n>`.
+    For example:
+    `Reflection 4b: class integration; implicit decisions 1 (retry budget); unlocked conventions 0; contested defaults 0`.
+
     Any decision this reflection surfaces or changes goes through the lens
     pass's changed-premises rule; if the design approved in Step 4a changes,
     ask for approval again before Step 5.

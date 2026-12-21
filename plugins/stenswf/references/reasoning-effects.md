@@ -6,7 +6,8 @@ Renze & Guven 2024 — or when stenswf scope grows beyond personal
 tooling and warrants an eval suite.
 
 This file is the single source of truth for the three prompt primitives
-inlined into stenswf skills. Skills inline the *templates* below
+inlined into stenswf skills, and for the rule of the
+[evidence line](#evidence-line) each reflection prints. Skills inline the *templates* below
 (customized per phase). The *citations* and *index* live only here, so
 updates are a one-file edit.
 
@@ -42,6 +43,36 @@ far from the action site.
 
 > Reminder before proceeding: <verbatim restatement of the constraint
 > stated earlier in this file>.
+
+---
+
+## Evidence line
+
+A reflection or step-back that produces no output leaves no trace when it
+is skipped. Each step whose file has a prefix in [Inlined-by](#inlined-by)
+therefore ends with one required line. The line reports on the
+reflection's existing questions; it does not replace them or change what
+they ask. Each skill states its own line, its fields and where it is
+printed; this file holds only the rule.
+
+- **Fields.** One field per question the reflection asks. A *context*
+  field (`<n> slices`, `<n> tasks`, `class <class>`, `yes|no`) is never
+  itemised. A *finding* field is a count of what the reflection found,
+  whether or not the output was revised for it; when it is not zero, its
+  items follow in parentheses. Zeros stay bare. The `ponytail:` tail
+  keeps the format [ponytail-pass.md](ponytail-pass.md#visibility)
+  defines.
+- **Every run.** Print the line in every run, attended, unattended or
+  coordinated, zeros included, where the skill says.
+- **Not a summary.** `brevity`'s no-post-summary rule does not apply:
+  the line is evidence, not a recap.
+- **Coordinated.** A coordinated worker records each line it prints, and
+  the worker ending the run repeats them:
+  [coordination.md](coordination.md#next_step).
+
+Example, `prd-to-issues` with one finding:
+
+    Reflection 5b: 4 slices; horizontal 0; hidden HITL 1 (#S4 → HITL); chains to collapse or split 0; Lite overruns 0
 
 ---
 
@@ -85,15 +116,17 @@ out per skill.
 
 ## Inlined-by
 
-| File | Templates used |
-|---|---|
-| `plugins/stenswf/skills/prd-from-grill-me/SKILL.md` | step-back, pre-finalize-reflection |
-| `plugins/stenswf/skills/prd-to-issues/SKILL.md` | pre-finalize-reflection |
-| `plugins/stenswf/skills/plan/SKILL.md` | pre-finalize-reflection |
-| `plugins/stenswf/skills/plan-light/SKILL.md` | pre-finalize-reflection |
-| `plugins/stenswf/skills/review/SKILL.md` | constraint-repetition |
-| `plugins/stenswf/skills/apply/SKILL.md` | constraint-repetition |
-| `plugins/stenswf/skills/ship/SKILL.md` | pre-finalize-reflection |
+| File | Templates used | Evidence line |
+|---|---|---|
+| `plugins/stenswf/skills/prd-from-grill-me/SKILL.md` | step-back, pre-finalize-reflection | `Reflection 4b:` |
+| `plugins/stenswf/skills/prd-to-issues/SKILL.md` | pre-finalize-reflection | `Reflection 5b:` |
+| `plugins/stenswf/skills/plan/SKILL.md` | pre-finalize-reflection | `Reflection plan:` |
+| `plugins/stenswf/skills/plan-light/SKILL.md` | pre-finalize-reflection | `Reflection plan-light:` |
+| `plugins/stenswf/skills/triage-issue/SKILL.md` | step-back, constraint-repetition, pre-finalize-reflection | `Reflection triage:` |
+| `plugins/stenswf/skills/review/SKILL.md` | constraint-repetition | — |
+| `plugins/stenswf/skills/apply/SKILL.md` | constraint-repetition | — |
+| `plugins/stenswf/skills/ship/SKILL.md` | pre-finalize-reflection | `Seams:` |
+| `plugins/stenswf/references/interview-lenses.md` | pre-finalize-reflection (the §4 pre-mortem) | `Pre-mortem:` |
 
 Anti-pattern (deliberately not inlined): `architecture`, `clean-code`,
 `tdd`, `ship-light`, `bootstrap`, `lint-escape`, `brevity`.

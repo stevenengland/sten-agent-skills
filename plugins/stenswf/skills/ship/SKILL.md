@@ -141,7 +141,8 @@ Once it opens or pushes a PR it runs
   ```
 
 - [ ] **Resume detection** — find first `manifest.tasks[].status != "done"`.
-  All done → go straight to [post-dispatch.md](post-dispatch.md).
+  All done → run the cross-task seam reflection (Phase 1, end) and print its
+  `Seams:` line, then go straight to [post-dispatch.md](post-dispatch.md).
   A later [batch](dispatch.md#batches) starts there.
 
 ---
@@ -204,6 +205,11 @@ between fragments. Pause and step back: are there contracts or
 assumptions spanning two tasks that no single task owned? If yes,
 file a follow-up task fragment and resume the orchestrator loop
 instead of advancing (coordinated: at the [batch step](dispatch.md#batches)).
+
+Print this required
+[evidence line](../../references/reasoning-effects.md#evidence-line)
+before the handoff to `post-dispatch.md`: `Seams: <n> tasks; unowned <n>`.
+For example: `Seams: 4 tasks; unowned 1 (retry config T20↔T30 → T60)`.
 
 ---
 

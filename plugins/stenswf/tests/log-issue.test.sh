@@ -188,12 +188,13 @@ assert_match "and names the report" "$OTHER" "friction report"
 # Each coordinator event of D12 maps to its category in one table.
 ROWS=$(between '^## Coordinator friction' "$FL" '^## ' | grep '^| ' | tail -n +2)
 for m in "replaced|tool_failure" ".failed|tool_failure" "cap|tool_failure" "malformed envelope|contract_violation" \
-  "NEXT_STEP|contract_violation" "tier below human-tier|contract_violation" "overriding|user_override"; do
+  "NEXT_STEP|contract_violation" "tier below human-tier|contract_violation" "overriding|user_override" \
+  "evidence line|contract_violation"; do
   r=$(printf '%s\n' "$ROWS" | grep -F "${m%%|*}")
   assert_eq "coordinator friction: the ${m%%|*} event is one row, as ${m##*|}" \
     "$(printf '%s\n' "$r" | awk -F'|' 'NF { n++; c = $3; e = $4 } END { gsub(/[ `]/, "", c); gsub(/ /, "", e); print n ":" c ":" (e != "") }')" "1:${m##*|}:1"
 done
-assert_eq "coordinator friction: seven events" "$(printf '%s\n' "$ROWS" | grep -c .)" "7"
+assert_eq "coordinator friction: eight events" "$(printf '%s\n' "$ROWS" | grep -c .)" "8"
 
 # The monitor's overdue and dead workers log through that table: one link,
 # no category of its own.

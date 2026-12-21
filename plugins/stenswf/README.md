@@ -396,7 +396,8 @@ answer each, and the user sees only what stays heavy, plus final approval.
 - **Verification.** Verdicts are hypotheses (`confirmed` / `rejected` /
   `inconclusive`) checked against code, requirements, decisions and tests,
   starting from the citations; disagreements are investigated; the caller runs
-  a pre-mortem. Existing behavior never settles a `[business]` question.
+  a pre-mortem and prints one `Pre-mortem:` line per lens pass. Existing
+  behavior never settles a `[business]` question.
 - **Asks.** Heavy questions carry each option's evidence and downsides.
   `Keep` / `Exempt this work` / `Supersede` is asked only when proceeding needs
   an exception; an unchosen conflicting alternative is rejected without asking.
@@ -435,6 +436,9 @@ The precedence rule (never override a recorded decision), the
 safe/contentious classifier, the slice-`TYPE` reachability gate, and the
 marker contract all live in the full contract:
 [references/ponytail-pass.md](references/ponytail-pass.md).
+
+Each reflection step prints one required
+[evidence line](references/reasoning-effects.md#evidence-line): a count per question, naming each finding.
 
 ---
 

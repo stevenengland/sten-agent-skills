@@ -347,6 +347,14 @@ fix (`also_solves`), and apply the business-logic question from
 another option, re-verify that option — its evidence, tiebreaker,
 reversibility and contradictions — before it becomes the recommendation.
 
+Print this required [evidence line](reasoning-effects.md#evidence-line)
+with the digest (§6) in every lens pass, zeros included. It counts every
+pre-mortem of the pass, the gate's easy questions (§2) among them;
+`flipped` names each recommendation that changed or easy question that
+turned heavy:
+`Pre-mortem: <n> recommendations; flipped <k>`.
+For example: `Pre-mortem: 7 recommendations; flipped 2 (Q3 A→B, Q5 easy→heavy)`.
+
 ## 5. Classify and ask
 
 Hand each verified question to
@@ -426,9 +434,9 @@ user. Coordinated runs are the one exception (`## Coordinated runs`).
 - A **checkpoint the user owns** — a confirmation the caller asks for, the
   final approval — parks the same way: the pending item is the decision, the
   caller's proposal the recommendation.
-- **Easy decisions** are still decided. The `Decided without asking` digest
-  goes into the parked block and the caller's decision log instead of to a
-  user.
+- **Easy decisions** are still decided. The `Decided without asking` digest,
+  with its `Pre-mortem:` line (§4), goes into the parked block and the
+  caller's decision log instead of to a user.
 
 Park everything pending at that point together and halt before any work that
 depends on it. Each caller names its park target and its resume steps.

@@ -391,9 +391,18 @@ artifact shape, not reasoning quality. Pause and step back:
   This checkpoint is interactive (available by default): safe leanings simplify the
   plan in place, contentious ones become ASK interview points (PARK when
   unattended). The reference owns the ladder, the safe/contentious test,
-  and the never-override precedence rule.
+  and the never-override precedence rule. A PARK here first prints the
+  reflection line below, with its `parked` count; `PARKED:` stays last.
 
 If the answer changes the plan, revise and re-run the validator.
+
+Print this required
+[evidence line](../../references/reasoning-effects.md#evidence-line)
+before plan review and the boundary ping; it ends with
+[ponytail's text](../../references/ponytail-pass.md#visibility):
+`Reflection plan: <n> tasks; not zero-context <n>; Done-when gaps <n>; oversized <n>; missing first-read <n>; implicit deps <n>; ponytail: …`.
+For example:
+`Reflection plan: 5 tasks; not zero-context 0; Done-when gaps 1 (T30 names AC2 but does not prove it); oversized 0; missing first-read 0; implicit deps 0; ponytail: -30 lines — stdlib retry helper`.
 
 **Plan review.** When the brief carries `Plan review: required`, request
 it and act on it per [plan-review.md](../../references/plan-review.md).
