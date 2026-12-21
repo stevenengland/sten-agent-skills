@@ -206,16 +206,10 @@ assumptions spanning two tasks that no single task owned? If yes,
 file a follow-up task fragment and resume the orchestrator loop
 instead of advancing (coordinated: at the [batch step](dispatch.md#batches)).
 
-The reflection leaves a required line, printed in every run where it runs,
-before the handoff to `post-dispatch.md`. It names each unowned seam in
-parentheses, per
-[reasoning-effects.md](../../references/reasoning-effects.md#evidence-line):
-
-`Seams: <n> tasks; unowned <n>`
-
+Print this required
+[evidence line](../../references/reasoning-effects.md#evidence-line)
+before the handoff to `post-dispatch.md`: `Seams: <n> tasks; unowned <n>`.
 For example: `Seams: 4 tasks; unowned 1 (retry config T20↔T30 → T60)`.
-A coordinated worker repeats the line in its final output, per
-[coordination.md](../../references/coordination.md#next_step).
 
 ---
 

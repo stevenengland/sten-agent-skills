@@ -391,23 +391,18 @@ artifact shape, not reasoning quality. Pause and step back:
   This checkpoint is interactive (available by default): safe leanings simplify the
   plan in place, contentious ones become ASK interview points (PARK when
   unattended). The reference owns the ladder, the safe/contentious test,
-  and the never-override precedence rule.
+  and the never-override precedence rule. A PARK here first prints the
+  reflection line below, with its `parked` count; `PARKED:` stays last.
 
 If the answer changes the plan, revise and re-run the validator.
 
-The reflection leaves a required line, printed in every run before plan
-review and the boundary ping. It gives one count per question above and
-names each non-zero item in parentheses, per
-[reasoning-effects.md](../../references/reasoning-effects.md#evidence-line),
-and ends with ponytail's own text, as
-[ponytail-pass.md](../../references/ponytail-pass.md#visibility) defines it:
-
-`Reflection plan: <n> tasks; not zero-context <n>; Done-when gaps <n>; oversized <n>; missing first-read <n>; implicit deps <n>; ponytail: …`
-
+Print this required
+[evidence line](../../references/reasoning-effects.md#evidence-line)
+before plan review and the boundary ping; it ends with
+[ponytail's text](../../references/ponytail-pass.md#visibility):
+`Reflection plan: <n> tasks; not zero-context <n>; Done-when gaps <n>; oversized <n>; missing first-read <n>; implicit deps <n>; ponytail: …`.
 For example:
 `Reflection plan: 5 tasks; not zero-context 0; Done-when gaps 1 (T30 names AC2 but does not prove it); oversized 0; missing first-read 0; implicit deps 0; ponytail: -30 lines — stdlib retry helper`.
-A coordinated worker repeats the line in its final output, per
-[coordination.md](../../references/coordination.md#next_step).
 
 **Plan review.** When the brief carries `Plan review: required`, request
 it and act on it per [plan-review.md](../../references/plan-review.md).

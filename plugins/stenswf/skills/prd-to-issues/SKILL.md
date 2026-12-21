@@ -201,15 +201,12 @@ slicing propagates everywhere. Pause and step back:
 - Did any slice exceed the Lite envelope without a recorded
   disqualifier?
 
-Then print this line. It is required
-([evidence line](../../references/reasoning-effects.md#evidence-line)):
+Print this required
+[evidence line](../../references/reasoning-effects.md#evidence-line)
+before the plan review and before step 6:
 `Reflection 5b: <n> slices; horizontal <n>; hidden HITL <n>; chains to collapse or split <n>; Lite overruns <n>`.
-Each count after the slice count answers one question above. A count
-above zero names its items in parentheses; a zero stays bare. For example:
+For example:
 `Reflection 5b: 4 slices; horizontal 0; hidden HITL 1 (#3 → HITL); chains to collapse or split 0; Lite overruns 0`.
-Print it before the plan review and before step 6. A coordinated worker
-also repeats it in its final output
-([NEXT_STEP](../../references/coordination.md#next_step)).
 
 **Plan review.** When the brief carries `Plan review: required`, request
 it and act on it per [plan-review.md](../../references/plan-review.md).

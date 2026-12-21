@@ -347,18 +347,13 @@ fix (`also_solves`), and apply the business-logic question from
 another option, re-verify that option — its evidence, tiebreaker,
 reversibility and contradictions — before it becomes the recommendation.
 
-The pre-mortems leave a required line, once per lens pass, zeros included,
-per [reasoning-effects.md](reasoning-effects.md#evidence-line). It counts
-every recommendation you ran a pre-mortem on, the gate's easy questions (§2)
-among them, and names each one that flipped: a recommendation that changed,
-or an easy question that turned heavy. Print it before §5, or before the
-digest (§6) when nothing was dispatched; §7 follow-ups add no line:
-
-`Pre-mortem: <n> recommendations (<g> via orientation); flipped <k>`
-
-For example: `Pre-mortem: 7 recommendations (3 via orientation); flipped 2 (Q3 A→B, Q5 easy→heavy)`.
-A coordinated worker repeats the line in its final output, per
-[coordination.md](coordination.md#next_step).
+Print this required [evidence line](reasoning-effects.md#evidence-line)
+with the digest (§6) in every lens pass, zeros included. It counts every
+pre-mortem of the pass, the gate's easy questions (§2) among them;
+`flipped` names each recommendation that changed or easy question that
+turned heavy:
+`Pre-mortem: <n> recommendations; flipped <k>`.
+For example: `Pre-mortem: 7 recommendations; flipped 2 (Q3 A→B, Q5 easy→heavy)`.
 
 ## 5. Classify and ask
 

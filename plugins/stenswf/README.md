@@ -433,13 +433,8 @@ safe/contentious classifier, the slice-`TYPE` reachability gate, and the
 marker contract all live in the full contract:
 [references/ponytail-pass.md](references/ponytail-pass.md).
 
-Each reflection step (`prd-from-grill-me` 4b, `prd-to-issues` 5b, the
-`plan`, `plan-light` and `triage-issue` reflections, `ship`'s seam
-reflection, the lens pre-mortem) prints one required evidence line: a count
-per question, naming each finding. In `plan` and `plan-light` it ends with
-the ponytail text. A coordinated worker repeats it in its final output, and
-the driver logs a missing line as friction:
-[evidence line](references/reasoning-effects.md#evidence-line).
+Each reflection step prints one required
+[evidence line](references/reasoning-effects.md#evidence-line): a count per question, naming each finding.
 
 ---
 

@@ -283,14 +283,12 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
 
 ## Evidence lines
 
-As the driver, check each skill run for the
+As the driver, check each skill run that ended as the table says for the
 [evidence lines](../../references/reasoning-effects.md#evidence-line) it
-owes. A skill run is the workers this invocation dispatched for `<skill>
-<issue>` up to the line the run ends on; checkpoints, resumes and `ship`'s
-batches stay one run. Read only skill workers' final outputs, not
-`SUBAGENT_REQUEST` items. A line counts if any worker of the run printed it.
-Skip a run that had a replacement worker (a brief with `Run ID:`): the
-earlier output is lost. Check a run only by how it ended:
+owes, in one output: the final output of the worker that ended it, the
+envelope file you passed to `route_next`. Its worker repeats there every
+line the run recorded, so checkpoints, resumes and replacement workers
+need no other read:
 
 | Skill | Ended with | Lines owed |
 |---|---|---|

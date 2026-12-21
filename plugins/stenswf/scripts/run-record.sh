@@ -83,6 +83,10 @@
 #                                        `<pr-url> <sha> <kind>[ — <reason>]` per line,
 #                                        record one (replacing that PR's), or clear
 #                                        them all
+#   run_evidence <run>|- [<line>]        print the run's evidence lines, one per line,
+#                                        in order, or record one (an identical line
+#                                        once); `-` records and prints nothing; exit 2
+#                                        for a line holding a newline
 #
 # The record is .stenswf/_runs/<run>/state.md at the repo root of the working
 # directory: `phase:`, `issue:`, `issues:` once a route names more, `restart: <step>`
@@ -90,7 +94,9 @@
 # or `applied: <id> <answer>` line per checkpoint, `dispatch: <dir>` while set,
 # `read_sha: <sha>` once reads are pinned, `goal: <kind> <issue>...` for a driver
 # run (coordination-route.md#run-goal), and a `settled: <pr-url> <sha> <kind>`
-# line per PR a driver settled (coordination-route.md#settled); a `parked: <id> <answer>` line
+# line per PR a driver settled (coordination-route.md#settled), an
+# `evidence: <line>` line per evidence line a worker printed
+# (reasoning-effects.md#evidence-line); a `parked: <id> <answer>` line
 # replaces `answered:` when recovery refuses to replay. C<n>.md beside it holds
 # a checkpoint's question, C<n>.why its rationale, C<n>.action its external
 # action: type, key and arguments, one per line; C<n>.anchor `<issue> D<n>`, its
@@ -598,9 +604,25 @@ run_settled() {
   esac
 }
 
+# The evidence lines the run's workers printed, so the worker that ends the
+# run can repeat them all in the one output the driver checks
+# (reasoning-effects.md#evidence-line). A resumed worker may print a line
+# again: an identical line is kept once.
+run_evidence() {
+  local f u="usage: run_evidence <run>|- [<line>]"
+  [ $# -ge 1 ] && [ $# -le 2 ] && [ -n "$1" ] || { echo "$u" >&2; return 2; }
+  case ${2:-} in *$'\n'*) echo "run-record: an evidence line holds a newline" >&2; return 2 ;; esac
+  [ "$1" != - ] || return 0
+  f=$(_rr_file "$1") || return 1
+  if [ $# -eq 1 ]; then sed -n 's/^evidence: //p' "$f"; return; fi
+  [ -n "$2" ] || { echo "$u" >&2; return 2; }
+  _rr_locked "$f" _rr_edit "$f" '{ print } $0 == "evidence: " ENVIRON["V1"] { seen = 1 }
+    END { if (!seen) print "evidence: " ENVIRON["V1"] }' "$2" ""
+}
+
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    run_start|run_phase|run_issues|run_find|run_goal|run_find_goal|run_applied|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled) "$@" ;;
-    *) echo "usage: run-record.sh run_start|run_phase|run_issues|run_find|run_goal|run_find_goal|run_applied|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled <args>" >&2; exit 2 ;;
+    run_start|run_phase|run_issues|run_find|run_goal|run_find_goal|run_applied|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled|run_evidence) "$@" ;;
+    *) echo "usage: run-record.sh run_start|run_phase|run_issues|run_find|run_goal|run_find_goal|run_applied|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled|run_evidence <args>" >&2; exit 2 ;;
   esac
 fi

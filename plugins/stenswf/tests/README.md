@@ -200,15 +200,14 @@ Dev-only. Not packaged for end users.
   is free. A green run says the lens pass is wired up, never that
   its verdicts are right.
 - [`reflection-lines.test.sh`](reflection-lines.test.sh) — structural
-  check for the reflection evidence lines (#132): each row of the
-  `## Evidence line` table in `references/reasoning-effects.md` appears
-  verbatim in its skill or reference, and every line template there is a
-  row; in each file the reflection comes first, then the line, then the step
-  it is printed before; triage's panel and `ship`'s all-done resume run the
-  reflection first; only `ponytail-pass.md` writes the ponytail text;
-  `coordination.md#next_step` tells a worker to repeat the line; `coordinate`
-  owes each skill run its lines and logs a missing one as Coordinator
-  friction; the decision record gives a verdict for each step.
+  check for the reflection evidence lines (#132): each prefix has exactly one
+  line template, in the file the `Inlined-by` table of
+  `references/reasoning-effects.md` names for it (seven, no more); in each
+  file the reflection comes first, then the line, then the step it is printed
+  before; `plan` and `plan-light` print the line before a PARK and end it with
+  the ponytail text, which only `ponytail-pass.md` writes; triage's panel and
+  `ship`'s all-done resume run the reflection first; `coordinate` owes each
+  skill run its prefixes; the decision record gives seven verdicts, all "line".
 
   **Not covered:** that an agent prints the line, or that its counts and
   named items are honest.

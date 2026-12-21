@@ -767,15 +767,12 @@ Per
 >
 > If any answer changes the panel, revise before presenting.
 
-Then print this line. It is required
-([evidence line](../../references/reasoning-effects.md#evidence-line)):
+Print this required
+[evidence line](../../references/reasoning-effects.md#evidence-line)
+directly above the Phase 4.1 panel, outside its fence:
 `Reflection triage: missed duplicates <n>; open calls not heavy <n>; uncited resolutions <n>; files over 15 <yes|no>; symptom as root cause <n>`.
-Each field answers one question above. A count above zero names its
-items in parentheses; a zero stays bare. For example:
+For example:
 `Reflection triage: missed duplicates 0; open calls not heavy 1 (config default); uncited resolutions 0; files over 15 no; symptom as root cause 0`.
-Print it directly above the Phase 4.1 panel, outside the panel's fence.
-A coordinated worker also repeats it in its final output
-([NEXT_STEP](../../references/coordination.md#next_step)).
 
 ---
 

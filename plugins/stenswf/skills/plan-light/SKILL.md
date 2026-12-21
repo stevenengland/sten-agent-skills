@@ -447,23 +447,19 @@ back:
   [../../references/ponytail-pass.md](../../references/ponytail-pass.md).
   Apply safe leanings without asking; a contentious build-vs-skip fork is a heavy
   decision — ASK when available, PARK when unattended. The reference
-  owns classification and the never-override rule.
+  owns classification and the never-override rule. A PARK here first
+  prints the reflection line below, with its `parked` count; `PARKED:`
+  stays last.
 
 If the answer changes the plan, revise.
 
-The reflection leaves a required line, printed in every run before plan
-review and the final line, and never itself the final line. It gives one
-count per question above and names each non-zero item in parentheses, per
-[reasoning-effects.md](../../references/reasoning-effects.md#evidence-line),
-and ends with ponytail's own text, as
-[ponytail-pass.md](../../references/ponytail-pass.md#visibility) defines it:
-
-`Reflection plan-light: buried complexity <n>; unrecorded decisions <n>; partial ACs <n>; needs owner or re-plan <n>; ponytail: …`
-
+Print this required
+[evidence line](../../references/reasoning-effects.md#evidence-line)
+before plan review and the final line, never itself the final line; it
+ends with [ponytail's text](../../references/ponytail-pass.md#visibility):
+`Reflection plan-light: buried complexity <n>; unrecorded decisions <n>; partial ACs <n>; needs owner or re-plan <n>; ponytail: …`.
 For example:
 `Reflection plan-light: buried complexity 0; unrecorded decisions 1 (cache TTL → assumption); partial ACs 0; needs owner or re-plan 0; ponytail: -12 lines — stdlib date parsing`.
-A coordinated worker repeats the line in its final output, per
-[coordination.md](../../references/coordination.md#next_step).
 
 **Plan review.** When the brief carries `Plan review: required`, request
 it and act on it per [plan-review.md](../../references/plan-review.md).
