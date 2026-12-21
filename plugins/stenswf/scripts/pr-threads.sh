@@ -154,6 +154,10 @@ pr_context() {
   mp=$(_issue_mode_parent "$target") || return 1
   # The mode is the PR's; an explicit target only picks the issue context.
   mode=${mp% *}
+  # A PR that closes a bug brief alone is its cleanup PR: the brief had two
+  # or more slices and a capstone, so the PR is reviewed and applied as a
+  # PRD's cleanup PR, not as slice mode on children it does not close.
+  [ "$count" -eq 1 ] && [ "$mode" = bug-brief ] && mode=prd
   [ "$parent" = "-" ] && parent=""
   if [ -n "${STENSWF_LOOP_TARGET:-}" ]; then
     if ! printf '%s\n' $nums $parent | grep -x -- "$STENSWF_LOOP_TARGET" >/dev/null; then
@@ -908,6 +912,126 @@ read_convergence() {
   else
     printf 'converged\n'
   fi
+}
+
+# --- Review specialists: thermo, deepening and the review rubric -----------
+# Each runs once per PR: recorded work is skipped, uncertain work (an
+# unreadable record, an interrupted publication) is retried (#130,
+# docs/stenswf/decisions/2026-12-20-review-specialists-once.md). The
+# PR is the record, like the convergence and unverified markers, so a later
+# pass, a fresh clone and a replacement worker all read it from there.
+_SPECIALISTS="deepening rubric thermo"
+
+# The specialists marker, carrying the head SHA the pass reviewed and the
+# sorted names of the specialists that ran on it.
+#   _specialists_marker <sha> <name>...
+_specialists_marker() {
+  local sha="$1"; shift
+  printf '<!-- stenswf-specialists: %s %s -->' "$sha" "$*"
+}
+
+# Record which specialists a pass ran: a plain PR comment, the visible line,
+# a blank line, then `<!-- stenswf-specialists: <sha> <names> -->` as its
+# last line. Posted right after post_findings succeeds, so a crash in between
+# reruns the specialists once and the finding fingerprints dedup their
+# threads. Posts nothing with no names. An unknown name or a SHA that is not
+# a full 40-hex SHA is refused, posting nothing.
+#   note_specialists <pr> <reviewed-sha> <visible-line> <name>...
+note_specialists() {
+  local pr="$1" sha="$2" line="$3" n names; shift 3
+  [ $# -gt 0 ] || return 0
+  printf '%s\n' "$sha" | grep -qxE '[0-9a-f]{40}' \
+    || { printf 'SPECIALISTS: not a full head SHA: %s\n' "$sha" >&2; return 1; }
+  for n in "$@"; do
+    printf '%s\n' "$n" | grep -qxE 'deepening|rubric|thermo' \
+      || { printf 'SPECIALISTS: unknown specialist %s; known: %s\n' "$n" "$_SPECIALISTS" >&2; return 1; }
+  done
+  names=$(printf '%s\n' "$@" | sort -u | paste -sd' ' -)
+  # shellcheck disable=SC2086 # $names is a list of names
+  gh pr comment "$pr" --body "$line
+
+$(_specialists_marker "$sha" $names)"
+}
+
+# The specialists that already ran on the PR: the union of the names every
+# marker lists, sorted, one per line. Only each comment's last line counts,
+# exactly as note_specialists writes it, so a quoted, abbreviated or
+# unknown-name marker never counts. Non-zero when the comments cannot be
+# read: that is not "none ran", and the caller must say so.
+#   specialists_ran <pr>
+specialists_ran() {
+  local lines
+  lines=$(_read_or_fail gh pr view "$1" --json comments \
+    -q '.comments[].body | sub("\\s+$"; "") | split("\n") | last // ""') || return 1
+  printf '%s\n' "$lines" \
+    | sed -nE 's/^<!-- stenswf-specialists: [0-9a-f]{40}(( deepening| rubric| thermo)+) -->$/\1/p' \
+    | tr ' ' '\n' | sed '/^$/d' | sort -u
+}
+
+# The specialists a review-loop pass runs, one per line. <ctx> is
+# pr_context's JSON, <scope> review_base's `full` or `delta`. The one
+# placement rule; the parent is the PRD or bug brief, its members
+# delivery.sh's (sub-issues and manifest):
+#
+#   - A delta pass runs none: the specialists read a whole PR.
+#   - The cleanup PR runs none: in slice scope, a PR that closes the parent
+#     alone once its members are known and none is open. The capstone ran
+#     them. No known member (a manifest-only slice in a fresh clone) is no
+#     cleanup PR.
+#   - Thermo waits for the capstone when delivery.sh thermo_waits says so,
+#     the one rule a slice review reads too.
+#   - Deepening and the rubric are due on every other full pass.
+#   - Whatever a marker on the PR lists already ran (specialists_ran).
+# Skip recorded work, retry uncertain work: an unreadable record or member
+# list keeps the names due and warns on stderr, returning 0.
+#   specialists_due <ctx> <scope>
+specialists_due() {
+  local ctx="$1" scope="$2" prscope due ran pr p closes all open waits dl
+  [ "$scope" = full ] || return 0
+  prscope=$(stenswf_config prScope) || return 1
+  dl="$(dirname -- "${BASH_SOURCE[0]}")/delivery.sh"
+  p=$(jq -r '.parent // empty' <<<"$ctx") || return 1
+  closes=$(jq -r '.parent as $p | if $p != null and any(.in_scope[]; . == $p) then "yes" else "no" end' <<<"$ctx") || return 1
+  if [ "$prscope" = slice ] && [ "$(jq -c '[.parent] == .in_scope' <<<"$ctx")" = true ]; then
+    if all=$(bash "$dl" delivery_members "$p") && open=$(bash "$dl" delivery_members "$p" open); then
+      [ -z "$all" ] || [ -n "$open" ] || return 0
+    else
+      printf 'specialists_due: could not read the slices of #%s; not treated as the cleanup PR\n' "$p" >&2
+    fi
+  fi
+  due="deepening rubric thermo"
+  if ! waits=$(bash "$dl" thermo_waits "$p" "$closes"); then
+    printf 'specialists_due: could not tell whether thermo waits for #%s; thermo stays due\n' "$p" >&2
+  elif [ "$waits" = yes ]; then
+    due="deepening rubric"
+  fi
+  pr=$(jq -r .pr <<<"$ctx")
+  if ! ran=$(specialists_ran "$pr"); then
+    printf 'specialists_due: could not read the comments of PR %s; running every due specialist\n' "$pr" >&2
+    ran=""
+  fi
+  printf '%s\n' $due | grep -vxF -f <(printf '%s\n' "$ran" | sed '/^$/d') || true
+}
+
+# Whether the end of a PRD or bug brief runs thermo: prints `thermo` or
+# nothing, never deepening or the rubric (they ran per slice). The caller
+# passes the PR that delivered each slice (delivery.sh's `merged_by`), as a
+# number or URL; a PR given twice counts once. By evidence, never by count:
+# nothing unless every PR's markers list thermo. No PR given: thermo, since
+# none is known to have run it. A PR whose comments cannot be read lacks it:
+# warned on stderr, still returning 0 (retry uncertain work).
+#   capstone_specialists <slice-pr>...
+capstone_specialists() {
+  local prs pr ran
+  prs=$(printf '%s\n' "$@" | sed -E '/^$/d; s#^.*/pull/([0-9]+).*$#\1#' | sort -u)
+  [ -n "$prs" ] || { printf 'thermo\n'; return 0; }
+  for pr in $prs; do
+    if ! ran=$(specialists_ran "$pr"); then
+      printf 'capstone_specialists: could not read the comments of PR %s; thermo runs\n' "$pr" >&2
+      printf 'thermo\n'; return 0
+    fi
+    grep -qxF thermo <<<"$ran" || { printf 'thermo\n'; return 0; }
+  done
 }
 
 # Fetch the PR's head from the remote and print its SHA.

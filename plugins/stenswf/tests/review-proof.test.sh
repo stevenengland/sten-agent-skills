@@ -139,6 +139,43 @@ assert_match "PRD schema: the error names the proofless finding" \
 prd_art spec medium 2
 sed -i.bak 's/medium: 1/medium: 0/' "$PA"
 assert_eq "PRD schema: <counts> must match the findings" "$(run_prd)" "fail"
+# A coverage gap carries its counted finding (Axis 1): a review that lists a
+# gap row with zero counts would let apply close the PRD with the story open.
+gap_art() { # <row status> <counts> [finding severity]
+  { printf '<prd-review for="#9" reviewed-at="abc" base="def">\n<summary>s</summary>\n'
+    printf '<coverage-matrix>\n<row id="US1" status="covered" evidence="a.ts:1"/>\n<row id="US2" status="%s"/>\n</coverage-matrix>\n' "$1"
+    [ -n "${3:-}" ] && printf '<axis name="alignment">\n<finding id="F1" severity="%s" class="behaviour">\n<what>w</what><why>y</why><evidence>e</evidence>\n<proof>p</proof>\n</finding>\n</axis>\n' "$3"
+    printf '<counts>%s</counts>\n</prd-review>\n' "$2"
+  } > "$PA"
+}
+ZERO='critical: 0 | high: 0 | medium: 0 | low: 0'
+gap_art "not covered" "$ZERO"
+assert_eq "PRD schema: a not-covered row with zero counts fails" "$(run_prd)" "fail"
+assert_match "PRD schema: the error names the gap" \
+  "$( (cd "$W" && ARGUMENTS=9 bash -c "$PRD_CHECK") 2>&1)" "coverage gap without a counted finding"
+gap_art "partially covered" "$ZERO"
+assert_eq "PRD schema: a partially-covered row with zero counts fails" "$(run_prd)" "fail"
+gap_art "not covered" "critical: 0 | high: 0 | medium: 1 | low: 0" medium
+assert_eq "PRD schema: a not-covered row needs a high, a medium is not enough" "$(run_prd)" "fail"
+gap_art "not covered" "critical: 0 | high: 1 | medium: 0 | low: 0" high
+assert_eq "PRD schema: a not-covered row with its counted high passes" "$(run_prd)" "pass"
+gap_art "partially covered" "critical: 0 | high: 0 | medium: 1 | low: 0" medium
+assert_eq "PRD schema: a partially-covered row with its counted medium passes" "$(run_prd)" "pass"
+gap_art "covered" "$ZERO"
+assert_eq "PRD schema: a fully covered matrix with zero counts passes" "$(run_prd)" "pass"
+# Backstop in apply: a gap row voids the zero-findings short-circuit even when
+# <counts> is all zero. The gate block runs as written on the samples.
+APPLY_GATE=$(awk '/^## Short-circuit: zero findings/ { s = 1 } s && /^## Phase 1/ { exit }
+  s && /^```bash$/ { on = 1; b = ""; next } on && /^```$/ { on = 0; if (b ~ /covered/) { printf "%s", b; exit } next }
+  on { b = b $0 "\n" }' "$SK/apply/prd.md")
+assert_match "apply's coverage-gap gate is found" "$APPLY_GATE" "covered"
+run_gate() { (cd "$W" && ARGUMENTS=9 bash -c "$APPLY_GATE") 2>/dev/null; }
+gap_art "not covered" "$ZERO"
+assert_match "apply: a not-covered row with zero counts does not short-circuit" "$(run_gate)" "go to Phase 1"
+gap_art "partially covered" "$ZERO"
+assert_match "apply: a partially-covered row with zero counts does not short-circuit" "$(run_gate)" "go to Phase 1"
+gap_art "covered" "$ZERO"
+assert_eq "apply: a fully covered matrix with zero counts short-circuits" "$(run_gate)" ""
 
 # --- 4. Subagents raise no low ----------------------------------------------
 for f in thermo-subagent deepening-subagent; do
@@ -210,7 +247,7 @@ names 'the proof files under `.stenswf/<issue>/pr-<pr>/proofs/`, and one' 0
 
 # --- 8. One review rubric (#109) ---------------------------------------------
 # One section holds the questions; every review mode links it; review-loop asks
-# it on every full pass; a redundant ADR is a provable Low docs finding; notes
+# it once per PR; a redundant ADR is a provable Low docs finding; notes
 # are optional and never counted.
 assert_eq "review-proof.md has one rubric section" "$(grep -c '^## Review rubric$' "$REF")" "1"
 RUB=$(between '^## Review rubric$' "$REF" '^## ')
@@ -219,10 +256,8 @@ has "rubric" <(printf '%s' "$RUB") "(#severity-floor)" "(#what-the-proof-holds)"
 for f in review/slice.md review/prd.md review-loop/SKILL.md; do
   assert_match "$f links the rubric" "$(read_file "$SK/$f")" "../../references/review-proof.md#review-rubric"
 done
-assert_match "the rubric's timing is every full pass" "$(flat "$RUB")" "every full pass"
-has "review-loop folds the rubric into the full-pass rule" "$RL" \
-  "**Thermo, deepening and the review rubric run on a full pass only.**" \
-  "\`Thermo, deepening and the review rubric: skipped (run on a full pass only).\`"
+assert_match "the rubric's timing is once per PR" "$(flat "$RUB")" "\`review-loop\` once per PR like deepening"
+assert_match "…and the capstone leaves it to the slice PRs" "$(flat "$RUB")" "the capstone does not, since each slice asked them"
 # Only review-proof.md asks the rubric questions; everyone else links them.
 assert_eq "no file but review-proof.md restates the rubric" "$(grep -rlE --include='*.md' \
   'root cause right and sufficient|documented elsewhere, or not at all' "$ROOT" | grep -vxF "$REF")" ""

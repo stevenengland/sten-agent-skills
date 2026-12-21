@@ -193,6 +193,95 @@ assert_eq "a merge commit this clone does not hold: stale, never assumed covered
 rm -f "$XML"
 assert_eq "no review on disk: stale" "$(fresh)" "capstone review is stale: there is none"$'\n'"rc=1"
 
+# --- capstone_due: who gets the capstone (#130) ----------------------------------------
+# A PRD always; a bug brief by evidence, never by count: yes when a delivered
+# slice's PR lacks thermo, no when every one lists it or none delivered.
+due() { dl capstone_due "$@" 2>&1; echo "rc=$?"; }
+assert_eq "a PRD gets the capstone" "$(due 30)" "yes"$'\n'"rc=0"
+prd 45 bug-brief; issue 46 "slice — AFK" true 45; set_issue 45 '.sub_issues = [46]'
+assert_eq "a bug brief with nothing delivered: none" "$(due 45)" "no"$'\n'"rc=0"
+mergedpr 460 46 5e46eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+assert_eq "its one slice's PR has no marker: the capstone" "$(due 45)" "yes"$'\n'"rc=0"
+marked 460 "deepening rubric thermo"
+assert_eq "its one slice's PR ran thermo: none" "$(due 45)" "no"$'\n'"rc=0"
+issue 47 "slice — AFK" true 45; set_issue 45 '.sub_issues = [46, 47]'
+mergedpr 470 47 5e47eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee; marked 470 "thermo"
+assert_eq "two slices, both PRs ran thermo: none, whatever the count" "$(due 45)" "no"$'\n'"rc=0"
+marked 470 "deepening rubric"
+assert_eq "one PR deferred thermo: the capstone" "$(due 45)" "yes"$'\n'"rc=0"
+set_issue 47 '.state = "closed" | .state_reason = "not_planned"'
+marked 460 "deepening rubric"
+assert_eq "A deferred thermo while B was open, B closed as not planned: the capstone" "$(due 45)" "yes"$'\n'"rc=0"
+marked 460 "deepening rubric thermo"
+touch "$WORK/comments-fail"
+assert_eq "a marker that cannot be read: the capstone, never a failure" "$(dl capstone_due 45 2>/dev/null; echo "rc=$?")" "yes"$'\n'"rc=0"
+rm -f "$WORK/comments-fail"
+assert_eq "the same from the router's observation" "$(dl capstone_due 45 "$(dl delivery_state 45)")" "no"
+# capstone_started (#137 review): a bug brief that entered the capstone stays
+# in it until its review is consumed, whatever its markers read now.
+started() { dl capstone_started 45 "$@" 2>&1; echo "rc=$?"; }
+assert_eq "capstone_started: no capstone review, run or cleanup PR: no" "$(started)" "no"$'\n'"rc=0"
+mkdir -p .stenswf/45/review
+printf '<prd-review for="#44" reviewed-at="%s" base="%s">\n</prd-review>\n' "$R2" "$BASE" > .stenswf/45/review/prd-review.xml
+assert_eq "capstone_started: a review of another issue on its path: no" "$(started)" "no"$'\n'"rc=0"
+printf 'no review tag here\n' > .stenswf/45/review/prd-review.xml
+assert_eq "capstone_started: a readable review file without the tag: no" "$(started)" "no"$'\n'"rc=0"
+rm .stenswf/45/review/prd-review.xml; mkdir .stenswf/45/review/prd-review.xml   # grep exits 2 for every user, root included
+assert_eq "capstone_started: a capstone review that cannot be read fails, never no" "$(started)" \
+  "delivery: cannot read the capstone review of #45"$'\n'"rc=1"
+assert_eq "capstone_due: the same failure, never a mode" "$(due 45)" \
+  "delivery: cannot read the capstone review of #45"$'\n'"rc=1"
+rmdir .stenswf/45/review/prd-review.xml
+printf '<prd-review for="#45" reviewed-at="%s" base="%s">\n</prd-review>\n' "$R2" "$BASE" > .stenswf/45/review/prd-review.xml
+assert_eq "capstone_started: its capstone review on disk: yes" "$(started)" "yes"$'\n'"rc=0"
+assert_eq "…and from the router's observation" "$(started "$(dl delivery_state 45)")" "yes"$'\n'"rc=0"
+assert_eq "capstone_due: every marker reads thermo, but the capstone started: still the capstone" "$(due 45)" "yes"$'\n'"rc=0"
+set_issue 45 '.state = "closed" | .state_reason = "completed"'
+assert_eq "capstone_started: the brief closed (DONE:): consumed, no" "$(started)" "no"$'\n'"rc=0"
+set_issue 45 '.state = "open" | .state_reason = null'
+rm -rf .stenswf/45/review
+mkdir -p .stenswf/_runs/apply-20261220T000000Z; printf '# Run x\n\nphase: phase1\nissue: 45\n' > .stenswf/_runs/apply-20261220T000000Z/state.md
+assert_eq "capstone_started: an open run on it without its review: nothing to preserve, no" "$(started)" "no"$'\n'"rc=0"
+rm -rf .stenswf/_runs/apply-20261220T000000Z
+jq '.pulls["4599"] = {number: 4599, url: "https://github.com/o/r/pull/4599", state: "OPEN", headRefName: "prd/45-cleanup",
+  baseRefName: "master", headRefOid: "5c45", closingIssuesReferences: [{number: 45}], comments: [], checks: []}' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+assert_eq "capstone_started: its open cleanup PR: yes" "$(started)" "yes"$'\n'"rc=0"
+jq 'del(.pulls["4599"])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+assert_eq "capstone_started: none of them again: no" "$(started)" "no"$'\n'"rc=0"
+set_issue 46 '.state = "closed" | .state_reason = "not_planned"'
+assert_eq "every slice closed as not planned: nothing delivered, none" "$(due 45)" "no"$'\n'"rc=0"
+# delivery_eligible: the one selection, which delivery_count, review-loop's
+# and a slice review's thermo placement and the bug-brief skills read. A slice only the manifest lists counts like a sub-issue.
+prd 40 bug-brief; issue 41 "slice — AFK" true 40; issue 42 "slice — AFK" true 40; set_issue 40 '.sub_issues = [41, 42]'
+set_issue 42 '.state = "closed" | .state_reason = "completed"'
+mkdir -p .stenswf/40 && echo '{"slices": [44]}' > .stenswf/40/manifest.json
+issue 44 "slice — AFK" true 40
+assert_eq "delivery_eligible lists the open and completed members, the manifest's included" \
+  "$(dl delivery_eligible 40 | paste -sd, -)" "41 open,42 closed,44 open"
+assert_eq "and the same from the router's observation" "$(dl delivery_eligible 40 "$(dl delivery_state 40)" | paste -sd, -)" "41 open,42 closed,44 open"
+set_issue 44 '.state = "closed" | .state_reason = "not_planned"'
+assert_eq "a slice closed as not planned is not eligible" "$(dl delivery_eligible 40 | paste -sd, -)" "41 open,42 closed"
+rm -rf .stenswf/40
+# thermo_waits: the one "does thermo wait for the capstone?" rule, which
+# review-loop's specialists_due and a slice review both read.
+tw() { STENSWF_PR_SCOPE=$1 dl thermo_waits "${@:2}" 2>&1; }
+assert_eq "thermo_waits: two slices, slice scope: it waits" "$(tw slice 40 no)" "yes"
+assert_eq "thermo_waits: a review that closes the parent is the end" "$(tw slice 40 yes)" "no"
+assert_eq "thermo_waits: PRD scope routes no capstone" "$(tw prd 40 no)" "no"
+assert_eq "thermo_waits: no parent" "$(tw slice "" no)" "no"
+# delivery_count: the one counting rule, which a slice review's thermo gate reads too.
+assert_eq "delivery_count counts the open and the completed slices" "$(dl delivery_count 40)" "2"
+assert_eq "and the same from the router's observation" "$(dl delivery_count 40 "$(dl delivery_state 40)")" "2"
+set_issue 42 '.state = "closed" | .state_reason = "not_planned"'
+assert_eq "delivery_count leaves out a slice closed as not planned" "$(dl delivery_count 40)" "1"
+set_issue 42 '.state = "closed" | .state_reason = "completed"'
+mkdir -p .stenswf/40 && echo '{"slices": [43]}' > .stenswf/40/manifest.json
+assert_eq "a slice that cannot be read fails, naming it" "$(due 40)" "delivery: cannot read slice #43"$'\n'"rc=1"
+assert_eq "delivery_count fails the same way" "$(dl delivery_count 40 2>&1; echo "rc=$?")" \
+  "delivery: cannot read slice #43"$'\n'"rc=1"
+rm -rf .stenswf/40
+assert_eq "a slice is no parent: fails, naming it" "$(due 41)" "delivery: #41 is neither a PRD nor a bug brief"$'\n'"rc=1"
+
 # --- wiring: every membership reader uses delivery_members ---------------------------------
 for f in skills/review/prd.md skills/apply/prd.md skills/review/bug-brief.md skills/apply/bug-brief.md skills/apply/decisions-excerpt.md; do
   body=$(cat "$ROOT/$f")

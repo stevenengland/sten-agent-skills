@@ -13,6 +13,8 @@ to write a test follows from the AC tag, not from this skill. See
 
 PRD-mode reviews an entire delivered PRD: the union of all merged
 slices since the PRD was recorded. Strategic review, not per-file.
+A bug brief whose `capstone_due` says `yes` is reviewed here too, as the
+PRD ([bug-brief.md](bug-brief.md)).
 
 ## PR scope (review-loop)
 
@@ -48,6 +50,9 @@ findings otherwise run as written.
   `prd-review.xml`, which neither loop reads.
 - **Decisions.** Axis 1 reads the anchors of
   `jq -r '.slices[] | select(.status == "delivered" or .status == "proposed") | .number'`.
+- **Specialists.** The thermo and deepening passes and the review rubric
+  run only for the names in the loop's `DUE`: a PRD-scope PR gets all three
+  once, the cleanup PR none. The capstone's own rule below does not apply.
 
 ## Step 0 — Strict gating
 
@@ -114,7 +119,8 @@ fi
 
 If the prior review is at `$REVIEW_SHA`: tell the user and stop. Otherwise
 write the delta diff `<prior-sha>..$REVIEW_SHA` to `$DIFF_PATH` and review
-only the delta. Carry forward unresolved prior findings.
+only the delta. Carry forward unresolved prior findings. Thermo reads the
+whole delivered patch when it runs (Axis 3).
 
 ## Step 4 — Five-axis review (axis-by-axis)
 
@@ -155,7 +161,8 @@ Code with no PRD basis?
 **User-story / AC coverage matrix.** Row per PRD user story / AC:
 `covered | partially covered | not covered` with `file:line`.
 `not covered` → **High**. `partially covered` → **Medium**. Skip matrix
-if PRD has no enumerated stories/ACs.
+if PRD has no enumerated stories/ACs. For a bug brief, rows are its
+restored expected behavior and each `## Invariants Preserved` item.
 
 ### Axis 2 — Scope
 
@@ -166,16 +173,39 @@ Scope-creep or scope-cuts?
 Slices form a coherent architecture? Duplicated abstractions, mixed
 paradigms, dead code?
 
-**Thermo subagent pass.** Dispatch a **read-only** thermo subagent on the
-delivered diff per
-[../../references/thermo-subagent.md](../../references/thermo-subagent.md),
-with `DIFF_PATH=<the printed DIFF_PATH>` and `<N>=$ARGUMENTS`, starting at `strong/medium` per
-[subagent-tiers.md](../../references/subagent-tiers.md). Dedup its findings against this axis's native
-findings per that reference; survivors are emitted into this axis's
-`<finding>` list at Step 5 (continuing the `F`-number sequence). Thermo is
-code-quality only — no `critical`, no `low`.
+**Thermo subagent pass.** In [PR scope](#pr-scope-review-loop), only when
+the loop's `DUE` lists `thermo`. In the capstone, thermo runs once per
+delivery: not when every delivered slice's PR ran it (`capstone_specialists`,
+by evidence, never by count), nor on a re-review whose prior review is still
+fresh for the delivered slices (`capstone_fresh`). An unreadable marker runs
+it. Ask:
 
-**Deepening subagent pass.** On every PRD review (no gate), dispatch a **read-only** deepening subagent on the delivered diff per
+```bash
+source "{plugin}/scripts/delivery.sh"
+export STENSWF_SKILL=review STENSWF_ISSUE=$ARGUMENTS
+PRD_BASE=<the PRD_BASE Step 2 printed> REVIEW_SHA=<the REVIEW_SHA Step 2 printed>
+ST=$(delivery_state "$ARGUMENTS") || exit 1
+PRS=$(jq -r '.slices[] | select(.member and .merged_by) | .merged_by.number' <<<"$ST")
+THERMO=$(capstone_specialists $PRS)
+[ "$THERMO" != thermo ] || ! capstone_fresh "$ARGUMENTS" ".stenswf/$ARGUMENTS/review/prd-review.xml" "$ST" 2>/dev/null || THERMO=prior
+THERMO_DIFF="/tmp/prd-$ARGUMENTS-thermo.patch"
+[ "$THERMO" != thermo ] || git diff "$PRD_BASE..$REVIEW_SHA" > "$THERMO_DIFF"
+echo "THERMO=$THERMO THERMO_DIFF=$THERMO_DIFF"
+```
+
+- Empty: write `Thermo: skipped (every delivered slice's PR ran it).`
+- `prior`: write `Thermo: skipped (the prior capstone review covers the same delivered slices).`
+- `thermo`: dispatch a **read-only** thermo subagent on the whole delivered
+  patch, even when the axes review a delta, per
+  [../../references/thermo-subagent.md](../../references/thermo-subagent.md),
+  with `DIFF_PATH=<the printed THERMO_DIFF>` and `<N>=$ARGUMENTS`, starting
+  at `strong/medium` per [subagent-tiers.md](../../references/subagent-tiers.md).
+  Dedup its findings against this axis's native findings per that
+  reference; survivors are emitted into this axis's `<finding>` list at
+  Step 5 (continuing the `F`-number sequence). Thermo is code-quality only
+  — no `critical`, no `low`.
+
+**Deepening subagent pass.** Only in [PR scope](#pr-scope-review-loop), when the loop's `DUE` lists `deepening`; the capstone runs none: slice PRs run it in their review loop. Dispatch a **read-only** deepening subagent on the diff per
 [../../references/deepening-subagent.md](../../references/deepening-subagent.md), with `DIFF_PATH=<the printed DIFF_PATH>`, `<N>=$ARGUMENTS` and `<MODE>=prd`, starting at `strong/medium` per [subagent-tiers.md](../../references/subagent-tiers.md).
 Dedup its findings against this axis's native and thermo findings per that reference; survivors are emitted into this axis's `<finding>` list at Step 5 (continuing the `F`-number sequence) with the severity the subagent assigned. Deepening contributes no `critical` and no `low`.
 
@@ -193,8 +223,9 @@ Logging, observability, rollback, config, failure modes.
 
 ### Review rubric
 
-Ask the [review rubric](../../references/review-proof.md#review-rubric) of
-the delivered diff. Its findings join the axis they bear on, proven like
+Only in [PR scope](#pr-scope-review-loop), when the loop's `DUE` lists
+`rubric`; the capstone skips it: slice PRs ask it in their review loop. Ask the
+[review rubric](../../references/review-proof.md#review-rubric) of the diff. Its findings join the axis they bear on, proven like
 any other; a note goes in `<rubric-note>`.
 
 ### Hunk-level reads
@@ -296,6 +327,14 @@ for SEV in critical high medium low; do
   C=$(grep -oE '<counts>.*</counts>' "$OUT" | grep -oE "$SEV: [0-9]+" | grep -oE '[0-9]+')
   [ "$N" = "${C:-0}" ] || { echo "schema: <counts> $SEV=${C:-0}, findings $N"; exit 1; }
 done
+# Every coverage gap has its counted finding (Axis 1): `not covered` needs a
+# high, `partially covered` a high or a medium.
+H=$(grep -oE '<finding[^>]*severity="high"' "$OUT" | wc -l | tr -d ' ')
+HM=$(grep -oE '<finding[^>]*severity="(high|medium)"' "$OUT" | wc -l | tr -d ' ')
+if { grep -q '<row [^>]*status="not covered"' "$OUT" && [ "$H" = 0 ]; } \
+  || { grep -q '<row [^>]*status="partially covered"' "$OUT" && [ "$HM" = 0 ]; }; then
+  echo "schema: coverage gap without a counted finding"; exit 1
+fi
 # Optional XML well-formedness (if xmllint available).
 command -v xmllint >/dev/null 2>&1 && xmllint --noout "$OUT" 2>/dev/null \
   || true   # do not fail when xmllint is not installed

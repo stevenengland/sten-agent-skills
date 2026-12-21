@@ -204,10 +204,10 @@ skills/plan-light/SKILL.md|^Otherwise dispatch ONE .Explore. subagent|fast/mediu
 skills/wayfinder/SKILL.md|^- [*][*]Research[*][*] [(]AFK[)]|fast/medium|^-[ ]
 skills/prd-to-issues/SKILL.md|^Otherwise dispatch an Explore subagent|fast/medium
 skills/review/SKILL.md|^.review. MAY dispatch [*][*]read-only[*][*] maintainability|strong/medium
-skills/review/prd.md|^[*][*]Thermo subagent pass[.][*][*]|strong/medium
+skills/review/prd.md|^- .thermo.: dispatch a [*][*]read-only[*][*] thermo|strong/medium
 skills/review/prd.md|^[*][*]Deepening subagent pass[.][*][*]|strong/medium
-skills/review/slice.md|^After the five perspectives, dispatch|strong/medium
-skills/review/slice.md|^[*]Only if .DEEPEN_HIT. is set[.][*]|strong/medium
+skills/review/slice.md|^Otherwise, after the five perspectives, dispatch|strong/medium
+skills/review/slice.md|^[*]Only if .DEEPEN_HIT. is set[*], and in|strong/medium
 references/thermo-subagent.md|^Each review dispatches it at most once|strong/medium
 references/deepening-subagent.md|^Each review dispatches it at most once|strong/medium
 skills/ship/dispatch.md|^Each dispatch pastes .stable-prefix[.]md.|standard/medium

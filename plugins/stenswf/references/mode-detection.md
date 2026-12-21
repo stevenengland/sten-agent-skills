@@ -19,12 +19,11 @@ echo "TYPE=$TYPE"
 
 - `TYPE == "PRD"` → PRD-mode → read `prd.md` and execute (capstone
   review / themed cleanup).
-- `TYPE == "bug-brief"` → bug-brief-mode → behaves as **slice-mode on
-  children**: review/apply runs the slice-mode flow against the
-  bug-brief's child slice(s), no capstone synthesis. Gating mirrors
-  PRD-mode (refuses while any child slice is open). Bug-briefs typically
-  have one child; capstone semantics are intentionally skipped because a
-  single-defect retrospective is not the same as a feature retrospective.
+- `TYPE == "bug-brief"` → bug-brief-mode → read `bug-brief.md`. Gating
+  mirrors PRD-mode (refuses while any child slice is open). Then
+  `delivery.sh capstone_due` decides ([the rule](bug-brief-class.md#why-bug-brief-is-not-just-type-prd)): `yes` →
+  PRD-mode, the capstone, with the bug brief as the PRD (`prd.md`); `no` →
+  **slice-mode on children**, the slice-mode flow on each child slice.
 - `TYPE` starts with `slice` → Slice-mode → read `slice.md` and execute.
 - `TYPE == "wayfinder"` or `"wayfinder-ticket"` → **not a review/apply target**.
   Refuse with: *"#N is a wayfinder map/ticket, not a review/apply target. Use

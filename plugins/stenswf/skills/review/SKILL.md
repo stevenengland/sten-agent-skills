@@ -37,14 +37,17 @@ No other writes; no `git add/commit/push/reset/rebase/merge`, no
 `gh issue comment`.
 
 **Coordinated:** follow [coordination](../../references/coordination.md); the digest is never posted.
-Thermo and deepening via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request), in one request.
+The due thermo and deepening passes via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request), in one request; none due, no request.
 
 `review` MAY dispatch **read-only** maintainability subagents (thermo per
 [../../references/thermo-subagent.md](../../references/thermo-subagent.md),
 deepening per its sibling), each starting at `strong/medium` per
 [subagent-tiers.md](../../references/subagent-tiers.md);
 this does not relax the plan-only invariant — the subagent makes no edits and
-the orchestrator's only writes remain those listed above.
+the orchestrator's only writes remain those listed above. Thermo runs once
+per delivery unit, at its end, retried when its record is unread: a slice
+review leaves it to the capstone when `delivery.sh thermo_waits` says so; the
+capstone drops deepening and the rubric ([slice.md](slice.md), [prd.md](prd.md)).
 
 **No proof, no finding.** Every finding follows
 [../../references/review-proof.md](../../references/review-proof.md).
@@ -77,7 +80,9 @@ then load the matching sub-file:
 - `TYPE == "PRD"` → load [prd.md](prd.md); in `review-loop`, scoped to
   the PR per [its PR scope](prd.md#pr-scope-review-loop).
 - `TYPE == "bug-brief"` → load [bug-brief.md](bug-brief.md) (gates
-  like PRD-mode, then iterates children running slice-mode logic).
+  like PRD-mode; when `delivery.sh capstone_due` says `yes`, runs the
+  PRD-mode capstone, [prd.md](prd.md), with the bug brief as the PRD;
+  else iterates children running slice-mode logic).
 - `TYPE` starts with `slice` → load [slice.md](slice.md).
 
 ## Drift check (both modes)

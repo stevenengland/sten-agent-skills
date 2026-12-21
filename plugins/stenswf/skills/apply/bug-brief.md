@@ -1,13 +1,7 @@
-# Bug-brief-mode — apply slice-mode reviews across children
+# Bug-brief-mode — apply slice-mode reviews across children, or the capstone
 
-Apply behavior:
-
-- Gating mirrors PRD-mode: refuse to run while any child slice is
-  still open.
-- No themed cleanup PR — a single-defect retrospective does not need
-  axis-grouped cleanup commits.
-- Iterates child slices and runs the full slice-mode `apply` logic
-  from [slice.md](slice.md) against each one.
+Without the capstone, no themed cleanup PR: a single-defect fix needs no
+axis-grouped cleanup commits.
 
 ## Step 0 — Strict gating
 
@@ -22,13 +16,31 @@ If any are listed, stop:
 
 > Bug-brief-apply blocked: slices still open (#A, #B, …). Ship them first.
 
-## Step 1 — Enumerate children with reviews
-
-Only children that have a `review/slice.md` artifact are eligible:
+Then decide the mode, once the gate passed:
 
 ```bash
-CHILDREN=$(bash "{plugin}/scripts/delivery.sh" delivery_members "$ARGUMENTS" closed) || exit 1
+export STENSWF_SKILL=apply STENSWF_ISSUE=$ARGUMENTS
+CAPSTONE=$(bash "{plugin}/scripts/delivery.sh" capstone_due "$ARGUMENTS") || exit 1
+echo "capstone: $CAPSTONE"
+```
 
+`capstone_due` decides ([the rule](../../references/bug-brief-class.md#why-bug-brief-is-not-just-type-prd));
+a failure stops here (`exit 1`), never a mode.
+`yes` ([capstone](../../references/coordination-route.md#capstone)) → run the
+[prerequisites](SKILL.md#prerequisites-slice--prd-modes) in PRD mode, then
+load [prd.md](prd.md) and run it from its Step 0 with `$ARGUMENTS` the bug
+brief: the cleanup PR `prd/<N>-cleanup`, or with zero findings the close
+and `DONE:`; skip the rest of this file. `no` → go on below.
+
+## Step 1 — Enumerate eligible children with reviews
+
+Only the children that count (`delivery_eligible`, the one count rule)
+and have a `review/slice.md` artifact:
+
+```bash
+ELIG=$(bash "{plugin}/scripts/delivery.sh" delivery_eligible "$ARGUMENTS") || exit 1
+CHILDREN=$(awk '{ print $1 }' <<<"$ELIG")
+[ -n "$CHILDREN" ] || { echo "Bug-brief-apply stopped: no eligible child of #$ARGUMENTS; close it by hand." >&2; exit 1; }
 ELIGIBLE=""
 for C in $CHILDREN; do
   if [ -s ".stenswf/$C/review/slice.md" ]; then
@@ -43,6 +55,9 @@ done
 echo "ELIGIBLE=$ELIGIBLE"
 ```
 
+None eligible: stop with that line; [coordinated](../../references/coordination.md),
+end `BLOCKED: <that line>`.
+
 ## Step 2 — Run slice-mode apply per child
 
 For each child issue number `$CHILD` in `$ELIGIBLE`:
@@ -56,8 +71,8 @@ For each child issue number `$CHILD` in `$ELIGIBLE`:
 4. Restore `$ARGUMENTS` to the bug-brief number for the next
    iteration.
 
-The bug-brief itself receives **no** cleanup PR and no closing
-operation here — child slices were already closed when their PRs
+Here the bug brief itself receives **no** cleanup PR and no closing
+operation — child slices were already closed when their PRs
 merged. Tell the user:
 
 > Bug-brief #$ARGUMENTS apply complete: <list of children processed>.
