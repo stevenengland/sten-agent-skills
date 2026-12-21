@@ -434,9 +434,9 @@ user. Coordinated runs are the one exception (`## Coordinated runs`).
 - A **checkpoint the user owns** — a confirmation the caller asks for, the
   final approval — parks the same way: the pending item is the decision, the
   caller's proposal the recommendation.
-- **Easy decisions** are still decided. The `Decided without asking` digest
-  goes into the parked block and the caller's decision log instead of to a
-  user.
+- **Easy decisions** are still decided. The `Decided without asking` digest,
+  with its `Pre-mortem:` line (§4), goes into the parked block and the
+  caller's decision log instead of to a user.
 
 Park everything pending at that point together and halt before any work that
 depends on it. Each caller names its park target and its resume steps.
