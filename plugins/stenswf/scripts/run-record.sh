@@ -84,9 +84,10 @@
 #                                        record one (replacing that PR's), or clear
 #                                        them all
 #   run_evidence <run>|- [<line>]        print the run's evidence lines, one per line,
-#                                        in order, or record one (an identical line
-#                                        once); `-` records and prints nothing; exit 2
-#                                        for a line holding a newline
+#                                        in order, or record one (replacing the line
+#                                        with its prefix, up to the first `:`, in
+#                                        place); `-` records and prints nothing; exit 2
+#                                        for a line holding a newline or no `:`
 #
 # The record is .stenswf/_runs/<run>/state.md at the repo root of the working
 # directory: `phase:`, `issue:`, `issues:` once a route names more, `restart: <step>`
@@ -606,18 +607,24 @@ run_settled() {
 
 # The evidence lines the run's workers printed, so the worker that ends the
 # run can repeat them all in the one output the driver checks
-# (reasoning-effects.md#evidence-line). A resumed worker may print a line
-# again: an identical line is kept once.
+# (coordination.md#next_step). A resumed worker may print a line again, or
+# an updated one: the latest line per prefix (up to the first `:`) is kept,
+# in the place of the first.
 run_evidence() {
   local f u="usage: run_evidence <run>|- [<line>]"
   [ $# -ge 1 ] && [ $# -le 2 ] && [ -n "$1" ] || { echo "$u" >&2; return 2; }
-  case ${2:-} in *$'\n'*) echo "run-record: an evidence line holds a newline" >&2; return 2 ;; esac
+  case ${2:-} in
+    *$'\n'*) echo "run-record: an evidence line holds a newline" >&2; return 2 ;;
+    ''|*:*) ;;
+    *) echo "run-record: an evidence line starts with its prefix and a colon" >&2; return 2 ;;
+  esac
   [ "$1" != - ] || return 0
   f=$(_rr_file "$1") || return 1
   if [ $# -eq 1 ]; then sed -n 's/^evidence: //p' "$f"; return; fi
   [ -n "$2" ] || { echo "$u" >&2; return 2; }
-  _rr_locked "$f" _rr_edit "$f" '{ print } $0 == "evidence: " ENVIRON["V1"] { seen = 1 }
-    END { if (!seen) print "evidence: " ENVIRON["V1"] }' "$2" ""
+  _rr_locked "$f" _rr_edit "$f" 'index($0, "evidence: " ENVIRON["V2"]) != 1 { print; next }
+    !seen { print "evidence: " ENVIRON["V1"]; seen = 1 }
+    END { if (!seen) print "evidence: " ENVIRON["V1"] }' "$2" "${2%%:*}:"
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then

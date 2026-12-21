@@ -48,11 +48,11 @@ is lost. The driver checks each skill run that got past its step, by how
 it ended, and logs a missing line as `contract_violation` friction. A
 check that reads "any worker of the run" is itself a skippable judgement,
 because a run spans workers (checkpoints, resumes, replacements). So each
-worker records the lines it prints (`run_evidence`), and the worker ending
-the run repeats them all above its envelope: the driver checks one output,
-the envelope file it already saves for `route_next`. A deterministic check
+worker records the lines it prints (`run_evidence`, latest per prefix), and
+the worker ending the run repeats them all above its envelope: the driver
+checks one output, the envelope file it already saves for `route_next`. A deterministic check
 in `route.sh` was considered and deferred: it changes the route's design
-and deserves its own change.
+and deserves its own change (#139).
 
 ## Consequences
 
@@ -72,7 +72,7 @@ and deserves its own change.
 
 ## Carved invariants
 
-- `reasoning-effects.md` holds the rule; each template lives only in its skill.
+- `reasoning-effects.md` holds the rule, `coordination.md#next_step` the recording step; each template lives only in its skill.
 - `ponytail-pass.md` stays the single source of the ponytail text.
 - A line reports on the reflection's existing questions, never changes them.
 - An evidence line is never a final line, and never between the envelope and it.

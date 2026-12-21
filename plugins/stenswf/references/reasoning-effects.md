@@ -66,27 +66,9 @@ printed; this file holds only the rule.
   coordinated, zeros included, where the skill says.
 - **Not a summary.** `brevity`'s no-post-summary rule does not apply:
   the line is evidence, not a recap.
-- **Coordinated.** A coordinated worker records each line it prints. The
-  worker whose final output ends the skill run (the
-  [`NEXT_STEP`](coordination.md#next_step) to the next stage, or `ship`'s
-  `PR_OPENED`) runs `run_evidence <run>` and repeats every line it prints
-  above the result envelope, or above the final line when there is none,
-  so the lines an earlier or replaced worker of the run printed are in the
-  one output the driver [checks](../skills/coordinate/SKILL.md#evidence-lines).
-  A missing line is
-  [coordinator friction](feedback-log.md#coordinator-friction).
-
-To record a line, right after printing it (attended, `RUN` is empty and
-nothing is recorded):
-
-```bash
-RUN=<run ID, empty when uncoordinated>
-LINE=$(cat <<'EOF'
-<the evidence line>
-EOF
-)
-bash "{plugin}/scripts/run-record.sh" run_evidence "${RUN:--}" "$LINE"
-```
+- **Coordinated.** A coordinated worker records each line it prints, and
+  the worker ending the run repeats them:
+  [coordination.md](coordination.md#next_step).
 
 Example, `prd-to-issues` with one finding:
 

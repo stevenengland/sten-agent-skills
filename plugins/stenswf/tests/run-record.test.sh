@@ -634,8 +634,14 @@ rr run_evidence "$E" "Pre-mortem: 3 recommendations; flipped 0"
 assert_eq "a line printed again by a resumed worker is kept once" \
   "$(grep -c '^evidence: Pre-mortem: ' "$EREC")" "1"
 rr run_evidence "$E" "Pre-mortem: 3 recommendations; flipped 1 (Q3 A→B)"
-assert_eq "a different line is kept beside it" "$(rr run_evidence "$E" | wc -l | tr -d ' ')" "3"
+assert_eq "an updated line replaces its prefix's line in place; other prefixes untouched" "$(rr run_evidence "$E")" \
+"Pre-mortem: 3 recommendations; flipped 1 (Q3 A→B)
+Reflection 4b: class bug; implicit decisions 1 (retry cap); unlocked conventions 0; contested defaults 0"
 BEFORE=$(cat "$EREC")
+ERR=$(rr run_evidence "$E" "no prefix here" 2>&1); RC=$?
+assert_eq "a line with no colon is refused, exit 2" "$RC" "2"
+assert_match "and says why" "$ERR" "prefix and a colon"
+assert_eq "a refused line leaves the record as it was" "$(cat "$EREC")" "$BEFORE"
 ERR=$(rr run_evidence "$E" "Seams: 2 tasks; unowned 0
 injected: x" 2>&1); RC=$?
 assert_eq "a line holding a newline is refused, exit 2" "$RC" "2"
