@@ -177,7 +177,7 @@ case "\$1 \$2" in
       echo "https://github.com/o/r/pull/\$3"
     elif printf '%s' "\$args" | grep -q -- '--json body'; then
       [ -f "\$WORK/body-read-fails" ] && exit 1; cat "\$WORK/pr-body"
-    elif printf '%s' "\$args" | grep -q 'author'; then
+    elif printf '%s' "\$args" | grep -q -- '--json author'; then
       cat "\$AUTHOR"
     elif printf '%s' "\$args" | grep -q 'comments'; then
       [ -f "\$WORK/comments-fail" ] && { echo "HTTP 502" >&2; exit 1; }
@@ -200,7 +200,7 @@ case "\$1 \$2" in
   "pr comment")
     js="\$WORK/comments.\${3##*/}.json"
     if [ -f "\$js" ]; then
-      jq --arg b "\$(flagval --body "\$@")" '.comments += [{body: \$b}]' "\$js" > "\$js.t" && mv "\$js.t" "\$js"
+      jq --arg b "\$(flagval --body "\$@")" '.comments += [{body: \$b, authorAssociation: "NONE", viewerDidAuthor: true}]' "\$js" > "\$js.t" && mv "\$js.t" "\$js"
     fi
     flagval --body "\$@" >> "\$PRCOMMENTS"; echo >> "\$PRCOMMENTS" ;;
   "pr review")
@@ -1375,7 +1375,9 @@ assert_match "review-loop takes its base from review_base" "$RL" 'review_base "$
 # own -q filter: a marker that is not a comment's last line never reaches it.
 SHA1=5ccccccccccccccccccccccccccccccccccccccc
 nojs() { printf '{"comments":[]}\n' > "$WORK/comments.$1.json"; }
-said() { jq -c --arg b "$2" '.comments += [{body: $b}]' "$WORK/comments.$1.json" > "$WORK/c.t" \
+said() { # <pr> <body> [<association>]: a comment by someone else, by default the owner
+  jq -c --arg b "$2" --arg a "${3:-OWNER}" '.comments += [{body: $b, authorAssociation: $a, viewerDidAuthor: false}]' \
+  "$WORK/comments.$1.json" > "$WORK/c.t" \
   && mv "$WORK/c.t" "$WORK/comments.$1.json"; }
 ran() { specialists_ran "$1" | paste -sd' ' -; }
 
@@ -1425,6 +1427,18 @@ touch "$WORK/comments-fail"
 specialists_ran 91 >/dev/null 2>&1 && fail "specialists_ran fails on a failed read" \
   || ok "specialists_ran fails on a failed read"
 rm -f "$WORK/comments-fail"
+
+# Anyone can comment on a public PR: only a trusted author's marker counts.
+# The fake posts as a bot loop does: association NONE, viewerDidAuthor true.
+nojs 93
+said 93 "<!-- stenswf-specialists: $SHA1 security -->" NONE
+said 93 "<!-- stenswf-converged: $SHA1 -->" NONE
+assert_eq "an outsider's specialists marker does not count" "$(ran 93)" ""
+assert_eq "an outsider's convergence marker does not count" "$(_convergence_shas 93)" ""
+note_specialists 93 "$SHA1" "Specialists ran: security." security
+signal_convergence --no-approve 93 "nothing more" "$SHA1" >/dev/null
+assert_eq "the viewer's own specialists marker counts" "$(ran 93)" "security"
+assert_eq "the viewer's own convergence marker counts" "$(_convergence_shas 93)" "$SHA1"
 
 # specialists_due: one placement rule, over the parent's members as
 # delivery.sh reads them (sub-issues and manifest). PR 92 has no marker

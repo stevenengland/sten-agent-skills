@@ -48,7 +48,9 @@ case "\$1" in
         # holds how many more reads of it say UNKNOWN.
         k=0; case "\$(q "\$@")" in *mergeable*) k=\$(cat "$WORK/mergeable-unknown" 2>/dev/null || echo 0) ;; esac
         [ "\$k" -eq 0 ] || echo \$((k - 1)) > "$WORK/mergeable-unknown"
-        jq -r --arg u "\$u" --argjson k "\$k" ".pulls[\\\$u] | .mergeable = (if \\\$k > 0 then \"UNKNOWN\" else .mergeable // \"MERGEABLE\" end)
+        # A comment is the owner's unless it says otherwise.
+        jq -r --arg u "\$u" --argjson k "\$k" ".pulls[\\\$u] | .comments = [.comments // [] | .[] | {authorAssociation: \"OWNER\"} + .]
+          | .mergeable = (if \\\$k > 0 then \"UNKNOWN\" else .mergeable // \"MERGEABLE\" end)
           | .baseRefName //= \"master\" | .headRefName //= \"impl/\(.number)-x\" | \$(q "\$@")" "\$GH" ;;
       checks)
         u=\${3##*/}

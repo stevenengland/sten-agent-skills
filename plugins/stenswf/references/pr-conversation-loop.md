@@ -195,7 +195,8 @@ is absent from the set of fingerprints already on the PR.
 the cached `last_reviewed_sha` and the PR's merge-base. A marker counts only
 as the line `signal_convergence` writes: the comment's last line, exactly
 `<!-- stenswf-converged: <40-hex SHA> -->`, so a quoted or abbreviated marker
-never counts. Candidates that are not ancestors of the head are dropped, and
+never counts. Any marker counts only in a comment by the loop's own account
+or by an owner, member or collaborator. Candidates that are not ancestors of the head are dropped, and
 `git merge-base --independent` reduces the rest to their tips:
 
 - **one reviewed tip** — `delta <tip>`: the pass reviews only what came after

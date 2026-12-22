@@ -862,14 +862,25 @@ $needs" "$sha" >/dev/null || return 1
   fi
 }
 
-# SHAs of the convergence markers on the PR: each comment's last line,
-# exactly as signal_convergence writes it, so a quoted marker never counts.
+# The last line of each PR comment a trusted author wrote: this account (a
+# loop's bot has association NONE), or an owner, member or collaborator.
+# Anyone else on a public repo could forge a marker. Non-zero when the
+# comments cannot be read.
+#   _trusted_last_lines <pr>
+_trusted_last_lines() {
+  _read_or_fail gh pr view "$1" --json comments -q '.comments[]
+    | select(.viewerDidAuthor or (.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR")))
+    | .body | sub("\\s+$"; "") | split("\n") | last // ""'
+}
+
+# SHAs of the convergence markers on the PR: each trusted comment's last
+# line, exactly as signal_convergence writes it, so a quoted marker never
+# counts.
 #   _convergence_shas <pr>
 _convergence_shas() {
-  local bodies
-  bodies=$(_read_or_fail gh pr view "$1" --json comments \
-    -q '.comments[].body | sub("\\s+$"; "") | split("\n") | last // ""') || return 1
-  printf '%s\n' "$bodies" | sed -n 's/^<!-- stenswf-converged: \([0-9a-f]\{40\}\) -->$/\1/p'
+  local lines
+  lines=$(_trusted_last_lines "$1") || return 1
+  printf '%s\n' "$lines" | sed -n 's/^<!-- stenswf-converged: \([0-9a-f]\{40\}\) -->$/\1/p'
 }
 
 # Does the PR carry the convergence marker for <sha>? The marker rides on
@@ -958,15 +969,14 @@ $(_specialists_marker "$sha" $names)"
 }
 
 # The specialists that already ran on the PR: the union of the names every
-# marker lists, sorted, one per line. Only each comment's last line counts,
+# marker lists, sorted, one per line. Only a trusted comment's last line counts,
 # exactly as note_specialists writes it, so a quoted, abbreviated or
 # unknown-name marker never counts. Non-zero when the comments cannot be
 # read: that is not "none ran", and the caller must say so.
 #   specialists_ran <pr>
 specialists_ran() {
   local lines
-  lines=$(_read_or_fail gh pr view "$1" --json comments \
-    -q '.comments[].body | sub("\\s+$"; "") | split("\n") | last // ""') || return 1
+  lines=$(_trusted_last_lines "$1") || return 1
   printf '%s\n' "$lines" \
     | sed -nE 's/^<!-- stenswf-specialists: [0-9a-f]{40}(( deepening| rubric| security| thermo)+) -->$/\1/p' \
     | tr ' ' '\n' | sed '/^$/d' | sort -u
