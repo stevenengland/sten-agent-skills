@@ -168,7 +168,10 @@ A failing tool or environment ends `BLOCKED: <reason>`, and an unmet blocker
 [coordination-route.md](coordination-route.md).
 A shipper (ship, ship-light) that opens or pushes to a PR and does not wait
 for its merge ends `PR_OPENED <pr-url>`, then
-`NEXT_STEP: /stenswf:review-loop <pr-url>`. A coordinated `ship` that ends a
+`NEXT_STEP: /stenswf:review-loop <pr-url>`. In PRD scope the driver holds
+this review until every slice of the PRD has pushed
+([A PRD's slices](coordination-route.md#a-prds-slices)); the line is still
+printed. A coordinated `ship` that ends a
 [batch](../skills/ship/dispatch.md#batches) with tasks left ends
 `BATCH_DONE <next-task-id>`, then `NEXT_STEP: /stenswf:ship <N>`.
 The PRD capstone chains the same way: `review` (PRD mode) ends
