@@ -228,25 +228,27 @@ a slice doesn't qualify — nothing is posted to the issue on abort.
 ### Recommended tier routing
 
 Each row is the skill's role and default tier when a coordinator dispatches
-it; attended, start the session at it.
+it; attended, start the session at it. Run the coordinator at `strong/high`: a
+lower caller effort lowers every default above it that still meets its task
+minimum there ([Rails](references/subagent-tiers.md#rails)).
 
 | Skill | Tier | Rationale |
 |---|---|---|
-| `/stenswf:wayfinder` | `strong/medium` | Breadth-first fog-mapping + destination naming across a large, unclear space |
-| `/stenswf:triage-issue` | `strong/medium` | Backward tracing + root-cause analysis on unfamiliar code |
+| `/stenswf:wayfinder` | `strong/high` | Breadth-first fog-mapping + destination naming across a large, unclear space |
+| `/stenswf:triage-issue` | `strong/high` | Backward tracing + root-cause analysis on unfamiliar code |
 | `/stenswf:grill-me` | `standard/medium` | Fast interactive Q&A; relentlessness over depth |
-| `/stenswf:prd-from-grill-me` | `strong/medium` | Long-context design synthesis; industry-pattern research |
+| `/stenswf:prd-from-grill-me` | `strong/high` | Long-context design synthesis; industry-pattern research |
 | `/stenswf:prd-to-issues` | `standard/medium` | Structured slicing; tight templates |
-| `/stenswf:plan` | `strong/medium` | Architecture, invariants, deep file-structure reasoning |
-| `/stenswf:ship` | `standard/medium` | Orchestrator dispatch; subagents do the heavy lifting |
-| `/stenswf:plan-light` | `standard/medium` | Bounded planning, single artifact, no interview |
-| `/stenswf:ship-light` | `standard/medium` | Single-session lite path; preflight-gated |
+| `/stenswf:plan` | `strong/high` | Architecture, invariants, deep file-structure reasoning |
+| `/stenswf:ship` | `standard/high` | Orchestrates per-task subagents when attended; works each task itself when coordinated |
+| `/stenswf:plan-light` | `strong/high` | Bounded single artifact that settles judgment calls for a `standard` shipper |
+| `/stenswf:ship-light` | `standard/high` | Single-session lite path; preflight-gated |
 | `/stenswf:visual-pr` | `standard/medium` | Standalone PR description; ship, ship-light and apply PRD-mode load it in body-only mode |
-| `/stenswf:review` | `strong/medium` | Capstone synthesis; 5-axis architectural critique |
-| `/stenswf:review-loop` | `strong/medium` | Runs the review engine's passes on each PR head until it converges |
-| `/stenswf:apply` | `standard/medium` | Execution against a structured findings list |
-| `/stenswf:apply-loop` | `standard/medium` | Applies each pass's findings and answers PR threads until the loop converges |
-| `/stenswf:improve-codebase-architecture` | `strong/medium` | Hot-spot exploration, deletion-test judgment and before/after design synthesis |
+| `/stenswf:review` | `strong/high` | Capstone synthesis; 5-axis architectural critique |
+| `/stenswf:review-loop` | `strong/high` | Runs the review engine's passes on each PR head until it converges |
+| `/stenswf:apply` | `standard/high` | Execution against a structured findings list |
+| `/stenswf:apply-loop` | `standard/high` | Applies each pass's findings and answers PR threads until the loop converges |
+| `/stenswf:improve-codebase-architecture` | `strong/high` | Hot-spot exploration, deletion-test judgment and before/after design synthesis |
 
 Subagents a skill dispatches pick their own model class and effort per
 [references/subagent-tiers.md](references/subagent-tiers.md).

@@ -120,7 +120,7 @@ its own. That was the main bias in #86's run B.
 | Which runs | Both: attended (A), then coordinated (B), on the same seed |
 | Policy per run | A: repo defaults (`prScope=slice`, `ciMode=watch`). B: `prScope=prd`, `ciMode=watch` |
 | Plugin SHA under test | `HEAD` of the source repo |
-| Model and effort | The host's strongest model for every agent; workers at medium effort. Tiers the skills name are recorded when the host cannot honour them |
+| Model and effort | The host's strongest model for every agent; each worker at its role's default effort ([routing](../../README.md#recommended-tier-routing)). #86 ran its workers at medium effort, so any cost estimate taken from it is a lower bound. Tiers the skills name are recorded when the host cannot honour them |
 | Review pair per slice PR | Yes: review-loop and apply-loop on every PR the run opens |
 | Budget | About one #86 run per mode (see Cost); the stall watch stops a worker idle for 20 minutes |
 | Acceptance | An evaluator reads and runs the delivered code against your sheet and builds its own test cases. `fixtures.sh` covers only #86's feature (the `.stenswf/` cleanup); give fixtures if you have them |
@@ -218,8 +218,10 @@ The questions:
 - Which policy per run? Default: attended `prScope=slice`, coordinated
   `prScope=prd`, both `ciMode=watch`, so the two PR scopes are both covered.
 - Which plugin SHA do I test? Default: the source repo's `HEAD`.
-- Which model and effort? Default: the strongest model I have, workers at
-  medium effort, as #86.
+- Which model and effort? Default: the strongest model I have, each worker at
+  its role's default effort
+  ([routing](../../README.md#recommended-tier-routing)). #86 ran its workers
+  at medium effort, so any cost estimate taken from it is a lower bound.
 - Should every slice PR get review-loop and apply-loop? Default: yes; that
   is where most findings were in #86, and the largest share of the cost.
 

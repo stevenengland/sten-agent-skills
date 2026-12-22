@@ -1,10 +1,10 @@
 # Subagent tiers — model class and effort per dispatch
 
 Shared by every stenswf skill that dispatches a subagent. Before each dispatch
-the caller picks a model class and an effort, independently, and gives the
-subagent the smallest tier that still produces a reliable result. A dispatch
-point links this file with one line naming its starting tier; the rules live
-only here. Why:
+the caller picks a model class and an effort, independently, never below the
+task minimum: the smallest tier that still produces a reliable result. A
+dispatch point links this file with one line naming its starting tier; the
+rules live only here. Why:
 [2026-12-11-subagent-tiers.md](../../../docs/stenswf/decisions/2026-12-11-subagent-tiers.md).
 
 A tier is written `<class>/<effort>`, e.g. `standard/medium`.
@@ -50,7 +50,7 @@ Effort follows the depth of reasoning the task needs.
 
 ## Matrix
 
-Judge a new dispatch by the nearest example.
+The examples show task minimums; judge a new dispatch by the nearest one.
 
 | | `low` | `medium` | `high` |
 |---|---|---|---|
@@ -61,9 +61,9 @@ Judge a new dispatch by the nearest example.
 ## Starting points
 
 Start from the role's tier. Move it when the work warrants, with a
-stated reason in the announce line. Every starting point is at `medium` or
-below: `high` is chosen only when the task minimum needs it, and the announce
-line gives the reason.
+stated reason in the announce line. A starting point is a preferred depth, not
+the task minimum, and may be `high`. Move a role up to `high` only when the
+task minimum needs it; the announce line gives the reason.
 
 For a worker that takes a batch, such as a lens, find each routed question's
 minimum class and minimum effort separately;
@@ -78,14 +78,14 @@ question through the caller or another path that has an eligible pair.
 | `triage-repro` | Triage reproduction, every Phase 2 attempt (unbounded and the recheck start at `strong/medium`) | `standard/medium` |
 | `triage-root-cause` | Triage root cause (Phase 3 only) | `strong/medium` |
 | `friction-scan` | Architecture friction scan | `strong/medium` |
-| `precedent-lens` | Precedent lens | `standard/medium` |
+| `precedent-lens` | Precedent lens | `standard/high` |
 | `design-lens` | Design lens | `strong/medium` |
 | `strategy-lens` | Strategy lens | `strong/medium` |
 | `thermo-reviewer` | Thermo reviewer | `strong/medium` |
 | `deepening-reviewer` | Deepening reviewer | `strong/medium` |
 | `plan-review` | Plan reviewer | `strong/medium` |
 | `design-it-twice` | Design-it-twice sub-agents | `strong/medium` |
-| `task-implementer` | Ship per-task implementers | `standard/medium` |
+| `task-implementer` | Ship per-task implementers | `standard/high` |
 
 Explore that retrieves is `fast`; Explore that diagnoses — unbounded reproduction,
 root cause, friction — is not.
@@ -117,6 +117,8 @@ evidence.
 ## Rails
 
 Never above the caller's model or effort. This rail is the cost control.
+A default whose effort is above the caller's runs at the caller's effort when
+that still meets the task minimum; its model class is never lowered this way.
 An owner choice is exempt ([Overrides](#overrides)).
 
 ## Effective tier
@@ -128,15 +130,17 @@ the harness examples below). Resolve the caller's own model and effort the
 same way. A value that stays unknown is never assumed. An axis the worker
 inherits from the caller stays within the ceiling even when unknown, but
 meets the task minimum only if the inherited value is known to.
-Dispatch only when the resolved pair
+Dispatch only when the resolved pair,
+a default's effort first lowered per [Rails](#rails),
 meets the task minimum and stays within the rails.
 When no choice the harness allows gives such a pair, no eligible pair exists:
 go over the rails.
 
 ## Over the rails
 
-When no eligible pair exists — the needed pair is above the caller, or the
-harness cannot reach it — split the work into parts that have one.
+When no eligible pair exists — the needed pair (the task minimum, not the
+starting point) is above the caller, or the harness cannot reach it — split
+the work into parts that have one.
 Failing that, a caller whose role includes judgment (e.g. `plan`,
 `prd-from-grill-me`, `triage-issue`, `review`, `ship`) does the work in its own
 session. It marks the result as below its needed tier
@@ -167,6 +171,12 @@ request item reports only this:
 
 ```
 Tier: <requested> → <effective> (harness fallback) — <reason>
+```
+
+When [Rails](#rails) lowers a default to the caller's effort, state this:
+
+```
+Tier: <requested> → <effective> (caller effort) — <reason>
 ```
 
 ## Harness examples

@@ -14,9 +14,9 @@ Plan the implementation of slice issue number $ARGUMENTS.
 
 ## Audience
 
-Unlike heavy `plan`, `plan-light` assumes the same model class will
-ship. Do **not** over-document. One markdown file, one JSON stub, no
-subtree.
+A smaller model class may ship a `plan-light` plan, so it settles every
+judgment call and leaves none to the shipper. Do **not** over-document.
+Unlike heavy `plan`: one markdown file, one JSON stub, no subtree.
 
 On a **heavy** decision (per
 [../../references/decision-escalation.md](../../references/decision-escalation.md))
