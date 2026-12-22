@@ -13,7 +13,7 @@ Apply context-hygiene per
 [../../references/context-hygiene.md](../../references/context-hygiene.md).
 
 **Coordinated:** follow [coordination](../../references/coordination.md); a coordinator may dispatch it.
-[Read-only](../../references/coordination.md#single-git-writer); reads code at the [base ref](../../references/coordination.md#base-ref) (also uncoordinated, when one is set). Explore via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
+[Read-only](../../references/coordination.md#single-git-writer); reads code at the [base ref](../../references/coordination.md#base-ref) (also uncoordinated, when one is set). Explore via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request). Heartbeat as `planner` (waits: Explore subagents).
 
 Triage a raw GitHub bug-report issue (issue number `$ARGUMENTS`) into
 one of two outcomes:

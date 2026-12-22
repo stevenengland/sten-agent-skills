@@ -27,7 +27,7 @@ to write a test follows from the AC tag, not from this skill. See
 ## Phase 0 — Issue intake (optional)
 
 **Coordinated:** follow [coordination](../../references/coordination.md), opening the run record first, even for an inline brief.
-[Read-only](../../references/coordination.md#single-git-writer); reads code at the [base ref](../../references/coordination.md#base-ref) (also uncoordinated, when one is set). Explore and lenses via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
+[Read-only](../../references/coordination.md#single-git-writer); reads code at the [base ref](../../references/coordination.md#base-ref) (also uncoordinated, when one is set). Explore and lenses via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request). Heartbeat as `planner` (waits: Explore and lens subagents).
 
 Coordinated runs only — open the run record:
 

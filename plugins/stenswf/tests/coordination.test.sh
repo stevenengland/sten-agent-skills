@@ -109,14 +109,23 @@ done
 for f in triage-issue plan plan-light prd-to-issues review prd-from-grill-me ship; do
   has "$f intake" "$(intake "$f")" '[`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request)'
 done
-while read -r f role; do has "$f intake" "$(intake "$f")" "eartbeat as \`$role\`"; done <<'ROLES'
+ROLES='triage-issue planner
+prd-from-grill-me planner
+prd-to-issues planner
 plan planner
+plan-light planner
+review reviewer
 review-loop reviewer
 apply applier
 apply-loop applier
 ship shipper
-ship-light shipper
-ROLES
+ship-light shipper'
+HB=$(between '^## Heartbeat' "$COORD" '^## ' | tr -s '[:space:]' ' ')
+while read -r f role; do
+  has "$f intake" "$(intake "$f")" "eartbeat as \`$role\`"
+  assert_match "the heartbeat roles list $f under \`$role\`" \
+    "$(sed -n "s/.*\`$role\` (\([^)]*\)).*/\1/p" <<<"$HB")" "\`$f\`"
+done <<<"$ROLES"
 
 # --- the core and its on-demand files: each on-demand file links back to the
 # core and defines no envelope (checked above); only the coordinator is sent

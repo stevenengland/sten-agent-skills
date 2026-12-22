@@ -40,7 +40,7 @@ ABORT_NOT_SLICE: route to prd-to-issues
 A failing tool or environment ends `BLOCKED: <reason>`, never `ROUTE_HEAVY` ([NEXT_STEP](../../references/coordination.md#next_step)).
 
 **Coordinated:** follow [coordination](../../references/coordination.md). [Read-only](../../references/coordination.md#single-git-writer); reads code at the [base ref](../../references/coordination.md#base-ref) (also uncoordinated, when one is set).
-Explore via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
+Explore via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request). Heartbeat as `planner` (waits: Explore and plan-review subagents).
 
 ---
 
