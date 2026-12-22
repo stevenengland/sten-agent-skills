@@ -239,6 +239,15 @@ Dev-only. Not packaged for end users.
 
   **Not covered — by design:** whether a question is actually clear to the
   owner. That needs a live run.
+- [`live-check.test.sh`](live-check.test.sh) — structural smoke check for
+  live checks (#143): `references/live-check.md` has its sections, records
+  the command or place and the fact with secrets and personal data as
+  placeholders, never the raw output, and calls no script; every planning
+  skill links it; `owner-questions`, the tier table and the lens pass point
+  to it; its decision record exists.
+
+  **Not covered — by design:** whether an agent asks only as a last resort.
+  That needs a live run.
 - [`shell-state.test.sh`](shell-state.test.sh) — every bash block in the
   skills and references stands on its own, since a variable, an export or a
   sourced function does not survive into the next shell call (#131,
@@ -326,6 +335,7 @@ bash plugins/stenswf/tests/park.test.sh
 bash plugins/stenswf/tests/strategic-programming.test.sh
 bash plugins/stenswf/tests/deliberation.test.sh
 bash plugins/stenswf/tests/owner-questions.test.sh
+bash plugins/stenswf/tests/live-check.test.sh
 bash plugins/stenswf/tests/issue-comments.test.sh
 bash plugins/stenswf/tests/deepening-trigger.test.sh
 bash plugins/stenswf/tests/codebase-design.test.sh

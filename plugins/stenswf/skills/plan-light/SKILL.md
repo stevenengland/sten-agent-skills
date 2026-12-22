@@ -268,6 +268,8 @@ silently. A *heavy* fork escalates per
 **ASK** with alternatives + a recommendation when available, **PARK**
 (`PARKED: <one-sentence decision>`) when unattended (`STENSWF_UNATTENDED`).
 `ROUTE_HEAVY` is reserved for a genuine full re-plan, not a single fork.
+When only the live system holds the deciding fact, ask the owner to look per
+[live-check.md](../../references/live-check.md).
 
 Walk each AC. For every ambiguity:
 

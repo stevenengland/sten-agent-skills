@@ -40,6 +40,7 @@ The question decides, not the site. When the owner supplies a fact, approves
 something shown in full with the question, or picks from a list whose items
 explain themselves, one line is enough: "Which issue number holds the PRD?"
 
+- A request to look at the live system follows [live-check.md](live-check.md).
 - A confirmation names what it sets in motion: "Create 4 issues, one per
   slice of the PRD?"
 - Each choice in a list names its item and what it gains the owner, never

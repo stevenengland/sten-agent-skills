@@ -212,6 +212,7 @@ checkpoint to the human, never lower it.
 | Tactical compromise (quality traded for urgency) | human |
 | Approving an alternative to an automated test ([no meaningful automated test](behavior-change-signal.md#no-meaningful-automated-test)) | human |
 | One-way door, even with a sound winner (persisted shape, released CLI or API surface, new dependency, schema migration) | human |
+| A live observation only the owner can make ([live check](live-check.md)) | human |
 | Artifact approval (PRD design, plan) | coordinator |
 | Confirmation of an inference (PRD or triage class, HITL triage table, slice titles) | coordinator |
 | Handover ("continue into the next skill?") | none: a `NEXT_STEP` line |

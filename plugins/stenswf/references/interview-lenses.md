@@ -294,7 +294,8 @@ downsides and contradictions:
     uncertain: <what you could not establish, or none>
 
 Precedent — an analog or existing behavior — is never the tiebreaker for a
-[business] question.
+[business] question. A fact only the live system holds (production data,
+logs, dashboards) goes in uncertain:, named; never ask for it or guess it.
 
 You may add at most 3 questions the caller missed, numbered Q+1, Q+2, Q+3,
 each followed by its own verdict. Add one only if its answer would change
@@ -387,6 +388,9 @@ one model family, so their agreement is weak evidence.
     through, per [decision-anchor-link.md](decision-anchor-link.md).
 
   The anchor schema gains no new field.
+- **Live facts.** A lens never asks the owner. When a verdict's `uncertain:`
+  names a fact only the live system holds, the parent asks per
+  [live-check.md](live-check.md).
 - **Caller-owned.** Final approval, recording and resume stay with the caller;
   an unattended run parks the approval (see `## Unattended runs`).
 

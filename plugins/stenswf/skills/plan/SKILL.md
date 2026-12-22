@@ -250,7 +250,8 @@ output in the plan.
 
 Before recording Design Decisions, settle the following. Each open item is a
 question in the lens pass; ask the user only what the classifier leaves
-heavy.
+heavy. When only the live system holds the deciding fact, ask the owner to
+look per [live-check.md](../../references/live-check.md).
 
 - [ ] Decide what interface changes are needed.
 - [ ] Decide which behaviors to test, and their priority.

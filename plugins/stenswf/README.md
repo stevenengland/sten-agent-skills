@@ -457,6 +457,7 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   ├── drift-check.md
 │       │   ├── brevity-load.md
 │       │   ├── owner-questions.md       ← How every question to the owner is worded
+│       │   ├── live-check.md            ← Asking the owner to look at the live system
 │       │   ├── context-hygiene.md
 │       │   ├── decision-anchor-link.md
 │       │   ├── coordination.md          ← Core contract; on demand:

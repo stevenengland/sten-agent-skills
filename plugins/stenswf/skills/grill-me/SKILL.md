@@ -20,6 +20,8 @@ dependencies between decisions one-by-one.
 - For each question, provide your recommended answer and reasoning.
 - If a question can be answered by exploring the codebase, explore the codebase
 instead.
+- When only the live system holds the deciding fact, ask me to look per
+  [../../references/live-check.md](../../references/live-check.md).
 - Propose 2-3 different approaches with trade-offs.
 - When a branch is structural (flow, layout, ownership, interface), Load `show-me` and present the options as views.
 - Lead the options with your recommended one, after the problem, and explain
