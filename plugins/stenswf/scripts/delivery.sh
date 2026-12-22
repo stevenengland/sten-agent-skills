@@ -12,6 +12,8 @@
 #   capstone_due <parent> [<state-json>]           yes|no: the capstone runs
 #   capstone_started <bug-brief> [<state-json>]    yes|no: it entered the capstone
 #   thermo_waits [<parent>] [yes|no]               yes|no: thermo waits for it
+#   delivery_merged_by <issue> <default-branch>    the merged PR that closes it,
+#                                                  as JSON, or null
 #
 # One definition each. A slice PR is the open PR into the default branch
 # whose closing references include the slice (no PR is stacked on another).
@@ -99,7 +101,7 @@ _dl_slice() {
 # The merged PR into <default> that closes <slice>, as {number, url,
 # merge_sha}, or null. Fails when the PRs cannot be read, or when a full page
 # of search hits holds none: the PR may lie past it.
-_dl_merged_by() {
+delivery_merged_by() {
   local l
   l=$(gh pr list --state merged --search "$1" --limit 100 \
     --json number,url,mergeCommit,baseRefName,closingIssuesReferences 2>/dev/null) \
@@ -146,7 +148,7 @@ delivery_state() {
     else sj=$(_dl_issue "$s") || { echo "delivery: cannot read slice #$s" >&2; return 1; }; fi
     sj=$(_dl_slice "$sj" "$(grep -qxF -- "$s" <<<"$members" && echo true || echo false)") || return 1
     if [ "$(jq -r '.state + ":" + (.state_reason // "")' <<<"$sj")" = closed:completed ]; then
-      mb=$(_dl_merged_by "$s" "$def") && sj=$(jq -c --argjson m "$mb" '.merged_by = $m' <<<"$sj") || return 1
+      mb=$(delivery_merged_by "$s" "$def") && sj=$(jq -c --argjson m "$mb" '.merged_by = $m' <<<"$sj") || return 1
     fi
     slices+="$sj"$'\n'
   done
@@ -308,7 +310,7 @@ thermo_waits() {
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    delivery_members|delivery_state|capstone_fresh|delivery_eligible|delivery_count|capstone_due|capstone_started|thermo_waits) "$@" ;;
-    *) echo "usage: delivery.sh delivery_members <parent> [open|closed]|delivery_state <issue>|capstone_fresh <prd> <review-xml>|delivery_eligible <parent>|delivery_count <parent>|capstone_due <parent>|capstone_started <bug-brief>|thermo_waits <parent> [yes|no]" >&2; exit 2 ;;
+    delivery_members|delivery_state|capstone_fresh|delivery_eligible|delivery_count|capstone_due|capstone_started|thermo_waits|delivery_merged_by) "$@" ;;
+    *) echo "usage: delivery.sh delivery_members <parent> [open|closed]|delivery_state <issue>|capstone_fresh <prd> <review-xml>|delivery_eligible <parent>|delivery_count <parent>|capstone_due <parent>|capstone_started <bug-brief>|thermo_waits <parent> [yes|no]|delivery_merged_by <issue> <default-branch>" >&2; exit 2 ;;
   esac
 fi
