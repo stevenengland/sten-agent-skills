@@ -89,12 +89,13 @@ driver reviews again on its next route.
    If either effect fails, stop here and archive nothing: the PRD state stays
    where it is, so a re-run finds it. Coordinated, end
    `BLOCKED: PRD #<N> comment or close failed; nothing archived`.
-2. Archive, only once both effects succeeded:
+2. Archive, only once both effects succeeded, by
+   [name](../../references/pr-ci-merge.md#archive):
    ```bash
-   DATE=$(date +%Y-%m-%d)
-   mkdir -p .stenswf/.archive
-   mv ".stenswf/$ARGUMENTS" ".stenswf/.archive/$ARGUMENTS-$DATE"
+   bash "{plugin}/scripts/archive-closed.sh" "$ARGUMENTS"
    ```
+   On failure, relay the script's stderr; the PRD stays closed and
+   commented.
 3. Tell the user no cleanup PR was opened; coordinated, see the
    [coordinated end](#coordinated-end).
 
@@ -292,9 +293,20 @@ With these substitutions:
   order. If one fails, it stops and says how many it posted: name that in
   the closing message. A re-run posts every part again.
 
-- **On merge:** archive the PRD tree, same as `ship` Phase 5. Post
-  wrap-up comment listing themed commits and findings addressed. No
-  labels.
+- **On merge:** post a wrap-up comment listing themed commits and findings
+  addressed (written to `/tmp/prd-<N>-wrapup.md`), close the PRD, then
+  archive its tree [by name](../../references/pr-ci-merge.md#archive), each
+  only once the one before it succeeded. No labels.
+
+  ```bash
+  RUN=<run ID, empty when uncoordinated>
+  bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_comment "prd-$ARGUMENTS-wrapup" "$ARGUMENTS" /tmp/prd-$ARGUMENTS-wrapup.md >/dev/null \
+    && bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_close "$ARGUMENTS" completed >/dev/null \
+    && bash "{plugin}/scripts/archive-closed.sh" "$ARGUMENTS"
+  ```
+
+  The merge may have closed the PRD already; the close then only warns. On
+  failure, relay the script's stderr.
 
 ## Idempotence
 
@@ -314,6 +326,7 @@ the driver hands the cleanup PR back. After `run_close "$RUN"` it ends:
 - the cleanup PR open: `PR_OPENED <pr-url>`, then
   `NEXT_STEP: /stenswf:review-loop <pr-url>`;
 - zero findings, the PRD closed with no PR:
-  `DONE: #$ARGUMENTS closed — the capstone review found nothing`;
+  `DONE: #$ARGUMENTS closed — the capstone review found nothing`; when the
+  archive failed, append `; ` and its stderr;
 - the CI budget spent: `CI_BLOCKER <pr-url> <sha>`, per the
   [envelope](../../references/pr-ci-merge.md#envelope-when-dispatched-as-a-subagent).

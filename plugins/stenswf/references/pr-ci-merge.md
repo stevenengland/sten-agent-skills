@@ -453,6 +453,30 @@ that is the next shipping run of any issue; until then the plan trees stay
 in `.stenswf/`. A tree holding `review/` stays: its review and apply own
 it.
 
+`ship` and `apply` archive their own tree by name, once they merged or
+closed its issue:
+
+```bash
+bash "{plugin}/scripts/archive-closed.sh" "$ARGUMENTS"
+```
+
+It reads no issue state and moves the tree, `review/` and all. It never
+nests a tree into a taken name, and neither does the sweep:
+`.archive/<n>-<date>/<n>/` would hide its `decisions.md` from every
+`.stenswf/.archive/*/decisions.md` reader. On any non-zero exit the caller
+relays the script's stderr (a taken name keeps the tree and names both
+paths); coordinated, it appends that stderr to its `DONE:` line.
+
+A kept tree is archived on a later date: without `review/` the sweep takes
+it; with `review/` run `bash "{plugin}/scripts/archive-closed.sh" <n>`, never
+`mv` by hand.
+
+Known gap: no step archives a reviewed tree when a coordinated cleanup PR
+merges (`apply` never waits), in `apply-loop` PRD mode, or for a slice tree
+holding `review/` whose merge no run waited for (`ship-light`, a deferred
+merge wait, a coordinated run); those trees stay live until that command
+runs ([decision](../../../docs/stenswf/decisions/2026-12-22-own-tree-archive.md)).
+
 ## Last slice of a PRD
 
 Once a shipping run has its PR, it checks whether its slice was the PRD's

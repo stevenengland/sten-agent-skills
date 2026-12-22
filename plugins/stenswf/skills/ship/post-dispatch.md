@@ -265,17 +265,18 @@ PARENT=$(jq -r '.prd // empty' ".stenswf/$ARGUMENTS/manifest.json")
 echo "PARENT=$PARENT"
 ```
 
-Archive the local plan tree, then sweep every other closed one, per
+Archive the local plan tree by name, then sweep every other closed one, per
 [Archive](../../references/pr-ci-merge.md#archive). When the
 [merge wait](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only)
-was deferred, skip this block: a later sweep archives the tree after the merge.
+was deferred, skip this block: a later sweep archives the tree after the
+merge, unless it holds `review/` ([Archive](../../references/pr-ci-merge.md#archive)).
 
 ```bash
-DATE=$(date +%Y-%m-%d)
-mkdir -p .stenswf/.archive
-mv ".stenswf/$ARGUMENTS" ".stenswf/.archive/$ARGUMENTS-$DATE"
+bash "{plugin}/scripts/archive-closed.sh" "$ARGUMENTS"
 bash "{plugin}/scripts/archive-closed.sh"
 ```
+
+If the named archive fails, relay its stderr; the issue stays merged.
 
 Run the [last-slice check](../../references/pr-ci-merge.md#last-slice-of-a-prd)
 with that `PARENT`, deferred merge wait or not.

@@ -53,7 +53,7 @@ Any other type is never replayed: it parks (`parked:`, exit 3) for reconciliatio
 A `redo:` line is an answer with local effects only: the worker redoes them, then runs `checkpoint_applied <id>`.
 Replay then finalizes every applied checkpoint whose anchor the digest does not list yet, from the rationale recorded with its answer, so a worker that died after the effect and before the anchor loses neither.
 A `finalize:` line is an applied checkpoint with no recorded rationale: the worker runs `checkpoint_applied <id> "<rationale>"`. Until then `run_close` refuses the run, naming it `unfinalized:`.
-The anchor is found by its checkpoint ID in the issue's `decisions.md`, live or moved to `.stenswf/.archive/<issue>-<date>/` by the [archive sweep](pr-ci-merge.md#archive), so a close whose ack was lost still finalizes after the sweep. An anchor found in neither stays unfinalized: the replay fails naming it (`cannot find the anchor of <id>`) and `run_close` refuses the run.
+The anchor is found by its checkpoint ID in the issue's `decisions.md`, live or moved to `.stenswf/.archive/<issue>-<date>/` by [archive-closed.sh](pr-ci-merge.md#archive), so a close whose ack was lost still finalizes after the sweep. An anchor found in neither stays unfinalized: the replay fails naming it (`cannot find the anchor of <id>`) and `run_close` refuses the run.
 
 | Type | Kind | Key and arguments | Check |
 |---|---|---|---|

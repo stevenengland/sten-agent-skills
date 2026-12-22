@@ -78,7 +78,7 @@ for d in scripts skills; do
 done
 ln -s "$MARKET/plugins/stenswf" "$WORK/linked"
 WRITERS=("scripts/log-issue.sh tool_failure x" "scripts/inherit-decisions.sh 1 2"
-  "scripts/publish-decisions.sh render 1" "scripts/archive-closed.sh"
+  "scripts/publish-decisions.sh render 1" "scripts/archive-closed.sh" "scripts/archive-closed.sh 1"
   "scripts/clean-tree-gate.sh true" "scripts/capstone-summary.sh render 1"
   "scripts/run-record.sh run_start plan" "scripts/heartbeat.sh 1 planner r1 plan intake"
   "scripts/ensure-stenswf-dir.sh .show-me" "skills/plan/scripts/plan-self-review.sh 1"
