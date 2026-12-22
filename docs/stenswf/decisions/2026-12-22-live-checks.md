@@ -3,17 +3,6 @@
 Status: **adopted**.
 Source: issue #143 (split out of #51).
 Rules: [live-check.md](../../../plugins/stenswf/references/live-check.md).
-Refs: `plugins/stenswf/references/live-check.md`,
-`plugins/stenswf/references/owner-questions.md`,
-`plugins/stenswf/references/decision-escalation.md`,
-`plugins/stenswf/references/interview-lenses.md`,
-`plugins/stenswf/skills/grill-me/SKILL.md`,
-`plugins/stenswf/skills/prd-from-grill-me/SKILL.md`,
-`plugins/stenswf/skills/plan/SKILL.md`,
-`plugins/stenswf/skills/plan-light/SKILL.md`,
-`plugins/stenswf/skills/wayfinder/SKILL.md`,
-`plugins/stenswf/skills/triage-issue/SKILL.md`,
-`plugins/stenswf/tests/live-check.test.sh`.
 
 ## Decision
 
@@ -22,31 +11,18 @@ production log, a dashboard, an API response, a row count. The agent either
 guessed or asked ad hoc, with no rule on who looks or what gets recorded.
 
 **D1. The owner looks** (owner's decision). The agent never runs a fresh
-live query. It names the fact, why it decides the question, and where to
-look or the exact read-only command; the owner looks and reports back. The
-agent reads existing evidence itself: the repo, its history, the issues,
-attached files, and logs or data someone already captured. A fresh query of
-the live system stays with the owner even when one of the agent's connectors
-could run it (owner's clarification in the PR #146 review). The agent never
-asks for or uses the owner's credentials. The ask recommends by the fact's
-value ("if zero, choose A, otherwise B"); the fact stays unknown until the
-owner answers, and a guessed fact is never recorded.
+live query, even when one of its connectors could (owner's clarification in
+the PR #146 review), and never uses the owner's credentials. It reads
+existing evidence itself and recommends by the fact's value, never by a
+guess.
 
 **D2. Every planning skill, last resort only** (owner's decision):
 `grill-me`, `prd-from-grill-me`, `plan`, `plan-light`, `wayfinder` and
-`triage-issue`, and only when existing evidence (the repo, its history, the
-issues, captured logs or data) cannot give the fact.
+`triage-issue`, and only when existing evidence cannot give the fact.
 
 **D3. Record the place and the fact, redacted** (owner's decision: the
-owner adopted this recommended default in the PR #146 review). One line:
-the command or place and the fact learned, secrets and personal data as
-placeholders (the `review-proof.md` rule). Raw output stays in the
-conversation, never in `.stenswf/` or on GitHub.
-
-Consequences: unattended runs park the ask per each skill's existing park
-rule; coordinated runs route it to the human tier, since only the owner can
-look. Read-only lenses never ask; they name the missing fact in
-`uncertain:` and the parent asks.
+owner adopted this recommended default in the PR #146 review). Raw output
+never goes into `.stenswf/` or onto GitHub.
 
 ## Departure from the owner-questions record
 

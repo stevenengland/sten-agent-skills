@@ -33,33 +33,13 @@ Word it per [owner-questions.md](owner-questions.md), as an
   otherwise B". Never guess the fact: it stays unknown until the owner
   answers, and only the answer is recorded.
 
-Coordinated: `Kind: decision`, `Tier: human` — only the owner can look.
+Unattended, park it per the calling skill's own rule. Coordinated:
+`Kind: decision`, `Tier: human` — only the owner can look.
 
 ## Recording
 
-Record the command or place and the fact, never the raw output. Write
-secrets, tokens and personal data as placeholders, as for a
-[review proof](review-proof.md#where-proofs-live-and-run). Raw output stays
-in the conversation; it never goes into `.stenswf/`, an issue or a PR.
+Record one line, `live check by owner: <command or place> → <fact>`, never
+the raw output. Write secrets, tokens and personal data as placeholders, as
+for a [review proof](review-proof.md#where-proofs-live-and-run). Raw output
+stays in the conversation; it never goes into `.stenswf/`, an issue or a PR.
 Write "owner", never a person's name.
-
-| Where | Form |
-|---|---|
-| Lens verdict | `evidence: live check by owner: <command or place> → <fact>` |
-| Decision anchor `Rationale` (≤180 chars) | `live check by owner: <fact>` |
-| PRD or plan text | `Live check by owner (<date>): <command or place> → <fact>` |
-
-## Lenses never ask
-
-A read-only lens that needs a live fact names it in its `uncertain:` field.
-The parent asks.
-
-## When nobody can answer
-
-| Skill | Unattended | Coordinated |
-|---|---|---|
-| `grill-me` | attended only: just ask | — |
-| `plan`, `plan-light` | PARK | human tier |
-| `prd-from-grill-me` | parks with its heavy questions (Step 2a's park target) | human tier |
-| `triage-issue` | `R-info`: the needs-info comment names the fact and where to look | human tier |
-| `wayfinder` | a HITL `task` ticket holding the ask, parked per its run mode | — |
