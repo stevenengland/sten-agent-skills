@@ -454,7 +454,8 @@ other non-zero exit: the caller relays the stderr.
 
 Known gap: no step archives a reviewed tree when a coordinated cleanup PR
 merges (`apply` never waits), in `apply-loop` PRD mode, or for a slice tree
-holding `review/`; those trees stay live until archived by hand
+holding `review/` whose merge no run waited for (`ship-light`, a deferred
+merge wait, a coordinated run); those trees stay live until archived by hand
 ([decision](../../../docs/stenswf/decisions/2026-12-22-own-tree-archive.md)).
 
 ## Last slice of a PRD

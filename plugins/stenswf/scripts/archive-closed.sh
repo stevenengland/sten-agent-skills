@@ -17,7 +17,7 @@
 # Neither mode nests a tree into a taken name or overwrites it.
 set -eu
 
-if [ $# -gt 1 ] || { [ $# -eq 1 ] && [[ ! $1 =~ ^[0-9]+$ ]]; }; then
+if [ $# -gt 1 ] || { [ $# -eq 1 ] && [[ ! $1 =~ ^[1-9][0-9]*$ ]]; }; then
   echo "usage: archive-closed.sh [<issue-number>]" >&2; exit 2
 fi
 
@@ -28,7 +28,7 @@ DATE=$(date +%Y-%m-%d)
 # Chained with &&: a caller's || turns set -e off in here.
 archive() {
   local dest=".stenswf/.archive/$1-$DATE"
-  [ ! -e "$dest" ] || { echo "archive-closed: kept #$1 at .stenswf/$1: $dest exists" >&2; return 3; }
+  [ ! -e "$dest" ] && [ ! -L "$dest" ] || { echo "archive-closed: kept #$1 at .stenswf/$1: $dest exists" >&2; return 3; }
   mkdir -p .stenswf/.archive && mv ".stenswf/$1" "$dest" && echo "archived #$1 → $dest"
 }
 

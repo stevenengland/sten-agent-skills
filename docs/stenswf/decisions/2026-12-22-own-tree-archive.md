@@ -28,8 +28,9 @@ skips a tree holding `review/`.
 **Known gap.** The sweep's rule "its review and apply own it" holds only
 where apply archives by name. No step archives a reviewed tree when a
 coordinated cleanup PR merges (`apply` never waits), in `apply-loop` PRD
-mode, or for a slice tree holding `review/`. Those trees stay live; a
-follow-up.
+mode, or for a slice tree holding `review/` whose merge no run waited for
+(`ship-light`, a deferred merge wait, a coordinated run). Those trees stay
+live; a follow-up.
 
 ## Owner rulings
 
