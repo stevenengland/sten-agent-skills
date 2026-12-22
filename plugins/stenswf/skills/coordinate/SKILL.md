@@ -289,11 +289,11 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
 
 `route_next` checks each skill run that ends for the
 [evidence lines](../../references/reasoning-effects.md#evidence-line) it
-owes, as `route_evidence` in
-[scripts/route.sh](../../scripts/route.sh) lists them, in one output: the
+owes, as the edges in [scripts/route.sh](../../scripts/route.sh) list them
+(`route_evidence`), in one output: the
 envelope file you pass it, with the skill you dispatched. Its worker repeats
 there every line the run recorded, so checkpoints, resumes and replacement
 workers need no other read. A missing line goes to stderr and is logged as
-[coordinator friction](../../references/feedback-log.md#coordinator-friction),
-once per run; the action is the same. A missing or unknown `<skill>` exits 2
+[coordinator friction](../../references/feedback-log.md#coordinator-friction)
+each time it is routed, a `WAIT` replay included; the action is the same. A missing or unknown `<skill>` exits 2
 and prints no action: route again with the skill the `DISPATCH` line named.

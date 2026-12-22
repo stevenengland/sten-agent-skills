@@ -90,7 +90,7 @@ STENSWF_SKILL=coordinate STENSWF_ISSUE=<issue> STENSWF_TRACE="${RUN:-}" \
 | A final output without a terminal line or `NEXT_STEP` | `contract_violation` | its last line, quoted |
 | A worker tier below human-tier content | `contract_violation` | the checkpoint ID |
 | The owner overriding a relayed recommendation | `user_override` | the checkpoint ID |
-| A skill run without an expected [evidence line](reasoning-effects.md#evidence-line) (logged by `route_next`, [check](coordination-route.md#actions)) | `contract_violation` | the skill and the missing line's prefix |
+| A skill run without an expected [evidence line](reasoning-effects.md#evidence-line) (logged by `route_next` on every call, [check](coordination-route.md#actions)) | `contract_violation` | the skill and the missing line's prefix |
 
 ## What qualifies as "notable"
 

@@ -53,7 +53,17 @@ the worker ending the run repeats them all above its envelope: the driver
 checks one output, the envelope file it already saves for `route_next`. A deterministic check
 in `route.sh` was considered and deferred: it changes the route's design
 and deserves its own change (#139).
-Since #139, `route.sh` makes that check: [2026-12-22](2026-12-22-evidence-check-in-route.md).
+
+**2026-12-22 (#139):** `route.sh` now makes the check. The driver passes
+the skill it dispatched, `route_next <issue> [<envelope-file> <skill>]`;
+with an envelope it is required, and a missing or unknown skill exits 2.
+The check trusts that dispatch identity, so a known but wrong skill can
+bypass it. A missing line goes to stderr and is logged as friction on
+every observation, `WAIT` replays included; the action is unchanged. The
+owed prefixes live on `ROUTE_EDGES`. The check proves a prefix plus
+non-empty text, not honesty or fields. This extends
+[2026-12-16](2026-12-16-coordinate-driver.md)'s "the module knows only
+what no single skill can see".
 
 ## Consequences
 

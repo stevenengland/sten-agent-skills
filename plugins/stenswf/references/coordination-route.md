@@ -41,13 +41,14 @@ became one, every slice of it.
   ([Capstone](#capstone)).
 - `HANDBACK <kind> <url>` — stop; a reason may follow after ` — `.
 
-When the envelope ends a skill run that owes
-[evidence lines](reasoning-effects.md#evidence-line) (`route_evidence`: a
-`NEXT_STEP` to the next stage, `ship`'s after `PR_OPENED`), each owed
-prefix that no line above the terminal line starts with is printed on
-stderr and logged as `contract_violation`
+When the envelope ends a skill run with a `NEXT_STEP` along an edge that
+owes [evidence lines](reasoning-effects.md#evidence-line) (`ROUTE_EDGES`,
+printed by `route_evidence`), each owed prefix that no line above the
+terminal line starts with, followed by text, is printed on stderr and
+logged as `contract_violation`
 [coordinator friction](feedback-log.md#coordinator-friction) on `<issue>`,
-under `STENSWF_TRACE`, once per trace. The action is the same either way.
+under `STENSWF_TRACE`, on every call, a `WAIT` replay included. The action
+is the same either way.
 
 Every call takes one observation of the parent's
 [delivery](#delivery) and decides from it alone; nothing is stored. So a

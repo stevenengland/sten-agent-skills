@@ -18,8 +18,9 @@
 #                          envelope's worker; an envelope that ends that
 #                          skill's run without an evidence line it owes
 #                          (route_evidence) gets a stderr line and a
-#                          friction entry. Exit 2, printing no action, when
-#                          <skill> is missing or names no skill of the route
+#                          friction entry each time. Exit 2, printing no
+#                          action, when <skill> is missing or names no skill
+#                          of the route
 #   route_issues <issue>   print the issues a driver run on <issue> records: the
 #                          issue and its PRD, as far as read
 #   route_goal <issue>     print the goal a driver run on <issue> has: `parent
@@ -29,56 +30,42 @@
 #   route_run <issue>      print the open driver run with that goal, or
 #                          nothing; exit 1 when the issue or a run cannot be read
 #   route_edges            print the edge table, one `<from> <to>` per line
-#   route_evidence         print the evidence table, one
-#                          `<skill>|next:<to>|<prefix>[|<prefix>]` per line
+#   route_evidence         print the edges that owe evidence lines, one
+#                          `<from> <to>|<prefix>[|<prefix>]` per line
 #
 # Route state is derived, never stored. Each call takes one observation of
 # the parent's delivery (delivery_state, scripts/delivery.sh) and decides
 # from it alone; only what an envelope alone can tell is settled in the
 # driver's run, for one invocation. Its one write is a missing evidence
-# line, to the feedback log (log-issue.sh), once per trace. The PR scope is
-# stenswf_config prScope, as the driver's briefs name it. A parked checkpoint holds back every slice
-# that waits for it (_route_hold); with STENSWF_UNATTENDED set its own issue
-# too, else its worker resumes.
+# line, to the feedback log (log-issue.sh), on every observation. The PR
+# scope is stenswf_config prScope, as the driver's briefs name it. A parked
+# checkpoint holds back every slice that waits for it (_route_hold); with
+# STENSWF_UNATTENDED set its own issue too, else its worker resumes.
 
 . "$(dirname -- "${BASH_SOURCE[0]}")/delivery.sh" || return 1
 ROUTE_HOME=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
-# The route's edges: every skill a skill's NEXT_STEP names, as `<from> <to>`.
-# route_next dispatches a NEXT_STEP as it is; tests/coordination.test.sh checks
-# this table against every NEXT_STEP line in the skills, both ways.
+# The route's edges: every skill a skill's NEXT_STEP names, as `<from> <to>`,
+# then the evidence lines that NEXT_STEP owes above it
+# (reasoning-effects.md#evidence-line), each after a `|`, as prefixes hold
+# spaces. route_next dispatches a NEXT_STEP as it is; tests/coordination.test.sh
+# checks the edges against every NEXT_STEP line in the skills, both ways, and
+# tests/reflection-lines.test.sh the owed prefixes against their templates.
 ROUTE_EDGES='
-triage-issue       prd-to-issues
-triage-issue       plan-light
-triage-issue       plan
+triage-issue       prd-to-issues      | Reflection triage:
+triage-issue       plan-light         | Reflection triage:
+triage-issue       plan               | Reflection triage:
 triage-issue       prd-from-grill-me
-prd-from-grill-me  prd-to-issues
-prd-to-issues      plan-light
-prd-to-issues      plan
-plan-light         ship-light
-plan               ship
+prd-from-grill-me  prd-to-issues      | Pre-mortem: | Reflection 4b:
+prd-to-issues      plan-light         | Reflection 5b:
+prd-to-issues      plan               | Reflection 5b:
+plan-light         ship-light         | Reflection plan-light:
+plan               ship               | Pre-mortem: | Reflection plan:
 ship-light         review-loop
-ship               review-loop
+ship               review-loop        | Seams:
 ship               ship
 review             apply
 apply              review-loop
-'
-
-# What a skill run owes above the envelope that ends it, by the NEXT_STEP it
-# ends with (reasoning-effects.md#evidence-line), as `<skill>|next:<to>|<prefix>...`:
-# `|`-separated, as prefixes hold spaces. A shipper's `next:review-loop` ends
-# its run only after `PR_OPENED`. tests/reflection-lines.test.sh checks each
-# prefix against its skill's template, and each row against ROUTE_EDGES.
-ROUTE_EVIDENCE='
-triage-issue|next:plan|Reflection triage:
-triage-issue|next:plan-light|Reflection triage:
-triage-issue|next:prd-to-issues|Reflection triage:
-prd-from-grill-me|next:prd-to-issues|Pre-mortem:|Reflection 4b:
-prd-to-issues|next:plan|Reflection 5b:
-prd-to-issues|next:plan-light|Reflection 5b:
-plan|next:ship|Pre-mortem:|Reflection plan:
-plan-light|next:ship-light|Reflection plan-light:
-ship|next:review-loop|Seams:
 '
 
 # The driver records these issues for its hand-back.
@@ -113,7 +100,11 @@ route_run() {
 
 route_edges() { awk 'NF { print $1, $2 }' <<<"$ROUTE_EDGES"; }
 
-route_evidence() { awk 'NF' <<<"$ROUTE_EVIDENCE"; }
+route_evidence() {
+  awk -F'|' 'NF > 1 { split($1, e, " "); r = e[1] " " e[2]
+    for (i = 2; i <= NF; i++) { p = $i; gsub(/^[[:space:]]+|[[:space:]]+$/, "", p); r = r "|" p }
+    print r }' <<<"$ROUTE_EDGES"
+}
 
 # <issue> is the issue the envelope's worker ran on; at entry, the issue the
 # owner named. The envelope is the worker's final output; its last non-empty
@@ -121,17 +112,23 @@ route_evidence() { awk 'NF' <<<"$ROUTE_EVIDENCE"; }
 # that worker: the envelope cannot tell which skill ended.
 route_next() {
   local n=${1:?usage: route_next <issue> [<envelope-file> <skill>]} env=${2:-} _ROUTE_OPEN_PARKS scope _ROUTE_S="" _ROUTE_ERR=""
-  if [ -n "$env" ] && ! _route_skill "${3:-}"; then
-    echo "usage: route_next <issue> [<envelope-file> <skill>]: <skill> is the skill dispatched for the envelope's worker, not '${3:-}'" >&2
-    return 2
+  local last="" to="" args=""
+  if [ -n "$env" ]; then
+    if ! _route_skill "${3:-}"; then
+      echo "usage: route_next <issue> [<envelope-file> <skill>]: <skill> is the skill dispatched for the envelope's worker, not '${3:-}'" >&2
+      return 2
+    fi
+    last=$(awk 'NF { l = $0 } END { print l }' "$env" 2>/dev/null) || last=""
+    last=${last#"${last%%[![:space:]]*}"}
+    case $last in "NEXT_STEP: /stenswf:"*) read -r to args <<<"${last#NEXT_STEP: /stenswf:}" ;; esac
+    _route_evidence "$n" "$env" "$3" "$to"
   fi
-  [ -z "$env" ] || _route_evidence "$n" "$env" "$3"
   [ -z "${STENSWF_ROUTE_REPORT:-}" ] || : > "$STENSWF_ROUTE_REPORT"
   scope=$(stenswf_config prScope 2>&1) || { _route_handback blocked "$n" "$scope"; return 0; }
   local STENSWF_PR_SCOPE=$scope   # one scope for the whole call
   local _ROUTE_E=${STENSWF_ROUTE_ENTRY:-$n}   # the issue the driver was started on
   _ROUTE_OPEN_PARKS=$(_route_open_parks) || { _route_handback blocked "$n" "cannot read the driver's parks"; return 0; }
-  if [ -z "$env" ]; then _route_entry "$n"; else _route_terminal "$n" "$env"; fi
+  if [ -z "$env" ]; then _route_entry "$n"; else _route_terminal "$n" "$env" "$last" "$to" "$args"; fi
 }
 
 # Where an issue with no envelope stands on the route. A shape with no rule
@@ -760,57 +757,41 @@ _route_skill() {
   [ "$1" = review-loop+apply-loop ] || awk -v s="$1" 'NF && ($1 == s || $2 == s) { f = 1 } END { exit !f }' <<<"$ROUTE_EDGES"
 }
 
-# The last <n> non-empty lines of an envelope (default 1, 0 for all), each
-# without its leading whitespace. Nothing when the file cannot be read.
-#   _route_tail <envelope> [<n>]
-_route_tail() {
-  awk -v n="${2:-1}" 'NF { sub(/^[[:space:]]+/, ""); l[++c] = $0 }
-    END { for (i = (n && c > n) ? c - n + 1 : 1; i <= c; i++) print l[i] }' "$1" 2>/dev/null || true
-}
-
-# The evidence lines <skill> owes when <envelope> ends its run
-# (ROUTE_EVIDENCE): each prefix no line above the terminal line starts with
-# is missing (_route_missing). An ending the table does not cover owes
-# nothing. Never changes the action, and always succeeds.
-#   _route_evidence <issue> <envelope> <skill>
+# The evidence lines <skill> owes when <envelope> ends with a NEXT_STEP to
+# <to> (route_evidence): each prefix that no line above the terminal line
+# starts with, followed by text, is missing (_route_missing). An edge with
+# no prefixes owes nothing. Never changes the action, and always succeeds.
+#   _route_evidence <issue> <envelope> <skill> <to>
 _route_evidence() {
-  local lines last body to row p owed
-  lines=$(_route_tail "$2" 0); last=${lines##*$'\n'}
-  case $last in "NEXT_STEP: /stenswf:"*) ;; *) return 0 ;; esac
-  read -r to _ <<<"${last#NEXT_STEP: /stenswf:}"
-  body=$(sed '$d' <<<"$lines")
-  if [ "$to" = review-loop ] && [[ ${body##*$'\n'} != "PR_OPENED "* ]]; then return 0; fi
-  row=$(route_evidence | awk -F'|' -v s="$3" -v e="next:$to" '$1 == s && $2 == e')
-  [ -n "$row" ] || return 0
-  IFS='|' read -r -a owed <<<"$row"
-  for p in "${owed[@]:2}"; do
-    awk -v p="$p" 'index($0, p) == 1 { f = 1 } END { exit !f }' <<<"$body" || _route_missing "$1" "$3" "$p"
-  done
+  local p
+  [ -n "$4" ] || return 0
+  while IFS= read -r p; do
+    awk -v p="$p" 'NF { sub(/^[[:space:]]+/, "")
+        if (c++ && index(l, p) == 1 && substr(l, length(p) + 1) ~ /[^[:space:]]/) f = 1
+        l = $0 }
+      END { exit !f }' "$2" 2>/dev/null || _route_missing "$1" "$3" "$p"
+  done < <(route_evidence | awk -F'|' -v e="$3 $4" '$1 == e { for (i = 2; i <= NF; i++) print $i }')
   return 0
 }
 
-# A missing evidence line: on stderr every time; logged as coordinator
-# friction (feedback-log.md#coordinator-friction) once per trace, as the
-# same envelope can be routed again. A failed log is reported, never fatal.
+# A missing evidence line: on stderr and logged as coordinator friction
+# (feedback-log.md#coordinator-friction) on every observation. A failed log
+# is reported, never fatal.
 #   _route_missing <issue> <skill> <prefix>
 _route_missing() {
-  local sum="$2 ended without its \"$3\" evidence line" log=$ROUTE_HOME/log-issue.sh
   echo "route: $2 on #$1 ended without its evidence line \"$3\"" >&2
-  if [ -n "${STENSWF_TRACE:-}" ] && bash "$log" --trace "$STENSWF_TRACE" 2>/dev/null \
-    | jq -e --arg n "$1" --arg s "$sum" 'select((.issue | tostring) == $n and .summary == $s)' >/dev/null 2>&1; then
-    return 0
-  fi
-  STENSWF_SKILL=coordinate STENSWF_PHASE="" STENSWF_ISSUE=$1 bash "$log" contract_violation "$sum" "$2: $3" >&2 \
+  STENSWF_SKILL=coordinate STENSWF_PHASE="" STENSWF_ISSUE=$1 bash "$ROUTE_HOME/log-issue.sh" contract_violation \
+    "$2 ended without its \"$3\" evidence line" "$2: $3" >&2 \
     || echo "route: cannot log the missing evidence line \"$3\" of $2 on #$1" >&2
 }
 
-# What a worker's terminal line means: the terminal mapping.
+# What a worker's terminal line means: the terminal mapping. <skill> and
+# <args> are a NEXT_STEP's target, as route_next parsed it.
+#   _route_terminal <issue> <envelope> <terminal line> [<skill> <args>]
 _route_terminal() {
-  local n=$1 last skill args url sha prd _
-  last=$(_route_tail "$2")
+  local n=$1 last=$3 skill=$4 args=$5 url sha prd _
   case $last in
     "NEXT_STEP: /stenswf:"*)
-      read -r skill args <<<"${last#NEXT_STEP: /stenswf:}"
       if [ "$skill" = plan ] || [ "$skill" = plan-light ]; then _route_planner "$skill" "$args"
       elif [ "$skill" != review-loop ]; then _route_dispatch "$skill" "$args"
       elif prd=$(_route_held "$n"); then _route_prd "$prd" "$args"

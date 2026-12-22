@@ -135,7 +135,7 @@ assert_eq "one owed line missing: one contract_violation entry on the issue, as 
   'coordinate|108|contract_violation|plan ended without its "Pre-mortem:" evidence line|plan: Pre-mortem:'
 assert_eq "the same envelope routed again: the action" "$(ev ev-2 108 plan "$RL" "NEXT_STEP: /stenswf:ship 108")" "DISPATCH ship 108 @master"
 assert_eq "routed again: the stderr line again" "$(grep -c . "$EVERR")" "1"
-assert_eq "routed again: no second entry" "$(entries ev-2 | grep -c .)" "1"
+assert_eq "routed again (a WAIT replay): logged again" "$(entries ev-2 | grep -c .)" "2"
 assert_eq "two owed lines missing: the action unchanged" \
   "$(ev ev-3 300 prd-from-grill-me "PRD written." "NEXT_STEP: /stenswf:prd-to-issues 300")" "DISPATCH prd-to-issues 300"
 assert_eq "two owed lines missing: one stderr line each" "$(cat "$EVERR")" \
@@ -144,12 +144,21 @@ route: prd-from-grill-me on #300 ended without its evidence line "Reflection 4b:
 assert_eq "two owed lines missing: one entry each" "$(entries ev-3 | cut -d'|' -f5)" \
   'prd-from-grill-me: Pre-mortem:
 prd-from-grill-me: Reflection 4b:'
+assert_eq "a bare prefix, with no text after it, does not count" \
+  "$(ev ev-7 108 plan "Pre-mortem:  " "$RL" "NEXT_STEP: /stenswf:ship 108" >/dev/null; cat "$EVERR")" \
+  'route: plan on #108 ended without its evidence line "Pre-mortem:"'
+assert_eq "ship's review-loop without PR_OPENED owes Seams: too" \
+  "$(ev ev-8 108 ship "NEXT_STEP: /stenswf:review-loop $PR" >/dev/null; cat "$EVERR")" \
+  'route: ship on #108 ended without its evidence line "Seams:"'
+assert_eq "ship's review-loop after another status line owes Seams: too" \
+  "$(ev ev-8 108 ship "PR_OPENED $PR" "CI: ci-green 5abc" "NEXT_STEP: /stenswf:review-loop $PR" >/dev/null; cat "$EVERR")" \
+  'route: ship on #108 ended without its evidence line "Seams:"'
 assert_eq "a line that only mentions the prefix does not count" \
   "$(ev ev-4 108 ship "PR $PR, no Seams: line" "PR_OPENED $PR" "NEXT_STEP: /stenswf:review-loop $PR" >/dev/null; cat "$EVERR")" \
   'route: ship on #108 ended without its evidence line "Seams:"'
-assert_eq "an ending the table does not cover (ship-light's PR_OPENED): silent" \
+assert_eq "an edge that owes no line (ship-light's PR_OPENED): silent" \
   "$(ev ev-5 108 ship-light "PR_OPENED $PR" "NEXT_STEP: /stenswf:review-loop $PR" >/dev/null; cat "$EVERR"; entries ev-5)" ""
-assert_eq "an ending the table does not cover (ship's batch, NEXT_STEP ship): silent" \
+assert_eq "an edge that owes no line (ship's batch, NEXT_STEP ship): silent" \
   "$(ev ev-5 108 ship "BATCH_DONE T30" "NEXT_STEP: /stenswf:ship 108" >/dev/null; cat "$EVERR"; entries ev-5)" ""
 assert_eq "a terminal line with no NEXT_STEP (PARKED): silent" \
   "$(ev ev-5 108 plan "PARKED: retry policy" >/dev/null; cat "$EVERR"; entries ev-5)" ""
