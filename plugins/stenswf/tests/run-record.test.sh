@@ -163,14 +163,19 @@ assert_eq "a coordinator answer is not labelled" \
 rr checkpoint_applied "$C7C" "Human (via coordinator): keep the name." >/dev/null
 assert_eq "a coordinator answer replaced by the owner's gains the label" \
   "$(grep "^- $C7C " "$DEC2")" "- $C7C Rename it? — no (owner) — #78/D4"
-assert_eq "still listed once" "$(grep -c "^- $C7C " "$DEC2")" "1"
 rr checkpoint_applied "$C7" "Coordinator: kept on review." >/dev/null
 assert_eq "an owner answer replaced by the coordinator's loses the label" \
   "$(grep "^- $C7 " "$DEC2")" "- $C7 Keep it? — yes — #78/D1"
-assert_eq "still listed once" "$(grep -c "^- $C7 " "$DEC2")" "1"
 rr checkpoint_applied "$C7" >/dev/null
 assert_eq "applying without a rationale leaves the line" \
   "$(grep "^- $C7 " "$DEC2")" "- $C7 Keep it? — yes — #78/D1"
+# A superseded anchor keeps its digest line on re-apply: no title lost, no
+# label changed (#123).
+sed -i.bak 's/^### D1 /### ~~D1~~ /' "$DEC2" && rm -f "$DEC2.bak"
+rr checkpoint_applied "$C7" "Human (via coordinator): keep it after all." >/dev/null
+assert_eq "re-applying a superseded decision keeps its digest line" \
+  "$(grep "^- $C7 " "$DEC2")" "- $C7 Keep it? — yes — #78/D1"
+assert_match "and its anchor" "$(between '^### ~~D1~~ ' "$DEC2" '^#')" "- **Rationale:** Coordinator: kept on review."
 
 # --- default-deny replay of external actions ------------------------------------
 # A worker records an answer's external action (type, stable key, arguments)

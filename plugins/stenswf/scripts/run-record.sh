@@ -436,7 +436,9 @@ _rr_final() {
 # Given a rationale, write it in the anchor and list the anchor once in the
 # digest at the end of its decisions.md, live or archived:
 #   - <id> <title> — <answer> — #<issue>/D<n>
-# A later rationale rewrites that one digest line in place, so its label follows.
+# A later rationale rewrites that one digest line in place, so its label follows,
+# but only when it rewrote the active anchor's rationale. A superseded anchor
+# (`### ~~D<n>~~`) keeps its old line.
 # An owner's answer is labelled from the rationale's prefix: `<answer> (owner)`,
 # or `<answer> (owner delegated)` for `Human (via coordinator): delegated to`.
 # Exit 1 when the anchor cannot be found, so the run stays unfinalized.
@@ -454,10 +456,10 @@ _rr_resolve() {
     /^#/ { e = index($0, ENVIRON["H"]) == 1
            if (e) { t = substr($0, length(ENVIRON["H"]) + 1); t = substr(t, index(t, " ") + 1) } }
     e && /^- \*\*Status:\*\* parked/ { next }
-    e && ENVIRON["W"] != "" && /^- \*\*Rationale:\*\* / { $0 = "- **Rationale:** " ENVIRON["W"] }
+    e && ENVIRON["W"] != "" && /^- \*\*Rationale:\*\* / { $0 = "- **Rationale:** " ENVIRON["W"]; rw = 1 }
     /^## Decided by coordinator/ { dig = 1 }
     dig && index($0, "- " ENVIRON["ID"] " ") == 1 && !listed {
-      listed = 1; if (ENVIRON["W"] != "") $0 = line() }
+      listed = 1; if (rw) $0 = line() }
     { print }
     END { if (ENVIRON["W"] == "" || listed) exit
           if (!dig) { print ""; print "## Decided by coordinator"; print "" }
