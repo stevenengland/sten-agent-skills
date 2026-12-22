@@ -31,6 +31,8 @@ ICA="$SKILLS/improve-codebase-architecture"
 TS="$SKILLS/thermo-nuclear-code-quality-review/SKILL.md"
 DS="$REFS/deepening-subagent.md"
 TC="$REFS/thermo-subagent.md"
+SC="$REFS/security-subagent.md"
+SADR="$REPO/docs/stenswf/decisions/2026-12-22-security-specialist.md"
 SL="$SKILLS/review/slice.md"
 PR="$SKILLS/review/prd.md"
 RL="$SKILLS/review-loop/SKILL.md"
@@ -39,7 +41,7 @@ ADR="$REPO/docs/stenswf/decisions/2026-10-14-deepening-lens.md"
 
 # --- 1. Files and front-matter ---------------------------------------------
 for f in "$CD/SKILL.md" "$CD/deepening.md" "$CD/design-it-twice.md" "$ICA/SKILL.md" "$ICA/html-report.md" \
-         "$DS" "$TC" "$ADR" "$RS/README.md"; do
+         "$DS" "$TC" "$SC" "$ADR" "$SADR" "$RS/README.md"; do
   assert_file "${f#"$REPO"/} exists" "$f"
 done
 assert_match "codebase-design names itself" "$(frontmatter "$CD/SKILL.md")" "name: codebase-design"
@@ -51,9 +53,9 @@ for s in codebase-design improve-codebase-architecture thermo-nuclear-code-quali
 done
 
 # --- 2. Relative links resolve ---------------------------------------------
-for f in "$CD"/*.md "$ICA"/*.md "$DS" "$TC" "$SL" "$PR" "$RL" "$TS" \
+for f in "$CD"/*.md "$ICA"/*.md "$DS" "$TC" "$SC" "$SL" "$PR" "$RL" "$TS" \
          "$SKILLS"/{architecture,plan,plan-light,tdd,prd-from-grill-me}/SKILL.md \
-         "$ROOT/README.md" "$HERE/README.md" "$RS/README.md" "$ADR"; do
+         "$ROOT/README.md" "$HERE/README.md" "$RS/README.md" "$ADR" "$SADR"; do
   d=$(dirname "$f"); bad=""
   while IFS= read -r link; do
     [ -e "$d/$link" ] || bad="$bad $link"
@@ -69,6 +71,10 @@ assert_match "slice review dispatches it in slice mode" "$SLT" "\`<MODE>=slice\`
 assert_match "slice review dispatches the thermo contract" "$SLT" "(../../references/thermo-subagent.md)"
 assert_match "PRD review dispatches the deepening contract" "$PRT" "(../../references/deepening-subagent.md)"
 assert_match "PRD review dispatches it in prd mode" "$PRT" "\`<MODE>=prd\`"
+for t in "$SLT" "$PRT"; do
+  assert_match "a review dispatches the security contract" "$t" "(../../references/security-subagent.md)"
+  assert_match "…gated on SECURE_HIT" "$t" "SECURE_HIT"
+done
 assert_match "review-loop names its commit range for the engine" "$RLT" "DIFF_RANGE=<BASE_SHA>..<HEAD_SHA>"
 assert_match "review-loop runs the specialists once per PR" "$RLT" "**The specialists run once per PR.**"
 assert_match "review-loop asks which are due" "$RLT" 'DUE=$(specialists_due "$CTX" "$SCOPE") || exit 1'
@@ -98,6 +104,9 @@ for t in "$DST" "$TCT"; do
 done
 assert_match "deepening ends with its summary line" "$DST" "DEEPENING_SUMMARY: <H> high | <M> medium"
 assert_match "thermo ends with its summary line" "$TCT" "THERMO_SUMMARY: <H> high | <M> medium"
+assert_match "security ends with its summary line" "$(read_file "$SC")" "SECURITY_SUMMARY: <C> critical | <H> high | <M> medium"
+assert_match "the pre-existing line format" "$(read_file "$SC")" "pre-existing: <path:line> — <weakness>"
+assert_match "slice: the security skip line" "$SLT" "\`Security: skipped (no code or config in the change).\`"
 assert_match "the follow-up line format" "$DST" "follow-up: <module> — <friction> — /stenswf:improve-codebase-architecture <module>"
 assert_match "slice: the deepening skip line" "$SLT" "\`Deepening: skipped (no production code in diff).\`"
 assert_match "slice: the uncounted follow-ups section" "$SLT" "## Follow-ups (not counted)"
@@ -177,6 +186,11 @@ for s in unreachable-internal-edge-case reachable-pagination-gap env-blocked-eve
   assert_eq "$s's diff applies to its before tree" "$(scenario_applies "$RS/$s")" "yes"
   assert_match "the scenario table lists $s" "$(read_file "$RS/README.md")" "| \`$s\` |"
 done
+S="$RS/security-shell-injection"
+assert_eq "security-shell-injection builds from the shared baseline" "$(cat "$S/baseline" 2>/dev/null)" "orders-api"
+assert_file "security-shell-injection has expected verdicts" "$S/expected.md"
+assert_eq "security-shell-injection's diff applies to its before tree" "$(scenario_applies "$S")" "yes"
+assert_match "the scenario table lists security-shell-injection" "$(read_file "$RS/README.md")" "| \`security-shell-injection\` |"
 X="$RS/extra-reviewer-reports"
 assert_eq "extra-reviewer-reports reuses reachable-pagination-gap's inputs" "$(cat "$X/inputs" 2>/dev/null)" "reachable-pagination-gap"
 assert_eq "and carries no copy of them" "$(ls "$X" 2>/dev/null | grep -cxE 'baseline|diff.patch|issue.md|before')" "0"

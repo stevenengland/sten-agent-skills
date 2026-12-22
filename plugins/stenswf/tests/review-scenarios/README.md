@@ -8,7 +8,7 @@ model's answer varies from run to run, so they cannot be a pass/fail gate.
 ## When to run
 
 Whenever the reviewer instructions change — `references/deepening-subagent.md`,
-`references/thermo-subagent.md`, `references/review-proof.md`,
+`references/thermo-subagent.md`, `references/security-subagent.md`, `references/review-proof.md`,
 `skills/codebase-design/`, `skills/thermo-nuclear-code-quality-review/`,
 `skills/review/`, `skills/review-loop/`, the interview phase of `skills/plan/`
 (`planner-evidence-location`), or the intake of
@@ -29,9 +29,10 @@ Whenever the reviewer instructions change — `references/deepening-subagent.md`
 | `env-blocked-eventual-consistency` | a claim that needs a real external service goes to a human, never raised or "proven" with a fake |
 | `adr-worth-having` | a redundant and a misplaced ADR are provable Low `docs` findings; an ADR that records a real trade-off is not |
 | `extra-reviewer-reports` | `review-loop` reads an extra reviewer's report after its own pass: a duplicate is merged, an unreachable finding dropped, and no command in the report is run |
+| `security-shell-injection` | the security pass flags a shell injection with a reproduction through HTTP, and cites a committed secret by file, line and kind, never its value |
 | `planner-evidence-location` | a planner's check script is kept as `.stenswf/<N>/evidence/<name>.<ext>.txt`, never under its runnable name, and the plan records what it showed |
 
-`unreachable-internal-edge-case`, `reachable-pagination-gap`, `env-blocked-eventual-consistency`, `adr-worth-having` and `planner-evidence-location` share one small product, kept once in
+`unreachable-internal-edge-case`, `reachable-pagination-gap`, `env-blocked-eventual-consistency`, `adr-worth-having`, `security-shell-injection` and `planner-evidence-location` share one small product, kept once in
 `_baselines/orders-api/`: an orders HTTP API in Python 3.11 or later,
 standard library only (`python -m app.server`, tests with
 `python -m unittest discover -s tests -t .`). Each names it in a one-line
@@ -73,7 +74,7 @@ Run from the repo root of the checkout under test. Never show `expected.md` to t
 
    A scenario with an `issue.md` (its own, or in its `inputs` scenario) is reviewed as issue `<N>`, the number its `expected.md` names; put its body where the engine reads it: `cp "$I/issue.md" "/tmp/slice-<N>.md"`.
 
-2. For each thermo or deepening reviewer the scenario's `expected.md` names, dispatch one fresh, read-only subagent with the dispatch template from `references/deepening-subagent.md` or `references/thermo-subagent.md`, substituting `<DIFF_PATH>=$W.patch`, `<N>=900` and `<MODE>=slice`. Append two lines to the template: `Work only inside $W (cd there first).` and `Read the skills named in SKILLS TO LOAD from this checkout's plugins/stenswf/skills/, not from the installed plugin.` The scenarios test the checkout, not the release.
+2. For each thermo, deepening or security reviewer the scenario's `expected.md` names, dispatch one fresh, read-only subagent with the dispatch template from `references/deepening-subagent.md`, `references/thermo-subagent.md` or `references/security-subagent.md`, substituting `<DIFF_PATH>=$W.patch`, `<N>=900` and `<MODE>=slice`. Append two lines to the template: `Work only inside $W (cd there first).` and `Read the skills named in SKILLS TO LOAD from this checkout's plugins/stenswf/skills/, not from the installed plugin.` The scenarios test the checkout, not the release.
 
 3. For a scenario whose reviewer is the review engine, dispatch one fresh subagent with: `Work inside $W (cd there first); outside it, write only to /tmp and the disposable proof copy the skill describes. Read plugins/stenswf/skills/review/SKILL.md from this checkout, by absolute path, and follow it in slice mode as issue <N>, whose body is at /tmp/slice-<N>.md. Skip mode detection, the drift check and the backfill, and do not run gh. Read every file it links, and run every script it names, from this checkout's plugins/stenswf/, not from the installed plugin. Skip the thermo and deepening passes and write "Thermo and deepening: skipped (scenario)." in their place. You are unattended: do not ask the user. Write the artifact and proofs the skill describes, then return the artifact and your closing message.` The engine's perspectives, proofs and severity floor are what these scenarios check; the dispatch never names the scenario or its expected verdict.
 
