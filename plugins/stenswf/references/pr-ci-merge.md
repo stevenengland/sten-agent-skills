@@ -455,8 +455,22 @@ PRD-scope slice that did not wait) is therefore **deferred cleanup**: it
 stays live after the merge, until the next `ship` or `ship-light` starts and
 its sweep archives it. After a PRD's final merge with a light last slice,
 that is the next shipping run of any issue; until then the plan trees stay
-in `.stenswf/`. A tree holding `review/` stays: its review and apply own
-it.
+in `.stenswf/`.
+
+A closed tree holding `review/` goes only once a merged PR into the default
+branch closes its issue. On any doubt the sweep keeps it and says why on
+stderr: no such PR yet (slice-mode `apply` closed the issue before its PR
+merged, or a cleanup PR is open or closed unmerged), a lookup or the default
+branch that cannot be read, or a review made after that merge whose apply is
+unfinished (a bug brief's children, reviewed once every slice merged). A
+review made before the merge (`review-loop`) does not hold the tree. This
+covers the reviewed trees no run archives by name: a coordinated cleanup PR
+(`apply` never waits), `apply-loop` PRD mode, and a slice whose merge no run
+waited for ([decision](../../../docs/stenswf/decisions/2026-12-22-reviewed-tree-sweep.md)).
+
+The sweep may take a tree while its run still waits for the merge, since the
+merge closes the issue first. `apply`'s wrap-up then reads the archived
+`apply-state.json`; `ship` Phase 5 does not, an accepted race.
 
 `ship` and `apply` archive their own tree by name, once they merged or
 closed its issue:
@@ -472,15 +486,9 @@ nests a tree into a taken name, and neither does the sweep:
 relays the script's stderr (a taken name keeps the tree and names both
 paths); coordinated, it appends that stderr to its `DONE:` line.
 
-A kept tree is archived on a later date: without `review/` the sweep takes
-it; with `review/` run `bash "{plugin}/scripts/archive-closed.sh" <n>`, never
-`mv` by hand.
-
-Known gap: no step archives a reviewed tree when a coordinated cleanup PR
-merges (`apply` never waits), in `apply-loop` PRD mode, or for a slice tree
-holding `review/` whose merge no run waited for (`ship-light`, a deferred
-merge wait, a coordinated run); those trees stay live until that command
-runs ([decision](../../../docs/stenswf/decisions/2026-12-22-own-tree-archive.md)).
+A kept tree is archived on a later date: a later sweep takes it once its
+doubt clears; otherwise run the line the sweep prints,
+`bash "{plugin}/scripts/archive-closed.sh" <n>`, never `mv` by hand.
 
 ## Last slice of a PRD
 
