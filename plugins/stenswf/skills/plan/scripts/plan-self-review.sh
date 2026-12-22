@@ -103,20 +103,41 @@ if [ -s "$D/acceptance-criteria.md" ] && jq -e . "$D/manifest.json" >/dev/null 2
   [ -z "$NODOC" ] || fail "documentation task has no unnumbered Done-when line: $NODOC"
 fi
 
-# 6. Seam prototype (#140): design-summary.md states the prototype outcome,
-# and every plan-time lint log holds three Tier 1 attempts or a structural
-# reason.
+# 6. Seam prototype and plan-time lint conflicts (#140; lint-escape "Plan
+# time"). design-summary.md states the prototype outcome. Every active
+# decision whose Refs: name an evidence/lint-*.txt record needs that record,
+# holding one conflict. A `Source: lint-escape` decision (a suppression,
+# config exception or LINT_BLOCKER) must name one, and it must show three
+# failed checked attempts or a structural reason with a tool constraint.
 if [ -s "$D/design-summary.md" ]; then
   grep -qE '^Prototype: (run|not needed|not run) \(.+\)$' "$D/design-summary.md" \
     || fail "design-summary.md has no Prototype: line (run|not needed|not run (<reason>))"
 fi
-for f in "$D"/evidence/lint-*.txt; do
-  [ -e "$f" ] || continue
-  grep -q '^structural: .' "$f" && continue
-  N=$(grep -oE '^LINT_ATTEMPT [123]/3 \|' "$f" | sort -u | wc -l)
-  [ "$N" -eq 3 ] \
-    || fail "lint log has neither LINT_ATTEMPT 1/3..3/3 nor a structural: line: ${f#"$D/"}"
-done
+if [ -s "$D/decisions.md" ]; then
+  while IFS=$'\t' read -r id src refs; do
+    recs=$(grep -oE 'evidence/lint-[A-Za-z0-9._-]+\.txt' <<<"$refs" || true)
+    if [ "$src" = "lint-escape" ] && [ -z "$recs" ]; then
+      fail "$id (Source: lint-escape) names no evidence/lint-<conflict>.txt record in Refs:"
+    fi
+    for r in $recs; do
+      f="$D/$r"
+      if [ ! -s "$f" ]; then fail "$id names a missing conflict record: $r"; continue; fi
+      N=$(grep -c '^LINT_CONFLICT |' "$f" || true)
+      [ "$N" -eq 1 ] || { fail "$r must hold exactly one LINT_CONFLICT line (has $N): write one record per conflict"; continue; }
+      [ "$src" = "lint-escape" ] || continue
+      grep -qE '^structural: .+ \| tool constraint: .*[^ ]' "$f" && continue
+      FAILED=$(grep -oE '^LINT_ATTEMPT [123]/3 \| .* \| check: fail$' "$f" | cut -c14-16 | sort -u | wc -l)
+      [ "$FAILED" -eq 3 ] \
+        || fail "$id escalates without three failed checked attempts or a structural: ... | tool constraint: line: $r"
+    done
+  done < <(awk '
+    function emit() { if (id != "") printf "%s\t%s\t%s\n", id, src, refs }
+    /^### / { emit(); id = ""; src = ""; refs = ""
+              if (match($0, /^### D[0-9]+ /)) id = substr($0, 5, RLENGTH - 5); next }
+    /^- \*\*Source:\*\*/ { src = $0; sub(/^- \*\*Source:\*\* */, "", src); sub(/ +$/, "", src); next }
+    /^- \*\*Refs:\*\*/   { refs = $0; sub(/^- \*\*Refs:\*\* */, "", refs); next }
+    END { emit() }' "$D/decisions.md")
+fi
 
 if [ "$FAIL" -eq 0 ]; then
   echo "plan self-review: OK"

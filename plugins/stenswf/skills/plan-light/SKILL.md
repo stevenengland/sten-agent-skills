@@ -320,12 +320,15 @@ Per slice:
       as params, return-don't-mutate, small surface). Lens violations
       are caught by ambiguity rule 6 above.
 - [ ] Predict lint and type conflicts the interface will meet (a rule the
-      shape cannot satisfy, a type the seam cannot express). Run each through
+      shape cannot satisfy, a type the seam cannot express), also inside one
+      module. Run each through
       [lint-escape](../lint-escape/SKILL.md#plan-time) Tier 1 on the design
-      and log it to `.stenswf/$ARGUMENTS/evidence/lint-<rule>.txt`. Only a
-      conflict that survives three attempts, or is structural, is a heavy
-      fork (escalate per the disposition above, quoting the log). No
-      prototype here: that is heavy `plan`.
+      and record it. No prototype by default: attempts are `check: not run`,
+      and `ship` settles the conflict against the real checkers. Before you
+      propose a suppression, a config exception or a `LINT_BLOCKER`, check
+      the attempts in a [seam prototype](../plan/SKILL.md#seam-prototype);
+      only three failed checked attempts, or a structural conflict, make it
+      a heavy fork (escalate per the disposition above, naming the record).
 
 Resolutions go in `## Assumptions` (non-decisions) per the link rule below; a
 fork that genuinely needs a user escalates per the disposition above.

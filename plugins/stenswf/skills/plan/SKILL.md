@@ -264,8 +264,10 @@ look per [live-check.md](../../references/live-check.md).
       that clarifies it (Load `show-me`) — no diagram for its own sake.
 - [ ] Show the `Decided without asking` digest from the lens pass; a vetoed
       line becomes an interview question.
-- [ ] Run the [seam prototype](#seam-prototype) when the design crosses a
-      module boundary, and record its `Prototype:` line.
+- [ ] Predict the lint and type conflicts the design will meet, also inside
+      one module. Run the [seam prototype](#seam-prototype) when the design
+      crosses a module boundary or a conflict is predicted, and record its
+      `Prototype:` line.
 - [ ] Get user approval on the plan — a separate checkpoint, even when no
       question needed the user. Ask one question: does the plan deliver the
       slice (the behaviors to test, each AC's task)? Show the digest and the
@@ -286,9 +288,9 @@ complex logic, not every possible edge case.
 Prove the seam against the repo's real checkers before plan approval, so a
 lint or type conflict surfaces here and not in a `ship` task. Run it when the
 design adds or changes a signature, a type or an exported symbol used across
-a module boundary. Record the outcome as the last line of `design-summary.md`:
-`Prototype: run (<seams>)`, `Prototype: not needed (<reason>)` or
-`Prototype: not run (<reason>)`. The validator checks the line.
+a module boundary, or when you predict a conflict. Record the outcome as the
+last line of `design-summary.md`: `Prototype: run (<seams>)`,
+`Prototype: not needed (<reason>)` or `Prototype: not run (<reason>)`. The validator checks the line.
 
 1. Copy the code to a throwaway directory. Not under `.stenswf/`: files
    stored there end in `.txt` so linters skip them (#96), so the real
@@ -310,19 +312,20 @@ a module boundary. Record the outcome as the last line of `design-summary.md`:
    ```
 
 2. Write the seam there under real names: the signatures, the types and one
-   call site across the boundary, with stub bodies. Keep each stub as
-   `.stenswf/$ARGUMENTS/evidence/<name>.<ext>.txt`.
+   call site across the boundary (or the predicted conflict), with stub
+   bodies.
 3. Provision dependencies per
    [review-proof.md](../../references/review-proof.md#when-the-environment-blocks-a-proof),
    then run the repo's lint and type-check commands in the copy. When
    provisioning fails or the checkers cannot run, record
    `Prototype: not run (<reason>)`.
 4. Run [lint-escape](../lint-escape/SKILL.md#plan-time) Tier 1 on the design
-   for each conflict the checkers report. Its log goes to
-   `.stenswf/$ARGUMENTS/evidence/lint-<rule>.txt`, and the decision that
-   resolves the conflict names that file in its `Refs:`. Only a conflict that
-   survives three attempts, or is structural, becomes a heavy decision: ASK,
-   or PARK when unattended.
+   for each conflict the checkers report or you predicted: change the stubs,
+   rerun the checkers after each change and record the result in the
+   conflict's record. A predicted conflict the checkers do not report needs
+   no record. Only a conflict with three failed checked attempts, or a
+   structural one, becomes a heavy decision (ASK, or PARK when unattended)
+   whose `Refs:` names its record.
 5. Delete the copy (`rm -rf` the printed `PROTOTYPE` path), also when a step
    failed.
 

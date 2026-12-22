@@ -16,7 +16,7 @@ Materialized under `.stenswf/$ARGUMENTS/` by `plan` Phase 2.
 ├── acceptance-criteria.md
 ├── file-structure.md
 ├── review-step.md
-├── evidence/               # check scripts, prototype stubs, lint-<rule>.txt logs
+├── evidence/               # check scripts, lint-<conflict>.txt records
 └── tasks/
     ├── T10.md
     ├── T20.md
