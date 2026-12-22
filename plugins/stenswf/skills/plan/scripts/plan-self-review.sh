@@ -103,6 +103,21 @@ if [ -s "$D/acceptance-criteria.md" ] && jq -e . "$D/manifest.json" >/dev/null 2
   [ -z "$NODOC" ] || fail "documentation task has no unnumbered Done-when line: $NODOC"
 fi
 
+# 6. Seam prototype (#140): design-summary.md states the prototype outcome,
+# and every plan-time lint log holds three Tier 1 attempts or a structural
+# reason.
+if [ -s "$D/design-summary.md" ]; then
+  grep -qE '^Prototype: (run|not needed|not run) \(.+\)$' "$D/design-summary.md" \
+    || fail "design-summary.md has no Prototype: line (run|not needed|not run (<reason>))"
+fi
+for f in "$D"/evidence/lint-*.txt; do
+  [ -e "$f" ] || continue
+  grep -q '^structural: .' "$f" && continue
+  N=$(grep -oE '^LINT_ATTEMPT [123]/3 \|' "$f" | sort -u | wc -l)
+  [ "$N" -eq 3 ] \
+    || fail "lint log has neither LINT_ATTEMPT 1/3..3/3 nor a structural: line: ${f#"$D/"}"
+done
+
 if [ "$FAIL" -eq 0 ]; then
   echo "plan self-review: OK"
 else

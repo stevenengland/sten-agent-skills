@@ -4,6 +4,9 @@
 # follows the task template and the artifact schema, and names each rule a
 # tree breaks — every AC on exactly one task, one `Done when: (ACn)` line per AC a
 # task covers (IDs compared, duplicates included), and a final documentation task with no AC.
+# Plus the seam prototype (#140): `design-summary.md` carries a `Prototype:`
+# line, and every plan-time lint log `evidence/lint-<rule>.txt` holds
+# `LINT_ATTEMPT 1/3..3/3` or a `structural:` line.
 #
 # Run: bash plugins/stenswf/tests/plan-self-review.test.sh
 set -uo pipefail
@@ -25,6 +28,7 @@ seed() {
   for f in concept stable-prefix conventions decisions house-rules design-summary file-structure review-step; do
     printf 'x\n' > "$D/$f.md"
   done
+  printf 'x\nPrototype: not needed (no seam crosses a module boundary)\n' > "$D/design-summary.md"
   printf -- '- (behavior) AC one\n- (structural) AC two\n' > "$D/acceptance-criteria.md"
   printf '<task id="T10" name="Slice" commit="feat(x): slice">\n**Done when:** (AC1) one\n**Done when:** (AC2) two\n' > "$D/tasks/T10.md"
   printf '<task id="T20" name="Update documentation" commit="docs(x): update docs for issue 1">\n**Done when:** docs reviewed\n' > "$D/tasks/T20.md"
@@ -69,6 +73,48 @@ seed
 printf '<task id="T20" name="Update documentation" commit="docs(x): d">\n' > "$D/tasks/T20.md"
 assert_match "a documentation task without its unnumbered Done-when line fails" \
   "$(review)" "documentation task has no unnumbered Done-when line: T20"
+
+seed
+printf 'x\n' > "$D/design-summary.md"
+assert_match "a design summary without its Prototype: line fails" \
+  "$(review)" "design-summary.md has no Prototype: line"
+
+seed
+printf 'x\nPrototype: maybe\n' > "$D/design-summary.md"
+assert_match "a Prototype: line with no outcome and reason fails" \
+  "$(review)" "design-summary.md has no Prototype: line"
+
+for line in 'Prototype: run (parse_order -> OrderRepo.save)' 'Prototype: not run (mypy needs a private index)'; do
+  seed
+  printf 'x\n%s\n' "$line" > "$D/design-summary.md"
+  assert_eq "a design summary with '${line%% (*}' passes" "$(review)" "plan self-review: OK"
+done
+
+ATTEMPTS='LINT_ATTEMPT 1/3 | orders.py | ANN401 | design change: typed the payload as Order
+LINT_ATTEMPT 2/3 | orders.py | ANN401 | design change: split parse from validate
+LINT_ATTEMPT 3/3 | orders.py | ANN401 | design change: moved the dict behind a Protocol'
+
+seed; mkdir -p "$D/evidence"
+printf '%s\n' "$ATTEMPTS" > "$D/evidence/lint-ANN401.txt"
+assert_eq "a lint log with three attempts passes" "$(review)" "plan self-review: OK"
+
+seed; mkdir -p "$D/evidence"
+printf 'structural: pydantic validators take Any by design\n' > "$D/evidence/lint-ANN401.txt"
+assert_eq "a lint log with a structural reason passes" "$(review)" "plan self-review: OK"
+
+seed; mkdir -p "$D/evidence"
+printf '%s\n' "$ATTEMPTS" | head -2 > "$D/evidence/lint-ANN401.txt"
+assert_match "a lint log with two attempts fails" \
+  "$(review)" "lint log has neither LINT_ATTEMPT 1/3..3/3 nor a structural: line: evidence/lint-ANN401.txt"
+
+seed; mkdir -p "$D/evidence"
+printf '%s\n' "$ATTEMPTS" | sed -n 1p | sed 'p;p' > "$D/evidence/lint-ANN401.txt"
+assert_match "a lint log that repeats attempt 1/3 three times fails" \
+  "$(review)" "lint log has neither LINT_ATTEMPT 1/3..3/3 nor a structural: line: evidence/lint-ANN401.txt"
+
+seed; mkdir -p "$D/evidence"
+printf 'print(1)\n' > "$D/evidence/check.py.txt"
+assert_eq "other evidence files are not lint logs" "$(review)" "plan self-review: OK"
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
