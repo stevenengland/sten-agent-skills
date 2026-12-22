@@ -46,15 +46,6 @@ Dev-only. Not packaged for end users.
 - [`plan-self-review.test.sh`](plan-self-review.test.sh) — plan's self-review validator: every AC on exactly one task, `Done when: (ACn)` IDs match the manifest, duplicates included, a final docs task with an unnumbered `Done when`, a `Prototype:` line in `design-summary.md`, and a plan-time lint escalation (`Source: lint-escape`) that names one conflict record showing three failed checked attempts or a structural reason with its tool constraint (#140).
 - [`dispatch.test.sh`](dispatch.test.sh) — dispatch directories, the wait-all check, and `dispatch_output`: a failed, timed-out, empty or unpublished item gives no result; a `No changes.` review is usable; plus `ship`'s batches, worker to router to worker, each block in a fresh shell.
 - [`delivery.test.sh`](delivery.test.sh) — shipping scripts: the branch slug, the archive sweep, and the clean-tree gate (`scripts/clean-tree-gate.sh`: a dirty start refused, and the run's changes saved as binary patches that re-apply, restored and named, created files moved and named — `git mv`, an index-only change, a staged new file, a binary rewrite, a deletion, a created directory, a path with a space, a concurrent edit, a file the run untracked and replaced, a directory where a tracked file was and a file where a tracked directory was, each recoverable from the save folder; ignored content in a tracked path's place, a held index lock and a moved `HEAD` fail), plus wiring: the checkpoint commits before the gate, checks run read-only first, and earlier steps, older Phase 3 checklists included, run only the affected tests.
-- [`slow-tests.test.sh`](slow-tests.test.sh) — the delivery checkpoint's
-  slow-test report (`scripts/slow-tests.sh`, #142) on inline pytest, jest,
-  vitest and go JUnit XML: a test over 10 % of its timeout is named, the run
-  still exits 0; a missing or empty file, zero testcases, no valid timing,
-  no timeout and no python3 each give one `skipped` line; a file that is not
-  XML, has no `<testsuite>` or is unreadable exits 2; plus the checkpoint
-  block in `pr-ci-merge.md`, run with stubs with and without errexit: a
-  failed gate keeps its status when the reporter fails, a reporter error
-  never fails a passing gate, and the JUnit file is removed.
 - [`log-issue.test.sh`](log-issue.test.sh) — the feedback boundary ping counts only its own session's entries; the run-wide trace is recorded and selects one run's entries; any text, ANSI escapes and control characters included, comes back intact; parallel writers keep every record whole, once; an unreadable day log fails `--trace` and flags the report incomplete; the driver's logging block and friction report, replayed; the report shows at the merge and capped hand-backs only; each coordinator event's category; "Who must log" names every skill that logs.
 - [`plugin-paths.test.sh`](plugin-paths.test.sh) — script calls name the
   plugin root as `{plugin}` (#127, `references/paths.md`): no skill,
@@ -365,7 +356,6 @@ bash plugins/stenswf/tests/subagent-tiers.test.sh
 bash plugins/stenswf/tests/shell-state.test.sh
 bash plugins/stenswf/tests/feedback-isolation.test.sh
 bash plugins/stenswf/tests/delivery.test.sh
-bash plugins/stenswf/tests/slow-tests.test.sh
 bash plugins/stenswf/tests/log-issue.test.sh
 bash plugins/stenswf/tests/reflection-lines.test.sh
 ```

@@ -495,7 +495,6 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   ├── branch-slug.sh
 │       │   ├── archive-closed.sh
 │       │   ├── clean-tree-gate.sh
-│       │   ├── slow-tests.sh
 │       │   ├── inherit-decisions.sh
 │       │   ├── extractors.sh
 │       │   ├── pr-threads.sh

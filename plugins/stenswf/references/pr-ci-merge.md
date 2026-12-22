@@ -129,8 +129,7 @@ that will actually ship:
    full suite, lint and every applicable check, structural validators
    included
    ([Structural completion](behavior-change-signal.md#structural-completion)).
-   When the runner can write JUnit XML, run the gate as in
-   [slow tests](#slow-tests) to report tests close to their timeout.
+   Let the runner report [slow tests](#slow-tests) in that same run.
 7. The full suite runs once per candidate commit: after any fix, CI
    repairs included, run again from step 2 on the new commit.
 
@@ -172,73 +171,15 @@ gate; an intended update is a change like any other, made before step 2.
 
 ### Slow tests
 
-A test that takes a large share of its timeout passes today and fails
-later on a slower machine or a loaded CI runner. The checkpoint reports
-such tests; it never blocks on them. Run the gate with the suite writing
-JUnit XML to a file outside the work tree, so the gate does not move it:
-
-```bash
-JUNIT=$(mktemp "$(cd "$(git rev-parse --git-common-dir)" && pwd)/stenswf-junit-XXXXXX") || exit 1
-trap 'rm -f "$JUNIT"' EXIT
-TIMEOUT=<per-test timeout in seconds, 0 when there is none>
-GATE_RC=0
-bash "{plugin}/scripts/clean-tree-gate.sh" sh -c '<lint> && <each applicable check> && <suite writing JUnit XML to "$1">' sh "$JUNIT" || GATE_RC=$?
-bash "{plugin}/scripts/slow-tests.sh" "$JUNIT" "$TIMEOUT" || true
-exit "$GATE_RC"
-```
-
-The gate's lines and rules are unchanged, and the block ends with the
-gate's exit status: the report is best-effort, so a reporter error never
-changes the result, and the trap removes the JUnit file however the
-block ends. The suite still runs once. Run one `slow-tests.sh` call per
-JUnit file.
-
-- **JUnit output.** Use what the runner already has.
-  Never add a reporter package for it: a runner without native JUnit
-  output leaves the file empty, and the report says `skipped (no junit)`.
-  - pytest: `--junitxml="$1" -o junit_family=xunit1` (xunit1 writes the
-    `file` attribute).
-  - jest: only when `jest-junit` is already installed:
-    `JEST_JUNIT_OUTPUT_FILE="$1" JEST_JUNIT_ADD_FILE_ATTRIBUTE=true` with
-    `--reporters=default --reporters=jest-junit`.
-  - vitest: `--reporter=default --reporter=junit --outputFile.junit="$1"`;
-    the classname is the file path.
-  - go: only when `go-junit-report` is already present; the file is the
-    package path. go's `-timeout` bounds the whole test binary, not one
-    test, so `TIMEOUT=0`.
-- **Timeout.** Read the per-test timeout from the repo's runner config:
-  jest `testTimeout` (default 5 s), vitest `testTimeout` (default 5 s),
-  pytest-timeout `timeout`, mocha `timeout` (default 2 s). No per-test
-  timeout and no runner default → `TIMEOUT=0`. One timeout per file is
-  only a screening default: a per-test override (jest and vitest
-  `test(name, fn, ms)`, `@pytest.mark.timeout`, mocha `this.timeout`)
-  changes the effective timeout, so the report can flag a fast test with
-  a raised override and miss one with a lowered override. `review` checks
-  the effective timeout of every test the slice added or changed.
-- **Threshold.** A test is slow when it takes more than 10 % of the
-  timeout. The share is fixed in the script.
-
-`scripts/slow-tests.sh` reads the file with python3's standard XML
-reader (`python3 -I`, `xml.etree`). It prints, and exits 0 whatever it
-finds:
-
-- `slow: <file>::<classname>.<name> <t>s of <timeout>s (<pct>%)` for each
-  slow test. The file comes from the `file` attribute, or from a
-  classname that is a path; otherwise it says `file unknown`.
-- `slow-tests: <n> slow`, counting only tests with a valid `time`, or
-  `slow-tests: skipped (<reason>)` with `no junit`, `empty junit` (no
-  testcase), `no timings` (no testcase with a valid `time`), `no
-  timeout` or `no xml reader` (no python3).
-- `slow-tests: cannot parse <path>` with exit 2, for an unreadable file,
-  one that is not well-formed XML or one with no `<testsuite>` element,
-  and a usage line with exit 2 for wrong arguments.
-
-The `slow-tests:` line goes in the evidence under `## Validation`; the
-`slow:` lines and an exit 2 go in the run's report. The evidence names no
-test: `review` times the tests the slice added or changed itself
-([review: slow tests](../skills/review/slice.md#slow-tests)). A slow test
-or a parse error never fails the checkpoint. Never raise a suite-wide
-timeout to quiet the report.
+A test that takes over 10 % of its per-test timeout passes today and
+fails on a slower runner. In the gate command, let the runner report such
+tests with its own option; send jest `--verbose` or go `-v` to a file.
+Take the timeout from the repo's config (default: jest and vitest 5 s,
+mocha 2 s); go's `-timeout` covers the whole binary, so it does not
+count. Never add a package for this. Write one line under
+`## Validation`: `slow-tests: <n> slow (<test> <t>s of <timeout>s, …)` or
+`slow-tests: skipped (no durations | no timeout)`. It never fails the
+checkpoint. Never raise a suite-wide timeout to quiet it.
 
 ## PRD scope
 
