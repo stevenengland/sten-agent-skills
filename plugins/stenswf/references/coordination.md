@@ -28,9 +28,10 @@ It prints what the handler prints, such as a new issue's URL, and reports
 `acted: <id>` (`present: <id>` when the effect already exists) on stderr.
 A site that also runs attended passes `"${RUN:--}"`: with `-` the handler
 runs unrecorded, the same `gh` call an attended run makes.
-Before its final line a finished skill runs `run_close <run>`, which records
-phase `done` and fails, naming them, while any checkpoint is not applied; a
-turn that ends waiting for an answer, or `PARKED`, leaves the run open.
+Before its final line a finished skill runs `run_close <run>`, after its
+last effect, the digest comment included. `run_close` records phase `done`
+and fails, naming them, while any checkpoint is not applied; a turn that
+ends waiting for an answer, or `PARKED`, leaves the run open.
 
 A git writer's brief from the driver carries `Branch: <branch>`, the branch
 the driver checked out for it
@@ -117,9 +118,15 @@ coordinator` in its final report:
 
     - <run>/C<n> <decision> — <answer> — #<N>/D<n>
 
+An owner's answer carries a label after the answer, read from the
+rationale: `<answer> (owner)` for `Human (via coordinator):`, and
+`<answer> (owner delegated)` for `Human (via coordinator): delegated to`.
+A coordinator answer has no label.
+
 It posts the digest as an issue comment only when
 `stenswf_config publishIssueComment` is true, as `run_effect <run>
-issue_comment digest <N> <file>`.
+issue_comment digest <N> <file>`, and before `run_close`: an effect after it
+is recorded after the run closed.
 
 **Carry-over.** Answers given before an issue exists stay in the run record
 until the issue's `decisions.md` is seeded. A skill that seeds a new issue
@@ -163,7 +170,10 @@ A failing tool or environment ends `BLOCKED: <reason>`, and an unmet blocker
 [coordination-route.md](coordination-route.md).
 A shipper (ship, ship-light) that opens or pushes to a PR and does not wait
 for its merge ends `PR_OPENED <pr-url>`, then
-`NEXT_STEP: /stenswf:review-loop <pr-url>`. A coordinated `ship` that ends a
+`NEXT_STEP: /stenswf:review-loop <pr-url>`. In PRD scope the driver holds
+this review until every slice of the PRD has pushed
+([A PRD's slices](coordination-route.md#a-prds-slices)); the line is still
+printed. A coordinated `ship` that ends a
 [batch](../skills/ship/dispatch.md#batches) with tasks left ends
 `BATCH_DONE <next-task-id>`, then `NEXT_STEP: /stenswf:ship <N>`.
 The PRD capstone chains the same way: `review` (PRD mode) ends
@@ -212,9 +222,13 @@ SUBAGENT_REQUEST
 
 ## Heartbeat
 
-A skill beats at each phase boundary and immediately before each long wait,
-passing the pid (`$!`) of a backgrounded command it waits on; an empty or
-`-` run writes nothing:
+A skill beats at every phase boundary and before every long wait: a
+subagent request, a requested [plan review](plan-review.md), the suite,
+`gh pr checks --watch` or the other loop's next move. It passes the pid
+(`$!`) of a backgrounded command it waits on. An empty or `-` run writes
+nothing. Beats go to an issue, so they start once the issue exists: a skill
+started from an inline brief with no issue number (`prd-from-grill-me`)
+beats from the moment it has one.
 
 ```bash
 bash "{plugin}/scripts/heartbeat.sh" <N> <role> <run> <skill> <phase> [pid]

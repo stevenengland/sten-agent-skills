@@ -40,3 +40,12 @@ A coordinated `prd-from-grill-me` computes both stamps the same way and uses
 the file only while `handoff_current <file> "$CODE_SHA" "$HASH"` succeeds: a
 different SHA, an edited body, a new comment or no file means it explores as
 usual.
+
+A coordinated feature or refactor exit of `triage-issue` runs these steps in
+order:
+
+1. Return the `Decided by coordinator` digest and post it per
+   [Decided by coordinator](coordination.md#decided-by-coordinator).
+2. Write this handoff.
+3. Run `run_close "$RUN"`.
+4. End with `NEXT_STEP: /stenswf:prd-from-grill-me <N>`.
