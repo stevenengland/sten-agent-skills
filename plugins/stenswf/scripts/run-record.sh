@@ -436,6 +436,8 @@ _rr_final() {
 # Given a rationale, write it in the anchor and list the anchor once in the
 # digest at the end of its decisions.md, live or archived:
 #   - <id> <title> — <answer> — #<issue>/D<n>
+# An owner's answer is labelled from the rationale's prefix: `<answer> (owner)`,
+# or `<answer> (owner delegated)` for `Human (via coordinator): delegated to`.
 # Exit 1 when the anchor cannot be found, so the run stays unfinalized.
 _rr_resolve() {
   local a="${1%/*}/${2##*/}.anchor" issue dn d ans
@@ -443,6 +445,10 @@ _rr_resolve() {
   read -r issue dn < "$a"
   d=$(_rr_decisions "$2" "$issue") || return 1
   ans=$(awk -v id="$2" '$1 == "applied:" && $2 == id { sub(/^applied: [^ ]+ ?/, ""); print }' "$1")
+  case $3 in
+    "Human (via coordinator): delegated to"*) ans="$ans (owner delegated)" ;;
+    "Human (via coordinator):"*) ans="$ans (owner)" ;;
+  esac
   H="### $dn " W=${3//$'\n'/ } ID=$2 A=$ans REF="#$issue/$dn" awk '
     /^#/ { e = index($0, ENVIRON["H"]) == 1
            if (e) { t = substr($0, length(ENVIRON["H"]) + 1); t = substr(t, index(t, " ") + 1) } }

@@ -142,7 +142,7 @@ DEC2="$WORK/repo/.stenswf/78/decisions.md"
 C7=$(rr checkpoint_open "$RUN" "Keep it?" 78); rr checkpoint_answer "$C7" yes >/dev/null
 rr checkpoint_applied "$C7" "Human (via coordinator): keep it." >/dev/null
 assert_eq "a decisions.md without a digest gains one at its end" \
-  "$(tail -n3 "$DEC2")" "$(printf '## Decided by coordinator\n\n- %s Keep it? — yes — #78/D1' "$C7")"
+  "$(tail -n3 "$DEC2")" "$(printf '## Decided by coordinator\n\n- %s Keep it? — yes (owner) — #78/D1' "$C7")"
 # An answer recorded without a rationale is applied unfinalized; a rationale
 # given later still completes the anchor (#86 K9).
 C8=$(rr checkpoint_open "$RUN" "Close it?" 78); rr checkpoint_answer "$C8" yes >/dev/null
@@ -151,6 +151,14 @@ rr checkpoint_applied "$C8" "Coordinator: nothing left on it." >/dev/null
 assert_match "a rationale after the effect still completes the anchor" \
   "$(between '^### D2 ' "$DEC2" '^#')" "- **Rationale:** Coordinator: nothing left on it."
 assert_match "and lists it in the digest" "$(tail -n1 "$DEC2")" "- $C8 Close it? — yes — #78/D2"
+C7D=$(rr checkpoint_open "$RUN" "Split it?" 78); rr checkpoint_answer "$C7D" no >/dev/null
+rr checkpoint_applied "$C7D" "Human (via coordinator): delegated to plan. One slice is enough." >/dev/null
+assert_eq "a delegated owner answer is labelled in the digest" \
+  "$(grep "^- $C7D " "$DEC2")" "- $C7D Split it? — no (owner delegated) — #78/D3"
+C7C=$(rr checkpoint_open "$RUN" "Rename it?" 78); rr checkpoint_answer "$C7C" no >/dev/null
+rr checkpoint_applied "$C7C" "Coordinator: the name is fine." >/dev/null
+assert_eq "a coordinator answer is not labelled" \
+  "$(grep "^- $C7C " "$DEC2")" "- $C7C Rename it? — no — #78/D4"
 
 # --- default-deny replay of external actions ------------------------------------
 # A worker records an answer's external action (type, stable key, arguments)

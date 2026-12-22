@@ -117,6 +117,11 @@ coordinator` in its final report:
 
     - <run>/C<n> <decision> — <answer> — #<N>/D<n>
 
+An owner's answer carries a label after the answer, read from the
+rationale: `<answer> (owner)` for `Human (via coordinator):`, and
+`<answer> (owner delegated)` for `Human (via coordinator): delegated to`.
+A coordinator answer has no label.
+
 It posts the digest as an issue comment only when
 `stenswf_config publishIssueComment` is true, as `run_effect <run>
 issue_comment digest <N> <file>`.
