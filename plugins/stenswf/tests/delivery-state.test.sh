@@ -297,5 +297,14 @@ assert_match "and records it as reviewed-at" "$RP" 'reviewed-at="<REVIEW_SHA>"'
 assert_nomatch "never the checkout's HEAD" "$RP" 'PRD_BASE..HEAD'
 assert_match "its proofs run at that SHA" "$RP" 'REVIEWED_SHA=$REVIEW_SHA'
 
+# jq 1.6 rejects a keyword as a variable name ($def, $label); jq 1.7 accepts it, so
+# no run there shows it. Every jq variable is bound by one of these forms.
+KW='(def|as|if|then|else|elif|end|and|or|reduce|foreach|try|catch|label|break|import|include|module)'
+assert_eq "no jq variable is named after a jq keyword" "$(grep -rnE \
+  -e "--(arg|argjson|slurpfile|rawfile|argfile)[[:space:]]+[\"']?$KW\\b" \
+  -e "\\b(as|label)[[:space:]]+([[{][^|]*)?\\\$$KW\\b" \
+  -e "\\bdef[[:space:]]+[A-Za-z_0-9]+\\(([^)]*;)?[[:space:]]*\\\$?$KW[[:space:]]*[;)]" \
+  "$ROOT")" ""
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
