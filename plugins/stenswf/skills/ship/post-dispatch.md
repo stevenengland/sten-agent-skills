@@ -265,17 +265,19 @@ PARENT=$(jq -r '.prd // empty' ".stenswf/$ARGUMENTS/manifest.json")
 echo "PARENT=$PARENT"
 ```
 
-Archive the local plan tree, then sweep every other closed one, per
+Archive the local plan tree by name, then sweep every other closed one, per
 [Archive](../../references/pr-ci-merge.md#archive). When the
 [merge wait](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only)
 was deferred, skip this block: a later sweep archives the tree after the merge.
 
 ```bash
-DATE=$(date +%Y-%m-%d)
-mkdir -p .stenswf/.archive
-mv ".stenswf/$ARGUMENTS" ".stenswf/.archive/$ARGUMENTS-$DATE"
+bash "{plugin}/scripts/archive-closed.sh" "$ARGUMENTS"
 bash "{plugin}/scripts/archive-closed.sh"
 ```
+
+On a non-zero exit of the first line relay its stderr and still run the
+sweep; the issue stays merged. Exit 3 kept the tree because its archive name
+is taken: name both paths in the closing message.
 
 Run the [last-slice check](../../references/pr-ci-merge.md#last-slice-of-a-prd)
 with that `PARENT`, deferred merge wait or not.
@@ -283,7 +285,7 @@ with that `PARENT`, deferred merge wait or not.
 Emit the feedback boundary ping per
 [../../references/feedback-session.md](../../references/feedback-session.md).
 
-Tell the user the issue shipped and where the archive lives, or, when the
-merge wait was deferred, that the PR is open. End with the
+Tell the user the issue shipped and where the archive lives (or, when kept,
+both paths), or, when the merge wait was deferred, that the PR is open. End with the
 [envelope](../../references/pr-ci-merge.md#envelope-when-dispatched-as-a-subagent)
 (coordinated: as [SKILL.md](SKILL.md) says).

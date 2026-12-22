@@ -87,6 +87,37 @@ assert_nomatch "a second sweep moves nothing again" "$OUT" "archived"
 OUT=$(cd "$WORK" && rm -rf "$WORK/empty" && git init -q "$WORK/empty" && cd "$WORK/empty" && PATH="$WORK/bin:$PATH" bash "$SWEEP" 2>&1); RC=$?
 assert_eq "no .stenswf/ at all: nothing to do" "$RC:$OUT" "0:"
 
+# Named mode, archive-closed.sh <n>: the caller archives its own tree (#123).
+named() { (cd "$R/sub" && PATH="$WORK/bin:$PATH" bash "$SWEEP" "$@" 2>"$WORK/err"); }
+OUT=$(named 5); RC=$?
+assert_eq "named mode moves a tree whose state cannot be read: it reads none" "$RC" "0"
+assert_file "and the tree is in the dated archive" "$R/.stenswf/.archive/5-$DATE/manifest.json"
+assert_match "and the move is reported like the sweep's" "$OUT" "archived #5 → .stenswf/.archive/5-$DATE"
+OUT=$(named 3); RC=$?
+assert_eq "named mode moves its own tree holding review/" "$RC" "0"
+assert_file "and the tree is in the dated archive" "$R/.stenswf/.archive/3-$DATE/manifest.json"
+[ -d "$R/.stenswf/.archive/3-$DATE/review" ] && ok "the review/ folder moved with it" || fail "the review/ folder moved with it"
+OUT=$(named 6); RC=$?
+assert_eq "named mode with a taken archive name exits 3" "$RC" "3"
+assert_file "and keeps the source" "$R/.stenswf/6/manifest.json"
+[ ! -e "$R/.stenswf/.archive/6-$DATE/6" ] && ok "and never nests it in the taken folder" || fail "and never nests it in the taken folder"
+assert_match "stderr names both paths" "$(cat "$WORK/err")" "kept #6 at .stenswf/6: .stenswf/.archive/6-$DATE exists"
+OUT=$(named 7); RC=$?
+assert_eq "named mode with no live tree is a no-op" "$RC" "0"
+[ ! -e "$R/.stenswf/.archive/7-$DATE" ] && ok "and creates nothing" || fail "and creates nothing"
+assert_match "and says so" "$(cat "$WORK/err")" "#7 has no live tree"
+named x >/dev/null; assert_eq "a non-numeric argument is a usage error" "$?" "2"
+named 6 7 >/dev/null; assert_eq "an extra argument is a usage error" "$?" "2"
+assert_file "a usage error moves nothing" "$R/.stenswf/6/manifest.json"
+
+# Every own-tree archive goes through the named mode, never an inline mv that
+# nests into a taken name (.archive/N-DATE/N hides its decisions.md, #123).
+assert_eq "no skill or reference moves a tree into .archive itself" \
+  "$(cd "$HERE/.." && grep -rnE 'mv [^|]*\.stenswf/\.archive' skills references)" ""
+for f in skills/apply/prd.md skills/ship/post-dispatch.md; do
+  assert_match "$f archives its own tree by name" "$(cat "$HERE/../$f")" 'archive-closed.sh" "$ARGUMENTS"'
+done
+
 # Every shipper sweeps, so a tree whose merge no run waited for is archived.
 for f in skills/ship/SKILL.md skills/ship/post-dispatch.md skills/ship-light/SKILL.md; do
   assert_match "$f runs the archive sweep" "$(cat "$HERE/../$f")" "bash \"{plugin}/scripts/archive-closed.sh\""
