@@ -432,11 +432,6 @@ done
   && mv /tmp/m.json "$D/manifest.json"; }
 ```
 
-A sweep may archive the tree once the merge closed its issue, while the run
-still waits: the block then skips the manifest. `apply`'s wrap-up reads its
-`apply-state.json` from the archive; `ship` Phase 5 does not
-([Archive](#archive)).
-
 For `ship-light` (`WAIT_FOR_MERGE=no`), stop after CI green. No
 merge-wait — user handles merge asynchronously.
 
@@ -457,19 +452,22 @@ its sweep archives it. After a PRD's final merge with a light last slice,
 that is the next shipping run of any issue; until then the plan trees stay
 in `.stenswf/`.
 
-A closed tree holding `review/` goes only once a merged PR into the default
+The sweep keeps a tree whose issue state cannot be read, and says so. A
+closed tree holding `review/` goes only once a merged PR into the default
 branch closes its issue. On any doubt the sweep keeps it and says why on
 stderr: no such PR yet (slice-mode `apply` closed the issue before its PR
 merged, or a cleanup PR is open or closed unmerged), a lookup or the default
-branch that cannot be read, or a review made after that merge whose apply is
-unfinished (a bug brief's children, reviewed once every slice merged). A
-review made before the merge (`review-loop`) does not hold the tree. This
+branch that cannot be read, a review made after that merge whose apply is
+unfinished (a bug brief's children, reviewed once every slice merged), or a
+review it cannot place before or after the merge. A review made before the
+merge (`review-loop`) does not hold the tree. This
 covers the reviewed trees no run archives by name: a coordinated cleanup PR
 (`apply` never waits), `apply-loop` PRD mode, and a slice whose merge no run
 waited for ([decision](../../../docs/stenswf/decisions/2026-12-22-reviewed-tree-sweep.md)).
 
 The sweep may take a tree while its run still waits for the merge, since the
-merge closes the issue first. `apply`'s wrap-up then reads the archived
+merge closes the issue first. The [merge-wait](#merge-wait-wait_for_mergeyes-only)
+block then skips the manifest, and `apply`'s wrap-up reads the archived
 `apply-state.json`; `ship` Phase 5 does not, an accepted race.
 
 `ship` and `apply` archive their own tree by name, once they merged or
@@ -487,8 +485,10 @@ relays the script's stderr (a taken name keeps the tree and names both
 paths); coordinated, it appends that stderr to its `DONE:` line.
 
 A kept tree is archived on a later date: a later sweep takes it once its
-doubt clears; otherwise run the line the sweep prints,
-`bash "{plugin}/scripts/archive-closed.sh" <n>`, never `mv` by hand.
+doubt clears. When its kept line names `archive-closed.sh <n>` (a lookup or
+default branch that cannot be read, a review it cannot place), check the
+merge and run `bash "{plugin}/scripts/archive-closed.sh" <n>`, never `mv` by
+hand.
 
 ## Last slice of a PRD
 

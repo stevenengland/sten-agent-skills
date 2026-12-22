@@ -110,12 +110,6 @@ for axis in alignment scope architectural-coherence test-strategy ops-readiness;
 done
 ```
 
-Note the review's `reviewed-at` for the wrap-up [on merge](#phase-3--ship-the-cleanup-pr):
-
-```bash
-grep -m1 -o 'reviewed-at="[0-9a-f]*"' .stenswf/$ARGUMENTS/review/prd-review.xml
-```
-
 Parse each `<finding>`: id, severity, class, axis, what, why, evidence,
 proof. `<unverified>` elements are not findings; `apply` lists them first
 (see [SKILL.md](SKILL.md)).
@@ -299,21 +293,12 @@ With these substitutions:
   order. If one fails, it stops and says how many it posted: name that in
   the closing message. A re-run posts every part again.
 
-- **On merge:** a [sweep](../../references/pr-ci-merge.md#archive) may have
-  archived the tree during the merge wait. Read `apply-state.json` live, else
-  from the newest archive, and only from an archive of the review this run
-  consumed: `REVIEWED_AT` is the `reviewed-at` of the `<prd-review>` Phase 1
-  read. Otherwise stop and name both paths:
+- **On merge:** read `apply-state.json` live, else from the newest archive
+  ([a sweep may have taken the tree](../../references/pr-ci-merge.md#archive)):
 
   ```bash
-  REVIEWED_AT=<reviewed-at of the prd-review.xml Phase 1 read>
   STATE=$(bash "{plugin}/scripts/publish-decisions.sh" path "$ARGUMENTS" apply-state.json) \
     || { echo "PRD #$ARGUMENTS: no apply-state.json at .stenswf/$ARGUMENTS or in its archive" >&2; exit 1; }
-  case $STATE in .stenswf/.archive/*)
-    AT=$(sed -n 's/.*<prd-review[^>]* reviewed-at="\([0-9a-f]*\)".*/\1/p' "${STATE%/*}/review/prd-review.xml" 2>/dev/null | head -1)
-    [ -n "$AT" ] && [ "$AT" = "$REVIEWED_AT" ] \
-      || { echo "PRD #$ARGUMENTS: $STATE is from another review, not this run's; .stenswf/$ARGUMENTS/apply-state.json is gone" >&2; exit 1; } ;;
-  esac
   echo "STATE=$STATE"
   ```
 

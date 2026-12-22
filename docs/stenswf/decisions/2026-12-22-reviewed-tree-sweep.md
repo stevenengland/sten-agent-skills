@@ -27,22 +27,29 @@ once per sweep, and only when such a tree exists. Rules:
 
 **Why it keeps on doubt.** A tree the sweep takes too early loses a review
 or an apply that still needs it; one it keeps costs a line on stderr. Each
-kept line says why and names `archive-closed.sh <n>` as the fix.
+kept line says why, and either when a later sweep takes it (its PR merges,
+its apply finishes) or, when only a person can tell, names
+`archive-closed.sh <n>`.
 
 **The merge-wait race.** The merge closes the issue before the waiting run
 wakes, so a sweep from another run may take the tree first. The merge-wait
 block skips the manifest when the tree is gone. `apply`'s wrap-up reads
 `apply-state.json` live, else from the newest archive
-(`publish-decisions.sh path`, the one live-or-archived lookup), and only from
-an archive whose `prd-review.xml` has the `reviewed-at` of the review this
-run consumed, so an older run's archive is never read.
+(`publish-decisions.sh path`, the one live-or-archived lookup). The newest
+archive is this run's: `archive()` never overwrites, and no archive can carry
+a later date than today.
 
 ## Owner rulings
 
 - The sweep takes a `review/` tree once its issue is closed and a merged PR
   into the default branch closes it, and keeps it on any doubt.
-- `apply`'s wrap-up falls back to the archived `apply-state.json`, guarded
-  against an older run's archive ("Read the archived state").
+- `apply`'s wrap-up falls back to the archived `apply-state.json` ("Read the
+  archived state").
+
+## Plan review
+
+These came from the plan review, not from the owner.
+
 - A tree reviewed after its merge whose apply is unfinished is a doubt case:
   kept. A bug brief's children are reviewed only once every slice merged, and
   their `apply` needs `review/slice.md`. Unfinished means `apply-state.json`

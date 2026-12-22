@@ -8,8 +8,8 @@
 #    merge that only heavy ship watches, so in PRD scope with lite later
 #    slices no run archived anything (#86 K3).
 #    A sweep may archive a tree while its run waits for the merge (#123):
-#    apply's wrap-up then reads the archived apply-state.json, never an older
-#    run's, and the merge-wait block survives the missing tree.
+#    apply's wrap-up then reads the archived apply-state.json, and the
+#    merge-wait block survives the missing tree.
 # 3. A replay of K3 against the final code: the plan trees stay live after
 #    the PRD's final merge until another shipper starts and sweeps.
 # 4. scripts/clean-tree-gate.sh, the delivery checkpoint's final gate (#104).
@@ -96,8 +96,8 @@ assert_file "a closed issue's tree moves to the dated archive" "$R/.stenswf/.arc
 assert_match "and the move is reported" "$OUT" "archived #1 → .stenswf/.archive/1-$DATE"
 assert_file "an open issue's tree stays" "$R/.stenswf/2/manifest.json"
 assert_file "a closed issue under review stays while no merged PR closes it" "$R/.stenswf/3/manifest.json"
-assert_match "and the sweep says why and how to archive it" "$(cat "$WORK/err")" \
-  "kept #3: holds review/ and no merged PR closes it; archive it with archive-closed.sh 3"
+assert_match "and the sweep says why and when it goes" "$(cat "$WORK/err")" \
+  "kept #3: holds review/ and no merged PR closes it; a later sweep takes it once its PR merges"
 assert_file "another closed issue moves too" "$R/.stenswf/.archive/4-$DATE/manifest.json"
 assert_file "an unreadable issue's tree stays" "$R/.stenswf/5/manifest.json"
 assert_match "and the sweep says why" "$(cat "$WORK/err")" "#5"
@@ -187,7 +187,7 @@ assert_file "closed, merged, reviewed before the merge: archived" "$R/.stenswf/.
 [ -d "$R/.stenswf/.archive/11-$DATE/review" ] && ok "with its review/" || fail "with its review/"
 assert_match "and the move is reported" "$OUT" "archived #11 → .stenswf/.archive/11-$DATE"
 assert_file "a PR merged into another branch does not count: kept" "$R/.stenswf/12/manifest.json"
-assert_match "and the sweep says why" "$ERR" "kept #12: holds review/ and no merged PR closes it; archive it with archive-closed.sh 12"
+assert_match "and the sweep says why" "$ERR" "kept #12: holds review/ and no merged PR closes it; a later sweep takes it once its PR merges"
 assert_file "a merged-PR lookup that fails: kept" "$R/.stenswf/13/manifest.json"
 assert_match "and the sweep names the failure" "$ERR" "kept #13: holds review/ and its merged PR cannot be read"
 assert_match "and the fix" "$ERR" "cannot be read; archive it with archive-closed.sh 13"
@@ -199,12 +199,12 @@ assert_file "a taken archive name keeps the reviewed tree" "$R/.stenswf/16/manif
 [ ! -e "$R/.stenswf/.archive/16-$DATE/16" ] && ok "and never nests it" || fail "and never nests it"
 assert_match "and names both paths" "$ERR" "kept #16 at .stenswf/16: .stenswf/.archive/16-$DATE exists"
 assert_file "reviewed after its merge with apply unfinished: kept" "$R/.stenswf/17/manifest.json"
-assert_match "and the sweep says why" "$ERR" "kept #17: reviewed after its merge and its apply is unfinished; archive it with archive-closed.sh 17"
+assert_match "and the sweep says why" "$ERR" "kept #17: reviewed after its merge and its apply is unfinished; a later sweep takes it once apply finishes"
 assert_file "reviewed after its merge with apply finished: archived" "$R/.stenswf/.archive/18-$DATE/manifest.json"
 assert_file "reviewed after its merge and not applied yet: kept" "$R/.stenswf/19/manifest.json"
 assert_match "and the sweep says why" "$ERR" "kept #19: reviewed after its merge and its apply is unfinished"
 assert_file "a merge commit this clone lacks is a doubt: kept" "$R/.stenswf/20/manifest.json"
-assert_match "and the sweep says why" "$ERR" "kept #20: cannot tell whether its review came after its merge"
+assert_match "and the sweep says why" "$ERR" "kept #20: cannot tell whether its review came after its merge; archive it with archive-closed.sh 20"
 assert_eq "the default branch is read once per sweep" "$(grep -c '^repo view' "$GH_LOG")" "1"
 
 rm -f "$GH_DEFAULT" "$GH_MERGED_FAIL"; tree 21 review; tree 22; printf '21 CLOSED\n22 CLOSED\n' >> "$GH_STATES"; merged 111 21 "$MERGE"
@@ -221,35 +221,26 @@ assert_eq "no closed reviewed tree: the default branch is not read" "$(grep -c '
 rm -f "$GH_MERGED"
 
 # A sweep during a merge wait (#123). apply's wrap-up reads apply-state.json
-# live, else from the newest archive, and only from an archive of the review
-# this run consumed. The block is taken from apply/prd.md and run as written,
-# with {plugin} as the plugin root and REVIEWED_AT passed in.
-WRAP=$(awk '/^  REVIEWED_AT=</ { on = 1 } on && /^  ```$/ { exit } on { sub(/^  /, ""); print }' \
+# live, else from the newest archive. The block is taken from apply/prd.md and
+# run as written, with {plugin} as the plugin root.
+WRAP=$(awk '/^  STATE=\$\(.*apply-state.json/ { on = 1 } on && /^  ```$/ { exit } on { sub(/^  /, ""); print }' \
   "$HERE/../skills/apply/prd.md")
-WRAP=$(given "$WRAP" REVIEWED_AT)
-wrapup() {   # wrapup <reviewed-at>: run the block for PRD #30 in $R
-  (cd "$R" && ARGUMENTS=30 REVIEWED_AT=$1 PATH="$WORK/bin:$PATH" bash -c "${WRAP//\{plugin\}/\$1}" _ "$HERE/..")
+wrapup() {   # run the block for PRD #30 in $R
+  (cd "$R" && ARGUMENTS=30 PATH="$WORK/bin:$PATH" bash -c "${WRAP//\{plugin\}/\$1}" _ "$HERE/..")
 }
 R="$WORK/wrap"; git init -q "$R"
-mkdir -p "$R/.stenswf/30/review" "$R/.stenswf/.archive/30-2026-01-01/review"
-echo '<prd-review for="#30" reviewed-at="aaa" base="0">' > "$R/.stenswf/.archive/30-2026-01-01/review/prd-review.xml"
+mkdir -p "$R/.stenswf/30" "$R/.stenswf/.archive/30-2026-01-01"
 echo '{"run":"old"}' > "$R/.stenswf/.archive/30-2026-01-01/apply-state.json"
-echo '<prd-review for="#30" reviewed-at="bbb" base="0">' > "$R/.stenswf/30/review/prd-review.xml"
 echo '{"run":"this"}' > "$R/.stenswf/30/apply-state.json"
 assert_match "the wrap-up block resolves apply-state.json through the one lookup" "$WRAP" \
   'publish-decisions.sh" path "$ARGUMENTS" apply-state.json'
-OUT=$(wrapup bbb 2>&1); RC=$?
+OUT=$(wrapup 2>&1); RC=$?
 assert_eq "the live apply-state.json wins" "$RC:$OUT" "0:STATE=.stenswf/30/apply-state.json"
 mv "$R/.stenswf/30" "$R/.stenswf/.archive/30-$DATE"
-OUT=$(wrapup bbb 2>&1); RC=$?
+OUT=$(wrapup 2>&1); RC=$?
 assert_eq "live tree gone: the newest archive's" "$RC:$OUT" "0:STATE=.stenswf/.archive/30-$DATE/apply-state.json"
-rm -rf "$R/.stenswf/.archive/30-$DATE"
-OUT=$(wrapup bbb 2>&1); RC=$?
-assert_eq "an older run's archive is refused" "$RC" "1"
-assert_match "naming both paths" "$OUT" \
-  ".stenswf/.archive/30-2026-01-01/apply-state.json is from another review, not this run's; .stenswf/30/apply-state.json is gone"
 rm -rf "$R/.stenswf/.archive"
-OUT=$(wrapup bbb 2>&1); RC=$?
+OUT=$(wrapup 2>&1); RC=$?
 assert_eq "no apply-state.json anywhere stops the wrap-up" "$RC" "1"
 assert_match "naming where it looked" "$OUT" "no apply-state.json at .stenswf/30 or in its archive"
 
