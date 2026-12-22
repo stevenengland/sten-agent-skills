@@ -175,7 +175,7 @@ in parallel, in one message, as read-only subagents; each lens gets only its
 routed questions. Each lens is dispatched at most once per run; a lens that
 fails or returns nothing is not retried — its questions stay open (§4). Pick
 each lens's tier per [subagent-tiers.md](subagent-tiers.md): Precedent starts
-at `standard/medium`, Design and Strategy at `strong/medium`. Do not choose a
+at `standard/high`, Design and Strategy at `strong/medium`. Do not choose a
 model; pass the run's policy through when it sets one
 ([coordination.md](coordination.md#model-precedence)).
 
