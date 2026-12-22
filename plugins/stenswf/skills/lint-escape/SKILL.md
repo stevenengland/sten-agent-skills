@@ -131,7 +131,7 @@ report to the running log and stop:
     Rule:      <rule code and human name>
     Error:     <exact error message from the tool>
     Tiers tried:
-      Tier 1:  <summary of 3 approaches tried, or "structural skip">
+      Tier 1:  <the three LINT_ATTEMPT lines verbatim, or "structural skip: <reason>">
       Tier 2:  <why ineligible>
       Tier 3:  <why ineligible>
     Options for resolution (choose one):
@@ -141,6 +141,33 @@ report to the running log and stop:
 
 Stage all files that are clean and passing. Do not stage files with
 unresolved errors. Stop. Do not proceed to further tasks.
+
+---
+
+## Plan time
+
+`plan` and `plan-light` run Tier 1 on a design, before any code exists, for
+each lint or type conflict a seam prototype shows or the planner predicts. An
+attempt is a design change: a different signature, type or module split. Log
+each attempt to `.stenswf/<issue>/evidence/lint-<rule>.txt`, one file per
+rule (a `/` in the rule written as `-`):
+
+    LINT_ATTEMPT 1/3 | <seam or file> | <rule> | design change: <one sentence>
+    LINT_ATTEMPT 2/3 | <seam or file> | <rule> | design change: <one sentence>
+    LINT_ATTEMPT 3/3 | <seam or file> | <rule> | design change: <one sentence>
+
+Or, for a definitively structural conflict, one line:
+
+    structural: <reason>
+
+The decision that resolves the conflict names the file in its `Refs:`. Only a
+conflict that survives three attempts, or is structural, becomes a Tier 2 or
+Tier 3 decision in the plan.
+
+**No log, no escalation.** A `LINT_BLOCKER`, and a suppression or config
+change a plan proposes, carries this log: the three `LINT_ATTEMPT` lines or
+the structural reason. Without it, the coordinator or owner sends it back to
+Tier 1.
 
 ---
 

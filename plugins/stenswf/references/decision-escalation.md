@@ -217,7 +217,7 @@ checkpoint to the human, never lower it.
 | Handover ("continue into the next skill?") | none: a `NEXT_STEP` line |
 | Apply gate, per-suggestion approval, which decisions to persist | coordinator, never for a rollback |
 | Drift: continue or re-plan | coordinator |
-| `LINT_BLOCKER` | coordinator, unless the fix changes repo-wide lint rules (then human) |
+| `LINT_BLOCKER`, or a suppression or config change a plan proposes | coordinator, unless the fix changes repo-wide lint rules (then human). It quotes its `LINT_ATTEMPT 1/3..3/3` lines or a `structural:` reason ([lint-escape](../skills/lint-escape/SKILL.md#plan-time)); without them, send it back to Tier 1 |
 | Merge | human, never automated (unchanged) |
 | Skill and coordinator disagree | one counter-argument round, then human |
 

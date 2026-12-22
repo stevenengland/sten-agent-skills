@@ -16,6 +16,7 @@ Materialized under `.stenswf/$ARGUMENTS/` by `plan` Phase 2.
 ├── acceptance-criteria.md
 ├── file-structure.md
 ├── review-step.md
+├── evidence/               # check scripts, prototype stubs, lint-<rule>.txt logs
 └── tasks/
     ├── T10.md
     ├── T20.md
@@ -141,6 +142,10 @@ If it says `None — slice-local decisions only.`, write that single line.
 ## design-summary.md
 
 3–5 short sentences: key components, interfaces, data/error flow, and why this is the best solution for the underlying problem, the architecture and the business rules, and its trade-off against the strongest plausible alternative.
+
+Last line: the [seam prototype](../skills/plan/SKILL.md#seam-prototype)
+outcome, `Prototype: run (<seams>)`, `Prototype: not needed (<reason>)` or
+`Prototype: not run (<reason>)`. `plan-self-review.sh` checks it.
 
 ## acceptance-criteria.md
 

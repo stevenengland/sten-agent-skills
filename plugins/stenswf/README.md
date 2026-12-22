@@ -678,6 +678,7 @@ Claude Code discovers and loads it automatically. Reload if already running:
 │   ├── house-rules.md, design-summary.md, acceptance-criteria.md,
 │   │   file-structure.md, review-step.md
 │   ├── tasks/T10.md, T20.md …  (heavy-plan: self-contained task fragments)
+│   ├── evidence/              (plan / plan-light: check scripts, seam-prototype stubs, lint-<rule>.txt logs)
 │   ├── plan-light.md          (plan-light: single advisory plan, if used)
 │   ├── plan-light.json        (plan-light: 5-field identity stub + source_signature + behavior_change_acs)
 │   ├── lite-notes.md          (plan-light / ship-light: soft constraints for review)

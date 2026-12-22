@@ -196,7 +196,8 @@ Dispatch `Explore` subagent (don't read files directly), starting at
 
 > For issue #$ARGUMENTS, return a concise orientation (≤300 words):
 >
-> 1. Test runner config path + exact test command + any markers.
+> 1. Test runner config path + exact test command + any markers, and the
+>    exact lint and type-check commands.
 > 2. Test file most analogous to the affected module: path, structure,
 >    fixture patterns, naming.
 > 3. 1–3 existing implementations structurally similar to what the
@@ -238,7 +239,7 @@ per the lens pass's changed-premises rule:
   GitHub, AWS, Shopify) whenever one informs an option in play — not only when
   it breaks a tie.
 
-No code in this phase. A script you run to check a claim goes in
+No code in this phase beyond the [seam prototype](#seam-prototype)'s stubs. A script you run to check a claim goes in
 `.stenswf/$ARGUMENTS/evidence/<name>.<ext>.txt`
 ([why `.txt`](../../references/review-proof.md#where-proofs-live-and-run)):
 run it as is (`python x.py.txt`), or from a `mktemp -d` copy under its real
@@ -262,6 +263,8 @@ heavy.
       that clarifies it (Load `show-me`) — no diagram for its own sake.
 - [ ] Show the `Decided without asking` digest from the lens pass; a vetoed
       line becomes an interview question.
+- [ ] Run the [seam prototype](#seam-prototype) when the design crosses a
+      module boundary, and record its `Prototype:` line.
 - [ ] Get user approval on the plan — a separate checkpoint, even when no
       question needed the user. Ask one question: does the plan deliver the
       slice (the behaviors to test, each AC's task)? Show the digest and the
@@ -276,6 +279,50 @@ heavy.
 
 **You can't test everything.** Focus testing effort on critical paths and
 complex logic, not every possible edge case.
+
+### Seam prototype
+
+Prove the seam against the repo's real checkers before plan approval, so a
+lint or type conflict surfaces here and not in a `ship` task. Run it when the
+design adds or changes a signature, a type or an exported symbol used across
+a module boundary. Record the outcome as the last line of `design-summary.md`:
+`Prototype: run (<seams>)`, `Prototype: not needed (<reason>)` or
+`Prototype: not run (<reason>)`. The validator checks the line.
+
+1. Copy the code to a throwaway directory. Not under `.stenswf/`: files
+   stored there end in `.txt` so linters skip them (#96), so the real
+   checkers would not see a stub. No worktree, no git writes:
+
+   ```bash
+   READ_SHA=<the pinned read SHA, empty when reads are not pinned>
+   P=$(mktemp -d)
+   if [ -n "$READ_SHA" ]; then
+     cp -R "$(bash "{plugin}/scripts/base-ref.sh" base_tree "$READ_SHA")/." "$P"
+   else
+     git ls-files -z -co --exclude-standard | while IFS= read -r -d '' f; do
+       [ -f "$f" ] || continue
+       mkdir -p "$P/$(dirname -- "$f")" && cp -p -- "$f" "$P/$f"
+     done
+   fi
+   echo "PROTOTYPE=$P"
+   ```
+
+2. Write the seam there under real names: the signatures, the types and one
+   call site across the boundary, with stub bodies. Keep each stub as
+   `.stenswf/$ARGUMENTS/evidence/<name>.<ext>.txt`.
+3. Provision dependencies per
+   [review-proof.md](../../references/review-proof.md#when-the-environment-blocks-a-proof),
+   then run the repo's lint and type-check commands in the copy. When
+   provisioning fails or the checkers cannot run, record
+   `Prototype: not run (<reason>)`.
+4. Run [lint-escape](../lint-escape/SKILL.md#plan-time) Tier 1 on the design
+   for each conflict the checkers report. Its log goes to
+   `.stenswf/$ARGUMENTS/evidence/lint-<rule>.txt`, and the decision that
+   resolves the conflict names that file in its `Refs:`. Only a conflict that
+   survives three attempts, or is structural, becomes a heavy decision: ASK,
+   or PARK when unattended.
+5. Delete the copy (`rm -rf` the printed `PROTOTYPE` path), also when a step
+   failed.
 
 ### Design Decisions Log
 
