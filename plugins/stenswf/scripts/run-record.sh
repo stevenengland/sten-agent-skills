@@ -436,6 +436,7 @@ _rr_final() {
 # Given a rationale, write it in the anchor and list the anchor once in the
 # digest at the end of its decisions.md, live or archived:
 #   - <id> <title> — <answer> — #<issue>/D<n>
+# A later rationale rewrites that one digest line in place, so its label follows.
 # An owner's answer is labelled from the rationale's prefix: `<answer> (owner)`,
 # or `<answer> (owner delegated)` for `Human (via coordinator): delegated to`.
 # Exit 1 when the anchor cannot be found, so the run stays unfinalized.
@@ -455,11 +456,13 @@ _rr_resolve() {
     e && /^- \*\*Status:\*\* parked/ { next }
     e && ENVIRON["W"] != "" && /^- \*\*Rationale:\*\* / { $0 = "- **Rationale:** " ENVIRON["W"] }
     /^## Decided by coordinator/ { dig = 1 }
-    dig && index($0, "- " ENVIRON["ID"] " ") == 1 { listed = 1 }
+    dig && index($0, "- " ENVIRON["ID"] " ") == 1 && !listed {
+      listed = 1; if (ENVIRON["W"] != "") $0 = line() }
     { print }
     END { if (ENVIRON["W"] == "" || listed) exit
           if (!dig) { print ""; print "## Decided by coordinator"; print "" }
-          print "- " ENVIRON["ID"] " " t " — " ENVIRON["A"] " — " ENVIRON["REF"] }' "$d" > "$d.tmp" && mv "$d.tmp" "$d"
+          print line() }
+    function line() { return "- " ENVIRON["ID"] " " t " — " ENVIRON["A"] " — " ENVIRON["REF"] }' "$d" > "$d.tmp" && mv "$d.tmp" "$d"
 }
 
 checkpoint_unapplied() {

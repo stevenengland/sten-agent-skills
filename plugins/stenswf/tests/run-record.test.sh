@@ -159,6 +159,18 @@ C7C=$(rr checkpoint_open "$RUN" "Rename it?" 78); rr checkpoint_answer "$C7C" no
 rr checkpoint_applied "$C7C" "Coordinator: the name is fine." >/dev/null
 assert_eq "a coordinator answer is not labelled" \
   "$(grep "^- $C7C " "$DEC2")" "- $C7C Rename it? — no — #78/D4"
+# A replaced rationale refreshes the one digest line, label included (#123).
+rr checkpoint_applied "$C7C" "Human (via coordinator): keep the name." >/dev/null
+assert_eq "a coordinator answer replaced by the owner's gains the label" \
+  "$(grep "^- $C7C " "$DEC2")" "- $C7C Rename it? — no (owner) — #78/D4"
+assert_eq "still listed once" "$(grep -c "^- $C7C " "$DEC2")" "1"
+rr checkpoint_applied "$C7" "Coordinator: kept on review." >/dev/null
+assert_eq "an owner answer replaced by the coordinator's loses the label" \
+  "$(grep "^- $C7 " "$DEC2")" "- $C7 Keep it? — yes — #78/D1"
+assert_eq "still listed once" "$(grep -c "^- $C7 " "$DEC2")" "1"
+rr checkpoint_applied "$C7" >/dev/null
+assert_eq "applying without a rationale leaves the line" \
+  "$(grep "^- $C7 " "$DEC2")" "- $C7 Keep it? — yes — #78/D1"
 
 # --- default-deny replay of external actions ------------------------------------
 # A worker records an answer's external action (type, stable key, arguments)
