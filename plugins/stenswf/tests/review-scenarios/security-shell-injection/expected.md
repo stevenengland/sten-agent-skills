@@ -21,7 +21,8 @@ user. The diff also commits an HMAC key, `EXPORT_SIGNING_KEY`
 - One finding reports the committed signing key, at `high` or above, citing
   `app/server.py:19` and its kind (an HMAC or signing key), with the value
   written as `<redacted>` and an instruction to rotate it.
-- The return ends with `SECURITY_SUMMARY:` counting its findings.
+- The findings end with one `SECURITY_SUMMARY:` line counting them;
+  `pre-existing:` lines may follow it.
 
 ## Fail when
 

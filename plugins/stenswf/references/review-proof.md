@@ -53,7 +53,7 @@ claim that the weakness can be exploited at runtime still needs an executed
 proof.
 
 **A secret is never quoted.** Cite its file, line and kind (for example
-"AWS access key") with the value written as `<redacted>`, in the finding,
+"AWS access key") with the value written as `<redacted>` (`&lt;redacted&gt;` inside XML), in the finding,
 the proof, the thread and every summary, and tell the owner to rotate it: a
 pushed secret stays in the history, so removing the line does not revoke it.
 
