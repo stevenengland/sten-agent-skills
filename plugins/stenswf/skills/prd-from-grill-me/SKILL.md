@@ -180,6 +180,8 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
    - Delegate codebase questions to targeted Explore subagents, starting at
      `fast/medium` (`fast/low` for a single lookup) per
      [subagent-tiers.md](../../references/subagent-tiers.md).
+   - When only the live system holds the deciding fact, ask the owner to look
+     per [live-check.md](../../references/live-check.md).
    - When a question is structural (flow, layout, ownership, interface), Load `show-me` and present the options as views next to your recommendation.
    - Propose 2–3 approaches with trade-offs. Weigh them per
      [../../references/decision-weighting.md](../../references/decision-weighting.md)

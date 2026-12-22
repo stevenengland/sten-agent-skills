@@ -338,6 +338,8 @@ Do **not** interview the user here — survivors stay deferred to the
 ## Phase 4 — Triage decision (USER CONFIRMS)
 
 Always ask. Triage decisions are durable.
+When only the live system holds a fact the outcome turns on, ask the owner to
+look per [live-check.md](../../references/live-check.md).
 
 ### 4.1 Present the decision panel
 
