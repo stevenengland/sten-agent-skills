@@ -28,7 +28,7 @@ DATE=$(date +%Y-%m-%d)
 # Chained with &&: a caller's || turns set -e off in here.
 archive() {
   local dest=".stenswf/.archive/$1-$DATE"
-  [ ! -e "$dest" ] && [ ! -L "$dest" ] || { echo "archive-closed: kept #$1 at .stenswf/$1: $dest exists" >&2; return 3; }
+  [ ! -e "$dest" ] || { echo "archive-closed: kept #$1 at .stenswf/$1: $dest exists" >&2; return 3; }
   mkdir -p .stenswf/.archive && mv ".stenswf/$1" "$dest" && echo "archived #$1 → $dest"
 }
 

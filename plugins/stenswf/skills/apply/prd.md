@@ -94,10 +94,8 @@ driver reviews again on its next route.
    ```bash
    bash "{plugin}/scripts/archive-closed.sh" "$ARGUMENTS"
    ```
-   On any non-zero exit the PRD stays closed and commented: relay the
-   script's stderr. Exit 3 kept the tree because its archive name is taken:
-   tell the user both paths (coordinated, in the
-   [coordinated end](#coordinated-end)'s kept-tree line).
+   On failure, relay the script's stderr; the PRD stays closed and
+   commented.
 3. Tell the user no cleanup PR was opened; coordinated, see the
    [coordinated end](#coordinated-end).
 
@@ -308,8 +306,7 @@ With these substitutions:
   ```
 
   The merge may have closed the PRD already; the close then only warns. On
-  a non-zero exit relay the stderr; on exit 3 the tree stays: tell the user
-  both paths.
+  failure, relay the script's stderr.
 
 ## Idempotence
 
@@ -330,7 +327,6 @@ the driver hands the cleanup PR back. After `run_close "$RUN"` it ends:
   `NEXT_STEP: /stenswf:review-loop <pr-url>`;
 - zero findings, the PRD closed with no PR:
   `DONE: #$ARGUMENTS closed — the capstone review found nothing`; when the
-  archive kept the tree (exit 3), append
-  `; plan tree kept at .stenswf/$ARGUMENTS (.stenswf/.archive/$ARGUMENTS-<date> exists)`;
+  archive failed, append `; ` and its stderr;
 - the CI budget spent: `CI_BLOCKER <pr-url> <sha>`, per the
   [envelope](../../references/pr-ci-merge.md#envelope-when-dispatched-as-a-subagent).

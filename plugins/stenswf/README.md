@@ -666,7 +666,7 @@ Claude Code discovers and loads it automatically. Reload if already running:
    2. `/stenswf:apply <PRD-N>` → PRD-mode themed cleanup PR; posts a
       short `<prd-review>` summary on the PR as a comment for team visibility;
       archives local tree on merge, or at once when zero findings close the
-      PRD (`archive-closed.sh <PRD-N>`; a taken archive name keeps the tree).
+      PRD.
 
 ### Local plumbing overview
 

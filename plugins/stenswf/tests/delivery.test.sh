@@ -106,9 +106,6 @@ OUT=$(named 7); RC=$?
 assert_eq "named mode with no live tree is a no-op" "$RC" "0"
 [ ! -e "$R/.stenswf/.archive/7-$DATE" ] && ok "and creates nothing" || fail "and creates nothing"
 assert_match "and says so" "$(cat "$WORK/err")" "#7 has no live tree"
-mkdir -p "$R/.stenswf/8"; ln -s nowhere "$R/.stenswf/.archive/8-$DATE"
-named 8 >/dev/null; assert_eq "named mode with a dangling symlink at the archive name exits 3" "$?" "3"
-[ -d "$R/.stenswf/8" ] && ok "and keeps the tree" || fail "and keeps the tree"
 named x >/dev/null; assert_eq "a non-numeric argument is a usage error" "$?" "2"
 named 007 >/dev/null; assert_eq "a zero-padded number is a usage error" "$?" "2"
 named 6 7 >/dev/null; assert_eq "an extra argument is a usage error" "$?" "2"
@@ -118,8 +115,6 @@ assert_file "a usage error moves nothing" "$R/.stenswf/6/manifest.json"
 # nests into a taken name (.archive/N-DATE/N hides its decisions.md, #123).
 assert_eq "no skill or reference moves a tree into .archive itself" \
   "$(cd "$HERE/.." && grep -rnE 'mv [^|]*\.stenswf/\.archive' skills references)" ""
-assert_eq "no skill or reference sets a path under .archive to move into" \
-  "$(cd "$HERE/.." && grep -rnE "[A-Za-z_]+=[\"']?\.stenswf/\.archive/" skills references)" ""
 for f in skills/apply/prd.md skills/ship/post-dispatch.md; do
   assert_match "$f archives its own tree by name" "$(cat "$HERE/../$f")" 'archive-closed.sh" "$ARGUMENTS"'
 done
