@@ -156,14 +156,14 @@ delivery_state() {
       || { echo "delivery: cannot read #$b" >&2; return 1; }
     others+="$sj"$'\n'
   done
-  jq -n --argjson pj "$pj" --argjson prs "$prs" --arg def "$def" --arg cl "$(_dl_left "prd/$p-cleanup")" \
+  jq -n --argjson pj "$pj" --argjson prs "$prs" --arg default_branch "$def" --arg cl "$(_dl_left "prd/$p-cleanup")" \
     --slurpfile slices <(printf '%s' "$slices") --slurpfile others <(printf '%s' "$others") '
     def pr: {number, url, branch: .headRefName, head: .headRefOid, base: .baseRefName,
              closes: [.closingIssuesReferences[].number]};
     def closes($n): any(.closingIssuesReferences[]; .number == $n);
-    ($prs | map(select(.baseRefName == $def))) as $into
+    ($prs | map(select(.baseRefName == $default_branch))) as $into
     | ([$slices[] | select(.member) | .number]) as $own
-    | {default_branch: $def,
+    | {default_branch: $default_branch,
        parent: (if $pj == null then null else ($pj.number) as $p | {
          number: $p, html_url: $pj.html_url, state: $pj.state, state_reason: $pj.state_reason,
          prd_base_sha: (($pj.body // "") | capture("(?m)^prd_base_sha: *(?<s>[0-9a-f]+)").s // null),
