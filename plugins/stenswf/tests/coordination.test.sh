@@ -240,7 +240,7 @@ has "coordinate brief" "$(between '^## Brief' "$CO" '^## ')" "You are running co
   "READ AND FOLLOW: {plugin}/skills/<skill>/SKILL.md with \$ARGUMENTS=<args>"
 has "coordinate envelopes" "$(between '^## Envelopes' "$CO" '^## ')" "**\`DECISION_NEEDED\`**" \
   "**\`SUBAGENT_REQUEST\`**" "**\`NEXT_STEP\`** — dispatch that skill next, or stop." "**Overdue or dead worker**"
-in_file "$ROUTE" "(coordination.md" "route_next <issue> [<envelope-file>]" "DISPATCH review-loop+apply-loop <pr-url>" \
+in_file "$ROUTE" "(coordination.md" "route_next <issue> [<envelope-file> <skill>]" "DISPATCH review-loop+apply-loop <pr-url>" \
   "WAIT checks <pr-url>" "held in PRD scope while a slice of the PRD has not pushed" "ci_snapshot" "Kind: confirm" "Tier: coordinator"
 assert_eq "one hold rule: no goal variable beside the PRD route" "$(grep -rln 'STENSWF_ROUTE_GOAL' "$ROOT" --exclude=coordination.test.sh)" ""
 assert_nomatch "the hand-back line is defined once, in coordinate" "$(read_file "$ROUTE")" "<merge|parked|blocked|capped|stopped|done>"

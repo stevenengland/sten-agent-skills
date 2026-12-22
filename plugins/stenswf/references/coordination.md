@@ -150,9 +150,9 @@ A worker records each [evidence line](reasoning-effects.md#evidence-line)
 right after printing it. The worker ending the skill run (the `NEXT_STEP` to
 the next stage, or `ship`'s `PR_OPENED`) runs `run_evidence <run>` and repeats
 every line it prints above the envelope, or above the final line when there is
-none, so lines an earlier or replaced worker printed reach the one output the
-driver [checks](../skills/coordinate/SKILL.md#evidence-lines). A missing line
-is [coordinator friction](feedback-log.md#coordinator-friction).
+none, so lines an earlier or replaced worker printed reach the one output
+`route_next` [checks](coordination-route.md#terminal-lines). It logs a missing
+line as [coordinator friction](feedback-log.md#coordinator-friction).
 
 ```bash
 RUN=<run ID, empty when uncoordinated>

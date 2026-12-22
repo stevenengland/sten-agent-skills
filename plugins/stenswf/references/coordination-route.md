@@ -7,9 +7,12 @@ The rules `/stenswf:coordinate <issue>` follows between workers, run by
 
 ## Actions
 
-`route_next <issue> [<envelope-file>]` prints one line. `<issue>` is the
-issue the envelope's worker ran on, or, with no envelope, the issue to
-enter. The envelope's last non-empty line is the terminal line.
+`route_next <issue> [<envelope-file> <skill>]` prints one line. `<issue>` is
+the issue the envelope's worker ran on, or, with no envelope, the issue to
+enter. The envelope's last non-empty line is the terminal line. `<skill>` is
+the skill you dispatched that worker for, as its `DISPATCH` step names it,
+required with an envelope: a name the route does not know exits 2 with a
+usage error and routes nothing, so call again with the right one.
 `STENSWF_ROUTE_ENTRY` names the issue the driver was started on (unset:
 `<issue>`). In slice scope it decides what the run drives: started on a
 slice, that slice alone; started on a PRD, a bug brief or a request that
@@ -349,6 +352,14 @@ question goes to the owner in chat. What waits for it still waits.
 
 A skill's `NEXT_STEP` decides the edge it names. `route_edges` prints the
 edge table; a test fails when it contradicts a skill's `NEXT_STEP` line.
+
+The table also holds the [evidence lines](reasoning-effects.md#evidence-line)
+each edge owes (`route_owed <from> <to>`). When an envelope ends in
+`NEXT_STEP`, `route_next` checks that each owed prefix starts a line of it,
+with text after the prefix. It prints a missing one on stderr and logs it as
+[coordinator friction](feedback-log.md#coordinator-friction) on the worker's
+issue. The action line and the exit status stay the same. Any other ending,
+and an edge that owes nothing, is not checked.
 
 | Terminal line | Action |
 |---|---|
