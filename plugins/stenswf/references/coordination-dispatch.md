@@ -20,8 +20,8 @@ this at a request site.
    It prints the directory's path: write that path for `<dir>` in every later
    command, because no variable survives into the next shell call.
 
-2. Write each item's prompt to `<dir>/<name>.prompt.md`. A lens, thermo or
-   deepening prompt is built by
+2. Write each item's prompt to `<dir>/<name>.prompt.md`. A lens, thermo,
+   deepening or security prompt is built by
    [scripts/subagent-prompt.sh](../scripts/subagent-prompt.sh) with
    `--file-mode`, which adds the ending below and names each skill to load by
    its absolute SKILL.md path. Any other item's prompt is the site's usual

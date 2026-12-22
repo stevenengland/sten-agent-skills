@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # The prompt builder (#127, scripts/subagent-prompt.sh): it writes the prompt
 # of every templated subagent site — the design, strategy and precedent lenses,
-# thermo and deepening — to <dir>/<name>.prompt.md from the template block in
+# thermo, deepening and security — to <dir>/<name>.prompt.md from the template block in
 # its reference, every slot filled, and prints the path. It refuses an unknown
 # site. Each skill to load is named by its absolute SKILL.md path. Coordinated,
 # --file-mode adds the file-mode ending; --code-root adds the code-root line of
 # a pinned read. A template block that is missing, or names a skill the plugin
-# lacks, writes nothing. The three references dispatch with "Read <path> and
+# lacks, writes nothing. The four references dispatch with "Read <path> and
 # follow it exactly".
 # The lens gate and the lens prompts' content are covered in
 # interview-lenses.test.sh.
@@ -66,6 +66,12 @@ assert_eq "deepening: the prompt is the template, slots filled, nothing else" "$
 bash "$SP" deepening 42 slice "$W/review.patch" "$D" >/dev/null 2>&1
 assert_match "deepening: slice mode" "$(cat "$D/deepening.prompt.md")" "(slice mode)"
 
+# --- security -----------------------------------------------------------------
+OUT=$(bash "$SP" security 42 slice "$W/review.patch" "$D" 2>"$W/err"); RC=$?
+assert_eq "security: exits 0 and prints the prompt file's path" "$RC $OUT" "0 $D/security.prompt.md"
+EXPECT=$(template security); EXPECT=${EXPECT//<N>/42}; EXPECT=${EXPECT//<MODE>/slice}; EXPECT=${EXPECT//<DIFF_PATH>/$W/review.patch}
+assert_eq "security: the prompt is the template, slots filled, nothing else" "$(cat "$D/security.prompt.md" 2>/dev/null)" "$EXPECT"
+
 # --- refusals -------------------------------------------------------------------
 refused() { # <label> <args>...: exit 2, nothing on stdout, no new file
   local l=$1 before out rc; shift
@@ -77,6 +83,7 @@ refused() { # <label> <args>...: exit 2, nothing on stdout, no new file
 refused "an unknown site" review 42 "$W/review.patch" "$D"
 refused "no site"
 refused "a deepening mode other than slice or prd" deepening 42 full "$W/review.patch" "$D"
+refused "a security mode other than slice or prd" security 42 full "$W/review.patch" "$D"
 refused "an issue that is not a number" thermo x42 "$W/review.patch" "$D"
 refused "a missing diff" thermo 42 "$W/none.patch" "$D"
 refused "a missing directory" thermo 42 "$W/review.patch" "$W/nodir"
@@ -99,7 +106,7 @@ assert_eq "--code-root: then a blank line and the template" "$(sed -n '2p;3p' "$
 OUT=$(bash "$SP" --file-mode design s "$W/nolens" 2>/dev/null); RC=$?
 assert_eq "a lens site still needs its lens directory" "$RC" "2"
 
-# --- all five sites, inline and file mode -------------------------------------
+# --- all six sites, inline and file mode -------------------------------------
 L="$W/lens"; mkdir -p "$L"
 printf 'orientation <SUBJECT> stays\n' > "$L/orientation.md"; printf 'pinned <N> stays\n' > "$L/pinned.md"
 printf 'Q1 What seam? <SUBJECT> stays\nQ2 Who owns it?\nQ3 Done before?\n' > "$L/questions.md"
@@ -108,14 +115,14 @@ build() { # <file-mode flag or ""> <site>: build into the site's directory, prin
   local fm=$1 site=$2
   case $site in
     thermo) bash "$SP" ${fm:+"$fm"} thermo 42 "$W/review.patch" "$D" ;;
-    deepening) bash "$SP" ${fm:+"$fm"} deepening 42 slice "$W/review.patch" "$D" ;;
+    deepening|security) bash "$SP" ${fm:+"$fm"} "$site" 42 slice "$W/review.patch" "$D" ;;
     *) bash "$SP" ${fm:+"$fm"} "$site" '#42' "$L" ;;
   esac 2>/dev/null
 }
 for fm in "" --file-mode; do
   m=${fm:-inline}
-  for site in design strategy precedent thermo deepening; do
-    case $site in thermo|deepening) dir=$D ;; *) dir=$L ;; esac
+  for site in design strategy precedent thermo deepening security; do
+    case $site in thermo|deepening|security) dir=$D ;; *) dir=$L ;; esac
     rm -f "$dir/$site.prompt.md"
     out=$(build "$fm" "$site"); rc=$?
     assert_eq "$m $site: exits 0 and prints its prompt path" "$rc $out" "0 $dir/$site.prompt.md"
@@ -127,7 +134,7 @@ for fm in "" --file-mode; do
     for slot in "<N>" "<DIFF_PATH>" "<MODE>" "<ORIENTATION>" "<QUESTIONS>" "<PINNED>"; do
       assert_nomatch "$m $site: leaves no $slot slot" "$(grep -v 'stays$' <<<"$G")" "$slot"
     done
-    case $site in thermo|deepening) ;; *)
+    case $site in thermo|deepening|security) ;; *)
       assert_nomatch "$m $site: fills <SUBJECT> in the template" "$(grep -v 'stays$' <<<"$G")" "<SUBJECT>"
       for line in 'orientation <SUBJECT> stays' 'Q1 What seam? <SUBJECT> stays' 'pinned <N> stays'; do
         case $line in Q1*) [ "$site" = design ] || continue ;; esac
@@ -163,19 +170,21 @@ assert_match "a missing template block is named" "$(bash "$B/scripts/subagent-pr
 assert_match "a skill the plugin lacks is named" "$(bash "$B/scripts/subagent-prompt.sh" deepening 42 prd "$W/review.patch" "$D" 2>&1)" \
   "SKILLS TO LOAD names 'nosuch'"
 
-# --- dispatch wording in the three references -----------------------------------
-for f in interview-lenses thermo-subagent deepening-subagent; do
+# --- dispatch wording in the four references -----------------------------------
+for f in interview-lenses thermo-subagent deepening-subagent security-subagent; do
   T=$(flat "$(cat "$REF/$f.md")")
   assert_match "$f.md dispatches by file" "$T" "The dispatch message is only: \"Read \`<path>\` and follow it exactly.\""
   assert_match "$f.md builds the prompt with the builder" "$T" "{plugin}/scripts/subagent-prompt.sh"
 done
-# Thermo and deepening share one directory rule; deepening links it.
+# Thermo, deepening and security share one directory rule; the others link it.
 DD=$(flat "$(between '^## Dispatch directory' "$REF/thermo-subagent.md" '^## Dispatch message')")
 assert_match "the dispatch directory rule takes one dispatch_dir" "$DD" 'dispatch.sh" dispatch_dir <N>'
 assert_match "…adds --file-mode when coordinated" "$DD" "--file-mode"
 assert_match "…pins a review's reads to the fetched PR head" "$DD" "'s fetched PR head \`\$HEAD_SHA\`"
 assert_match "…cleans up after every requested pass" "$DD" "every pass it requested"
-assert_match "deepening uses the shared rule" "$(cat "$REF/deepening-subagent.md")" "(thermo-subagent.md#dispatch-directory)"
+for f in deepening security; do
+  assert_match "$f uses the shared rule" "$(cat "$REF/$f-subagent.md")" "(thermo-subagent.md#dispatch-directory)"
+done
 assert_nomatch "interview-lenses no longer substitutes slots by hand" "$(flat "$(cat "$REF/interview-lenses.md")")" \
   "slots substituted"
 assert_match "paths.md names the builder" "$(cat "$REF/paths.md")" "subagent-prompt.sh"

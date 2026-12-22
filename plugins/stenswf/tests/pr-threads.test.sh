@@ -1388,8 +1388,8 @@ assert_eq "note_specialists posts the visible line, a blank line and the sorted 
 
 <!-- stenswf-specialists: $SHA1 deepening thermo -->"
 assert_eq "specialists_ran lists what the marker names" "$(ran 90)" "deepening thermo"
-note_specialists 90 "$SHA1" "Specialists ran: rubric." rubric thermo
-assert_eq "specialists_ran is the sorted, unique union over every marker" "$(ran 90)" "deepening rubric thermo"
+note_specialists 90 "$SHA1" "Specialists ran: rubric, security." security rubric thermo
+assert_eq "specialists_ran is the sorted, unique union over every marker" "$(ran 90)" "deepening rubric security thermo"
 note_specialists 90 "$SHA1" "nothing ran"; RC=$?
 assert_eq "no names: note_specialists returns 0" "$RC" "0"
 assert_eq "and posts nothing" "$(jq '.comments | length' "$WORK/comments.90.json")" "2"
@@ -1444,47 +1444,55 @@ mkdir -p "$TOP/.stenswf/300" && echo '{"slices": [302]}' > "$TOP/.stenswf/300/ma
 setst() { jq --arg n "$1" --arg s "$2" --arg r "${3:-}" '.[$n].state = $s | .[$n].state_reason = (if $r == "" then null else $r end)' \
   "$ISSUES" > "$WORK/i.t" && mv "$WORK/i.t" "$ISSUES"; }
 export STENSWF_PR_SCOPE=slice
-assert_eq "a delta pass runs no specialist" "$(due "$(cx slice null '[121]')" delta)" ""
-assert_eq "a standalone slice runs all three" "$(due "$(cx slice null '[121]')")" "deepening rubric thermo"
+assert_eq "a delta pass runs only security, while no marker lists it" "$(due "$(cx slice null '[121]')" delta)" "security"
+assert_eq "a standalone slice runs all four" "$(due "$(cx slice null '[121]')")" "deepening rubric security thermo"
 assert_eq "a slice of a PRD whose second slice only its manifest lists: thermo waits for the capstone" \
-  "$(due "$(cx slice 300 '[301]')")" "deepening rubric"
+  "$(due "$(cx slice 300 '[301]')")" "deepening rubric security"
 setst 302 closed not_planned
-assert_eq "that slice closed as not planned: one slice, thermo stays" "$(due "$(cx slice 300 '[301]')")" "deepening rubric thermo"
+assert_eq "that slice closed as not planned: one slice, thermo stays" "$(due "$(cx slice 300 '[301]')")" "deepening rubric security thermo"
 setst 302 open
 assert_eq "a bug-brief PR closing two children leaves thermo to the capstone" \
-  "$(due "$(cx bug-brief 310 '[311,312]')")" "deepening rubric"
-assert_eq "a PR that closes the parent with its slices runs all three" \
-  "$(due "$(cx prd 310 '[310,311,312]')")" "deepening rubric thermo"
+  "$(due "$(cx bug-brief 310 '[311,312]')")" "deepening rubric security"
+assert_eq "a PR that closes the parent with its slices runs all four" \
+  "$(due "$(cx prd 310 '[310,311,312]')")" "deepening rubric security thermo"
 assert_eq "a PR closing the parent alone while a manifest-only slice is open is no cleanup PR" \
-  "$(due "$(cx prd 300 '[300]')")" "deepening rubric thermo"
+  "$(due "$(cx prd 300 '[300]')")" "deepening rubric security thermo"
 setst 301 closed completed; setst 302 closed completed
 assert_eq "the cleanup PR runs none" "$(due "$(cx prd 300 '[300]')")" ""
-assert_eq "a PR closing a parent without known slices is no cleanup PR" "$(due "$(cx prd 320 '[320]')")" "deepening rubric thermo"
+assert_eq "not even security on a delta pass" "$(due "$(cx prd 300 '[300]')" delta)" ""
+assert_eq "a PR closing a parent without known slices is no cleanup PR" "$(due "$(cx prd 320 '[320]')")" "deepening rubric security thermo"
 touch "$WORK/subs-fail"
-assert_eq "members unread: no cleanup PR assumed, thermo stays due" "$(due "$(cx prd 300 '[300]')")" "deepening rubric thermo"
+assert_eq "members unread: no cleanup PR assumed, thermo stays due" "$(due "$(cx prd 300 '[300]')")" "deepening rubric security thermo"
 assert_match "and says so" "$(cat "$WORK/err")" "could not read the slices of #300"
-assert_eq "…and for a slice PR, thermo stays due" "$(due "$(cx slice 310 '[311]')")" "deepening rubric thermo"
+assert_eq "…and for a slice PR, thermo stays due" "$(due "$(cx slice 310 '[311]')")" "deepening rubric security thermo"
 assert_match "and says so" "$(cat "$WORK/err")" "could not tell whether thermo waits for #310; thermo stays due"
 rm -f "$WORK/subs-fail"
 setst 301 open; setst 302 open
 STENSWF_PR_SCOPE=prd
-assert_eq "in PRD scope thermo never waits: no capstone is routed" "$(due "$(cx slice 300 '[301]')")" "deepening rubric thermo"
+assert_eq "in PRD scope thermo never waits: no capstone is routed" "$(due "$(cx slice 300 '[301]')")" "deepening rubric security thermo"
 setst 301 closed completed; setst 302 closed completed
-assert_eq "in PRD scope there is no cleanup PR" "$(due "$(cx prd 300 '[300]')")" "deepening rubric thermo"
+assert_eq "in PRD scope there is no cleanup PR" "$(due "$(cx prd 300 '[300]')")" "deepening rubric security thermo"
 STENSWF_PR_SCOPE=slice
 said 92 "Specialists ran.
 
 <!-- stenswf-specialists: $SHA1 thermo -->"
-assert_eq "what a marker lists is not due again" "$(due "$(cx slice null '[121]')")" "deepening rubric"
+assert_eq "what a marker lists is not due again" "$(due "$(cx slice null '[121]')")" "deepening rubric security"
 said 92 "Specialists ran.
 
 <!-- stenswf-specialists: $SHA1 deepening rubric -->"
-assert_eq "once all three ran, a full pass runs none" "$(due "$(cx slice null '[121]')")" ""
+assert_eq "a marker from before security, or from a docs-only pass, leaves security due" \
+  "$(due "$(cx slice null '[121]')")" "security"
+assert_eq "…on a delta pass too" "$(due "$(cx slice null '[121]')" delta)" "security"
+said 92 "Specialists ran.
+
+<!-- stenswf-specialists: $SHA1 security -->"
+assert_eq "once all four ran, a full pass runs none" "$(due "$(cx slice null '[121]')")" ""
+assert_eq "and a delta pass none" "$(due "$(cx slice null '[121]')" delta)" ""
 touch "$WORK/comments-fail"
 OUT=$(specialists_due "$(cx bug-brief 310 '[311,312]')" full 2>"$WORK/err"); RC=$?
 rm -f "$WORK/comments-fail"
 assert_eq "an unreadable record still returns 0" "$RC" "0"
-assert_eq "and leaves every name due by the other rules" "$(printf '%s' "$OUT" | paste -sd' ' -)" "deepening rubric"
+assert_eq "and leaves every name due by the other rules" "$(printf '%s' "$OUT" | paste -sd' ' -)" "deepening rubric security"
 assert_match "and warns" "$(cat "$WORK/err")" "could not read the comments of PR 92; running every due specialist"
 STENSWF_PR_SCOPE=bogus specialists_due "$(cx slice null '[121]')" full >/dev/null 2>&1 \
   && fail "an invalid prScope fails" || ok "an invalid prScope fails"

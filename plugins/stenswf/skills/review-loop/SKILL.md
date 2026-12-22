@@ -143,11 +143,13 @@ T=$(mktemp -d) && git worktree add --quiet --detach "$T" "$HEAD_SHA"
 git worktree remove --force "$T"
 ```
 
-**The specialists run once per PR.** Thermo, deepening and the
+**The specialists run once per PR.** Thermo, deepening, security and the
 [review rubric](../../references/review-proof.md#review-rubric) run until
 the PR's record says they ran, thermo once at the end of a PRD or bug brief:
 recorded work is skipped, uncertain work retried
 ([decision](../../../../docs/stenswf/decisions/2026-12-20-review-specialists-once.md)).
+Security stays due on a delta pass too, until it has run
+([decision](../../../../docs/stenswf/decisions/2026-12-22-security-specialist.md)).
 Ask which are due on this pass:
 
 ```bash
@@ -157,9 +159,21 @@ DUE=$(specialists_due "$CTX" "$SCOPE") || exit 1
 echo "DUE=$(echo $DUE)"   # write these names into the later steps; empty: none
 ```
 
-The engine's thermo, deepening and rubric steps run only for the names in
-`DUE`; in slice mode deepening also needs `DEEPEN_HIT`. A rubric note goes
-in the end-of-session summary. In place of the steps not due, write:
+The engine's thermo, deepening, security and rubric steps run only for the
+names in `DUE`; in slice mode deepening also needs `DEEPEN_HIT`, and in both
+modes security needs `SECURE_HIT`. A rubric note and the security pass's
+pre-existing lines go in the end-of-session summary, never on the PR. When
+`DUE` lists `security`, its trigger and subagent read the whole PR, on a delta
+pass too; write the range this prints as `PR_RANGE` in the engine's security
+trigger:
+
+```bash
+source "{plugin}/scripts/pr-threads.sh"
+HEAD_SHA=<the head SHA this pass fetched> BASE_REF=<the base ref fetched with it>
+echo "PR_RANGE=$(pr_merge_base "$BASE_REF" "$HEAD_SHA")..$HEAD_SHA"
+```
+
+In place of the steps not due, write:
 
 `Specialists skipped: <names> (recorded on this PR, or thermo left to the capstone).`
 
@@ -296,7 +310,8 @@ A pass that stops before the post moves nothing, so its retry reads the
 reports again.
 
 When this pass ran any specialist, record it on the PR, naming those that
-ran (a deepening `DEEPEN_HIT` skipped did not run) with their finding counts:
+ran (a deepening `DEEPEN_HIT` or security `SECURE_HIT` skipped did not run)
+with their finding counts:
 
 ```bash
 source "{plugin}/scripts/pr-threads.sh"

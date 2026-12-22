@@ -29,7 +29,7 @@ handler already rejects the input, no run shows the gap, so raise nothing.
 
 | Class | Proof |
 |---|---|
-| `behaviour`, `security`, `ops` | An **executed** proof through a user-reachable entry point: the command that ran it and the observed output that shows the gap, plus the proof's `.txt` source file in `review`; a `review-loop` thread carries only the short reproduction. |
+| `behaviour`, `security`, `ops` | An **executed** proof through a user-reachable entry point: the command that ran it and the observed output that shows the gap, plus the proof's `.txt` source file in `review`; a `review-loop` thread carries only the short reproduction. A `security` claim with no runtime assertion takes a [static security proof](#static-security-proof). |
 | `spec` | Only for a finding with no runtime assertion: a plan, decision or AC deviation in the code's structure or contract. The spec line and the deviating code. For missing coverage, the AC plus where you checked for its tests: the paths searched and the command you ran, with its result. The AC alone cannot establish absence. |
 | `maintainability` | The concrete cost the diff introduces, at `file:line`. Thermo, deepening, the architect and test quality keep their own evidence rules; their evidence is this proof. |
 | `docs` | A quote of the prose and the code, run or other doc it contradicts. *Redundant ADR:* a quote of the ADR and of where the same thing already lives, and why the ADR records no decision rationale (no alternative weighed, no reason given); a repeated fact alone does not show that. *Misplaced ADR:* a quote of the ADR, the place it belongs, and why its scope fits there (one module, reversible: a code comment or `decisions.md`). |
@@ -41,6 +41,21 @@ line is never the proof.
 `ops` covers failure modes in operation: what breaks first in production,
 config, rollback, logging. A broken code snippet inside a doc is a
 `behaviour` finding, not a `docs` one: prove it by running the snippet.
+
+### Static security proof
+
+Only for a `security` claim that asserts nothing about runtime: a committed
+secret, a CI workflow permission, an unpinned action, a dependency version
+inside an advisory's affected range. The proof is a quote of the line at the
+reviewed head and its documented meaning: the platform's documentation for a
+permission or pin, the advisory id and affected range for a dependency. A
+claim that the weakness can be exploited at runtime still needs an executed
+proof.
+
+**A secret is never quoted.** Cite its file, line and kind (for example
+"AWS access key") with the value written as `<redacted>`, in the finding,
+the proof, the thread and every summary, and tell the owner to rotate it: a
+pushed secret stays in the history, so removing the line does not revoke it.
 
 ## Reachability bar — real actor, real boundary
 

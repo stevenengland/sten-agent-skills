@@ -56,7 +56,7 @@ Judge a new dispatch by the nearest example.
 |---|---|---|---|
 | `fast` | locate a symbol; list callers; one issue search | Explore orientation; summarize a long log or CI run; collect candidate tiebreakers as `path:line` | wide inventory across files and history (e.g. every dispatch site) |
 | `standard` | mechanical edit from an exact plan | planned TDD task (heavy decisions bubble up per decision-escalation); Precedent lens checking an analog applies; bounded triage reproduction | multi-file implementation with tricky tests; chasing a CI failure whose fix CI will verify |
-| `strong` | one heavy call on small context ("is this interface change a one-way door?") | Design/Strategy lens on gate-surviving questions; thermo or deepening review; triage root cause; architecture friction scan; design-it-twice sub-agent | deep research across many subsystems or conflicting sources; thermo or deepening review of a large diff with subtle cross-module effects; root-cause trace whose first hypotheses keep failing |
+| `strong` | one heavy call on small context ("is this interface change a one-way door?") | Design/Strategy lens on gate-surviving questions; thermo or deepening review; triage root cause; architecture friction scan; design-it-twice sub-agent | deep research across many subsystems or conflicting sources; thermo or deepening review of a large diff with subtle cross-module effects; security review of a large diff; root-cause trace whose first hypotheses keep failing |
 
 ## Starting points
 
@@ -83,6 +83,7 @@ question through the caller or another path that has an eligible pair.
 | `strategy-lens` | Strategy lens | `strong/medium` |
 | `thermo-reviewer` | Thermo reviewer | `strong/medium` |
 | `deepening-reviewer` | Deepening reviewer | `strong/medium` |
+| `security-reviewer` | Security reviewer | `strong/medium` |
 | `plan-review` | Plan reviewer | `strong/medium` |
 | `design-it-twice` | Design-it-twice sub-agents | `strong/medium` |
 | `task-implementer` | Ship per-task implementers | `standard/medium` |

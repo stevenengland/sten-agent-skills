@@ -122,6 +122,7 @@ design-lens=strong/medium
 strategy-lens=strong/medium
 thermo-reviewer=strong/medium
 deepening-reviewer=strong/medium
+security-reviewer=strong/medium
 plan-review=strong/medium
 design-it-twice=strong/medium
 task-implementer=standard/medium
@@ -203,13 +204,16 @@ skills/improve-codebase-architecture/SKILL.md|^Then dispatch an .Explore. subage
 skills/plan-light/SKILL.md|^Otherwise dispatch ONE .Explore. subagent|fast/medium
 skills/wayfinder/SKILL.md|^- [*][*]Research[*][*] [(]AFK[)]|fast/medium|^-[ ]
 skills/prd-to-issues/SKILL.md|^Otherwise dispatch an Explore subagent|fast/medium
-skills/review/SKILL.md|^.review. MAY dispatch [*][*]read-only[*][*] maintainability|strong/medium
+skills/review/SKILL.md|^.review. MAY dispatch [*][*]read-only[*][*] specialist|strong/medium
 skills/review/prd.md|^- .thermo.: dispatch a [*][*]read-only[*][*] thermo|strong/medium
 skills/review/prd.md|^[*][*]Deepening subagent pass[.][*][*]|strong/medium
+skills/review/prd.md|^[*][*]Security subagent pass[.][*][*]|strong/medium
 skills/review/slice.md|^Otherwise, after the five perspectives, dispatch|strong/medium
 skills/review/slice.md|^[*]Only if .DEEPEN_HIT. is set[*], and in|strong/medium
+skills/review/slice.md|^[*]Only if .SECURE_HIT. is set[*], and in|strong/medium
 references/thermo-subagent.md|^Each review dispatches it at most once|strong/medium
 references/deepening-subagent.md|^Each review dispatches it at most once|strong/medium
+references/security-subagent.md|^Each review dispatches it at most once|strong/medium
 skills/ship/dispatch.md|^Each dispatch pastes .stable-prefix[.]md.|standard/medium
 skills/codebase-design/design-it-twice.md|^Spawn 3[+] sub-agents in parallel|strong/medium
 EOF

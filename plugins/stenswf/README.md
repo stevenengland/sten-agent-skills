@@ -345,6 +345,31 @@ Rationale: [docs/stenswf/decisions/2026-10-14-deepening-lens.md](../../docs/sten
 
 ---
 
+## Security review
+
+Security gets its own reviewer on every PR that changes code or config, as
+thermo and deepening have.
+
+- **Trigger.** A read-only security subagent runs once per PR when the whole
+  PR changes anything outside docs and test paths (`SECURE_HIT`; config,
+  manifests and lockfiles count). It stays due on a delta pass until it has
+  run, so a fix-up that brings the PR's first code still gets it. The capstone
+  and the cleanup PR run none.
+- **Zero trust.** It treats every input, caller, file and dependency as
+  untrusted until verified. On passes without it, slice review's Perspective 3
+  and PRD review's Axis 5 do a light inline check. Planning gets one
+  zero-trust sentence, no extra questions.
+- **Findings.** Critical, high or medium, only for weaknesses the PR
+  introduced or worsened; the reviewer proves each one. A committed secret is
+  cited by file, line and kind, never by value, with a request to rotate it.
+  Weaknesses the code already had are never posted: they go to the local
+  summary, and the owner may open a private advisory.
+
+Contract: [references/security-subagent.md](references/security-subagent.md).
+Rationale: [docs/stenswf/decisions/2026-12-22-security-specialist.md](../../docs/stenswf/decisions/2026-12-22-security-specialist.md).
+
+---
+
 ## Review proofs
 
 A reviewer asked to find problems finds them whether they exist or not.

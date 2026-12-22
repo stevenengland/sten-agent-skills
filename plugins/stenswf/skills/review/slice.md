@@ -128,6 +128,22 @@ DEEPEN_HIT=$(git diff --name-only ${DIFF_RANGE:---staged} | awk '
 echo "Deepening trigger: $([ -n "$DEEPEN_HIT" ] && echo on || echo off)"
 ```
 
+### Security trigger (rule-based)
+
+Runs the security subagent (below) when the whole change — staged, or in `review-loop` the whole PR, `PR_RANGE`, even on a delta pass — changes any file outside docs and test paths. Unlike deepening, config, manifests and lockfiles count; `.txt` counts only as `requirements*.txt`. The block writes that diff for the subagent.
+
+```bash
+PR_RANGE=<the whole-PR range review-loop gives, empty otherwise>
+SECURE_HIT=$(git diff --name-only ${PR_RANGE:---staged} | awk '
+  /\.(md|markdown)$/ { next }
+  /\.txt$/ && !/(^|\/)requirements[^\/]*\.txt$/ { next }
+  /(^|\/)(tests?|spec|__tests__)\// || /(^|\/)test_[^\/]*$/ || /(_test|\.test|\.spec)\.[^\/]+$/ { next }
+  { print; exit }')
+SECURE_PATCH="/tmp/review-$ARGUMENTS-security.patch"
+[ -z "$SECURE_HIT" ] || git diff ${PR_RANGE:---staged} > "$SECURE_PATCH"
+echo "Security trigger: $([ -n "$SECURE_HIT" ] && echo "on SECURE_PATCH=$SECURE_PATCH" || echo off)"
+```
+
 ### Five perspectives (axis-by-axis; do not collapse)
 
 **Guard:** If a perspective has no significant findings, say so
@@ -162,9 +178,11 @@ Superseded entries are not findings.
 `not covered` auto-promotes to **High**. If `acceptance-criteria.md`
 absent or empty, skip the matrix (note absence as a context line).
 
-**Perspective 3 — Security Engineer.** Realistic threat surface, new
-trust boundaries, secrets, new dependencies. No enterprise checklist
-padding.
+**Perspective 3 — Security Engineer.** When the security subagent pass
+below runs, one line: `Security: see the security pass.` Otherwise check the
+reviewed diff zero-trust: input, callers and dependencies it newly trusts
+without verifying, new trust boundaries, secrets, widened permissions. No
+enterprise checklist padding.
 
 **Perspective 4 — Software Architect.** *Only if `ARCH_GATE=on`.*
 Structural fit, coupling, abstraction level, doc updates required.
@@ -232,6 +250,20 @@ List any `follow-up:` lines under `## Follow-ups (not counted)` in the output, n
 
 If `DEEPEN_HIT` is empty: one line — `Deepening: skipped (no production code in diff).`
 
+### Security subagent pass (zero trust)
+
+*Only if `SECURE_HIT` is set*, and in `review-loop` only when the loop's
+`DUE` lists `security`. After the deepening pass, dispatch a **read-only**
+security subagent on the whole change per
+[../../references/security-subagent.md](../../references/security-subagent.md),
+with `DIFF_PATH=<the printed SECURE_PATCH>`, `<N>=$ARGUMENTS` and
+`<MODE>=slice`, starting at `strong/medium` per
+[subagent-tiers.md](../../references/subagent-tiers.md). Apply that
+reference's merge rules: its candidates are proven below like any other, and
+its `pre-existing:` lines go only into the closing message.
+
+If `SECURE_HIT` is empty: one line — `Security: skipped (no code or config in the change).`
+
 ### Slow tests
 
 Run the test files the slice added or changed once, in your throwaway copy, with the runner's durations shown. A test over 10 % of its effective timeout (a per-test override, else the file's default such as `jest.setTimeout`, else the runner config, else the runner default) is a **Medium** `maintainability` finding, proven per [review-proof.md](../../references/review-proof.md#what-the-proof-holds). No timeout: skip, with one line saying so. A slow test the slice did not touch is never a finding.
@@ -240,7 +272,8 @@ Run the test files the slice added or changed once, in your throwaway copy, with
 
 Before a candidate from any perspective or subagent enters `## Suggestions`,
 give it a class and the proof
-[../../references/review-proof.md](../../references/review-proof.md) asks for.
+[../../references/review-proof.md](../../references/review-proof.md) asks for;
+a security subagent candidate is proven here from its `reproduction:` line.
 A claim about runtime needs an executed proof even when it quotes an AC; write
 it to `.stenswf/$ARGUMENTS/review/proofs/S<n>.<ext>.txt`. A `not covered` row of
 the matrix needs the paths you searched and the command you ran. No proof, or
@@ -256,9 +289,9 @@ by the environment after the
 - **Medium** — maintainability, clarity, coverage gap with real cost.
 - **Low** — `docs` class only, proven per [its row](../../references/review-proof.md#what-the-proof-holds). Any other Low is dropped.
 
-Critical enters as `high`. Thermo and deepening findings are maintainability
-only (no Critical, no Low); they enter as ordinary suggestions at their mapped
-Priority.
+Critical enters as `high`, a security pass finding included. Thermo and
+deepening findings are maintainability only (no Critical, no Low); they enter
+as ordinary suggestions at their mapped Priority.
 
 ## Slice-mode Output
 

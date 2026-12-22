@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Build the prompt of a templated subagent site into a file: one of the three
-# interview lenses, thermo or deepening. The prompt is the site's template
-# block, copied verbatim from its reference, with the <…> slots filled and each
-# skill on its SKILLS TO LOAD line named by its absolute SKILL.md path; the
-# context files a lens prompt carries are inserted verbatim, never filled. The
-# script writes it to <dir>/<name>.prompt.md and prints that path. The
-# dispatch message is then only "Read `<path>` and follow it exactly."
+# interview lenses, thermo, deepening or security. The prompt is the site's
+# template block, copied verbatim from its reference, with the <…> slots
+# filled and each skill on its SKILLS TO LOAD line named by its absolute
+# SKILL.md path; the context files a lens prompt carries are inserted
+# verbatim, never filled. The script writes it to <dir>/<name>.prompt.md and
+# prints that path. The dispatch message is then only "Read `<path>` and
+# follow it exactly."
 # Contracts: plugins/stenswf/references/interview-lenses.md#2-gate and
 # #3-dispatch-the-lenses, thermo-subagent.md, deepening-subagent.md,
-# paths.md#subagents-and-coordinated-briefs.
+# security-subagent.md, paths.md#subagents-and-coordinated-briefs.
 #
 # Usage:
 #   subagent-prompt.sh gate <dir>
@@ -18,8 +19,9 @@
 #       write the lens's prompt, carrying only the questions the gate routed
 #       to it. Exit 3, writing no prompt, when the gate routed none.
 #   subagent-prompt.sh [<flags>] thermo <N> <diff-path> <dir>
-#   subagent-prompt.sh [<flags>] deepening <N> <slice|prd> <diff-path> <dir>
-#       Write the thermo or deepening prompt for issue <N> and the diff file.
+#   subagent-prompt.sh [<flags>] <deepening|security> <N> <slice|prd> <diff-path> <dir>
+#       Write the thermo, deepening or security prompt for issue <N> and the
+#       diff file.
 #
 # Flags, before the site:
 #   --file-mode          coordinated: end the prompt with the file-mode ending,
@@ -31,7 +33,8 @@
 #                        pinned reads: start the prompt with the code-root line
 #                        (coordination.md#base-ref); run from the repo root
 #
-# <name> is the site: design, strategy, precedent, thermo or deepening.
+# <name> is the site: design, strategy, precedent, thermo, deepening or
+# security.
 # For a lens, <dir> is the lens directory. It holds questions.md (drafting: one
 # block per question, each starting "Q<n> " or "Q<n> [business] "; spaces or
 # tabs may separate them), gate.md (one line per drafted question),
@@ -44,7 +47,7 @@
 # Each angle is a token of the reference's routing table, which gives its lens;
 # two angles of one lens route the question to that lens once. Gate lines carry
 # no [business] tag. "--" or "-" may stand for "—", and "->" for "→".
-# For thermo and deepening, <dir> is the review's dispatch directory
+# For thermo, deepening and security, <dir> is the review's dispatch directory
 # (dispatch.sh dispatch_dir), never the work tree.
 # Exit 2 on bad usage, an unknown site, an unreadable file, a template block
 # that is missing or names a skill this plugin lacks, or a gate that fails the
@@ -59,7 +62,7 @@ LENSES="$REFS/interview-lenses.md"
 USAGE="usage: subagent-prompt.sh gate <dir>
        subagent-prompt.sh [--file-mode] [--code-root <root> <sha>] <design|strategy|precedent> <subject> <dir>
        subagent-prompt.sh [--file-mode] [--code-root <root> <sha>] thermo <N> <diff-path> <dir>
-       subagent-prompt.sh [--file-mode] [--code-root <root> <sha>] deepening <N> <slice|prd> <diff-path> <dir>"
+       subagent-prompt.sh [--file-mode] [--code-root <root> <sha>] <deepening|security> <N> <slice|prd> <diff-path> <dir>"
 
 die() { echo "subagent-prompt: $1" >&2; exit 2; }
 usage() { echo "$USAGE" >&2; exit 2; }
@@ -80,13 +83,13 @@ case "${1:-}" in
   design|strategy|precedent) [ "$#" -eq 3 ] || usage
     MODE=$1; SUBJECT=$2; DIR=$3 ;;
   thermo) [ "$#" -eq 4 ] || usage; MODE=$1; ISSUE=$2; DIFF=$3; DIR=$4 ;;
-  deepening) [ "$#" -eq 5 ] || usage; MODE=$1; ISSUE=$2; REVIEW_MODE=$3; DIFF=$4; DIR=$5
-    case $REVIEW_MODE in slice|prd) ;; *) die "deepening mode must be slice or prd, not '$REVIEW_MODE'" ;; esac ;;
+  deepening|security) [ "$#" -eq 5 ] || usage; MODE=$1; ISSUE=$2; REVIEW_MODE=$3; DIFF=$4; DIR=$5
+    case $REVIEW_MODE in slice|prd) ;; *) die "$MODE mode must be slice or prd, not '$REVIEW_MODE'" ;; esac ;;
   *) [ -z "${1:-}" ] || echo "subagent-prompt: unknown site '$1'" >&2; usage ;;
 esac
 [ -d "$DIR" ] || die "no directory $DIR"
 case $MODE in
-  thermo|deepening)
+  thermo|deepening|security)
     case $ISSUE in ''|*[!0-9]*) die "issue must be a number, not '$ISSUE'" ;; esac
     [ -r "$DIFF" ] && [ -f "$DIFF" ] || die "cannot read the diff $DIFF" ;;
   *)
@@ -306,8 +309,8 @@ case "$MODE" in
   thermo)
     TEMPLATE=$(block "## Dispatch message template" "$REFS/thermo-subagent.md") || exit 2
     set -- "N=$ISSUE" "DIFF_PATH=$DIFF" ;;
-  deepening)
-    TEMPLATE=$(block "## Dispatch message template" "$REFS/deepening-subagent.md") || exit 2
+  deepening|security)
+    TEMPLATE=$(block "## Dispatch message template" "$REFS/$MODE-subagent.md") || exit 2
     set -- "N=$ISSUE" "MODE=$REVIEW_MODE" "DIFF_PATH=$DIFF" ;;
 esac
 [ -n "$TEMPLATE" ] || die "the $MODE template is empty"

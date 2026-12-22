@@ -7,7 +7,9 @@ and runs at full strength. Findings are merged into the caller's existing
 output — never a separate artifact.
 
 The thermo skill is **code-quality only**: no correctness, security, or
-critical-severity scope. Those stay with the native review perspectives/axes.
+critical-severity scope. Correctness stays with the native review
+perspectives/axes, security with the security pass
+([security-subagent.md](security-subagent.md)).
 Module structure — whether an abstraction, wrapper or pass-through earns its keep, interface leaks, coupling between modules, which module owns logic — belongs to the deepening subagent ([deepening-subagent.md](deepening-subagent.md)), never to thermo.
 
 Each review dispatches it at most once, and only where it is due: once per
@@ -32,13 +34,13 @@ The dispatch message is only: "Read `<path>` and follow it exactly."
 
 ## Dispatch directory
 
-One rule for the thermo and deepening passes of a review. Before the first
+One rule for the thermo, deepening and security passes of a review. Before the first
 pass the review requests, take one directory: uncoordinated,
 `bash "{plugin}/scripts/dispatch.sh" dispatch_dir <N>`; coordinated, the
 site's dispatch directory ([dispatch](coordination-dispatch.md) step 1). Either
 command prints its path: write that path for `<dir>` in every later command,
-because no variable survives into the next shell call. Both
-passes build into it with
+because no variable survives into the next shell call. Every
+pass builds into it with
 [scripts/subagent-prompt.sh](../scripts/subagent-prompt.sh), never into the
 work tree. Put these flags before the site:
 
@@ -50,8 +52,8 @@ work tree. Put these flags before the site:
   `$(bash "{plugin}/scripts/base-ref.sh" base_tree <SHA>)`
   ([base ref](coordination.md#base-ref)).
 
-A review requests only the passes due: thermo only, deepening only, both,
-or none. None takes no directory.
+A review requests only the passes due: any of thermo, deepening and
+security, or none. None takes no directory.
 
 Uncoordinated, each subagent replies with its full return inline. Once the
 review has merged the returns of every pass it requested, remove the

@@ -917,13 +917,14 @@ read_convergence() {
   fi
 }
 
-# --- Review specialists: thermo, deepening and the review rubric -----------
+# --- Review specialists: thermo, deepening, security and the review rubric -
 # Each runs once per PR: recorded work is skipped, uncertain work (an
 # unreadable record, an interrupted publication) is retried (#130,
-# docs/stenswf/decisions/2026-12-20-review-specialists-once.md). The
+# docs/stenswf/decisions/2026-12-20-review-specialists-once.md,
+# 2026-12-22-security-specialist.md). The
 # PR is the record, like the convergence and unverified markers, so a later
 # pass, a fresh clone and a replacement worker all read it from there.
-_SPECIALISTS="deepening rubric thermo"
+_SPECIALISTS="deepening rubric security thermo"
 
 # The specialists marker, carrying the head SHA the pass reviewed and the
 # sorted names of the specialists that ran on it.
@@ -946,7 +947,7 @@ note_specialists() {
   printf '%s\n' "$sha" | grep -qxE '[0-9a-f]{40}' \
     || { printf 'SPECIALISTS: not a full head SHA: %s\n' "$sha" >&2; return 1; }
   for n in "$@"; do
-    printf '%s\n' "$n" | grep -qxE 'deepening|rubric|thermo' \
+    printf '%s\n' "$n" | grep -qxE 'deepening|rubric|security|thermo' \
       || { printf 'SPECIALISTS: unknown specialist %s; known: %s\n' "$n" "$_SPECIALISTS" >&2; return 1; }
   done
   names=$(printf '%s\n' "$@" | sort -u | paste -sd' ' -)
@@ -967,7 +968,7 @@ specialists_ran() {
   lines=$(_read_or_fail gh pr view "$1" --json comments \
     -q '.comments[].body | sub("\\s+$"; "") | split("\n") | last // ""') || return 1
   printf '%s\n' "$lines" \
-    | sed -nE 's/^<!-- stenswf-specialists: [0-9a-f]{40}(( deepening| rubric| thermo)+) -->$/\1/p' \
+    | sed -nE 's/^<!-- stenswf-specialists: [0-9a-f]{40}(( deepening| rubric| security| thermo)+) -->$/\1/p' \
     | tr ' ' '\n' | sed '/^$/d' | sort -u
 }
 
@@ -976,21 +977,22 @@ specialists_ran() {
 # placement rule; the parent is the PRD or bug brief, its members
 # delivery.sh's (sub-issues and manifest):
 #
-#   - A delta pass runs none: the specialists read a whole PR.
+#   - A delta pass runs only security, until a marker lists it: a fix-up
+#     commit can add the PR's first code. The others read a whole PR on a
+#     full pass.
 #   - The cleanup PR runs none: in slice scope, a PR that closes the parent
 #     alone once its members are known and none is open. The capstone ran
 #     them. No known member (a manifest-only slice in a fresh clone) is no
 #     cleanup PR.
 #   - Thermo waits for the capstone when delivery.sh thermo_waits says so,
 #     the one rule a slice review reads too.
-#   - Deepening and the rubric are due on every other full pass.
+#   - Deepening, security and the rubric are due on every other full pass.
 #   - Whatever a marker on the PR lists already ran (specialists_ran).
 # Skip recorded work, retry uncertain work: an unreadable record or member
 # list keeps the names due and warns on stderr, returning 0.
 #   specialists_due <ctx> <scope>
 specialists_due() {
   local ctx="$1" scope="$2" prscope due ran pr p closes all open waits dl
-  [ "$scope" = full ] || return 0
   prscope=$(stenswf_config prScope) || return 1
   dl="$(dirname -- "${BASH_SOURCE[0]}")/delivery.sh"
   p=$(jq -r '.parent // empty' <<<"$ctx") || return 1
@@ -1002,11 +1004,13 @@ specialists_due() {
       printf 'specialists_due: could not read the slices of #%s; not treated as the cleanup PR\n' "$p" >&2
     fi
   fi
-  due="deepening rubric thermo"
-  if ! waits=$(bash "$dl" thermo_waits "$p" "$closes"); then
+  due="deepening rubric security thermo"
+  if [ "$scope" != full ]; then
+    due=security
+  elif ! waits=$(bash "$dl" thermo_waits "$p" "$closes"); then
     printf 'specialists_due: could not tell whether thermo waits for #%s; thermo stays due\n' "$p" >&2
   elif [ "$waits" = yes ]; then
-    due="deepening rubric"
+    due="deepening rubric security"
   fi
   pr=$(jq -r .pr <<<"$ctx")
   if ! ran=$(specialists_ran "$pr"); then
@@ -1017,7 +1021,7 @@ specialists_due() {
 }
 
 # Whether the end of a PRD or bug brief runs thermo: prints `thermo` or
-# nothing, never deepening or the rubric (they ran per slice). The caller
+# nothing, never deepening, security or the rubric (they ran per PR). The caller
 # passes the PR that delivered each slice (delivery.sh's `merged_by`), as a
 # number or URL; a PR given twice counts once. By evidence, never by count:
 # nothing unless every PR's markers list thermo. No PR given: thermo, since
