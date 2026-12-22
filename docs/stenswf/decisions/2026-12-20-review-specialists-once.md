@@ -45,12 +45,15 @@ tokens; never running loses the review.
   plain comment right after its findings: a visible line naming what ran at
   which head with the counts, then a hidden last line
   `<!-- stenswf-specialists: <40-hex head SHA> <names> -->`, `<names>` a
-  sorted subset of `deepening rubric thermo`. As with the convergence
+  sorted subset of ~~`deepening rubric thermo`~~.
+  Superseded by [2026-12-22-security-specialist.md](2026-12-22-security-specialist.md): `deepening rubric security thermo`. As with the convergence
   marker, a quoted, abbreviated or non-last-line marker never counts. A PR
   comment survives a fresh clone and a replacement worker. Finding
   fingerprints dedup the threads of a retried run.
 - **Trigger: a full pass, not yet recorded.** A specialist runs on a full
-  pass when no marker on the PR lists it. A delta pass runs none. Update
+  pass when no marker on the PR lists it. ~~A delta pass runs none.~~
+  Superseded by [2026-12-22-security-specialist.md](2026-12-22-security-specialist.md): a delta pass runs `security` alone, while no marker
+  lists it. Update
   branch, a rebase or force-push, a fresh clone, a replacement worker and a
   bug brief's children rerun none that the marker lists.
 - **One eligible member set.** A delivery's members are its sub-issues and
@@ -86,16 +89,20 @@ tokens; never running loses the review.
 Each delivery unit (a standalone slice, a PRD, a bug brief) gets each
 specialist once. "Eligible" counts as above.
 
-| Where | Deepening | Rubric | Thermo | Why |
-| --- | --- | --- | --- | --- |
-| Standalone slice PR | once | once | once | It is the unit's end |
-| Slice PR, one eligible slice | once | once | once | It is the unit's end |
-| Slice PR, two or more eligible | once | once | skipped, names the capstone | Deepening and the rubric judge a slice's design while it can still change cheaply, reading the merged code of earlier slices; thermo runs once at the end |
-| PRD-scope PR (`prScope=prd`) | once | once | once | One PR is both the slices and the end; no capstone is routed, as before |
-| Capstone (see above) | none | none | over the whole delivered patch, unless every delivered slice PR's marker lists it | Deepening and the rubric ran per slice; Axis 3 keeps its own coherence check |
-| Cleanup PR | none | none | none | The capstone ran them |
+| Where | Deepening | Rubric | Security | Thermo | Why |
+| --- | --- | --- | --- | --- | --- |
+| Standalone slice PR | once | once | once | once | It is the unit's end |
+| Slice PR, one eligible slice | once | once | once | once | It is the unit's end |
+| Slice PR, two or more eligible | once | once | once | skipped, names the capstone | Deepening and the rubric judge a slice's design while it can still change cheaply, reading the merged code of earlier slices; thermo runs once at the end |
+| PRD-scope PR (`prScope=prd`) | once | once | once | once | One PR is both the slices and the end; no capstone is routed, as before |
+| Capstone (see above) | none | none | none | over the whole delivered patch, unless every delivered slice PR's marker lists it | Deepening and the rubric ran per slice; Axis 3 keeps its own coherence check |
+| Cleanup PR | none | none | none | none | The capstone ran them |
 
-Deepening keeps its `DEEPEN_HIT` gate. Manual `/stenswf:review <slice>`
+~~The table had no Security column.~~ Superseded by [2026-12-22-security-specialist.md](2026-12-22-security-specialist.md): the Security
+column comes from that record.
+
+Deepening keeps its `DEEPEN_HIT` gate, security its `SECURE_HIT` gate
+([2026-12-22-security-specialist.md](2026-12-22-security-specialist.md)). Manual `/stenswf:review <slice>`
 follows the same rows and says when it defers thermo.
 
 **No separate thermo record.** The review XML holds no record of whether
