@@ -82,16 +82,19 @@ HITL escape hatch|references/hitl-escape-hatch.md|^## Resolve|^## Commit|`Kind: 
 interview-lenses section 5|references/interview-lenses.md|^## 5[.]|^## 6[.]|`Kind: decision`
 review unverified claims|references/review-proof.md|^[*][*]Routing in .review.[.]|^[*][*]Routing in .review-loop|`Kind: decision`|`Tier: human`
 EOF
-# A coordinated exit posts the digest, then stamps the triage handoff (its
+# A coordinated triage exit posts the digest, then stamps the handoff (its
 # intake hash), then closes the run: the comment must not stale the handoff.
+# The sequence lives once in coordination-triage.md; both exits link to it.
 in_order() { local label=$1 body=$2 rest; shift 2; rest=$body
   for t in "$@"; do
     [[ "$rest" == *"$t"* ]] || { fail "$label: '$t' in order"; return; }
     rest=${rest#*"$t"}
   done; ok "$label: $* in order"; }
+in_order "the triage exit sequence" "$(read_file "$ROOT/references/coordination-triage.md")" \
+  '(coordination.md#decided-by-coordinator)' 'Write this handoff' 'run_close "$RUN"' 'NEXT_STEP: /stenswf:prd-from-grill-me'
 for row in '| `feature/refactor request` |' '| `E-prd` |'; do
-  in_order "triage exit $row" "$(grep -F -- "$row" "$SK/triage-issue/SKILL.md")" \
-    '(../../references/coordination.md#decided-by-coordinator)' '(../../references/coordination-triage.md#triage-handoff)' 'run_close "$RUN"' 'NEXT_STEP:'
+  has "triage exit $row links the sequence" "$(grep -F -- "$row" "$SK/triage-issue/SKILL.md")" \
+    '(../../references/coordination-triage.md#triage-handoff)'
 done
 has "run_close comes after the digest comment" "$(flat "$(read_file "$COORD")")" \
   'runs `run_close <run>`, after its last effect, the digest comment included'
@@ -276,11 +279,6 @@ in_file "$ROUTE" "## A PRD's slices" "just in time" "one at a time" "blocker ord
 in_file "$ROOT/references/coordination-recovery.md" "## Re-entry" "route_run <issue>" "route_issues" \
   "run_find <skill> <issue>" "\`Run ID:\`" "hands back \`blocked\` at a dispatch"
 in_file "$ROUTE" "whose planner's run is still open" "own open PR"
-has "triage's feature exits name the interview" "$(read_file "$SK/triage-issue/SKILL.md")" \
-  "If confirmed, exit; coordinated, the exit first returns the \`Decided by coordinator\` digest" "then writes the [triage handoff]" \
-  "NEXT_STEP: /stenswf:prd-from-grill-me \$ARGUMENTS"
-assert_eq "both feature exits of triage end with the interview's NEXT_STEP" \
-  "$(grep -c 'NEXT_STEP: /stenswf:prd-from-grill-me' "$SK/triage-issue/SKILL.md")" "2"
 
 # Unattended runs and liveness (#112). Workers stay coordinated under an
 # unattended driver: the brief's first line is the signal the availability
