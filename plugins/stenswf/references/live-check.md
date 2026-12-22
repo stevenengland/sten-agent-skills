@@ -1,21 +1,22 @@
 # Live check — ask the owner to look
 
 A planning question can hang on a fact only the live system holds. The agent
-never runs such a check: it asks the owner to look. Why:
+never runs a fresh live query: it asks the owner to look. Why:
 [2026-12-22-live-checks.md](../../../docs/stenswf/decisions/2026-12-22-live-checks.md).
 
 ## When
 
-A live check is a look at the live system (production data, logs,
-dashboards, a third-party account) that the agent cannot reach with its own
-access. Ask only when both hold:
+The agent reads existing evidence itself: the repo and its history, the
+issues, attached files, and logs or data someone already captured. A live
+check, a fresh query of the live system (production data, logs, dashboards,
+a third-party account), stays with the owner even when one of the agent's
+connectors could run it. Ask only when both hold:
 
 1. The fact decides a question in play.
-2. The repo, its history, the issues and the agent's own tools and
-   connectors cannot give it. Name where you looked.
+2. The existing evidence cannot give it. Name where you looked.
 
-What the agent's own tools can read, it reads itself. Never ask for, or use,
-the owner's credentials, tokens or session: the owner signs in and looks.
+Never ask for, or use, the owner's credentials, tokens or session: the owner
+signs in and looks.
 
 ## The ask
 
@@ -28,8 +29,9 @@ Word it per [owner-questions.md](owner-questions.md), as an
   count, a status, one line), never a dump.
 - **Alternatives**: the options, each tied to a value of the fact ("if the
   count is 0, …").
-- **Recommendation**: your best estimate of the fact, and the option it
-  leads to.
+- **Recommendation**: by the fact's value — "if the count is 0, choose A;
+  otherwise B". Never guess the fact: it stays unknown until the owner
+  answers, and only the answer is recorded.
 
 Coordinated: `Kind: decision`, `Tier: human` — only the owner can look.
 

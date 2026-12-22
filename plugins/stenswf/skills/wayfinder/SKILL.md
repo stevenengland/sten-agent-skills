@@ -131,8 +131,8 @@ side of it (a grilling agent that answers its own questions has broken this).
   decision, not by delivering the destination. The agent drives it alone where it
   can (AFK); otherwise it hands the human a precise checklist (HITL). Resolved
   when the work is done; the answer records what was done and any resulting facts
-  (credentials location, new URLs, row counts) later tickets depend on. A look
-  at the live system the agent cannot reach is a HITL task, asked per
+  (credentials location, new URLs, row counts) later tickets depend on. A fresh look
+  at the live system is a HITL task, asked per
   [live-check.md](../../references/live-check.md).
 
 **Run mode.** Wayfinder is HITL-first. When run unattended

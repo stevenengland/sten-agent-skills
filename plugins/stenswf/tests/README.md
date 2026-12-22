@@ -260,12 +260,12 @@ Dev-only. Not packaged for end users.
 
   **Not covered — by design:** whether a question is actually clear to the
   owner. That needs a live run.
-- [`live-check.test.sh`](live-check.test.sh) — structural smoke check for
-  live checks (#143): `references/live-check.md` has its sections, records
-  the command or place and the fact with secrets and personal data as
-  placeholders, never the raw output, and calls no script; every planning
-  skill links it; `owner-questions`, the tier table and the lens pass point
-  to it; its decision record exists.
+- [`live-check.test.sh`](live-check.test.sh) — guards the live-check rules
+  (#143): every planning skill links `references/live-check.md` by a link
+  that resolves, and the reference's own links resolve; the reference calls
+  no script, keeps raw output out of artifacts, leaves a fresh live query
+  with the owner even when a connector could run it, and never recommends a
+  "best estimate" of the fact.
 
   **Not covered — by design:** whether an agent asks only as a last resort.
   That needs a live run.
