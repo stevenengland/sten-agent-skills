@@ -90,8 +90,8 @@ MARK_END='<!-- stenswf:decisions:end -->'
 US=$(printf '\037')
 
 # <issue>'s <file>: the live one if non-empty, else the newest archived one.
-# Owner of the live-or-archived fallback that review/prd.md, apply's wrap-up
-# and apply/decisions-excerpt.md need. Exit 1 with no output when neither.
+# Owner of the live-or-archived fallback that review/prd.md and
+# apply/decisions-excerpt.md need. Exit 1 with no output when neither.
 issue_path() {
   _p=".stenswf/$1/$2"
   if [ -s "$_p" ]; then

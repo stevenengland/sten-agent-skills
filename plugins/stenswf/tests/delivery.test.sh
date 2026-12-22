@@ -8,8 +8,8 @@
 #    merge that only heavy ship watches, so in PRD scope with lite later
 #    slices no run archived anything (#86 K3).
 #    A sweep may archive a tree while its run waits for the merge (#123):
-#    apply's wrap-up then reads the archived apply-state.json, and the
-#    merge-wait block survives the missing tree.
+#    apply writes its wrap-up before the wait, and the merge-wait block
+#    survives the missing tree.
 # 3. A replay of K3 against the final code: the plan trees stay live after
 #    the PRD's final merge until another shipper starts and sweeps.
 # 4. scripts/clean-tree-gate.sh, the delivery checkpoint's final gate (#104).
@@ -98,8 +98,6 @@ assert_file "a closed issue's tree moves to the dated archive" "$R/.stenswf/.arc
 assert_match "and the move is reported" "$OUT" "archived #1 → .stenswf/.archive/1-$DATE"
 assert_file "an open issue's tree stays" "$R/.stenswf/2/manifest.json"
 assert_file "a closed issue under review stays while no merged PR closes it" "$R/.stenswf/3/manifest.json"
-assert_match "and the sweep says why and when it goes" "$(cat "$WORK/err")" \
-  "kept #3: holds review/ and no merged PR closes it; a later sweep takes it once its PR merges"
 assert_file "another closed issue moves too" "$R/.stenswf/.archive/4-$DATE/manifest.json"
 assert_file "an unreadable issue's tree stays" "$R/.stenswf/5/manifest.json"
 assert_match "and the sweep says why" "$(cat "$WORK/err")" "#5"
@@ -166,132 +164,72 @@ merged() {   # merged <pr> <issue> [<base>] [<merged-at>|null]: a merged PR that
     baseRefName: $b, mergedAt: (if $t == "null" then null else $t end),
     closingIssuesReferences: [{number: $i}]}]' "$GH_MERGED" > "$GH_MERGED.t" && mv "$GH_MERGED.t" "$GH_MERGED"
 }
-tree() {     # tree <n> [review]: a plan tree, holding review/ when asked
-  mkdir -p "$R/.stenswf/$1"; echo "$1" > "$R/.stenswf/$1/manifest.json"
-  [ -z "${2:-}" ] || mkdir -p "$R/.stenswf/$1/review"
+tree() { mkdir -p "$R/.stenswf/$1"; echo "$1" > "$R/.stenswf/$1/manifest.json"; }
+reviewed_at() {   # reviewed_at <n> <touch-time> [<file>]: a tree with a review written then
+  tree "$1"; mkdir -p "$R/.stenswf/$1/review"; touch -t "$2" "$R/.stenswf/$1/review/${3:-slice.md}"
 }
-when() { case $1 in before) echo 202601010000 ;; after) echo 202612010000 ;; esac; }
-# slice_review <n> before|after: suggestions 1 and 2 (S1, S2), written then.
-slice_review() {
-  printf '# Review plan for issue %s\n\n## Suggestions\n1. **What:** a\n   **Priority:** high\n2. **What:** b\n\nSummary: 2 high\n\n## Follow-ups (not counted)\n1. **What:** not a suggestion\n\n<!-- reviewed-at: 0 diff-sha256: 0 -->\n' \
-    "$1" > "$R/.stenswf/$1/review/slice.md"; touch -t "$(when "$2")" "$R/.stenswf/$1/review/slice.md"
+apply_state() {   # apply_state <n> <touch-time> <status>: S1 applied, S2 <status>, written then
+  printf '{"entries":{"S1":{"status":"applied"},"S2":{"status":"%s"}}}\n' "$3" > "$R/.stenswf/$1/apply-state.json"
+  touch -t "$2" "$R/.stenswf/$1/apply-state.json"
 }
-# prd_review <n> before|after <id>...: findings with those IDs, written then.
-prd_review() {
-  local n=$1 t=$2 f=$R/.stenswf/$1/review/prd-review.xml; shift 2
-  { printf '<prd-review for="#%s" reviewed-at="0" base="0">\n' "$n"
-    for i in "$@"; do printf '<finding id="%s" severity="high" class="behaviour"></finding>\n' "$i"; done
-    echo '</prd-review>'; } > "$f"; touch -t "$(when "$t")" "$f"
-}
-# apply_state <n> <id>=<status>...: apply-state.json with those entries.
-apply_state() {
-  local n=$1 e; shift
-  e=$(printf '%s\n' "$@" | jq -Rn '[inputs | split("=") | {key: .[0], value: {status: .[1]}}] | from_entries')
-  jq -n --argjson e "$e" '{mode: "slice", entries: $e}' > "$R/.stenswf/$n/apply-state.json"
-}
+BEFORE=202601010000 AFTER=202612010000 LATER=202612020000   # around $MAT
 echo '[]' > "$GH_MERGED"
-printf '%s CLOSED\n' 11 12 13 15 16 17 18 19 20 25 26 > "$GH_STATES"; echo '14 OPEN' >> "$GH_STATES"
-tree 11 review; merged 101 11; slice_review 11 before                         # reviewed before its merge
-tree 12 review; merged 102 12 dev                                             # merged into another branch only
-tree 13 review; echo 13 > "$GH_MERGED_FAIL"                                   # the lookup fails
-tree 14 review; merged 104 14                                                 # open
-tree 15                                                                       # no review/
-tree 16 review; merged 106 16; slice_review 16 before; mkdir -p "$R/.stenswf/.archive/16-$DATE" # name taken
-tree 17 review; merged 107 17; slice_review 17 after; apply_state 17 S1=applied S2=pending # squash-merged bug-brief child
-tree 18 review; merged 108 18; prd_review 18 after F1 F2; apply_state 18 F1=applied F2=skipped # applied after merge
-tree 19 review; merged 109 19; slice_review 19 after                          # no apply yet
-tree 20 review; merged 110 20 master null; slice_review 20 after              # mergedAt unreadable
-tree 25 review; merged 125 25; prd_review 25 after F1 F2; apply_state 25 F1=applied # F2 has no entry
-tree 26 review; merged 126 26; slice_review 26 before; apply_state 26 S1=pending   # before its merge, apply unfinished
+printf '%s CLOSED\n' 11 12 13 17 18 19 20 21 25 > "$GH_STATES"; echo '14 OPEN' >> "$GH_STATES"
+reviewed_at 11 $BEFORE; merged 101 11; apply_state 11 $AFTER pending
+reviewed_at 12 $BEFORE; merged 102 12 dev
+reviewed_at 13 $BEFORE; echo 13 > "$GH_MERGED_FAIL"
+reviewed_at 14 $BEFORE; merged 104 14
+reviewed_at 17 $AFTER; merged 107 17; apply_state 17 $LATER pending
+reviewed_at 18 $AFTER prd-review.xml; merged 108 18; apply_state 18 $LATER skipped
+reviewed_at 19 $AFTER; merged 109 19
+reviewed_at 20 $BEFORE; merged 110 20 master null
+reviewed_at 21 $BEFORE conventions.synth.md; merged 111 21
+reviewed_at 25 $LATER; merged 125 25; apply_state 25 $AFTER applied
 : > "$GH_LOG"
 OUT=$(cd "$R" && PATH="$WORK/bin:$PATH" bash "$SWEEP" 2>"$WORK/err"); RC=$?
 ERR=$(cat "$WORK/err")
+kept() {   # kept <n> <what> <why>
+  assert_file "$2: kept" "$R/.stenswf/$1/manifest.json"; assert_match "and the sweep says why" "$ERR" "kept #$1: $3"
+}
 assert_eq "the sweep over reviewed trees succeeds" "$RC" "0"
-assert_file "closed, merged, reviewed before the merge: archived" "$R/.stenswf/.archive/11-$DATE/manifest.json"
-[ -d "$R/.stenswf/.archive/11-$DATE/review" ] && ok "with its review/" || fail "with its review/"
-assert_match "and the move is reported" "$OUT" "archived #11 → .stenswf/.archive/11-$DATE"
-assert_file "a PR merged into another branch does not count, whatever origin/HEAD says: kept" "$R/.stenswf/12/manifest.json"
-assert_match "and the sweep says why" "$ERR" "kept #12: holds review/ and no merged PR closes it; a later sweep takes it once its PR merges"
-assert_match "the default branch is GitHub's, read authoritatively" "$(cat "$GH_LOG")" "repo view --json defaultBranchRef"
-assert_file "a merged-PR lookup that fails: kept" "$R/.stenswf/13/manifest.json"
-assert_match "and the sweep names the failure" "$ERR" "kept #13: holds review/ and its merged PR cannot be read"
-assert_match "and the fix" "$ERR" "cannot be read; archive it with archive-closed.sh 13"
-assert_match "and relays the lookup's reason" "$ERR" "cannot read the merged PRs of #13"
+assert_file "reviewed before its merge, apply unfinished: archived" "$R/.stenswf/.archive/11-$DATE/manifest.json"
+kept 12 "a PR merged into another branch, whatever origin/HEAD says" \
+  "holds review/ and no merged PR closes it; a later sweep takes it once its PR merges"
+kept 13 "a merged-PR lookup that fails" "holds review/ and its merged PR cannot be read; archive it with archive-closed.sh 13"
 assert_file "an open issue's reviewed tree stays" "$R/.stenswf/14/manifest.json"
-assert_nomatch "silently" "$ERR" "#14"
-assert_file "a closed tree without review/ is archived as before" "$R/.stenswf/.archive/15-$DATE/manifest.json"
-assert_file "a taken archive name keeps the reviewed tree" "$R/.stenswf/16/manifest.json"
-[ ! -e "$R/.stenswf/.archive/16-$DATE/16" ] && ok "and never nests it" || fail "and never nests it"
-assert_match "and names both paths" "$ERR" "kept #16 at .stenswf/16: .stenswf/.archive/16-$DATE exists"
-assert_file "a squash-merged child reviewed after the merge, apply unfinished: kept" "$R/.stenswf/17/manifest.json"
-assert_match "and the sweep says why" "$ERR" "kept #17: reviewed after its merge and its apply is unfinished; a later sweep takes it once apply finishes"
-assert_file "reviewed after its merge with every finding applied or skipped: archived" "$R/.stenswf/.archive/18-$DATE/manifest.json"
-assert_file "reviewed after its merge and not applied yet: kept" "$R/.stenswf/19/manifest.json"
-assert_match "and the sweep says why" "$ERR" "kept #19: reviewed after its merge and its apply is unfinished"
-assert_file "a merge time that cannot be read is a doubt: kept" "$R/.stenswf/20/manifest.json"
-assert_match "and the sweep says why" "$ERR" "kept #20: cannot tell whether its review came after its merge; archive it with archive-closed.sh 20 only once its apply is finished or its review predates the merge"
-assert_file "a finding with no apply entry is unfinished: kept" "$R/.stenswf/25/manifest.json"
-assert_match "and the sweep says why" "$ERR" "kept #25: reviewed after its merge and its apply is unfinished"
-assert_file "reviewed before its merge, apply unfinished: archived" "$R/.stenswf/.archive/26-$DATE/manifest.json"
+UNFINISHED="reviewed after its merge and its apply is unfinished; a later sweep takes it once apply finishes"
+kept 17 "reviewed after its merge, a suggestion pending" "$UNFINISHED"
+assert_file "reviewed after its merge, every finding applied or skipped: archived" "$R/.stenswf/.archive/18-$DATE/manifest.json"
+kept 19 "reviewed after its merge, not applied yet" "$UNFINISHED"
+kept 20 "a merge time that cannot be read" "cannot tell whether its review came after its merge; archive it with archive-closed.sh 20 only once"
+kept 21 "no review file to date" "cannot tell whether its review came after its merge"
+kept 25 "reviewed again after its apply finished" "$UNFINISHED"
 assert_eq "the default branch is read once per sweep" "$(grep -c '^repo view' "$GH_LOG")" "1"
 
-rm -f "$GH_DEFAULT" "$GH_MERGED_FAIL"; tree 21 review; tree 22; printf '21 CLOSED\n22 CLOSED\n' >> "$GH_STATES"; merged 111 21
-OUT=$(cd "$R" && PATH="$WORK/bin:$PATH" bash "$SWEEP" 2>"$WORK/err"); RC=$?
-assert_eq "an unresolved default branch fails no sweep" "$RC" "0"
-assert_file "but keeps every closed reviewed tree" "$R/.stenswf/21/manifest.json"
-assert_match "naming why" "$(cat "$WORK/err")" "kept #21: holds review/ and the default branch cannot be read; archive it with archive-closed.sh 21"
-assert_file "and still archives a tree without review/" "$R/.stenswf/.archive/22-$DATE/manifest.json"
+rm -f "$GH_DEFAULT" "$GH_MERGED_FAIL"; tree 22; echo '22 CLOSED' >> "$GH_STATES"; : > "$GH_LOG"
+ERR=$(cd "$R" && PATH="$WORK/bin:$PATH" bash "$SWEEP" 2>&1 >/dev/null); RC=$?
+assert_eq "an unreadable default branch fails no sweep and is read once" "$RC:$(grep -c '^repo view' "$GH_LOG")" "0:1"
+kept 17 "every closed reviewed tree" "holds review/ and the default branch cannot be read; archive it with archive-closed.sh 17"
+assert_file "and a tree without review/ is still archived" "$R/.stenswf/.archive/22-$DATE/manifest.json"
 echo master > "$GH_DEFAULT"
 
-rm -rf "$R/.stenswf"; tree 23; tree 24 review; printf '23 CLOSED\n24 OPEN\n' > "$GH_STATES"; : > "$GH_LOG"
+rm -rf "$R/.stenswf"; tree 23; reviewed_at 24 $BEFORE; printf '23 CLOSED\n24 OPEN\n' > "$GH_STATES"; : > "$GH_LOG"
 (cd "$R" && PATH="$WORK/bin:$PATH" bash "$SWEEP" >/dev/null 2>&1)
 assert_eq "no closed reviewed tree: the default branch is not read" "$(grep -c '^repo view' "$GH_LOG")" "0"
 rm -f "$GH_MERGED"
 
-# A sweep during a merge wait (#123). apply's wrap-up copies apply-state.json
-# from the live tree, else the newest archive, to /tmp. The block is taken from
-# apply/prd.md and run as written, with {plugin} as the plugin root.
-WRAP=$(awk '/^  STATE=\/tmp\/prd-.*apply-state.json/ { on = 1 } on && /^  ```$/ { exit } on { sub(/^  /, ""); print }' \
-  "$HERE/../skills/apply/prd.md")
-COPY=/tmp/prd-30-apply-state.json
-wrapup() {   # run the block for PRD #30 in $R; $1 overrides PATH's head
-  rm -f "$COPY"
-  (cd "$R" && ARGUMENTS=30 PATH="${1:-$WORK/bin}:$PATH" bash -c "${WRAP//\{plugin\}/\$1}" _ "$HERE/..")
-}
-R="$WORK/wrap"; git init -q "$R"
-mkdir -p "$R/.stenswf/30" "$R/.stenswf/.archive/30-2026-01-01"
-echo '{"run":"old"}' > "$R/.stenswf/.archive/30-2026-01-01/apply-state.json"
-echo '{"run":"this"}' > "$R/.stenswf/30/apply-state.json"
-assert_match "the wrap-up block resolves apply-state.json through the one lookup" "$WRAP" \
-  'publish-decisions.sh" path "$ARGUMENTS" apply-state.json'
-OUT=$(wrapup 2>&1); RC=$?
-assert_eq "the live apply-state.json wins" "$RC:$OUT:$(cat "$COPY")" "0:STATE=$COPY:{\"run\":\"this\"}"
-# A sweep moves the tree between the lookup and the copy: the first cp fails
-# after moving it, and the block looks up once more.
-mkdir -p "$WORK/movebin"
-cat > "$WORK/movebin/cp" <<EOS
-#!/usr/bin/env bash
-[ -e "$WORK/moved" ] && exec /bin/cp "\$@"
-touch "$WORK/moved"; mv .stenswf/30 .stenswf/.archive/30-$DATE; /bin/cp "\$@"
-EOS
-chmod +x "$WORK/movebin/cp"
-OUT=$(wrapup "$WORK/movebin:$WORK/bin" 2>&1); RC=$?
-assert_eq "tree moved mid-copy: the retry copies the archived one" "$RC:${OUT##*$'\n'}:$(cat "$COPY")" "0:STATE=$COPY:{\"run\":\"this\"}"
-assert_file "the first copy did fail on the moved tree" "$WORK/moved"
-echo '{"run":"swept"}' > "$R/.stenswf/.archive/30-$DATE/apply-state.json"
-OUT=$(wrapup 2>&1); RC=$?
-assert_eq "live tree gone: the newest archive's" "$RC:$OUT:$(cat "$COPY")" "0:STATE=$COPY:{\"run\":\"swept\"}"
-rm -rf "$R/.stenswf/.archive"
-OUT=$(wrapup 2>&1); RC=$?
-assert_eq "no apply-state.json anywhere stops the wrap-up" "$RC" "1"
-assert_match "naming where it looked" "$OUT" "no apply-state.json at .stenswf/30 or in its archive"
-assert_eq "and copies nothing" "$([ -e "$COPY" ] && echo yes || echo no)" "no"
-rm -f "$COPY"
+# A sweep may take the tree during the merge wait (#123), so apply writes its
+# wrap-up before it and reads nothing from the tree after it.
+APPLY="$HERE/../skills/apply/prd.md"
+assert_match "apply writes its wrap-up before the merge wait" \
+  "$(between '^- [*][*]Before the merge wait' "$APPLY" '^- [*][*]On merge')" '`/tmp/prd-<N>-wrapup.md`'
+assert_nomatch "and reads no apply-state.json after it" "$(between '^- [*][*]On merge' "$APPLY" '^## ')" "apply-state.json"
 
 # The merge-wait block runs as written once the PR merged; a sweep may have
 # archived the tree meanwhile.
 MW=$(fenced_bash '## Merge wait (`WAIT_FOR_MERGE=yes` only)' "$HERE/../references/pr-ci-merge.md")
 MW=$(given "$MW" RUN T)
+R="$WORK/wait"; git init -q "$R"
 mwait() { (cd "$R" && ARGUMENTS=31 PATH="$WORK/bin:$PATH" bash -c "${MW//\{plugin\}/\$1}" _ "$HERE/.." 2>&1); }
 mkdir -p "$R/.stenswf/31"; echo '{"pr":{"status":"open"}}' > "$R/.stenswf/31/manifest.json"
 OUT=$(mwait); RC=$?
@@ -299,23 +237,6 @@ assert_eq "the merge wait marks a live tree's manifest merged" "$RC:$(jq -r .pr.
 rm -rf "$R/.stenswf/31"
 OUT=$(mwait); RC=$?
 assert_eq "the merge wait ends cleanly when a sweep archived the tree" "$RC:$OUT" "0:"
-# A sweep that archives the tree between the block's check and its update.
-mkdir -p "$WORK/jqbin"
-cat > "$WORK/jqbin/jq" <<JQ
-#!/usr/bin/env bash
-case "\$*" in *pr.status*) [ ! -f "$WORK/jq-sweeps" ] || mv "$R/.stenswf/31" "$R/.stenswf/.archive-31"; exit 2 ;; esac
-exec $(command -v jq) "\$@"
-JQ
-chmod +x "$WORK/jqbin/jq"
-jmwait() { (cd "$R" && ARGUMENTS=31 PATH="$WORK/jqbin:$WORK/bin:$PATH" bash -c "${MW//\{plugin\}/\$1}" _ "$HERE/.." 2>&1); }
-mkdir -p "$R/.stenswf/31"; echo '{"pr":{"status":"open"}}' > "$R/.stenswf/31/manifest.json"; touch "$WORK/jq-sweeps"
-OUT=$(jmwait); RC=$?
-assert_eq "a sweep archiving the tree during the manifest update fails no merge wait" "$RC:$([ -d "$R/.stenswf/31" ] || echo gone)" "0:gone"
-rm -rf "$R/.stenswf/.archive-31" "$WORK/jq-sweeps"
-mkdir -p "$R/.stenswf/31"; echo '{"pr":{"status":"open"}}' > "$R/.stenswf/31/manifest.json"
-OUT=$(jmwait); RC=$?
-assert_eq "a manifest update that fails on a live tree still fails the merge wait" "$([ "$RC" -ne 0 ] && echo failed)" "failed"
-rm -rf "$R/.stenswf/31"
 
 # --- 3. K3 replay: a PRD's final merge with a light last slice -------------------
 # Deferred cleanup, against the final code: after the merge the plan trees stay

@@ -1,6 +1,7 @@
 # Decision: own-tree archive by name (2026-12-22)
 
-Status: **adopted**.
+Status: **adopted**; the struck lines are superseded by
+[2026-12-22-reviewed-tree-sweep.md](2026-12-22-reviewed-tree-sweep.md).
 Source: issue #123; PR 144 review.
 Refs: `plugins/stenswf/scripts/archive-closed.sh`,
 `plugins/stenswf/references/pr-ci-merge.md`,
@@ -25,8 +26,6 @@ nests or overwrites; a taken name keeps the source. Exit codes: the
 sweep is unchanged and still skips a tree holding `review/`.~~ Callers relay
 the script's stderr on any failure. ~~The
 known gap (reviewed trees no run archives) is a follow-up.~~
-Superseded by [2026-12-22-reviewed-tree-sweep.md](2026-12-22-reviewed-tree-sweep.md):
-the sweep takes a reviewed tree once a merged PR closes its issue.
 
 ## Owner rulings
 
@@ -34,7 +33,6 @@ the sweep takes a reviewed tree once a merged PR closes its issue.
   and close succeed.
 - When the destination exists, keep the source and report both paths.
 - ~~The general sweep keeps skipping trees holding `review/`.~~
-  Superseded by [2026-12-22-reviewed-tree-sweep.md](2026-12-22-reviewed-tree-sweep.md).
 - `ship` Phase 5 uses the same named mode, since its inline `mv` nested
   the same way (accepted in the owner's PR 150 review).
 
@@ -47,5 +45,3 @@ the sweep takes a reviewed tree once a merged PR closes its issue.
   the never-nest rule gets a second owner.
 - ~~**Let the sweep take `review/` trees.** Archives a tree its review or
   apply may still need.~~
-  Superseded by [2026-12-22-reviewed-tree-sweep.md](2026-12-22-reviewed-tree-sweep.md):
-  it takes them once a merged PR closes the issue, and keeps them on any doubt.
