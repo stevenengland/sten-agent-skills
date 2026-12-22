@@ -324,7 +324,8 @@ Per slice:
       suppression, a config exception or a `LINT_BLOCKER`, measure it per
       [lint-escape](../lint-escape/SKILL.md#plan-time) in a
       [seam prototype](../plan/SKILL.md#seam-prototype). A conflict you could
-      not check stays for `ship`.
+      not check stays for `ship`. Record the prototype's outcome line in
+      `## Assumptions`; `plan-light` has no `design-summary.md`.
 
 Resolutions go in `## Assumptions` (non-decisions) per the link rule below; a
 fork that genuinely needs a user escalates per the disposition above.

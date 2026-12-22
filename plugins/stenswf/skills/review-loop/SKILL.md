@@ -241,9 +241,11 @@ included. This is not `review-finding-validation.md`, which is the
 implementer's RED-first procedure. Each finding ends one way:
 
 - **Merged** — the same problem as one of your queued findings, a thread
-  already on the PR, or a claim `list_unverified` still lists, one an
-  earlier pass raised from this report included: no new thread or note.
-- **Posted** — proven and new: fingerprint and queue it as in steps 1–3, with
+  already on the PR, or a claim `list_unverified` still lists that you
+  still cannot prove, one an earlier pass raised from this report included:
+  no new thread or note.
+- **Posted** — proven and new: fingerprint and queue it as in steps 1–3
+  (a proven listed claim keeps its fingerprint and is cleared once posted), with
   `Source: extra review <file name>` as the body's last line, after the
   proof, outside the fingerprinted message. A finding on a line outside the
   PR diff takes its line from `cross_anchor`, as above.

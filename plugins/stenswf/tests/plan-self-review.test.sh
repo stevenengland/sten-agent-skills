@@ -84,6 +84,11 @@ printf 'x\nPrototype: maybe\n' > "$D/design-summary.md"
 assert_match "a Prototype: line with no outcome and reason fails" \
   "$(review)" "design-summary.md has no Prototype: line"
 
+seed
+printf 'x\nPrototype: run (parse_order -> OrderRepo.save)\nPrototype: maybe\n' > "$D/design-summary.md"
+assert_match "an earlier valid Prototype: line does not mask an invalid last line" \
+  "$(review)" "design-summary.md has no Prototype: line"
+
 for line in 'Prototype: run (parse_order -> OrderRepo.save)' 'Prototype: not run (mypy needs a private index)'; do
   seed
   printf 'x\n%s\n' "$line" > "$D/design-summary.md"
@@ -126,6 +131,13 @@ seed; record ANN401-parse "$CONFLICT
 ${FAILED3//check: fail/check: not run (no lockfile)}"
 escalate lint-ANN401-parse.txt
 fails_naming "a suppression after unchecked attempts" "evidence/lint-ANN401-parse.txt"
+
+seed; record ANN401-parse "$CONFLICT
+LINT_ATTEMPT 1/3 | design change: typed the payload as Order | check: fail
+LINT_ATTEMPT 2/3 | design change: typed the payload as Order | check: fail
+LINT_ATTEMPT 3/3 | design change: typed the payload as Order | check: fail"
+escalate lint-ANN401-parse.txt
+fails_naming "three attempts repeating one design change" "evidence/lint-ANN401-parse.txt"
 
 seed; record ANN401-parse "$CONFLICT
 structural: pydantic validators take Any"

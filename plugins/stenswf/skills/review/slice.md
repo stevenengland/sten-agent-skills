@@ -234,7 +234,7 @@ If `DEEPEN_HIT` is empty: one line — `Deepening: skipped (no production code i
 
 ### Slow tests
 
-Run the test files the slice added or changed once, in your throwaway copy, with the runner's durations shown. A test over 10 % of its effective timeout (a per-test override, else the runner config, else the runner default) is a **Medium** `maintainability` finding, proven per [review-proof.md](../../references/review-proof.md#what-the-proof-holds). No timeout: skip, with one line saying so. A slow test the slice did not touch is never a finding.
+Run the test files the slice added or changed once, in your throwaway copy, with the runner's durations shown. A test over 10 % of its effective timeout (a per-test override, else the file's default such as `jest.setTimeout`, else the runner config, else the runner default) is a **Medium** `maintainability` finding, proven per [review-proof.md](../../references/review-proof.md#what-the-proof-holds). No timeout: skip, with one line saying so. A slow test the slice did not touch is never a finding.
 
 ### Prove every finding
 

@@ -104,18 +104,22 @@ if [ -s "$D/acceptance-criteria.md" ] && jq -e . "$D/manifest.json" >/dev/null 2
 fi
 
 # 6. Seam prototype and plan-time lint conflicts (#140; lint-escape "Plan
-# time"). design-summary.md states the prototype outcome. Each conflict record
+# time"). design-summary.md's last line states the prototype outcome. Each conflict record
 # a decision names holds one conflict and shows three failed checked attempts
 # or a structural reason with its tool constraint.
 if [ -s "$D/design-summary.md" ]; then
-  grep -qE '^Prototype: (run|not needed|not run) \(.+\)$' "$D/design-summary.md" \
+  grep -v '^[[:space:]]*$' "$D/design-summary.md" | tail -n 1 \
+    | grep -qE '^Prototype: (run|not needed|not run) \(.+\)$' \
     || fail "design-summary.md has no Prototype: line (run|not needed|not run (<reason>))"
 fi
 for r in $(grep -ohE 'evidence/lint-[A-Za-z0-9._-]+\.txt' "$D/decisions.md" 2>/dev/null | sort -u); do
   f="$D/$r"
   [ "$(grep -c '^LINT_CONFLICT |' "$f" 2>/dev/null)" = 1 ] || { fail "$r is missing or does not hold exactly one conflict"; continue; }
   grep -qE '^structural: .+ \| tool constraint: .*[^ ]' "$f" && continue
-  [ "$(grep -oE '^LINT_ATTEMPT [123]/3 \|.*\| check: fail$' "$f" | cut -c14-16 | sort -u | wc -l)" -eq 3 ] \
+  A=$(grep -E '^LINT_ATTEMPT [123]/3 \|.*\| check: fail$' "$f") || true
+  # Three distinct ordinals and three distinct design changes.
+  [ "$(printf '%s\n' "$A" | cut -c14-16 | sort -u | wc -l)" -eq 3 ] \
+    && [ "$(printf '%s\n' "$A" | sed -E 's/^LINT_ATTEMPT [123]\/3 \| (.*) \| check: fail$/\1/' | sort -u | wc -l)" -eq 3 ] \
     || fail "$r shows neither three failed checked attempts nor a structural reason with its tool constraint"
 done
 
