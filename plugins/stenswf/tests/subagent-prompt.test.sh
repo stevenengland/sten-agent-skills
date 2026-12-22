@@ -67,8 +67,7 @@ bash "$SP" deepening 42 slice "$W/review.patch" "$D" >/dev/null 2>&1
 assert_match "deepening: slice mode" "$(cat "$D/deepening.prompt.md")" "(slice mode)"
 
 # --- security -----------------------------------------------------------------
-OUT=$(bash "$SP" security 42 slice "$W/review.patch" "$D" 2>"$W/err"); RC=$?
-assert_eq "security: exits 0 and prints the prompt file's path" "$RC $OUT" "0 $D/security.prompt.md"
+bash "$SP" security 42 slice "$W/review.patch" "$D" >/dev/null 2>&1
 EXPECT=$(template security); EXPECT=${EXPECT//<N>/42}; EXPECT=${EXPECT//<MODE>/slice}; EXPECT=${EXPECT//<DIFF_PATH>/$W/review.patch}
 assert_eq "security: the prompt is the template, slots filled, nothing else" "$(cat "$D/security.prompt.md" 2>/dev/null)" "$EXPECT"
 

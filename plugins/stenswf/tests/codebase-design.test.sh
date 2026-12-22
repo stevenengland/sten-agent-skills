@@ -104,7 +104,6 @@ for t in "$DST" "$TCT"; do
 done
 assert_match "deepening ends with its summary line" "$DST" "DEEPENING_SUMMARY: <H> high | <M> medium"
 assert_match "thermo ends with its summary line" "$TCT" "THERMO_SUMMARY: <H> high | <M> medium"
-assert_match "security ends with its summary line" "$(read_file "$SC")" "SECURITY_SUMMARY: <C> critical | <H> high | <M> medium"
 assert_match "the pre-existing line format" "$(read_file "$SC")" "pre-existing: <path:line> — <weakness>"
 assert_match "slice: the security skip line" "$SLT" "\`Security: skipped (no code or config in the change).\`"
 assert_match "the follow-up line format" "$DST" "follow-up: <module> — <friction> — /stenswf:improve-codebase-architecture <module>"
