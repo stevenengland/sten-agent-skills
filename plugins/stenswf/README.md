@@ -498,7 +498,6 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   ├── inherit-decisions.sh
 │       │   ├── extractors.sh
 │       │   ├── pr-threads.sh
-│       │   ├── reviewer-env.sh
 │       │   ├── capstone-summary.sh
 │       │   ├── route.sh
 │       │   ├── deliberation.sh

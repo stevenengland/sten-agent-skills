@@ -108,17 +108,11 @@ Dev-only. Not packaged for end users.
   **Not covered — by design:** whether a reviewer's proof is sound or its
   entry point really user-reachable. That is judgment, checked by the
   proof scenarios in [`review-scenarios/`](review-scenarios/README.md).
-- [`reviewer-env.test.sh`](reviewer-env.test.sh) — the reviewer-environment
-  block (`scripts/reviewer-env.sh`, #141): the repository from each origin
-  form, without its credentials; the diff pinned to the PR's base and head
-  commits, never `gh pr diff`; a value holding a slot token does not hang; an
-  unparsable URL is never echoed; a missing origin, an unreadable PR or no git
-  repository fails with no block; and nothing is written.
 - [`extra-reviews.test.sh`](extra-reviews.test.sh) — the extra-reviewer slot
   in `review-loop` (#141): own findings queued, then reports read, then the
-  post; no report cache, so the listing block, run, lists an unchanged report
-  again; the summary counts unverified findings apart from dropped ones; the
-  shared references link to the one description instead of restating it.
+  post, then each report moved to `read/`; the listing block, run, finds a
+  report under any issue folder of the PR and skips other PRs and `read/`;
+  a claim `list_unverified` still lists is merged, never noted again.
 
   **Not covered — by design:** whether the reviewer judges a report's
   findings well. That is the
@@ -320,7 +314,6 @@ bash plugins/stenswf/tests/wayfinder.test.sh
 bash plugins/stenswf/tests/inherit-decisions.test.sh
 bash plugins/stenswf/tests/apply-verification.test.sh
 bash plugins/stenswf/tests/review-proof.test.sh
-bash plugins/stenswf/tests/reviewer-env.test.sh
 bash plugins/stenswf/tests/extra-reviews.test.sh
 bash plugins/stenswf/tests/code-drift.test.sh
 bash plugins/stenswf/tests/hitl-escape-hatch.test.sh

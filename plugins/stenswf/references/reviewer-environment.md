@@ -6,22 +6,17 @@ the review is read-only, and what to do when a read fails. A reviewer that
 cannot read the code tends to guess instead of saying so; this block tells it
 to stop.
 
-Print the block, filled for the PR, and paste it into the extra reviewer's
-prompt, above your own instructions:
+Fill the slots from the PR, and paste the block into the extra reviewer's
+prompt, above your own instructions. `gh pr view` gives every value:
+`<HOST>/<REPO>` is `url` without `https://` and `/pull/<PR>`. Pinning the
+base and head commits gives the reviewer a fixed diff even if the PR moves:
 
 ```bash
-bash "{plugin}/scripts/reviewer-env.sh" <PR number>
+gh pr view <PR number> --json url,headRefOid,baseRefOid
 ```
 
-The script takes the repository from `git remote get-url origin` (https,
-`ssh://` and `git@host:owner/repo` forms; credentials and a port are left
-out) and the PR's base and head commits from `gh pr view`, so the reviewer
-reads a fixed diff even if the PR moves. It writes nothing. With no `origin`
-remote, a URL in another form, or a PR it cannot read, it fails and prints no
-block; fill the slots below by hand then.
-
-Save the reviewer's report, as written, in the PR's slot; where that is and
-how `review-loop` judges it:
+Save the reviewer's report, as written, in
+`.stenswf/<any>/pr-<PR>/extra-reviews/<name>.md`; how `review-loop` reads it:
 [review-loop](../skills/review-loop/SKILL.md#extra-reviewer-reports).
 
 ## The block
@@ -35,7 +30,8 @@ REVIEWER ENVIRONMENT — read-only review of pull request #<PR> in <HOST>/<REPO>
     git fetch origin <BASE_SHA> <HEAD_SHA>
     git diff <BASE_SHA>...<HEAD_SHA>
     git show <HEAD_SHA>:<path>
+- Without git: `gh api "repos/<REPO>/compare/<BASE_SHA>...<HEAD_SHA>" -H "Accept: application/vnd.github.diff"` and `gh api "repos/<REPO>/contents/<path>?ref=<HEAD_SHA>" -H "Accept: application/vnd.github.raw"`. Stop only when neither way works.
 - Read-only: edit no file, and never commit, push, comment on the pull request, approve it, or touch a branch or a thread.
-- When a read fails (a fetch, a file, the diff, an API call), stop: report the command, its error and what you could not review. Never guess what the code says; never review from memory.
+- When a read fails both ways, stop: report each command, its error and what you could not review. Never guess what the code says; never review from memory.
 - Report in markdown, one section per finding: the path and line, a symbol or snippet that anchors it, what goes wrong and for whom, its class (behaviour, security, ops, spec, maintainability, docs), its severity, and how you showed it (the command you ran and what it printed, or the lines you cite). End with the line: Reviewed <HEAD_SHA>.
 ```
