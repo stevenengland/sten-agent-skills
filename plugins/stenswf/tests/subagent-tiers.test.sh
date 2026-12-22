@@ -175,7 +175,7 @@ LABELS=$(awk -F'|' '/^[|]/ { l = $2; gsub(/^ +| +$/, "", l)
 assert_eq "the routing table has exactly the pinned rows" \
   "$(sort <<<"$LABELS")" "$(printf '%s' "$PINNED" | sort)"
 assert_match "README: run the coordinator at strong/high" "$(flat <<<"$ROUTING")" \
-  "Run the coordinator at \`strong/high\`: a lower caller effort lowers every default above it ([Rails](references/subagent-tiers.md#rails))."
+  "Run the coordinator at \`strong/high\`: a lower caller effort lowers every default above it that still meets its task minimum there ([Rails](references/subagent-tiers.md#rails))."
 assert_nomatch "plan-light does not assume the shipper's model class" \
   "$(flat <"$ROOT/skills/plan-light/SKILL.md")" "same model class"
 assert_nomatch "the reference keeps no worker table" "$START" "| \`plan\` |"

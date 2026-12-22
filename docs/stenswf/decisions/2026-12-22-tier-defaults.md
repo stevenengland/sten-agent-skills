@@ -15,7 +15,8 @@ does the PR reviews in a coordinated run. `task-implementer` follows `ship` so
 a task gets the same effort attended and coordinated.
 
 **Why the caller-effort rule.** A `medium` coordinator lowers a `high` default
-instead of ending in `BLOCKED: tier`. Model class is never lowered this way.
+instead of ending in `BLOCKED: tier`, as long as `medium` still meets the task
+minimum. Model class is never lowered this way.
 
 ## Rejected alternatives
 

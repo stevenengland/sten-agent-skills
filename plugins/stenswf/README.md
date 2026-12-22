@@ -229,8 +229,8 @@ a slice doesn't qualify — nothing is posted to the issue on abort.
 
 Each row is the skill's role and default tier when a coordinator dispatches
 it; attended, start the session at it. Run the coordinator at `strong/high`: a
-lower caller effort lowers every default above it
-([Rails](references/subagent-tiers.md#rails)).
+lower caller effort lowers every default above it that still meets its task
+minimum there ([Rails](references/subagent-tiers.md#rails)).
 
 | Skill | Tier | Rationale |
 |---|---|---|
