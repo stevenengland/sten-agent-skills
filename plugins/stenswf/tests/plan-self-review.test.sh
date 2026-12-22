@@ -4,6 +4,9 @@
 # follows the task template and the artifact schema, and names each rule a
 # tree breaks — every AC on exactly one task, one `Done when: (ACn)` line per AC a
 # task covers (IDs compared, duplicates included), and a final documentation task with no AC.
+# Plus plan-time lint conflicts (#140): `design-summary.md` carries a
+# `Prototype:` line, and each `evidence/lint-<conflict>.txt` record a decision
+# names holds one conflict with three failed checks or a structural reason.
 #
 # Run: bash plugins/stenswf/tests/plan-self-review.test.sh
 set -uo pipefail
@@ -25,6 +28,7 @@ seed() {
   for f in concept stable-prefix conventions decisions house-rules design-summary file-structure review-step; do
     printf 'x\n' > "$D/$f.md"
   done
+  printf 'x\nPrototype: not needed (no seam crosses a module boundary)\n' > "$D/design-summary.md"
   printf -- '- (behavior) AC one\n- (structural) AC two\n' > "$D/acceptance-criteria.md"
   printf '<task id="T10" name="Slice" commit="feat(x): slice">\n**Done when:** (AC1) one\n**Done when:** (AC2) two\n' > "$D/tasks/T10.md"
   printf '<task id="T20" name="Update documentation" commit="docs(x): update docs for issue 1">\n**Done when:** docs reviewed\n' > "$D/tasks/T20.md"
@@ -69,6 +73,82 @@ seed
 printf '<task id="T20" name="Update documentation" commit="docs(x): d">\n' > "$D/tasks/T20.md"
 assert_match "a documentation task without its unnumbered Done-when line fails" \
   "$(review)" "documentation task has no unnumbered Done-when line: T20"
+
+seed
+printf 'x\n' > "$D/design-summary.md"
+assert_match "a design summary without its Prototype: line fails" \
+  "$(review)" "design-summary.md has no Prototype: line"
+
+seed
+printf 'x\nPrototype: maybe\n' > "$D/design-summary.md"
+assert_match "a Prototype: line with no outcome and reason fails" \
+  "$(review)" "design-summary.md has no Prototype: line"
+
+seed
+printf 'x\nPrototype: run (parse_order -> OrderRepo.save)\nPrototype: maybe\n' > "$D/design-summary.md"
+assert_match "an earlier valid Prototype: line does not mask an invalid last line" \
+  "$(review)" "design-summary.md has no Prototype: line"
+
+for line in 'Prototype: run (parse_order -> OrderRepo.save)' 'Prototype: not run (mypy needs a private index)'; do
+  seed
+  printf 'x\n%s\n' "$line" > "$D/design-summary.md"
+  assert_eq "a design summary with '${line%% (*}' passes" "$(review)" "plan self-review: OK"
+done
+
+# Plan-time lint conflicts. Assertions name the record, not the wording, so
+# the messages can change.
+CONFLICT='LINT_CONFLICT | orders.py | ANN401 | Dynamically typed expressions (Any) are disallowed'
+FAILED3='LINT_ATTEMPT 1/3 | design change: typed the payload as Order | check: fail
+LINT_ATTEMPT 2/3 | design change: split parse from validate | check: fail
+LINT_ATTEMPT 3/3 | design change: moved the dict behind a Protocol | check: fail'
+# escalate <record>: a decision whose Refs: name the record; source as plan writes it.
+escalate() {
+  printf '### D1 — Suppress ANN401 in orders\n\n- **Category:** decision\n- **Source:** plan\n- **Rationale:** r\n- **Refs:** T10, evidence/%s\n\n' \
+    "$1" > "$D/decisions.md"
+}
+record() { mkdir -p "$D/evidence"; printf '%s\n' "$2" > "$D/evidence/lint-$1.txt"; }
+fails_naming() { local out; out=$(review)
+  assert_nomatch "$1 (fails)" "$out" "plan self-review: OK"; assert_match "$1 (names it)" "$out" "$2"; }
+
+seed; record ANN401-parse "$CONFLICT
+$FAILED3"; escalate lint-ANN401-parse.txt
+assert_eq "a suppression after three failed checked attempts passes" "$(review)" "plan self-review: OK"
+
+seed; record ANN401-parse "$CONFLICT
+structural: pydantic validators take Any | tool constraint: pydantic v2 field_validator(mode=\"before\") passes the raw value as Any"
+escalate lint-ANN401-parse.txt
+assert_eq "a structural reason with a tool constraint passes" "$(review)" "plan self-review: OK"
+
+seed; escalate lint-ANN401-parse.txt
+fails_naming "a decision naming a missing record" "evidence/lint-ANN401-parse.txt"
+
+seed; record ANN401-parse "$CONFLICT
+LINT_ATTEMPT 1/3 | design change: typed the payload as Order | check: fail"
+escalate lint-ANN401-parse.txt
+fails_naming "a suppression after one failed attempt" "evidence/lint-ANN401-parse.txt"
+
+seed; record ANN401-parse "$CONFLICT
+${FAILED3//check: fail/check: not run (no lockfile)}"
+escalate lint-ANN401-parse.txt
+fails_naming "a suppression after unchecked attempts" "evidence/lint-ANN401-parse.txt"
+
+seed; record ANN401-parse "$CONFLICT
+LINT_ATTEMPT 1/3 | design change: typed the payload as Order | check: fail
+LINT_ATTEMPT 2/3 | design change: typed the payload as Order | check: fail
+LINT_ATTEMPT 3/3 | design change: typed the payload as Order | check: fail"
+escalate lint-ANN401-parse.txt
+fails_naming "three attempts repeating one design change" "evidence/lint-ANN401-parse.txt"
+
+seed; record ANN401-parse "$CONFLICT
+structural: pydantic validators take Any"
+escalate lint-ANN401-parse.txt
+fails_naming "a structural reason without a tool constraint" "evidence/lint-ANN401-parse.txt"
+
+seed; record ANN401 "$CONFLICT
+LINT_CONFLICT | invoices.py | ANN401 | Dynamically typed expressions (Any) are disallowed
+$FAILED3"
+escalate lint-ANN401.txt
+fails_naming "two conflicts under one rule sharing a record" "evidence/lint-ANN401.txt"
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -268,6 +268,8 @@ silently. A *heavy* fork escalates per
 **ASK** with alternatives + a recommendation when available, **PARK**
 (`PARKED: <one-sentence decision>`) when unattended (`STENSWF_UNATTENDED`).
 `ROUTE_HEAVY` is reserved for a genuine full re-plan, not a single fork.
+When only the live system holds the deciding fact, ask the owner to look per
+[live-check.md](../../references/live-check.md).
 
 Walk each AC. For every ambiguity:
 
@@ -317,6 +319,13 @@ Per slice:
       [../tdd/interface-design.md](../tdd/interface-design.md) (deps
       as params, return-don't-mutate, small surface). Lens violations
       are caught by ambiguity rule 6 above.
+- [ ] Predict lint and type conflicts the interface will meet, also inside
+      one module, and shape the design to avoid them. Before you propose a
+      suppression, a config exception or a `LINT_BLOCKER`, measure it per
+      [lint-escape](../lint-escape/SKILL.md#plan-time) in a
+      [seam prototype](../plan/SKILL.md#seam-prototype). A conflict you could
+      not check stays for `ship`. Record the prototype's outcome line in
+      `## Assumptions`; `plan-light` has no `design-summary.md`.
 
 Resolutions go in `## Assumptions` (non-decisions) per the link rule below; a
 fork that genuinely needs a user escalates per the disposition above.

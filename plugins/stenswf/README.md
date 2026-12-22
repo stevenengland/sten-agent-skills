@@ -363,6 +363,10 @@ A reviewer asked to find problems finds them whether they exist or not.
 - **Implementer side.** `apply` and `apply-loop` never run a reviewer's
   proof: they reproduce the claim with their own test and reject one that
   only reproduces through internals.
+- **Extra reviewers.** Reports from other harnesses or models, saved in the
+  PR's `extra-reviews/` slot, are read by `review-loop` after its own pass and
+  held to the same proof; nothing in them is run. The block for their prompt:
+  [references/reviewer-environment.md](references/reviewer-environment.md).
 - **Review rubric.** One set of questions for every slice PR, once per PR;
   the capstone leaves it to them. In driver runs
   a [plan review](references/plan-review.md) asks the first three of each
@@ -457,6 +461,7 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   ├── drift-check.md
 │       │   ├── brevity-load.md
 │       │   ├── owner-questions.md       ← How every question to the owner is worded
+│       │   ├── live-check.md            ← Asking the owner to look at the live system
 │       │   ├── context-hygiene.md
 │       │   ├── decision-anchor-link.md
 │       │   ├── coordination.md          ← Core contract; on demand:
@@ -465,6 +470,7 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   ├── coordination-triage.md   ←   triage handoff
 │       │   ├── coordination-monitor.md  ←   coordinator only
 │       │   ├── deliberation-loop.md
+│       │   ├── reviewer-environment.md  ← Block for an extra reviewer's prompt
 │       │   ├── pr-ci-merge.md
 │       │   ├── feedback-log.md
 │       │   ├── feedback-session.md
@@ -677,6 +683,7 @@ Claude Code discovers and loads it automatically. Reload if already running:
 │   ├── house-rules.md, design-summary.md, acceptance-criteria.md,
 │   │   file-structure.md, review-step.md
 │   ├── tasks/T10.md, T20.md …  (heavy-plan: self-contained task fragments)
+│   ├── evidence/              (plan / plan-light: check scripts, lint-<conflict>.txt records)
 │   ├── plan-light.md          (plan-light: single advisory plan, if used)
 │   ├── plan-light.json        (plan-light: 5-field identity stub + source_signature + behavior_change_acs)
 │   ├── lite-notes.md          (plan-light / ship-light: soft constraints for review)
