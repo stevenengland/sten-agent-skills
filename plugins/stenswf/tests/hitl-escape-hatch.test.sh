@@ -159,8 +159,8 @@ assert_eq "every plan-light temp file maps to a known section" \
   "$(printf '%s' "$PL" | grep -c 'UNMAPPED' || true)" "0"
 
 # Adding the 4th section must not disturb slices the hatch never touched.
-sig3() { { extract_section 'What to build' "$1"; extract_section 'Conventions \(from PRD\)' "$1"; extract_section 'Acceptance criteria' "$1"; } 2>/dev/null | sha256sum | cut -d' ' -f1; }
-sig4() { sig3 "$1" >/dev/null; { extract_section 'What to build' "$1"; extract_section 'Conventions \(from PRD\)' "$1"; extract_section 'Acceptance criteria' "$1"; extract_section 'Resolved judgment calls' "$1"; } 2>/dev/null | sha256sum | cut -d' ' -f1; }
+sig3() { { extract_section 'What to build' "$1"; extract_section 'Conventions [(]from PRD[)]' "$1"; extract_section 'Acceptance criteria' "$1"; } 2>/dev/null | sha256sum | cut -d' ' -f1; }
+sig4() { sig3 "$1" >/dev/null; { extract_section 'What to build' "$1"; extract_section 'Conventions [(]from PRD[)]' "$1"; extract_section 'Acceptance criteria' "$1"; extract_section 'Resolved judgment calls' "$1"; } 2>/dev/null | sha256sum | cut -d' ' -f1; }
 for f in issue-slice-lite.md issue-slice-override.md issue-slice-heavy.md \
          issue-slice-override-rejected.md; do
   assert_eq "adding the 4th section leaves $f's signature unchanged" \

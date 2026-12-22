@@ -43,7 +43,7 @@ FIX=$(given "$(block 'Commit by path' "$SKILL")" ISSUE \
         -e 's#<type>(<scope>): <imperative summary>#fix: resolve $NODE#')
 END=$(given "$(block '^### End of pass' "$SKILL")" ISSUE \
   | sed 's#bash "{plugin}/scripts/publish-decisions\.sh" trailer "\$ISSUE"#printf "%s" "$DECISIONS"#')
-LOOKUP=$(block '^\*\*Commits from the stopped run' "$LOOP" | sed 's#<node-id>#$NODE#')
+LOOKUP=$(block '^[*][*]Commits from the stopped run' "$LOOP" | sed 's#<node-id>#$NODE#')
 [ -n "$FIX" ] && [ -n "$END" ] && [ -n "$LOOKUP" ] \
   && ok "the fix commit, end-of-pass and lookup blocks are found" \
   || fail "the fix commit, end-of-pass and lookup blocks are found"

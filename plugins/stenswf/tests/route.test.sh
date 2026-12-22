@@ -1124,7 +1124,7 @@ assert_eq "a fresh capstone review on disk: apply it" "$(bb2 665)" "DISPATCH app
 # The capstone's thermo block (review/prd.md, Axis 3), run as written. A
 # re-review whose prior review is fresh for the delivered slices skips it; a
 # changed delivery runs it on the whole delivered patch.
-THERMO_BLOCK=$(between '^\*\*Thermo subagent pass' "$ROOT/skills/review/prd.md" '^- Empty' \
+THERMO_BLOCK=$(between '^[*][*]Thermo subagent pass' "$ROOT/skills/review/prd.md" '^- Empty' \
   | awk '/^```bash$/ { on = 1; next } on && /^```$/ { exit } on')
 thermo_block() { local b=${THERMO_BLOCK//\/tmp\//$WORK/}
   b=${b//\{plugin\}\/scripts\//$ROOT/scripts/}; b=${b//<the PRD_BASE Step 2 printed>/$B665}; b=${b//<the REVIEW_SHA Step 2 printed>/$M667}
