@@ -9,8 +9,8 @@
 # reflection comes first, then the line, then the step it is printed before;
 # plan and plan-light print the line before a PARK and end it with the
 # ponytail text, which only ponytail-pass.md writes; triage's panel and ship's
-# all-done resume run the reflection first; coordinate's driver table owes each
-# skill run its prefixes; and the decision record gives seven verdicts, all
+# all-done resume run the reflection first; route.sh's edge table owes each
+# skill run its prefixes, the indexed seven; and the decision record gives seven verdicts, all
 # "line". Prose is pinned by prefix, anchor or link, not by whole sentences.
 #
 # It cannot prove that an agent prints the line, that it prints it at the
@@ -38,7 +38,6 @@ in_order() { local f=$1; shift; local IFS=$'\t'; awk -v pats="$*" '
 join() { tr '\n' ' ' | tr -s ' '; }
 
 RE="$REFS/reasoning-effects.md"
-CO="$SKILLS/coordinate/SKILL.md"
 ADR="$REPO/docs/stenswf/decisions/2026-12-20-reflection-lines.md"
 PFX='(Reflection [a-z0-9-]+|Seams|Pre-mortem):'
 
@@ -90,17 +89,19 @@ RES=$(between '^- \[ \] [*][*]Resume detection' "$SKILLS/ship/SKILL.md" '^---$' 
   | grep -oE 'All done →[^`]*`Seams:`[^[]*\[post-dispatch\.md\]')
 assert_match "ship's all-done resume runs the seam reflection, then post-dispatch" "$RES" "seam reflection"
 
-# --- 5. The driver owes each skill run its prefixes -----------------------------
-ROWS=$(between '^## Evidence lines$' "$CO" '^## ' | grep '^| `')
-assert_eq "coordinate's table has six skills" "$(printf '%s\n' "$ROWS" | grep -c .)" "6"
+# --- 5. The route owes each skill run its prefixes ------------------------------
+. "$ROOT/scripts/route.sh"
+# "<skill>|<prefix>" for each prefix a skill owes on any of its edges.
+OWED=$(route_edges | while read -r from to; do route_owed "$from" "$to" | sed "s/^/$from|/"; done | sort -u)
+assert_eq "six skills owe evidence lines" "$(cut -d'|' -f1 <<<"$OWED" | sort -u | grep -c .)" "6"
 for m in 'triage-issue|Reflection triage:' 'prd-from-grill-me|Pre-mortem: Reflection 4b:' \
   'prd-to-issues|Reflection 5b:' 'plan|Pre-mortem: Reflection plan:' \
   'plan-light|Reflection plan-light:' 'ship|Seams:'; do
   s=${m%%|*}
-  got=$(printf '%s\n' "$ROWS" | awk -F'|' -v s="\`$s\`" '{ a = $2; gsub(/ /, "", a) } a == s { print $4 }' \
-    | grep -oE "$PFX" | tr '\n' ' ' | sed 's/ $//')
-  assert_eq "coordinate: $s owes ${m#*|}" "$got" "${m#*|}"
+  assert_eq "route.sh: $s owes ${m#*|}" "$(sed -n "s/^$s|//p" <<<"$OWED" | paste -sd' ' -)" "${m#*|}"
 done
+assert_eq "the prefixes owed are exactly the indexed ones" \
+  "$(cut -d'|' -f2 <<<"$OWED" | sort -u)" "$(printf '%s\n' "$INDEX" | cut -f2 | sort)"
 
 # --- 6. The decision record ----------------------------------------------------
 assert_file "the decision record exists" "$ADR"

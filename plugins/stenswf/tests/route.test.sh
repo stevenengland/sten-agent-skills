@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Behavior tests for the driver's routing module (scripts/route.sh).
 #
-# route_next <issue> [<envelope-file>] prints the one action that comes next:
+# route_next <issue> [<envelope-file> <skill>] prints the one action that comes next:
 # DISPATCH <skill> <args>, WAIT <what> or HANDBACK <kind> <url>. It runs on
 # real git (the sandbox repo, where .stenswf/ lives) and reads GitHub through
 # a fake `gh` on PATH that answers from one JSON state file, so a test sets
@@ -39,6 +39,8 @@ prd 107   # the tracer's PRD lists no slices
 issue 108 "slice — AFK" true 107
 
 env_file() { printf '%s\n' "$@" > "$WORK/envelope.txt"; echo "$WORK/envelope.txt"; }
+# Under `bash -e`, as a driver may run it, route_next still prints its one line.
+under_e() { bash -ec 'source "$1/scripts/route.sh"; route_next "${@:2}"' _ "$ROOT" "$@" 2>/dev/null; }
 plan_lite()  { mkdir -p ".stenswf/$1" && echo plan > ".stenswf/$1/plan-light.md"; }
 plan_heavy() { mkdir -p ".stenswf/$1" && echo '{"tasks": []}' > ".stenswf/$1/manifest.json"; }
 U=https://github.com/o/r/issues
@@ -97,32 +99,102 @@ for n in 130 131 132 133; do assert_nomatch "#$n: nothing dispatched" "$(route_n
 
 # --- NEXT_STEP: the skill's own edge, dispatched as it is -------------------------
 assert_eq "NEXT_STEP is dispatched unchanged" \
-  "$(route_next 108 "$(env_file "Plan written." "NEXT_STEP: /stenswf:ship-light 108")")" "DISPATCH ship-light 108 @master"
+  "$(route_next 108 "$(env_file "Plan written." "NEXT_STEP: /stenswf:ship-light 108")" plan-light)" "DISPATCH ship-light 108 @master"
 assert_eq "NEXT_STEP to any skill, args and all, is dispatched unchanged" \
-  "$(route_next 108 "$(env_file "NEXT_STEP: /stenswf:prd-to-issues 7 --dry")")" "DISPATCH prd-to-issues 7 --dry"
+  "$(route_next 108 "$(env_file "NEXT_STEP: /stenswf:prd-to-issues 7 --dry")" triage-issue)" "DISPATCH prd-to-issues 7 --dry"
 assert_eq "trailing blank lines do not hide the last line" \
-  "$(route_next 108 "$(env_file "NEXT_STEP: /stenswf:ship-light 108" "" "  ")")" "DISPATCH ship-light 108 @master"
+  "$(route_next 108 "$(env_file "NEXT_STEP: /stenswf:ship-light 108" "" "  ")" plan-light)" "DISPATCH ship-light 108 @master"
 PR=https://github.com/o/r/pull/130
 jq '.pulls["130"] = {number: 130, url: "https://github.com/o/r/pull/130", state: "OPEN", headRefName: "impl/130-x"}' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 assert_eq "PR_OPENED, then NEXT_STEP review-loop: the review-loop / apply-loop pair on that PR" \
-  "$(route_next 108 "$(env_file "PR_OPENED $PR" "NEXT_STEP: /stenswf:review-loop $PR")")" \
+  "$(route_next 108 "$(env_file "PR_OPENED $PR" "NEXT_STEP: /stenswf:review-loop $PR")" ship-light)" \
   "DISPATCH review-loop+apply-loop $PR @impl/130-x"
 
 # Evidence lines (reasoning-effects.md#evidence-line) sit above the envelope;
 # the terminal line is still the one read.
 assert_eq "evidence lines above PR_OPENED and NEXT_STEP: still the loop pair" \
-  "$(route_next 108 "$(env_file "Seams: 4 tasks; unowned 0" "PR_OPENED $PR" "NEXT_STEP: /stenswf:review-loop $PR")")" \
+  "$(route_next 108 "$(env_file "Seams: 4 tasks; unowned 0" "PR_OPENED $PR" "NEXT_STEP: /stenswf:review-loop $PR")" ship)" \
   "DISPATCH review-loop+apply-loop $PR @impl/130-x"
 assert_eq "evidence lines above a bare NEXT_STEP: dispatched unchanged" \
-  "$(route_next 108 "$(env_file "Pre-mortem: 3 recommendations; flipped 0" "Reflection plan: 2 tasks; not zero-context 0; Done-when gaps 0; oversized 0; missing first-read 0; implicit deps 0; ponytail: lean already" "NEXT_STEP: /stenswf:ship 108")")" \
+  "$(route_next 108 "$(env_file "Pre-mortem: 3 recommendations; flipped 0" "Reflection plan: 2 tasks; not zero-context 0; Done-when gaps 0; oversized 0; missing first-read 0; implicit deps 0; ponytail: lean already" "NEXT_STEP: /stenswf:ship 108")" plan)" \
   "DISPATCH ship 108 @master"
+
+# The route checks that the ended skill's envelope repeats the lines its edge
+# owes (#139): a missing one is printed and logged, and never changes the route.
+# checked <skill> <line>...: route #108 on an envelope of those lines, the
+# driver's own issue being #107. Sets OUT, RC, ERR and LOG, one line per entry.
+checked() { rm -rf .stenswf/_feedback
+  OUT=$(STENSWF_ISSUE=107 STENSWF_TRACE=coordinate-139 route_next 108 "$(env_file "${@:2}")" "$1" 2>"$WORK/err"); RC=$?
+  ERR=$(cat "$WORK/err")
+  LOG=$(cat .stenswf/_feedback/*.jsonl 2>/dev/null | jq -r '"\(.issue) \(.skill) \(.trace) \(.category) \(.evidence): \(.summary)"'); }
+missed() { echo "$1 ended without its evidence line \`$2\`"; }
+entry() { echo "108 coordinate coordinate-139 contract_violation $WORK/envelope.txt: $(missed "$@")"; }
+RT="Reflection triage: class bug; gaps 0"; PM="Pre-mortem: 3 recommendations; flipped 0"
+while IFS='|' read -r s next a b; do
+  end="NEXT_STEP: /stenswf:$next"
+  checked "$s" "$a" "$b" "$end"; full=$OUT
+  assert_eq "$s, then $next: every owed line there, nothing printed or logged" "$ERR$LOG" ""
+  assert_eq "$s, then $next: one action line" "$(grep -c . <<<"$OUT")" "1"
+  for miss in "$a" ${b:+"$b"}; do
+    [ "$miss" = "$a" ] && kept=$b || kept=$a
+    p=${miss%%:*}:; checked "$s" "$kept" "$end"
+    assert_eq "$s, then $next, without '$p': printed" "$ERR" "route: #108: $(missed "$s" "$p")"
+    assert_eq "$s, then $next, without '$p': logged on the worker's issue and the run's trace" "$LOG" "$(entry "$s" "$p")"
+    assert_eq "$s, then $next, without '$p': the same route" "$RC $OUT" "0 $full"
+  done
+done <<EOT
+triage-issue|plan-light 108|$RT|
+triage-issue|plan 108|$RT|
+triage-issue|prd-to-issues 107|$RT|
+prd-from-grill-me|prd-to-issues 107|$PM|Reflection 4b: yes; gaps 0
+prd-to-issues|plan-light 108|Reflection 5b: 2 slices; gaps 0|
+prd-to-issues|plan 108|Reflection 5b: 2 slices; gaps 0|
+plan-light|ship-light 108|Reflection plan-light: 2 tasks; gaps 0|
+plan|ship 108|$PM|Reflection plan: 2 tasks; gaps 0
+ship|review-loop $PR|Seams: 4 tasks; unowned 0|
+EOT
+checked plan "NEXT_STEP: /stenswf:ship 108"
+assert_eq "plan without both its lines: two entries" "$LOG" "$(entry plan Pre-mortem:; entry plan "Reflection plan:")"
+# Endings that owe nothing.
+while IFS='|' read -r s end; do
+  checked "$s" "$end"
+  assert_eq "$s ending '$end' owes nothing: silent" "$ERR$LOG" ""
+done <<EOT
+ship|NEXT_STEP: /stenswf:ship 108
+ship-light|NEXT_STEP: /stenswf:review-loop $PR
+triage-issue|NEXT_STEP: /stenswf:prd-from-grill-me 108
+plan-light|NEXT_STEP: /stenswf:ship 108
+plan-light|ROUTE_HEAVY: scope >6 tasks
+plan|PARKED: retry policy
+apply-loop|LOOP_CAPPED $PR 5aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+EOT
+checked ship "  Seams: 4 tasks; unowned 0" "NEXT_STEP: /stenswf:review-loop $PR"
+assert_eq "an indented evidence line counts" "$ERR$LOG" ""
+for l in "Seams:  " "I printed Seams: 4 tasks; unowned 0"; do
+  checked ship "$l" "NEXT_STEP: /stenswf:review-loop $PR"
+  assert_eq "'$l' is no evidence line" "$LOG" "$(entry ship Seams:)"
+done
+# The driver names the skill it dispatched: without a name the route knows,
+# nothing is routed, checked or cleared, and the driver calls again.
+echo kept > "$WORK/kept.txt"
+for s in "" shipp review-loop+apply-loop; do
+  STENSWF_ROUTE_REPORT="$WORK/kept.txt" checked "$s" "NEXT_STEP: /stenswf:review-loop $PR"
+  assert_eq "an envelope with the skill '$s': refused" "$RC $OUT$LOG" "2 "
+  assert_match "'$s' refused with the usage" "$ERR" "usage: route_next <issue> [<envelope-file> <skill>]"
+done
+assert_eq "a refused call leaves the hand-back's report" "$(cat "$WORK/kept.txt")" "kept"
+# A log that cannot be written never stops the route.
+rm -rf .stenswf/_feedback; : > .stenswf/_feedback
+E=$(env_file "NEXT_STEP: /stenswf:ship 108")
+assert_eq "no friction log: still routed" "$(route_next 108 "$E" plan 2>"$WORK/err"; echo "rc=$?")" "DISPATCH ship 108 @master"$'\n'"rc=0"
+assert_match "no friction log: said so" "$(cat "$WORK/err")" "route: cannot log it"
+assert_eq "no friction log, under bash -e: still routed" "$(under_e 108 "$E" plan; echo "rc=$?")" "DISPATCH ship 108 @master"$'\n'"rc=0"
+rm .stenswf/_feedback
 
 # --- BATCH_DONE: ship's own NEXT_STEP, dispatched as it is (#111) ---------------
 BD="$WORK/batch-envelope.txt"; printf 'BATCH_DONE T30\nNEXT_STEP: /stenswf:ship 108\n' > "$BD"
-assert_eq "BATCH_DONE: the next ship worker" "$(route_next 108 "$BD")" "DISPATCH ship 108 @master"
-# Under `bash -e`, as a driver may run it, route_next still prints its one line.
-under_e() { bash -ec 'source "$1/scripts/route.sh"; route_next "$2" "$3"' _ "$ROOT" "$@" 2>/dev/null; }
-assert_eq "under bash -e, a missing envelope still stops with the reason" "$(under_e 108 "$WORK/nope.txt")" \
+assert_eq "BATCH_DONE: the next ship worker" "$(route_next 108 "$BD" ship)" "DISPATCH ship 108 @master"
+assert_eq "under bash -e, a missing envelope still stops with the reason" "$(under_e 108 "$WORK/nope.txt" plan-light)" \
   "HANDBACK stopped $U/108 — no route for the terminal line: (none)"
 
 # --- the loop pair's outcome, and the checks on the converged head ----------------
@@ -137,81 +209,81 @@ pr() { local h=$1 c; shift
     url: $u, state: "CLOSED", headRefOid: $h, checks: $c}' "$GH" > "$GH.t" && mv "$GH.t" "$GH"; }
 CONV="$WORK/converged.txt"; printf 'LOOP_CONVERGED %s %s\n' "$PR" "$H" > "$CONV"
 pr "$H" lint:SUCCESS:req test:IN_PROGRESS:req
-assert_eq "LOOP_CONVERGED while a check runs: wait for the checks" "$(route_next 108 "$CONV")" "WAIT checks $PR"
+assert_eq "LOOP_CONVERGED while a check runs: wait for the checks" "$(route_next 108 "$CONV" review-loop)" "WAIT checks $PR"
 pr "$H" lint:SUCCESS:req test:SUCCESS:req docs:SKIPPED
-assert_eq "every required check green at the converged head: the merge hand-back" "$(route_next 108 "$CONV")" "HANDBACK merge $PR"
+assert_eq "every required check green at the converged head: the merge hand-back" "$(route_next 108 "$CONV" review-loop)" "HANDBACK merge $PR"
 pr "$H" lint:SUCCESS:req test:FAILURE:req e2e:CANCELLED deploy:PENDING
-assert_eq "any red check at the converged head: blocked, naming them" "$(route_next 108 "$CONV")" \
+assert_eq "any red check at the converged head: blocked, naming them" "$(route_next 108 "$CONV" review-loop)" \
   "HANDBACK blocked $PR — CI red at $H: test, e2e"
 pr "$H" lint:SUCCESS:req test:SKIPPED:req
-assert_eq "a required check skipped: nothing confirms it, blocked" "$(route_next 108 "$CONV")" \
+assert_eq "a required check skipped: nothing confirms it, blocked" "$(route_next 108 "$CONV" review-loop)" \
   "HANDBACK blocked $PR — CI unconfirmed at $H: test: skipped"
 pr "$H"
-assert_eq "no checks at all, nothing to confirm in watch mode: the merge hand-back, saying so" "$(route_next 108 "$CONV")" \
+assert_eq "no checks at all, nothing to confirm in watch mode: the merge hand-back, saying so" "$(route_next 108 "$CONV" review-loop)" \
   "HANDBACK merge $PR — no checks reported at $H"
 # Mergeability: GitHub runs no pull_request CI on a conflicting PR and cannot
 # merge it, so green or no checks never hand it back for merge.
 pr "$H" lint:SUCCESS:req
 set_pr() { jq --arg u "${PR##*/}" ".pulls[\$u] |= ($1)" "$GH" > "$GH.t" && mv "$GH.t" "$GH"; }
 set_pr '.mergeable = "CONFLICTING" | .baseRefName = "master" | .headRefName = "impl/107-dark-mode"'
-assert_eq "green checks on a PR that conflicts with its base: blocked, naming the fix, never merge" "$(route_next 108 "$CONV")" \
+assert_eq "green checks on a PR that conflicts with its base: blocked, naming the fix, never merge" "$(route_next 108 "$CONV" review-loop)" \
   "HANDBACK blocked $PR — the PR conflicts with master: merge origin/master into impl/107-dark-mode, push, then re-run the driver"
 pr "$H"
-assert_eq "no checks on a conflicting PR (its CI never ran): blocked, never merge" "$(route_next 108 "$CONV")" \
+assert_eq "no checks on a conflicting PR (its CI never ran): blocked, never merge" "$(route_next 108 "$CONV" review-loop)" \
   "HANDBACK blocked $PR — the PR conflicts with master: merge origin/master into impl/107-dark-mode, push, then re-run the driver"
-assert_eq "skip: a conflicting PR is blocked too" "$(STENSWF_CI_MODE=skip route_next 108 "$CONV")" \
+assert_eq "skip: a conflicting PR is blocked too" "$(STENSWF_CI_MODE=skip route_next 108 "$CONV" review-loop)" \
   "HANDBACK blocked $PR — the PR conflicts with master: merge origin/master into impl/107-dark-mode, push, then re-run the driver"
 pr "$H" lint:SUCCESS:req
 set_pr '.mergeable = "MERGEABLE"'
-assert_eq "green checks on a mergeable PR: the merge hand-back" "$(route_next 108 "$CONV")" "HANDBACK merge $PR"
+assert_eq "green checks on a mergeable PR: the merge hand-back" "$(route_next 108 "$CONV" review-loop)" "HANDBACK merge $PR"
 export STENSWF_MERGEABLE_WAIT=0
 echo 2 > "$WORK/mergeable-unknown"
-assert_eq "mergeability not computed yet (UNKNOWN): read again, then the merge hand-back" "$(route_next 108 "$CONV")" "HANDBACK merge $PR"
+assert_eq "mergeability not computed yet (UNKNOWN): read again, then the merge hand-back" "$(route_next 108 "$CONV" review-loop)" "HANDBACK merge $PR"
 assert_eq "the reads again used the UNKNOWN answers up" "$(cat "$WORK/mergeable-unknown")" "0"
 echo 3 > "$WORK/mergeable-unknown"
-assert_eq "mergeability still UNKNOWN after the last read: blocked, never merge" "$(route_next 108 "$CONV")" \
+assert_eq "mergeability still UNKNOWN after the last read: blocked, never merge" "$(route_next 108 "$CONV" review-loop)" \
   "HANDBACK blocked $PR — GitHub has not said whether the PR conflicts with its base (mergeable: UNKNOWN); re-run the driver"
 rm "$WORK/mergeable-unknown"; set_pr 'del(.mergeable, .baseRefName, .headRefName)'
 pr 5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb lint:SUCCESS:req
-assert_eq "the head moved past the converged SHA: run the pair again" "$(route_next 108 "$CONV")" \
+assert_eq "the head moved past the converged SHA: run the pair again" "$(route_next 108 "$CONV" review-loop)" \
   "DISPATCH review-loop+apply-loop $PR @impl/130-x"
 pr "$H" lint:SUCCESS:req
 touch "$WORK/push-during-checks"
 assert_eq "a push lands while the checks are read: the newer head's checks never count, the pair runs again" \
-  "$(route_next 108 "$CONV")" "DISPATCH review-loop+apply-loop $PR @impl/130-x"
+  "$(route_next 108 "$CONV" review-loop)" "DISPATCH review-loop+apply-loop $PR @impl/130-x"
 rm "$WORK/push-during-checks"
 pr "$H" lint:SUCCESS:req
 printf 'HTTP 200 but not JSON\n' > "$WORK/checks-raw"
-assert_eq "malformed check output with exit 0: blocked, never merge" "$(route_next 108 "$CONV" 2>/dev/null)" \
+assert_eq "malformed check output with exit 0: blocked, never merge" "$(route_next 108 "$CONV" review-loop 2>/dev/null)" \
   "HANDBACK blocked $PR — CI unknown at $H: malformed check list"
 rm "$WORK/checks-raw"
 assert_eq "an unreadable PR: blocked, with the reason" \
-  "$(route_next 108 "$(env_file "LOOP_CONVERGED https://github.com/o/r/pull/404 $H")" 2>/dev/null)" \
+  "$(route_next 108 "$(env_file "LOOP_CONVERGED https://github.com/o/r/pull/404 $H")" review-loop 2>/dev/null)" \
   "HANDBACK blocked https://github.com/o/r/pull/404 — CI unknown at $H: no pull requests found"
 # final-only: apply-loop, the writer, watched the deferred checks; its outcome
 # line comes before the reviewer's terminal line in the envelope.
 pr "$H" lint:SUCCESS:req
 assert_eq "final-only: the writer's deferred job missing: blocked, quoting it" \
-  "$(STENSWF_CI_MODE=final-only route_next 108 "$(env_file "CI: ci-unconfirmed $H actionlint: missing" "LOOP_CONVERGED $PR $H")")" \
+  "$(STENSWF_CI_MODE=final-only route_next 108 "$(env_file "CI: ci-unconfirmed $H actionlint: missing" "LOOP_CONVERGED $PR $H")" review-loop)" \
   "HANDBACK blocked $PR — the writer's final checks: ci-unconfirmed $H actionlint: missing"
 # evidence <pr-number> <sha> <outcome line>: a final-only verification kept
 # for that PR and head (final_checks_save, scripts/pr-threads.sh).
 evidence() { mkdir -p .stenswf/_checks && printf '%s %s final-only %s\n' "$1" "$2" "$3" > ".stenswf/_checks/$1"; }
 assert_eq "final-only: no outcome from the writer, none kept: the driver regenerates it" \
-  "$(STENSWF_CI_MODE=final-only route_next 108 "$CONV")" "VERIFY $PR $H"
+  "$(STENSWF_CI_MODE=final-only route_next 108 "$CONV" review-loop)" "VERIFY $PR $H"
 evidence 130 "$H" "ci-green $H"
 assert_eq "final-only: the kept verification, green at this head: the merge hand-back" \
-  "$(STENSWF_CI_MODE=final-only route_next 108 "$CONV")" "HANDBACK merge $PR"
+  "$(STENSWF_CI_MODE=final-only route_next 108 "$CONV" review-loop)" "HANDBACK merge $PR"
 rm -rf .stenswf/_checks
 assert_eq "final-only: the writer's checks green at this head: the merge hand-back" \
-  "$(STENSWF_CI_MODE=final-only route_next 108 "$(env_file "ci-green $H" "LOOP_CONVERGED $PR $H")")" "HANDBACK merge $PR"
+  "$(STENSWF_CI_MODE=final-only route_next 108 "$(env_file "ci-green $H" "LOOP_CONVERGED $PR $H")" review-loop)" "HANDBACK merge $PR"
 pr "$H" lint:FAILURE:req
 assert_eq "skip: CI is left to the caller, said so, and not read" \
-  "$(STENSWF_CI_MODE=skip route_next 108 "$CONV")" "HANDBACK merge $PR — CI not checked: ciMode=skip leaves it to the caller"
-assert_eq "LOOP_CAPPED: capped, to the owner" "$(route_next 108 "$(env_file "LOOP_CAPPED $PR $H")")" "HANDBACK capped $PR"
+  "$(STENSWF_CI_MODE=skip route_next 108 "$CONV" review-loop)" "HANDBACK merge $PR — CI not checked: ciMode=skip leaves it to the caller"
+assert_eq "LOOP_CAPPED: capped, to the owner" "$(route_next 108 "$(env_file "LOOP_CAPPED $PR $H")" review-loop)" "HANDBACK capped $PR"
 assert_eq "CI_BLOCKER, as a shipper ends it: blocked, to the owner" \
-  "$(route_next 108 "$(env_file "Posted CI_BLOCKER (ship-light cap reached) on the PR." "CI_BLOCKER $PR $H")")" "HANDBACK blocked $PR"
-assert_eq "an older CI_BLOCKER with no head: the same" "$(route_next 108 "$(env_file "CI_BLOCKER $PR")")" "HANDBACK blocked $PR"
+  "$(route_next 108 "$(env_file "Posted CI_BLOCKER (ship-light cap reached) on the PR." "CI_BLOCKER $PR $H")" ship-light)" "HANDBACK blocked $PR"
+assert_eq "an older CI_BLOCKER with no head: the same" "$(route_next 108 "$(env_file "CI_BLOCKER $PR")" ship-light)" "HANDBACK blocked $PR"
 assert_match "apply-loop puts final_checks' outcome line in its summary as printed" \
   "$(tr -s '[:space:]' ' ' < "$ROOT/skills/apply-loop/SKILL.md")" "put its outcome line, as printed, in the summary"
 for f in references/pr-ci-merge.md skills/ship-light/SKILL.md; do
@@ -220,20 +292,20 @@ done
 
 # --- re-route, blockers and every other terminal line ------------------------------
 assert_eq "ROUTE_HEAVY: re-plan the slice with the full planner" \
-  "$(route_next 108 "$(env_file "ROUTE_HEAVY: scope >6 tasks — needs heavy plan")")" "DISPATCH plan 108"
+  "$(route_next 108 "$(env_file "ROUTE_HEAVY: scope >6 tasks — needs heavy plan")" plan-light)" "DISPATCH plan 108"
 assert_eq "ROUTE_HEAVY on an unresolved HITL slice: blocked, for the owner" \
-  "$(route_next 121 "$(env_file "ROUTE_HEAVY: HITL slice unresolved and run is unattended — re-run /stenswf:plan-light attended to resolve, or route heavy")")" \
+  "$(route_next 121 "$(env_file "ROUTE_HEAVY: HITL slice unresolved and run is unattended — re-run /stenswf:plan-light attended to resolve, or route heavy")" plan-light)" \
   "HANDBACK blocked $U/121 — HITL slice #121 unresolved: resolve its judgment calls with /stenswf:plan-light 121"
 issue 110 "slice — AFK" true 107
 WHY="retry /stenswf:coordinate 108 once #110 is closed as completed (or, with prScope=prd, closed by the PRD's open PR)"
 assert_eq "PRD scope, BLOCKED by a slice of the same PRD: that slice's next step" \
-  "$(route_next 108 "$(env_file "BLOCKED: blocked by #110 — re-run /stenswf:plan-light 108 once it is met")")" \
+  "$(route_next 108 "$(env_file "BLOCKED: blocked by #110 — re-run /stenswf:plan-light 108 once it is met")" plan-light)" \
   "DISPATCH plan-light 110"
 # In slice scope a blocker is met only once closed as completed (its own PR
 # merged), which no step of the run can do: hand back at once, naming it,
 # so no blocker PR is opened and left unreviewed.
 assert_eq "slice scope, BLOCKED by a slice on the route: blocked, naming what must happen first" \
-  "$(STENSWF_PR_SCOPE=slice route_next 108 "$(env_file "BLOCKED: blocked by #110 — re-run /stenswf:plan-light 108 once it is met")")" \
+  "$(STENSWF_PR_SCOPE=slice route_next 108 "$(env_file "BLOCKED: blocked by #110 — re-run /stenswf:plan-light 108 once it is met")" plan-light)" \
   "HANDBACK blocked $U/108 — blocked by #110: $WHY"
 issue 108 "slice — AFK" true 107 "blocked_by: 110"
 assert_eq "slice scope, entry on a slice whose blocker is open: blocked the same way, nothing dispatched" \
@@ -250,48 +322,48 @@ prdpr() { jq --argjson c "$(printf '%s\n' "$@" | jq -sc 'map({number: .})')" --a
   '.pulls["140"] = {number: 140, url: $u, state: "OPEN", headRefName: "impl/107-dark-mode", baseRefName: "master",
    headRefOid: "5eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", closingIssuesReferences: $c, comments: [], checks: []}' \
   "$GH" > "$GH.t" && mv "$GH.t" "$GH"; }
-seq_step() { route_next "$1" "$(env_file "${@:2}")"; }
+seq_step() { route_next "$1" "$(env_file "${@:3}")" "$2"; }
 assert_eq "108 blocked by #110: route #110" \
-  "$(seq_step 108 "BLOCKED: blocked by #110 — re-run /stenswf:plan-light 108 once it is met")" "DISPATCH plan-light 110"
-assert_eq "#110 planned: ship it" "$(seq_step 110 "NEXT_STEP: /stenswf:ship-light 110")" "DISPATCH ship-light 110 @master"
+  "$(seq_step 108 plan-light "BLOCKED: blocked by #110 — re-run /stenswf:plan-light 108 once it is met")" "DISPATCH plan-light 110"
+assert_eq "#110 planned: ship it" "$(seq_step 110 plan-light "NEXT_STEP: /stenswf:ship-light 110")" "DISPATCH ship-light 110 @master"
 plan_lite 110; prdpr 110
 assert_eq "#110 pushed: back to 108, review held" \
-  "$(seq_step 110 "PR_OPENED $PRG" "NEXT_STEP: /stenswf:review-loop $PRG")" "DISPATCH plan-light 108"
+  "$(seq_step 110 ship-light "PR_OPENED $PRG" "NEXT_STEP: /stenswf:review-loop $PRG")" "DISPATCH plan-light 108"
 plan_lite 108; prdpr 110 108 107
 assert_eq "108 pushed: now the review pair" \
-  "$(seq_step 108 "PR_OPENED $PRG" "NEXT_STEP: /stenswf:review-loop $PRG")" "DISPATCH review-loop+apply-loop $PRG @impl/107-dark-mode"
+  "$(seq_step 108 ship-light "PR_OPENED $PRG" "NEXT_STEP: /stenswf:review-loop $PRG")" "DISPATCH review-loop+apply-loop $PRG @impl/107-dark-mode"
 jq 'del(.pulls["140"])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"; rm -f .stenswf/108/plan-light.md
 assert_eq "a blocker with a plan, not pushed: its shipper (the driver skips it while its worker runs)" \
-  "$(route_next 108 "$(env_file "BLOCKED: blocked by #110 — re-run /stenswf:plan-light 108 once it is met")")" \
+  "$(route_next 108 "$(env_file "BLOCKED: blocked by #110 — re-run /stenswf:plan-light 108 once it is met")" plan-light)" \
   "DISPATCH ship-light 110 @master"
 rm -rf .stenswf/110 .stenswf/108; issue 108 "slice — AFK" true 107; set_issue 107 '.sub_issues = []'
 issue 210 "slice — AFK" true 200
 assert_eq "BLOCKED by an issue off the route: blocked, with the reason" \
-  "$(route_next 108 "$(env_file "BLOCKED: blocked by #210 — re-run /stenswf:plan-light 108 once it is met")")" \
+  "$(route_next 108 "$(env_file "BLOCKED: blocked by #210 — re-run /stenswf:plan-light 108 once it is met")" plan-light)" \
   "HANDBACK blocked $U/108 — blocked by #210: retry /stenswf:coordinate 108 once #210 is closed as completed (or, with prScope=prd, closed by the PRD's open PR)"
 assert_eq "BLOCKED by an issue gh cannot read: the same hand-back" \
-  "$(route_next 108 "$(env_file "BLOCKED: blocked by #998 — re-run once it is met")" 2>/dev/null)" \
+  "$(route_next 108 "$(env_file "BLOCKED: blocked by #998 — re-run once it is met")" plan-light 2>/dev/null)" \
   "HANDBACK blocked $U/108 — blocked by #998: retry /stenswf:coordinate 108 once #998 is closed as completed (or, with prScope=prd, closed by the PRD's open PR)"
 assert_eq "any other BLOCKED: blocked, with its reason" \
-  "$(route_next 108 "$(env_file "BLOCKED: could not resolve default branch")")" \
+  "$(route_next 108 "$(env_file "BLOCKED: could not resolve default branch")" plan-light)" \
   "HANDBACK blocked $U/108 — could not resolve default branch"
 assert_eq "ROUTE_HEAVY on an issue gh cannot read: blocked, never re-planned blind" \
-  "$(route_next 999 "$(env_file "ROUTE_HEAVY: scope >6 tasks")" 2>/dev/null)" \
+  "$(route_next 999 "$(env_file "ROUTE_HEAVY: scope >6 tasks")" plan-light 2>/dev/null)" \
   "HANDBACK blocked #999 — cannot read or validate the HITL status of #999"
 issue 125 "slice — AFK" true 107 "disqualifier: hitl-cat3"
 assert_eq "ROUTE_HEAVY on invalid HITL front-matter: blocked" \
-  "$(route_next 125 "$(env_file "ROUTE_HEAVY: scope >6 tasks")" 2>/dev/null)" \
+  "$(route_next 125 "$(env_file "ROUTE_HEAVY: scope >6 tasks")" plan-light 2>/dev/null)" \
   "HANDBACK blocked $U/125 — cannot read or validate the HITL status of #125"
 assert_eq "PARKED: parked, with the decision" \
-  "$(route_next 108 "$(env_file "PARKED: retry policy for webhooks")")" "HANDBACK parked $U/108 — retry policy for webhooks"
+  "$(route_next 108 "$(env_file "PARKED: retry policy for webhooks")" plan-light)" "HANDBACK parked $U/108 — retry policy for webhooks"
 assert_eq "ABORT_NOT_SLICE: stopped, with the reason" \
-  "$(route_next 108 "$(env_file "ABORT_NOT_SLICE: route to prd-to-issues")")" \
+  "$(route_next 108 "$(env_file "ABORT_NOT_SLICE: route to prd-to-issues")" plan-light)" \
   "HANDBACK stopped $U/108 — ABORT_NOT_SLICE: route to prd-to-issues"
 assert_eq "a line no rule knows (READY with no NEXT_STEP): stopped, quoting it" \
-  "$(route_next 108 "$(env_file "Plan written." "READY")")" "HANDBACK stopped $U/108 — no route for the terminal line: READY"
+  "$(route_next 108 "$(env_file "Plan written." "READY")" plan-light)" "HANDBACK stopped $U/108 — no route for the terminal line: READY"
 : > "$WORK/empty.txt"
-assert_eq "an empty envelope: stopped" "$(route_next 108 "$WORK/empty.txt")" "HANDBACK stopped $U/108 — no route for the terminal line: (none)"
-assert_eq "a missing envelope file: stopped" "$(route_next 108 "$WORK/nope.txt")" "HANDBACK stopped $U/108 — no route for the terminal line: (none)"
+assert_eq "an empty envelope: stopped" "$(route_next 108 "$WORK/empty.txt" plan-light)" "HANDBACK stopped $U/108 — no route for the terminal line: (none)"
+assert_eq "a missing envelope file: stopped" "$(route_next 108 "$WORK/nope.txt" plan-light)" "HANDBACK stopped $U/108 — no route for the terminal line: (none)"
 
 # --- a PRD's slices: just in time, in blocker order, one PR, one loop pair -------
 # PRD 300: 301 (lite) and 302 (heavy) are independent; 303 waits for 301; 304
@@ -325,7 +397,7 @@ SLICED=$(tr -s '[:space:]' ' ' < "$ROOT/skills/prd-to-issues/SKILL.md" | grep -o
 assert_eq "prd-to-issues ends naming either planner" "$(wc -l <<<"$SLICED")" "2"
 while IFS= read -r l; do n=302; [[ $l != *plan-light* ]] || n=301
   assert_eq "slicing's end '${l//<N>/$n}', replayed: as fresh entry on the PRD" \
-    "$(route_next 300 "$(env_file "${l//<N>/$n}")")" "DISPATCH plan-light 301 & plan 302"; done <<<"$SLICED"
+    "$(route_next 300 "$(env_file "${l//<N>/$n}")" prd-to-issues)" "DISPATCH plan-light 301 & plan 302"; done <<<"$SLICED"
 # The driver's first step, run as written: it finds its run or starts one and
 # records the route's issues, so a restart on any of them keeps the run.
 driver_entry() { local b
@@ -341,13 +413,13 @@ assert_eq "a restart on 304, before 301 pushes and before 304 is dispatched: the
 plan_lite 301
 at "301 planned: its shipper, and 302's planner beside it" "DISPATCH ship-light 301 @master & plan 302" 300 303
 assert_eq "plan-light's NEXT_STEP is dispatched as it is" \
-  "$(route_next 301 "$(env_file "NEXT_STEP: /stenswf:ship-light 301")")" "DISPATCH ship-light 301 @master"
+  "$(route_next 301 "$(env_file "NEXT_STEP: /stenswf:ship-light 301")" plan-light)" "DISPATCH ship-light 301 @master"
 openpr 301; plan_heavy 302
 at "301 pushed: one shipper (302), and 303's planner, now unblocked" "DISPATCH ship 302 @impl/300-dark-mode & plan-light 303" 300 301 304
 assert_eq "301's shipper names the loop pair: held while slices are left, the next steps instead" \
-  "$(route_next 301 "$(env_file "PR_OPENED $PR3" "NEXT_STEP: /stenswf:review-loop $PR3")")" "DISPATCH ship 302 @impl/300-dark-mode & plan-light 303"
+  "$(route_next 301 "$(env_file "PR_OPENED $PR3" "NEXT_STEP: /stenswf:review-loop $PR3")" ship-light)" "DISPATCH ship 302 @impl/300-dark-mode & plan-light 303"
 assert_eq "a ship batch of a PRD slice ends BATCH_DONE: the next ship worker on that slice, not a new step" \
-  "$(route_next 302 "$(env_file "BATCH_DONE T5" "NEXT_STEP: /stenswf:ship 302")")" "DISPATCH ship 302 @impl/300-dark-mode"
+  "$(route_next 302 "$(env_file "BATCH_DONE T5" "NEXT_STEP: /stenswf:ship 302")" ship)" "DISPATCH ship 302 @impl/300-dark-mode"
 assert_eq "under bash -e, a PRD's entry prints the same line" "$(under_e 300 "")" "DISPATCH ship 302 @impl/300-dark-mode & plan-light 303"
 openpr 301 302; plan_lite 303
 at "302 pushed, 303 planned: one shipper at a time" "DISPATCH ship-light 303 @impl/300-dark-mode" 300 302
@@ -358,7 +430,7 @@ at "304 planned: its shipper" "DISPATCH ship-light 304 @impl/300-dark-mode" 300
 openpr 301 302 303 304 300
 at "the last slice pushed: the loop pair on the PRD's PR" "DISPATCH review-loop+apply-loop $PR3 @impl/300-dark-mode" 300 301 304
 assert_eq "the last shipper's NEXT_STEP: the loop pair" \
-  "$(route_next 304 "$(env_file "PR_OPENED $PR3" "NEXT_STEP: /stenswf:review-loop $PR3")")" "DISPATCH review-loop+apply-loop $PR3 @impl/300-dark-mode"
+  "$(route_next 304 "$(env_file "PR_OPENED $PR3" "NEXT_STEP: /stenswf:review-loop $PR3")" ship-light)" "DISPATCH review-loop+apply-loop $PR3 @impl/300-dark-mode"
 set_issue 300 '.' ; jq --arg m "reviewer loop: nothing more to say
 
 <!-- stenswf-converged: $H3 -->" '.pulls["310"].comments = [{body: $m}] | .pulls["310"].checks = [{name: "test", state: "IN_PROGRESS", required: true}]' \
@@ -411,7 +483,7 @@ assert_eq "entry on the slice resumes slicing too, never plans early" "$(route_n
 rm .stenswf/_runs/prd-to-issues-20261204T000000Z/state.md
 rmdir .stenswf/_runs/prd-to-issues-20261204T000000Z
 assert_eq "PR scope slice: the shipper's loop pair is not held" \
-  "$(STENSWF_PR_SCOPE=slice route_next 301 "$(env_file "NEXT_STEP: /stenswf:review-loop $PR3")")" "DISPATCH review-loop+apply-loop $PR3 @impl/300-dark-mode"
+  "$(STENSWF_PR_SCOPE=slice route_next 301 "$(env_file "NEXT_STEP: /stenswf:review-loop $PR3")" ship-light)" "DISPATCH review-loop+apply-loop $PR3 @impl/300-dark-mode"
 
 # Slices that cannot start: a HITL slice waits for the owner, an off-route
 # blocker or a blocker cycle hands back; nothing loops.
@@ -454,7 +526,7 @@ assert_eq "unattended: the parked slice and its direct and transitive dependents
 assert_eq "unattended: entry on the parked slice routes its PRD's other work" "$(unattended 501)" "DISPATCH plan-light 504"
 assert_eq "unattended: entry on a dependent of the parked slice, the same" "$(unattended 503)" "DISPATCH plan-light 504"
 assert_eq "unattended: slicing's planner line takes the same route, the park holding back its dependents" \
-  "$(unattended 500 "$(env_file "NEXT_STEP: /stenswf:plan-light 502")")" "DISPATCH plan-light 504"
+  "$(unattended 500 "$(env_file "NEXT_STEP: /stenswf:plan-light 502")" prd-to-issues)" "DISPATCH plan-light 504"
 assert_eq "attended: the parked slice's worker resumes and asks again; the rest goes on" \
   "$(route_next 500)" "DISPATCH plan-light 501 & plan-light 504"
 # Only 501 has pushed to the PRD's PR, its question still parked: what waits
@@ -492,7 +564,7 @@ pr530 '[501, 502, 503, 504, 500]'
 assert_eq "unattended: a parked slice that has pushed holds back the loop pair" "$(unattended 500)" \
   "HANDBACK parked $U/500 — waiting on the owner: $P501 posted on $U/501"
 assert_eq "unattended: the last shipper's review is held while a slice is parked" \
-  "$(unattended 504 "$(env_file "PR_OPENED $PR5" "NEXT_STEP: /stenswf:review-loop $PR5")")" \
+  "$(unattended 504 "$(env_file "PR_OPENED $PR5" "NEXT_STEP: /stenswf:review-loop $PR5")" ship-light)" \
   "HANDBACK parked $U/500 — waiting on the owner: $P501 posted on $U/501"
 jq 'del(.pulls["530"])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 bash "$RR" checkpoint_answer "$P501" "90 days" "Human (via coordinator): owner answered" >/dev/null
@@ -586,10 +658,10 @@ rm .stenswf/_runs && mv "$WORK/runs.saved" .stenswf/_runs
 
 # A failed read never lets review start early: the hold cannot be checked.
 assert_eq "NEXT_STEP review-loop from an issue gh cannot read: blocked, not the pair" \
-  "$(route_next 997 "$(env_file "PR_OPENED $PR" "NEXT_STEP: /stenswf:review-loop $PR")" 2>/dev/null)" \
+  "$(route_next 997 "$(env_file "PR_OPENED $PR" "NEXT_STEP: /stenswf:review-loop $PR")" ship-light 2>/dev/null)" \
   "HANDBACK blocked #997 — cannot read #997 to tell whether its PRD has slices left before review"
 assert_eq "in slice scope there is no hold, so no read: the pair" \
-  "$(STENSWF_PR_SCOPE=slice route_next 997 "$(env_file "NEXT_STEP: /stenswf:review-loop $PR")" 2>/dev/null)" \
+  "$(STENSWF_PR_SCOPE=slice route_next 997 "$(env_file "NEXT_STEP: /stenswf:review-loop $PR")" ship-light 2>/dev/null)" \
   "DISPATCH review-loop+apply-loop $PR @impl/130-x"
 
 # In slice scope a slice's own open PR means it has pushed, though
@@ -648,13 +720,13 @@ git config stenswf.prScope prd; git config --global --unset stenswf.prScope
 assert_eq "the clone's git config prd: the brief names prd" "$(env -u STENSWF_PR_SCOPE bash -c "$ENV_BLOCK")" "$(envline prd)"
 assert_eq "the clone's git config prd: route.sh routes in PRD scope" "$(scope_of)" "prd"
 assert_eq "git config prd, no env: a slice's blocker on the route is routed, as in PRD scope" \
-  "$(env -u STENSWF_PR_SCOPE bash -c ". '$ROOT/scripts/route.sh' && route_next 108 '$(env_file "BLOCKED: blocked by #110")'")" \
+  "$(env -u STENSWF_PR_SCOPE bash -c ". '$ROOT/scripts/route.sh' && route_next 108 '$(env_file "BLOCKED: blocked by #110")' plan-light")" \
   "DISPATCH plan-light 110"
 assert_eq "STENSWF_PR_SCOPE=slice beats git config prd: the brief names slice" \
   "$(STENSWF_PR_SCOPE=slice bash -c "$ENV_BLOCK")" "$(envline slice)"
 assert_eq "STENSWF_PR_SCOPE=slice beats git config prd: route.sh routes in slice scope" "$(scope_of STENSWF_PR_SCOPE=slice)" "slice"
 assert_eq "STENSWF_PR_SCOPE=slice beats git config prd: the blocker hands back, as in slice scope" \
-  "$(STENSWF_PR_SCOPE=slice route_next 108 "$(env_file "BLOCKED: blocked by #110")")" \
+  "$(STENSWF_PR_SCOPE=slice route_next 108 "$(env_file "BLOCKED: blocked by #110")" plan-light)" \
   "HANDBACK blocked $U/108 — blocked by #110: retry /stenswf:coordinate 108 once #110 is closed as completed (or, with prScope=prd, closed by the PRD's open PR)"
 git config --unset stenswf.prScope
 assert_eq "an invalid scope: blocked, naming it" "$(STENSWF_PR_SCOPE=repo route_next 108)" \
@@ -695,14 +767,14 @@ slicepr 611 601 "$HA"
 assert_eq "depth first: the first slice's PR gets its loop pair before the next slice ships" \
   "$(drive 600)" "DISPATCH review-loop+apply-loop $PA @impl/601-x"
 assert_eq "the shipper's NEXT_STEP: the pair on its own PR" \
-  "$(drive 601 "$(env_file "PR_OPENED $PA" "NEXT_STEP: /stenswf:review-loop $PA")")" "DISPATCH review-loop+apply-loop $PA @impl/601-x"
+  "$(drive 601 "$(env_file "PR_OPENED $PA" "NEXT_STEP: /stenswf:review-loop $PA")" ship-light)" "DISPATCH review-loop+apply-loop $PA @impl/601-x"
 assert_eq "re-entry on a slice of the driven PRD routes the PRD" "$(drive 602)" "DISPATCH review-loop+apply-loop $PA @impl/601-x"
 converged 611 "$HA" test:IN_PROGRESS
 assert_eq "converged, its checks running: wait for them before shipping on" "$(drive 600)" "WAIT checks $PA"
 converged 611 "$HA" test:SUCCESS
 assert_eq "the first PR ready: the next independent slice ships" "$(drive 600)" "DISPATCH ship-light 602 @master"
 assert_eq "LOOP_CONVERGED of a driven slice: the PRD's route, not a hand-back" \
-  "$(drive 601 "$(env_file "LOOP_CONVERGED $PA $HA")")" "DISPATCH ship-light 602 @master"
+  "$(drive 601 "$(env_file "LOOP_CONVERGED $PA $HA")" review-loop)" "DISPATCH ship-light 602 @master"
 slicepr 612 602 "$HB"; converged 612 "$HB" test:SUCCESS
 assert_eq "nothing else can start: one merge hand-back for the PRD, with counts" "$(drive 600)" \
   "HANDBACK merge $U/600 — 2 PRs ready, 1 slice waits"
@@ -747,23 +819,23 @@ rm -rf .stenswf/699
 # envelope alone. In a driven PRD the route asks the driver to record it in
 # its run (SETTLE), then routes the PRD again; the record holds for that
 # head, in this invocation only.
-assert_eq "LOOP_CAPPED of a driven slice: settle it, capped" "$(drive 602 "$(env_file "LOOP_CAPPED $PB $HB")")" "SETTLE $PB $HB capped"
+assert_eq "LOOP_CAPPED of a driven slice: settle it, capped" "$(drive 602 "$(env_file "LOOP_CAPPED $PB $HB")" review-loop)" "SETTLE $PB $HB capped"
 # A spent CI budget is bound to the head the worker reports (#126 review,
 # finding 5): a push that lands after it never takes the verdict.
-assert_eq "CI_BLOCKER of a driven slice: settled at the head the worker reports" "$(drive 602 "$(env_file "CI_BLOCKER $PB $HB")")" \
+assert_eq "CI_BLOCKER of a driven slice: settled at the head the worker reports" "$(drive 602 "$(env_file "CI_BLOCKER $PB $HB")" ship-light)" \
   "SETTLE $PB $HB blocked — CI_BLOCKER: the CI budget is spent"
 jq '.pulls["612"].headRefOid = "5b03cccccccccccccccccccccccccccccccccccc"' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 assert_eq "a push landed since: still settled at the reported head, so the new head gets the pair" \
-  "$(drive 602 "$(env_file "CI_BLOCKER $PB $HB")")" "SETTLE $PB $HB blocked — CI_BLOCKER: the CI budget is spent"
+  "$(drive 602 "$(env_file "CI_BLOCKER $PB $HB")" ship-light)" "SETTLE $PB $HB blocked — CI_BLOCKER: the CI budget is spent"
 jq --arg h "$HB" '.pulls["612"].headRefOid = $h' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 assert_eq "an older CI_BLOCKER naming no head: nothing settled, that PR handed back blocked for this invocation" \
-  "$(drive 602 "$(env_file "CI_BLOCKER $PB")")" "HANDBACK blocked $PB — CI_BLOCKER names no head: the CI budget is spent; re-run the driver to start its pair afresh"
+  "$(drive 602 "$(env_file "CI_BLOCKER $PB")" ship-light)" "HANDBACK blocked $PB — CI_BLOCKER names no head: the CI budget is spent; re-run the driver to start its pair afresh"
 # A final-only verification is evidence, not an invocation's record: the
 # writer keeps it outside the run, and the route regenerates a missing one.
 assert_eq "final-only: the convergence routes the PRD, which regenerates the verification no one kept" \
-  "$(STENSWF_CI_MODE=final-only drive 602 "$(env_file "ci-green $HB" "LOOP_CONVERGED $PB $HB")")" "VERIFY $PA $HA"
+  "$(STENSWF_CI_MODE=final-only drive 602 "$(env_file "ci-green $HB" "LOOP_CONVERGED $PB $HB")" review-loop)" "VERIFY $PA $HA"
 assert_eq "a slice driven alone: LOOP_CAPPED still hands back at once" \
-  "$(STENSWF_ROUTE_ENTRY=602 route_next 602 "$(env_file "LOOP_CAPPED $PB $HB")")" "HANDBACK capped $PB"
+  "$(STENSWF_ROUTE_ENTRY=602 route_next 602 "$(env_file "LOOP_CAPPED $PB $HB")" review-loop)" "HANDBACK capped $PB"
 SRUN=$(driver_entry 600)
 settle() { bash "$RR" run_settled "$SRUN" "$@" >/dev/null; }
 settle "$PB" "$HB" capped
@@ -800,7 +872,7 @@ assert_eq "while the verification that passed is kept" "$(cat .stenswf/_checks/6
 rm -rf .stenswf/_checks
 # A blocker on the route, in a driven PRD: the PRD's route decides.
 assert_eq "BLOCKED by a slice in a driven PRD: the PRD's route" \
-  "$(drive 603 "$(env_file "BLOCKED: blocked by #601")")" "HANDBACK merge $U/600 — 2 PRs ready, 1 slice waits"
+  "$(drive 603 "$(env_file "BLOCKED: blocked by #601")" plan-light)" "HANDBACK merge $U/600 — 2 PRs ready, 1 slice waits"
 # The owner merges PR-A: its slice closes as completed, and 603 can start.
 dropr 611; set_issue 601 '.state = "closed" | .state_reason = "completed"'
 assert_eq "after the merge, the re-run plans the slice that waited" "$(drive 600)" "DISPATCH plan-light 603"
@@ -916,7 +988,7 @@ assert_eq "a slice with a branch of its own from an earlier run: its shipper res
 git branch -D -q impl/722-left-over
 assert_eq "a planner writes no git state: no branch" "$(rm .stenswf/722/manifest.json; w 720)" "DISPATCH plan 722"
 assert_eq "a NEXT_STEP to a shipper names its branch too" \
-  "$(STENSWF_ROUTE_ENTRY=108 route_next 108 "$(env_file "NEXT_STEP: /stenswf:ship-light 108")")" "DISPATCH ship-light 108 @master"
+  "$(STENSWF_ROUTE_ENTRY=108 route_next 108 "$(env_file "NEXT_STEP: /stenswf:ship-light 108")" plan-light)" "DISPATCH ship-light 108 @master"
 dropr 731
 
 # --- dependencies and recovery (#126 review, finding 2) -----------------------------
@@ -966,7 +1038,7 @@ assert_eq "every slice closed, the PRD open, no capstone review yet: review it" 
 assert_eq "the same from a closed slice of the driven PRD" "$(cap 651)" "DISPATCH review 650"
 REVIEWED=$(tr -s '[:space:]' ' ' < "$ROOT/skills/review/prd.md" | grep -oE '`NEXT_STEP: /stenswf:apply [$]ARGUMENTS`' | head -1 | tr -d '`')
 assert_eq "the capstone review's coordinated end is found" "$REVIEWED" 'NEXT_STEP: /stenswf:apply $ARGUMENTS'
-assert_eq "its end, replayed: apply" "$(cap 650 "$(env_file "${REVIEWED//\$ARGUMENTS/650}")")" "DISPATCH apply 650 @master"
+assert_eq "its end, replayed: apply" "$(cap 650 "$(env_file "${REVIEWED//\$ARGUMENTS/650}")" review)" "DISPATCH apply 650 @master"
 capstone "$M651"
 assert_eq "a fresh capstone review on disk: apply it" "$(cap 650)" "DISPATCH apply 650 @master"
 capstone "$B650"
@@ -1011,18 +1083,18 @@ PC=https://github.com/o/r/pull/655; HC=5c55555555555555555555555555555555555555
 jq --arg h "$HC" '.pulls["655"] = {number: 655, url: "https://github.com/o/r/pull/655", state: "OPEN", headRefName: "prd/650-cleanup",
   baseRefName: "master", headRefOid: $h, closingIssuesReferences: [{number: 650}], comments: [], checks: []}' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
 assert_eq "apply's end, replayed: the pair on the cleanup PR" \
-  "$(cap 650 "$(env_file "PR_OPENED $PC" "NEXT_STEP: /stenswf:review-loop $PC")")" "DISPATCH review-loop+apply-loop $PC @prd/650-cleanup"
+  "$(cap 650 "$(env_file "PR_OPENED $PC" "NEXT_STEP: /stenswf:review-loop $PC")" apply)" "DISPATCH review-loop+apply-loop $PC @prd/650-cleanup"
 assert_eq "re-entry with the cleanup PR open: its pair" "$(cap 650)" "DISPATCH review-loop+apply-loop $PC @prd/650-cleanup"
 converged 655 "$HC" test:IN_PROGRESS
 assert_eq "the cleanup PR converged, its checks running: wait" "$(cap 650)" "WAIT checks $PC"
 converged 655 "$HC" test:SUCCESS
-assert_eq "the cleanup PR converged and green: its merge hand-back" "$(cap 650 "$(env_file "LOOP_CONVERGED $PC $HC")")" "HANDBACK merge $PC"
-assert_eq "LOOP_CAPPED on the cleanup PR: settled like any PR" "$(cap 650 "$(env_file "LOOP_CAPPED $PC $HC")")" "SETTLE $PC $HC capped"
+assert_eq "the cleanup PR converged and green: its merge hand-back" "$(cap 650 "$(env_file "LOOP_CONVERGED $PC $HC")" review-loop)" "HANDBACK merge $PC"
+assert_eq "LOOP_CAPPED on the cleanup PR: settled like any PR" "$(cap 650 "$(env_file "LOOP_CAPPED $PC $HC")" review-loop)" "SETTLE $PC $HC capped"
 dropr 655
 DONE_LINE=$(awk '/^## Coordinated end/ { on = 1 } on' "$ROOT/skills/apply/prd.md" | tr -s '[:space:]' ' ' | grep -oE '`DONE: [^`]*`' | tr -d '`')
 assert_match "apply's coordinated zero-findings end is found" "$DONE_LINE" "DONE: #"
 DONE_LINE=${DONE_LINE//\$ARGUMENTS/650}
-assert_eq "its end, replayed: done" "$(cap 650 "$(env_file "$DONE_LINE")")" "HANDBACK done $U/650 — ${DONE_LINE#DONE: }"
+assert_eq "its end, replayed: done" "$(cap 650 "$(env_file "$DONE_LINE")" apply)" "HANDBACK done $U/650 — ${DONE_LINE#DONE: }"
 set_issue 650 '.state = "closed" | .state_reason = "completed"'
 assert_eq "re-entry once the PRD is closed (a clean capstone, or a merged cleanup PR): done" "$(cap 650)" \
   "HANDBACK done $U/650 — #650 is closed, and every slice of it"
@@ -1043,7 +1115,7 @@ assert_eq "a one-slice bug brief whose PR has no thermo marker: the capstone" "$
 marked 6610 "deepening rubric thermo"
 assert_eq "a one-slice bug brief whose PR ran thermo: close it, naming the merged PR" "$(bb 660)" \
   "CLOSE 660 — every slice of bug brief #660 has merged: #661 by https://github.com/o/r/pull/6610"
-assert_eq "the same after the slice's pair converged" "$(bb 661 "$(env_file "BLOCKED: blocked by #662")")" \
+assert_eq "the same after the slice's pair converged" "$(bb 661 "$(env_file "BLOCKED: blocked by #662")" plan-light)" \
   "CLOSE 660 — every slice of bug brief #660 has merged: #661 by https://github.com/o/r/pull/6610"
 assert_eq "capstone_due: its one PR ran thermo: none" "$(capstone_due 660)" "no"
 CLOSE_BLOCK=$(between '^   - `CLOSE <N>' "$ROOT/skills/coordinate/SKILL.md" '^   - `HANDBACK')
@@ -1144,7 +1216,7 @@ assert_eq "one slice PR that ran thermo: the capstone skips it" "$(thermo_block)
 set_issue 666 '.state = "closed" | .state_reason = "completed"'
 printf '<prd-review for="#665" reviewed-at="%s" base="%s">\n<summary>s</summary>\n<counts>critical: 0 | high: 0 | medium: 0 | low: 0</counts>\n</prd-review>\n' \
   "$M667" "$B665" > .stenswf/665/review/prd-review.xml
-assert_eq "the capstone review's end, replayed: apply" "$(bb2 665 "$(env_file "NEXT_STEP: /stenswf:apply 665")")" "DISPATCH apply 665 @master"
+assert_eq "the capstone review's end, replayed: apply" "$(bb2 665 "$(env_file "NEXT_STEP: /stenswf:apply 665")" review)" "DISPATCH apply 665 @master"
 PB=https://github.com/o/r/pull/668; HB=5c68888888888888888888888888888888888888
 jq --arg h "$HB" '.pulls["668"] = {number: 668, url: "https://github.com/o/r/pull/668", state: "OPEN", headRefName: "prd/665-cleanup",
   baseRefName: "master", headRefOid: $h, closingIssuesReferences: [{number: 665}], comments: [], checks: []}' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
@@ -1208,42 +1280,42 @@ echo master > "$WORK/default-branch"; git -C "$SHIP" branch impl/108-route-test
 assert_match "ship-light: a failed branch creation ends BLOCKED" \
   "$(run_block "$BRANCH_BLOCK" ARGUMENTS=108)" "BLOCKED: branch creation failed"
 GATE_BLOCK=$(given "$(fenced_bash "## Phase 1 exit gate — HARD INVARIANT" "$SL")" BR DEFAULT)
-# replay <issue> <output>: a worker's output through route_next, as the driver passes it.
-replay() { printf '%s\n' "$2" > "$WORK/replay.txt"; route_next "$1" "$WORK/replay.txt"; }
+# replay <issue> <skill> <output>: a worker's output through route_next, as the driver passes it.
+replay() { printf '%s\n' "$3" > "$WORK/replay.txt"; route_next "$1" "$WORK/replay.txt" "$2"; }
 # The whole output of a block, run as run_block runs it.
 out_block() { local b=$1; shift
   b=${b//\/tmp\//$WORK/}; b=${b//\{plugin\}\/scripts\//$ROOT/scripts/}
   (cd "$SHIP" && env "$@" bash -c "$b" 2>&1); }
 assert_eq "ship-light: a failed phase-1 gate, replayed, hands back blocked (its hint comes first)" \
-  "$(replay 108 "$(out_block "$GATE_BLOCK" BR=impl/108-route-test DEFAULT=master)")" \
+  "$(replay 108 ship-light "$(out_block "$GATE_BLOCK" BR=impl/108-route-test DEFAULT=master)")" \
   "HANDBACK blocked $U/108 — phase 1 gate failed (on=master, ahead=0) — recover with the command above"
 PUSH_BLOCK=$(given "$(fenced_bash 'When `$PR_URL` is still empty:' "$ROOT/references/pr-ci-merge.md")" RUN PR_TITLE PR_BODY_FILE)
 assert_match "the shared push block is found" "$PUSH_BLOCK" 'bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" push "$BR"'
 git -C "$SHIP" checkout -q -b impl/108-route-test-2
 git -C "$SHIP" remote set-url origin "$WORK/no-such-remote.git"
 assert_eq "the shared push block, remote unavailable, replayed: blocked, not re-planned" \
-  "$(replay 108 "$(out_block "$PUSH_BLOCK" ARGUMENTS=108 PR_TITLE=t PR_BODY_FILE=/dev/null)")" \
+  "$(replay 108 ship-light "$(out_block "$PUSH_BLOCK" ARGUMENTS=108 PR_TITLE=t PR_BODY_FILE=/dev/null)")" \
   "HANDBACK blocked $U/108 — git push failed (network or branch protection rejected)"
 # The same with a plugin root that holds a space: the quoted path keeps it
 # one word, so the failure is still the push's own.
 ln -s "$ROOT" "$WORK/plug in"
 SPACED=${PUSH_BLOCK//\{plugin\}/$WORK/plug in}
 assert_eq "the shared push block, plugin root with a space, replayed: still the push's own failure" \
-  "$(replay 108 "$(out_block "$SPACED" ARGUMENTS=108 PR_TITLE=t PR_BODY_FILE=/dev/null)")" \
+  "$(replay 108 ship-light "$(out_block "$SPACED" ARGUMENTS=108 PR_TITLE=t PR_BODY_FILE=/dev/null)")" \
   "HANDBACK blocked $U/108 — git push failed (network or branch protection rejected)"
 git -C "$SHIP" remote set-url origin "$WORK/origin.git"
 assert_eq "the shared push block, PR creation failing, replayed: blocked, not re-planned" \
-  "$(replay 108 "$(out_block "$PUSH_BLOCK" ARGUMENTS=108 PR_TITLE=t PR_BODY_FILE=/dev/null)")" \
+  "$(replay 108 ship-light "$(out_block "$PUSH_BLOCK" ARGUMENTS=108 PR_TITLE=t PR_BODY_FILE=/dev/null)")" \
   "HANDBACK blocked $U/108 — gh pr create failed"
 for loop in review-loop apply-loop; do
   LOOP_BLOCK=$(fenced_bash "## Phase 0 — Resolve target + mode" "$ROOT/skills/$loop/SKILL.md")
   assert_eq "$loop without a PR, replayed: blocked, not re-planned" \
-    "$(replay 108 "$(out_block "$LOOP_BLOCK" ARGUMENTS=)")" "HANDBACK blocked $U/108 — no PR for arg/current branch"
+    "$(replay 108 "$loop" "$(out_block "$LOOP_BLOCK" ARGUMENTS=)")" "HANDBACK blocked $U/108 — no PR for arg/current branch"
 done
 for f in "$PL" "$SL"; do
   LINE=$(tr -s '[:space:]' ' ' < "$f" | grep -oE '`[A-Z_]+: untagged AC[^`]*`' | tr -d '`')
   assert_eq "${f#"$ROOT"/}: an untagged AC, its documented line replayed: blocked, not re-planned" \
-    "$(replay 108 "$LINE")" "HANDBACK blocked $U/108 — untagged AC — re-run prd-to-issues / triage-issue"
+    "$(replay 108 "$(basename "${f%/*}")" "$LINE")" "HANDBACK blocked $U/108 — untagged AC — re-run prd-to-issues / triage-issue"
 done
 assert_eq "no ROUTE_HEAVY line left in the shipping, loop and PR scripts" "$(grep -nE 'ROUTE_HEAVY: [^<]' \
   "$ROOT/references/pr-ci-merge.md" "$ROOT/skills/review-loop/SKILL.md" "$ROOT/skills/apply-loop/SKILL.md" "$ROOT/scripts/pr-threads.sh")" ""
@@ -1267,14 +1339,14 @@ mw() { (prd_waits() { return 0; }; gh() { echo MERGED; }; jq() { :; }; mv() { :;
   ARGUMENTS=108 T='{"prd":107}' RUN=$1; eval "$WAIT_BLOCK"; echo waited); }
 assert_eq "coordinated ship skips the merge wait, also for the slice that closes the PRD" "$(mw ship-20261216T000000Z)" "no merge wait"
 assert_eq "standalone ship still waits for the slice that closes the PRD" "$(mw "")" waited
-step=$(route_next 108 "$(env_file "ROUTE_HEAVY: scope >6 tasks — needs heavy plan")")
+step=$(route_next 108 "$(env_file "ROUTE_HEAVY: scope >6 tasks — needs heavy plan")" plan-light)
 assert_eq "re-route step 1: ROUTE_HEAVY dispatches plan" "$step" "DISPATCH plan 108"
 END=$(tr -s '[:space:]' ' ' < "$ROOT/skills/plan/SKILL.md" | grep -oE '`NEXT_STEP: /stenswf:ship [$]ARGUMENTS`' | tr -d '`')
-step=$(replay 108 "${END//\$ARGUMENTS/108}")
+step=$(replay 108 plan "${END//\$ARGUMENTS/108}")
 assert_eq "re-route step 2: plan's coordinated end dispatches ship" "$step" "DISPATCH ship 108 @master"
 SHIPEND=$(awk '/^[*][*]Coordinated:[*][*]/ { on = 1 } on && /^$/ { exit } on' "$ROOT/skills/ship/SKILL.md" | tr -s '[:space:]' ' ')
 assert_match "ship's coordinated end is PR_OPENED, then review" "$SHIPEND" 'ends `PR_OPENED <pr-url>`, then `NEXT_STEP: /stenswf:review-loop <pr-url>`'
-step=$(replay 108 "$(printf 'PR_OPENED %s\nNEXT_STEP: /stenswf:review-loop %s' "$PR" "$PR")")
+step=$(replay 108 ship "$(printf 'PR_OPENED %s\nNEXT_STEP: /stenswf:review-loop %s' "$PR" "$PR")")
 assert_eq "re-route step 3: ship's end reaches the review pair, no MERGED" "$step" "DISPATCH review-loop+apply-loop $PR @impl/130-x"
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"

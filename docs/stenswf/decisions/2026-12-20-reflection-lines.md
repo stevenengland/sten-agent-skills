@@ -1,10 +1,11 @@
 # Decision: reflection steps print an evidence line (2026-12-20)
 
 Status: **adopted**.
-Source: issue #132.
+Source: issue #132; the driver check: issue #139.
 Refs: `plugins/stenswf/references/reasoning-effects.md#evidence-line`,
 `plugins/stenswf/scripts/run-record.sh` (`run_evidence`),
-`plugins/stenswf/skills/coordinate/SKILL.md#evidence-lines`.
+`plugins/stenswf/scripts/route.sh` (`route_owed`),
+`plugins/stenswf/references/coordination-route.md#terminal-lines`.
 
 ## Decision
 
@@ -44,15 +45,22 @@ output and no skip was observed, so #132's own rule excludes them.
 ### The driver check
 
 Coordinated, the owner reads only the hand-back, so a transcript-only line
-is lost. The driver checks each skill run that got past its step, by how
-it ended, and logs a missing line as `contract_violation` friction. A
+is lost. Each skill run that got past its step is checked by how it ended,
+and a missing line is logged as `contract_violation` friction. A
 check that reads "any worker of the run" is itself a skippable judgement,
 because a run spans workers (checkpoints, resumes, replacements). So each
 worker records the lines it prints (`run_evidence`, latest per prefix), and
-the worker ending the run repeats them all above its envelope: the driver
-checks one output, the envelope file it already saves for `route_next`. A deterministic check
-in `route.sh` was considered and deferred: it changes the route's design
-and deserves its own change (#139).
+the worker ending the run repeats them all above its envelope: the check
+reads one output, the envelope file the driver already saves for `route_next`.
+
+#132 left that check to the driver, by hand; skipped, it left no trace
+either. Since #139 `route_next` does it: the lines owed sit in `route.sh`'s
+edge table, and a missing one is printed and logged but never changes the
+route. The driver names the skill it dispatched, because the ending alone is
+ambiguous: `plan` follows `triage-issue` or `prd-to-issues`, and
+`review-loop` follows `ship`, `ship-light` or `apply`. A worker naming itself
+would make the check rest on the party it checks. Accepted limit: a wrong
+but plausible name goes unnoticed.
 
 ## Consequences
 
