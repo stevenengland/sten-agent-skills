@@ -96,8 +96,7 @@ Dev-only. Not packaged for end users.
   class), its wiring in slice, PRD, bug-brief and `review-loop` mode, Low for
   docs only, thermo and deepening without `low`, the security pass alone
   with `critical`, a static security proof that never quotes a secret, the
-  implementer never told
-  to run a reviewer's proof, and `review-loop` converging through
+  implementer never told to run a reviewer's proof, and `review-loop` converging through
   `converge_or_hold` with clearable unverified claims. The slice and PRD
   schema checks, one non-blank proof per finding included, are extracted and
   executed on sample artifacts. A guard (#96) fails when a skill or reference documents a
@@ -176,15 +175,13 @@ Dev-only. Not packaged for end users.
   are told to ask the question, never that they answer it well.
 - [`deepening-trigger.test.sh`](deepening-trigger.test.sh) — extracts the
   deepening and security trigger blocks (`DEEPEN_HIT`, `SECURE_HIT`) from
-  `skills/review/slice.md` and runs
-  it in throwaway repos, against staged changes and against a committed
-  `DIFF_RANGE` with an empty index and the checkout at the base, as
-  `review-loop` runs it: production code turns it on (indented methods and
+  `skills/review/slice.md` and runs them in throwaway repos, against staged
+  changes and against a committed `DIFF_RANGE` with an empty index and the
+  checkout at the base, as `review-loop` runs it: production code turns it on (indented methods and
   removals included); docs, data files and test paths keep it off. The
   security trigger reads the whole PR (`PR_RANGE`) and also fires on config,
-  lockfiles and `requirements*.txt`. It also
-  runs Step 1's patch command on a committed range and checks the patch
-  carries the change.
+  lockfiles and `requirements*.txt`. It also runs Step 1's patch command on a
+  committed range and checks the patch carries the change.
 - [`codebase-design.test.sh`](codebase-design.test.sh) — structural smoke
   check for the deepening lens: files and front-matter exist, relative links
   resolve, the review callers link the shared contracts, the output tokens

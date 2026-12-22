@@ -34,8 +34,8 @@ The dispatch message is only: "Read `<path>` and follow it exactly."
 
 ## Dispatch directory
 
-One rule for the thermo, deepening and security passes of a review. Before the first
-pass the review requests, take one directory: uncoordinated,
+One rule for the thermo, deepening and security passes of a review. Before the
+first pass the review requests, take one directory: uncoordinated,
 `bash "{plugin}/scripts/dispatch.sh" dispatch_dir <N>`; coordinated, the
 site's dispatch directory ([dispatch](coordination-dispatch.md) step 1). Either
 command prints its path: write that path for `<dir>` in every later command,

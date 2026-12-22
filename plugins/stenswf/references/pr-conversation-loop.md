@@ -381,10 +381,9 @@ The pass that ran any posts, right after its findings,
 `note_specialists <pr> <reviewed-sha> <line> <name>...`: a plain PR comment
 whose last line is `<!-- stenswf-specialists: <40-hex SHA> <names> -->`,
 `<names>` a sorted subset of `deepening rubric security thermo`, each one
-that actually ran. As with the
-convergence marker, a quoted, abbreviated or non-last-line marker never
-counts. `specialists_ran <pr>` prints the union of the names every marker
-lists, and fails when the comments cannot be read.
+that actually ran. As with the convergence marker, a quoted, abbreviated or
+non-last-line marker never counts. `specialists_ran <pr>` prints the union of
+the names every marker lists, and fails when the comments cannot be read.
 `specialists_due <ctx> <scope>` prints what a pass runs: none once a marker
 lists it; only `security` on a delta pass or the cleanup PR (new code
 `apply` wrote for capstone findings), gated by `SECURE_HIT` over the whole

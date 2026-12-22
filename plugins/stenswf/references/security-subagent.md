@@ -1,20 +1,13 @@
 # Security subagent — dispatch + harmonization contract
 
 Shared by `review/slice.md` and `review/prd.md` when `SECURE_HIT` is set
-and, in `review-loop`, `DUE` lists it; placement:
-[decision](../../../docs/stenswf/decisions/2026-12-22-security-specialist.md).
-It reviews the whole PR from a zero-trust stance in an **isolated,
-read-only subagent**, so it can follow input across files without bloating
-the main review session. Findings are merged into the caller's existing
-output — never a separate artifact.
-
-The pass owns **security**: trust boundaries, injection, authentication and
-authorization, secrets, dependencies and CI actions, unsafe defaults.
-Module structure stays with the deepening pass
+and, in `review-loop`, `DUE` lists it
+([decision](../../../docs/stenswf/decisions/2026-12-22-security-specialist.md)).
+An **isolated, read-only subagent** reviews the whole PR, so it can follow
+input across files without bloating the main review session. It owns
+**security** only: module structure stays with the deepening pass
 ([deepening-subagent.md](deepening-subagent.md)), code quality with the
-thermo pass ([thermo-subagent.md](thermo-subagent.md)). The caller's inline
-security check (slice Perspective 3, PRD Axis 5) covers passes where it does
-not run. It never proves a finding: the caller does.
+thermo pass ([thermo-subagent.md](thermo-subagent.md)).
 
 It starts at `strong/medium` per [subagent-tiers.md](subagent-tiers.md).
 
@@ -110,29 +103,22 @@ followed by any pre-existing lines.
 
 ## Merge / dedup rules (caller-side)
 
-The caller (slice.md or prd.md) parses the returned blocks and folds survivors
-into its own output contract:
+The caller (slice.md or prd.md) folds survivors into its own output, never a
+separate artifact:
 
-1. **Dedup against the other perspectives and axes.** A security finding
-   duplicates another perspective's or axis's finding when it targets the
-   same `file:line` region AND the same weakness. Collapse to a single
-   entry: **higher severity wins**.
-2. **Prove each survivor** in the caller's "prove every finding" step, as
-   class `security`, per [review-proof.md](review-proof.md): an executed
-   proof built from the reproduction, or a
-   [static security proof](review-proof.md#static-security-proof) for a claim
-   with no runtime behaviour. No proof → drop it; the environment blocks
-   it → the caller's unverified section.
+1. **Dedup against the other perspectives and axes.** The same `file:line`
+   region AND the same weakness is one entry: **higher severity wins**.
+2. **Prove each survivor** as class `security` per
+   [review-proof.md](review-proof.md), from its `reproduction:` line.
 3. **Fold survivors in** using the caller's native shape: a `## Suggestions`
    item for slice-mode, where `critical` enters as `high`; in PRD-mode a
    `<finding class="security">` in the axis it bears on, keeping `critical`
    — never a new axis. A `low` block that slips through is dropped.
 4. **Update the caller's counts** (slice `Summary:` line / PRD `<counts>`).
+   All-zero `SECURITY_SUMMARY` → add no findings and say so.
 5. **Pre-existing lines are not findings.** Never post them to a PR thread
    or comment, an issue or a committed file, and never count them: a
    published weakness is an attack recipe. List them only in the
    caller's local closing message or end-of-session summary, under
    `Pre-existing security (not posted):`, with the note that the owner may
    open a private security advisory.
-6. **All-zero `SECURITY_SUMMARY` → add no findings** (and say so, per the
-   guard).

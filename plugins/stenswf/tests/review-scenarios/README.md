@@ -8,8 +8,8 @@ model's answer varies from run to run, so they cannot be a pass/fail gate.
 ## When to run
 
 Whenever the reviewer instructions change — `references/deepening-subagent.md`,
-`references/thermo-subagent.md`, `references/security-subagent.md`, `references/review-proof.md`,
-`skills/codebase-design/`, `skills/thermo-nuclear-code-quality-review/`,
+`references/thermo-subagent.md`, `references/security-subagent.md`,
+`references/review-proof.md`, `skills/codebase-design/`, `skills/thermo-nuclear-code-quality-review/`,
 `skills/review/`, `skills/review-loop/`, the interview phase of `skills/plan/`
 (`planner-evidence-location`), or the intake of
 `skills/prd-from-grill-me/`. Never during a normal review.

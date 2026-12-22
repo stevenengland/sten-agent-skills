@@ -130,7 +130,9 @@ echo "Deepening trigger: $([ -n "$DEEPEN_HIT" ] && echo on || echo off)"
 
 ### Security trigger (rule-based)
 
-Runs the security subagent (below) when the whole change — staged, or in `review-loop` the whole PR, `PR_RANGE` — changes any file outside docs and test paths. The block writes that diff for the subagent.
+Runs the security subagent (below) when the whole change — staged, or in
+`review-loop` the whole PR, `PR_RANGE` — changes any file outside docs and
+test paths.
 
 ```bash
 PR_RANGE=<the whole-PR range review-loop gives, empty otherwise>
@@ -258,9 +260,8 @@ security subagent on the whole change per
 [../../references/security-subagent.md](../../references/security-subagent.md),
 with `DIFF_PATH=<the printed SECURE_PATCH>`, `<N>=$ARGUMENTS` and
 `<MODE>=slice`, starting at `strong/medium` per
-[subagent-tiers.md](../../references/subagent-tiers.md). Apply that
-reference's merge rules: its candidates are proven below like any other, and
-its `pre-existing:` lines go only into the closing message.
+[subagent-tiers.md](../../references/subagent-tiers.md), and apply that
+reference's merge rules.
 
 If `SECURE_HIT` is empty: one line — `Security: skipped (no code or config in the change).`
 
@@ -272,8 +273,7 @@ Run the test files the slice added or changed once, in your throwaway copy, with
 
 Before a candidate from any perspective or subagent enters `## Suggestions`,
 give it a class and the proof
-[../../references/review-proof.md](../../references/review-proof.md) asks for;
-a security subagent candidate is proven here from its `reproduction:` line.
+[../../references/review-proof.md](../../references/review-proof.md) asks for.
 A claim about runtime needs an executed proof even when it quotes an AC; write
 it to `.stenswf/$ARGUMENTS/review/proofs/S<n>.<ext>.txt`. A `not covered` row of
 the matrix needs the paths you searched and the command you ran. No proof, or
@@ -289,9 +289,9 @@ by the environment after the
 - **Medium** — maintainability, clarity, coverage gap with real cost.
 - **Low** — `docs` class only, proven per [its row](../../references/review-proof.md#what-the-proof-holds). Any other Low is dropped.
 
-Critical enters as `high`, a security pass finding included. Thermo and
-deepening findings are maintainability only (no Critical, no Low); they enter
-as ordinary suggestions at their mapped Priority.
+Critical enters as `high`. Thermo and deepening findings are maintainability
+only (no Critical, no Low); they enter as ordinary suggestions at their mapped
+Priority.
 
 ## Slice-mode Output
 

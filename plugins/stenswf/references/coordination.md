@@ -191,8 +191,8 @@ that links this file.
 ## SUBAGENT_REQUEST
 
 A skill running as a subagent cannot dispatch subagents. At each Explore,
-lens, thermo, deepening or security site it emits one request for all of the site's
-items and ends its turn; steps: [dispatch](coordination-dispatch.md).
+lens, thermo, deepening or security site it emits one request for all of the
+site's items and ends its turn; steps: [dispatch](coordination-dispatch.md).
 
 ```
 SUBAGENT_REQUEST

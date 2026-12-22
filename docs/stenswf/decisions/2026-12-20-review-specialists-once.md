@@ -45,14 +45,15 @@ tokens; never running loses the review.
   plain comment right after its findings: a visible line naming what ran at
   which head with the counts, then a hidden last line
   `<!-- stenswf-specialists: <40-hex head SHA> <names> -->`, `<names>` a
-  sorted subset of ~~`deepening rubric thermo`~~.
-  Superseded by [2026-12-22-security-specialist.md](2026-12-22-security-specialist.md): `deepening rubric security thermo`. As with the convergence
+  sorted subset of ~~`deepening rubric thermo`~~
+  `deepening rubric security thermo`
+  ([superseded](2026-12-22-security-specialist.md)). As with the convergence
   marker, a quoted, abbreviated or non-last-line marker never counts. A PR
   comment survives a fresh clone and a replacement worker. Finding
   fingerprints dedup the threads of a retried run.
 - **Trigger: a full pass, not yet recorded.** A specialist runs on a full
   pass when no marker on the PR lists it. ~~A delta pass runs none.~~
-  Superseded for `security` by [2026-12-22-security-specialist.md](2026-12-22-security-specialist.md). Update
+  ([Superseded](2026-12-22-security-specialist.md) for `security`.) Update
   branch, a rebase or force-push, a fresh clone, a replacement worker and a
   bug brief's children rerun none that the marker lists.
 - **One eligible member set.** A delivery's members are its sub-issues and
@@ -98,7 +99,7 @@ specialist once. "Eligible" counts as above.
 | Cleanup PR | none | none | once | none | The capstone ran the others; security reviews the new code `apply` wrote |
 
 Deepening keeps its `DEEPEN_HIT` gate, security its `SECURE_HIT` gate
-([2026-12-22-security-specialist.md](2026-12-22-security-specialist.md)). Manual `/stenswf:review <slice>`
+([record](2026-12-22-security-specialist.md)). Manual `/stenswf:review <slice>`
 follows the same rows and says when it defers thermo.
 
 **No separate thermo record.** The review XML holds no record of whether

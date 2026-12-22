@@ -162,8 +162,8 @@ The engine's thermo, deepening, security and rubric steps run only for the
 names in `DUE`; in slice mode deepening also needs `DEEPEN_HIT`, and in both
 modes security needs `SECURE_HIT`. A rubric note and the security pass's
 pre-existing lines go in the end-of-session summary, never on the PR. When
-`DUE` lists `security`, its trigger and subagent read the whole PR; write the range this prints as `PR_RANGE` in the engine's security
-trigger:
+`DUE` lists `security`, write the range this prints as `PR_RANGE` in the
+engine's security trigger, which reads the whole PR:
 
 ```bash
 source "{plugin}/scripts/pr-threads.sh"

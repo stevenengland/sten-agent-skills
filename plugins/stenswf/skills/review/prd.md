@@ -232,13 +232,13 @@ permissions. When the security pass below runs, one line in place of that
 check: `Security: see the security pass.`
 
 **Security subagent pass.** Only in [PR scope](#pr-scope-review-loop), per
-its **Security** rule; the capstone runs none. Dispatch a **read-only** security subagent per
+its **Security** rule; the capstone runs none. Dispatch a **read-only**
+security subagent per
 [../../references/security-subagent.md](../../references/security-subagent.md),
 with `DIFF_PATH=<the printed SECURE_PATCH>`, `<N>=$ARGUMENTS` and
 `<MODE>=prd`, starting at `strong/medium` per
 [subagent-tiers.md](../../references/subagent-tiers.md), and apply its merge
-rules: each proven survivor joins the axis it bears on as a
-`class="security"` finding, `critical` kept, never a new axis.
+rules.
 
 ### Review rubric
 
@@ -302,7 +302,6 @@ elements are not findings: no `id`, no `severity`, not counted in
 `<counts>`; omit them when every proof ran. Nor is `<rubric-note>`, which is
 optional.
 
-Security pass survivors join the axis they bear on, per Axis 5.
 Deduped thermo and deepening survivors (from the Axis-3 passes) are emitted as ordinary
 `<finding id="F<n>" severity="high|medium" class="maintainability">` elements **inside
 `<axis name="architectural-coherence">`**, continuing the `F`-number sequence
