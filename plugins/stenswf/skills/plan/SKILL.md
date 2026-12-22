@@ -296,9 +296,10 @@ a module boundary. Record the outcome as the last line of `design-summary.md`:
 
    ```bash
    READ_SHA=<the pinned read SHA, empty when reads are not pinned>
-   P=$(mktemp -d)
+   P=$(mktemp -d) || exit 1
    if [ -n "$READ_SHA" ]; then
-     cp -R "$(bash "{plugin}/scripts/base-ref.sh" base_tree "$READ_SHA")/." "$P"
+     T=$(bash "{plugin}/scripts/base-ref.sh" base_tree "$READ_SHA") && [ -d "$T" ] || exit 1
+     cp -R "$T/." "$P"
    else
      git ls-files -z -co --exclude-standard | while IFS= read -r -d '' f; do
        [ -f "$f" ] || continue
