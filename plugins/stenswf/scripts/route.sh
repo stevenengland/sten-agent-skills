@@ -36,8 +36,8 @@
 # the parent's delivery (delivery_state, scripts/delivery.sh) and decides
 # from it alone; only what an envelope alone can tell is settled in the
 # driver's run, for one invocation. Its one write is a missing evidence
-# line, to the feedback log (log-issue.sh), once per trace. The PR scope is stenswf_config prScope,
-# as the driver's briefs name it. A parked checkpoint holds back every slice
+# line, to the feedback log (log-issue.sh), once per trace. The PR scope is
+# stenswf_config prScope, as the driver's briefs name it. A parked checkpoint holds back every slice
 # that waits for it (_route_hold); with STENSWF_UNATTENDED set its own issue
 # too, else its worker resumes.
 
