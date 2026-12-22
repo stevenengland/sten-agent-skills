@@ -232,6 +232,15 @@ List any `follow-up:` lines under `## Follow-ups (not counted)` in the output, n
 
 If `DEEPEN_HIT` is empty: one line — `Deepening: skipped (no production code in diff).`
 
+### Slow tests
+
+A test the slice added or changed that takes more than 10 % of its
+per-test timeout is a `maintainability` finding, **Medium**: it passes
+today and fails on a slower runner. Prove it per
+[review-proof.md](../../references/review-proof.md#what-the-proof-holds).
+A `slow-tests:` line in the PR evidence only points you there. A slow
+test the slice did not touch is not a finding.
+
 ### Prove every finding
 
 Before a candidate from any perspective or subagent enters `## Suggestions`,
