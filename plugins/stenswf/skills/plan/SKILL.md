@@ -23,7 +23,7 @@ The final plan approval parks the same way, at the same target, per
 [../../references/interview-lenses.md#unattended-runs](../../references/interview-lenses.md#unattended-runs).
 
 **Coordinated:** follow [coordination](../../references/coordination.md). [Read-only](../../references/coordination.md#single-git-writer); reads code at the [base ref](../../references/coordination.md#base-ref) (also uncoordinated, when one is set).
-Explore and lenses via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request). Heartbeat as `planner` (waits: Explore and lens subagents).
+Explore and lenses via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request). Heartbeat as `planner` (waits: Explore and lens subagents, a requested plan review).
 
 ## Audience
 

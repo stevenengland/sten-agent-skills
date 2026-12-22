@@ -23,7 +23,7 @@ remains, or (e) emit guidance that contradicts
 Break a PRD into independently-grabbable issues using vertical slices
 (tracer bullets).
 
-**Coordinated:** follow [coordination](../../references/coordination.md). Explore via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request). Heartbeat as `planner` (waits: Explore subagents).
+**Coordinated:** follow [coordination](../../references/coordination.md). Explore via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request). Heartbeat as `planner` (waits: Explore subagents, a requested plan review).
 
 ## Process
 

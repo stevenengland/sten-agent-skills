@@ -222,17 +222,19 @@ SUBAGENT_REQUEST
 
 ## Heartbeat
 
-A skill beats at each phase boundary and immediately before each long wait,
-passing the pid (`$!`) of a backgrounded command it waits on; an empty or
-`-` run writes nothing:
+A skill beats at every phase boundary and before every long wait: a
+subagent request, a requested [plan review](plan-review.md), the suite,
+`gh pr checks --watch` or the other loop's next move. It passes the pid
+(`$!`) of a backgrounded command it waits on. An empty or `-` run writes
+nothing. Beats go to an issue, so they start once the issue exists: a skill
+started from an inline brief with no issue number (`prd-from-grill-me`)
+beats from the moment it has one.
 
 ```bash
 bash "{plugin}/scripts/heartbeat.sh" <N> <role> <run> <skill> <phase> [pid]
 ```
 
-Roles: `planner` (`triage-issue`, `prd-from-grill-me`, `prd-to-issues`,
-`plan`, `plan-light`), `shipper` (`ship`, `ship-light`), `applier` (`apply`,
-`apply-loop`), `reviewer` (`review`, `review-loop`), `driver` (`coordinate`),
+Roles: `planner`, `shipper`, `applier`, `reviewer`, `driver` (`coordinate`),
 one file each. A beat stays fresh for 60 minutes: anything that must tell,
 without the coordinator, whether a run on an issue may still be live (a
 cleanup guard) treats a fresher beat as live and an older one as ended.
