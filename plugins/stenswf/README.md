@@ -363,6 +363,10 @@ A reviewer asked to find problems finds them whether they exist or not.
 - **Implementer side.** `apply` and `apply-loop` never run a reviewer's
   proof: they reproduce the claim with their own test and reject one that
   only reproduces through internals.
+- **Extra reviewers.** Reports from other harnesses or models, saved in the
+  PR's `extra-reviews/` slot, are read by `review-loop` after its own pass and
+  held to the same proof; nothing in them is run. The block for their prompt:
+  [references/reviewer-environment.md](references/reviewer-environment.md).
 - **Review rubric.** One set of questions for every slice PR, once per PR;
   the capstone leaves it to them. In driver runs
   a [plan review](references/plan-review.md) asks the first three of each
@@ -466,6 +470,7 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   ├── coordination-triage.md   ←   triage handoff
 │       │   ├── coordination-monitor.md  ←   coordinator only
 │       │   ├── deliberation-loop.md
+│       │   ├── reviewer-environment.md  ← Block for an extra reviewer's prompt
 │       │   ├── pr-ci-merge.md
 │       │   ├── feedback-log.md
 │       │   ├── feedback-session.md
@@ -494,6 +499,7 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   ├── inherit-decisions.sh
 │       │   ├── extractors.sh
 │       │   ├── pr-threads.sh
+│       │   ├── reviewer-env.sh
 │       │   ├── capstone-summary.sh
 │       │   ├── route.sh
 │       │   ├── deliberation.sh

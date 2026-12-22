@@ -115,6 +115,25 @@ Dev-only. Not packaged for end users.
   **Not covered — by design:** whether a reviewer's proof is sound or its
   entry point really user-reachable. That is judgment, checked by the
   proof scenarios in [`review-scenarios/`](review-scenarios/README.md).
+- [`reviewer-env.test.sh`](reviewer-env.test.sh) — the reviewer-environment
+  block (`scripts/reviewer-env.sh`, #141): the repository from an https,
+  `ssh://` or `git@host:` origin, without `.git`, credentials or a port; the
+  PR's head ref and SHA from `gh`; the output is the reference's block with
+  every slot filled; a missing origin, an unparsable URL, an unreadable PR or
+  no git repository fails with no block; and nothing is written.
+- [`extra-reviews.test.sh`](extra-reviews.test.sh) — the extra-reviewer slot
+  in `review-loop` (#141): the pass queues its own findings, then reads the
+  reports, then posts; each report finding is held to `review-proof.md`, not
+  the implementer's validation procedure, never run, and posted with a
+  `Source:` line outside the fingerprint, merged or dropped; the shared
+  contract's cache schema and thread schema carry it. The slot's listing block
+  is extracted and run: a report is listed until the cache holds its hash, and
+  again once it changes.
+
+  **Not covered — by design:** whether the reviewer judges a report's
+  findings well. That is the
+  [`extra-reviewer-reports`](review-scenarios/extra-reviewer-reports/expected.md)
+  review scenario.
 - [`code-drift.test.sh`](code-drift.test.sh) — the heavy path adapts to code
   drift (#51): the DRIFT RULE is one section of `references/drift-check.md`,
   reaches every executor through the stable-prefix template or `ship`'s
@@ -311,6 +330,8 @@ bash plugins/stenswf/tests/wayfinder.test.sh
 bash plugins/stenswf/tests/inherit-decisions.test.sh
 bash plugins/stenswf/tests/apply-verification.test.sh
 bash plugins/stenswf/tests/review-proof.test.sh
+bash plugins/stenswf/tests/reviewer-env.test.sh
+bash plugins/stenswf/tests/extra-reviews.test.sh
 bash plugins/stenswf/tests/code-drift.test.sh
 bash plugins/stenswf/tests/hitl-escape-hatch.test.sh
 bash plugins/stenswf/tests/publish-decisions.test.sh
