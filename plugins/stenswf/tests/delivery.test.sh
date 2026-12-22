@@ -7,6 +7,9 @@
 # 2. scripts/archive-closed.sh, the archive sweep. The archive waited for a
 #    merge that only heavy ship watches, so in PRD scope with lite later
 #    slices no run archived anything (#86 K3).
+#    A sweep may archive a tree while its run waits for the merge (#123):
+#    apply's wrap-up then reads the archived apply-state.json, never an older
+#    run's, and the merge-wait block survives the missing tree.
 # 3. A replay of K3 against the final code: the plan trees stay live after
 #    the PRD's final merge until another shipper starts and sweeps.
 # 4. scripts/clean-tree-gate.sh, the delivery checkpoint's final gate (#104).
@@ -70,6 +73,7 @@ case "$1 $2" in
     p=""; for a in "$@"; do [ "$p" != --search ] || q=$a; p=$a; done
     [ "${q:-}" != "$(cat "$GH_MERGED_FAIL" 2>/dev/null)" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
     cat "$GH_MERGED" 2>/dev/null || echo '[]' ;;
+  "pr view") echo MERGED ;;
   "repo view")
     [ -f "$GH_DEFAULT" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
     cat "$GH_DEFAULT" ;;
@@ -215,6 +219,51 @@ rm -rf "$R/.stenswf"; tree 23; tree 24 review; printf '23 CLOSED\n24 OPEN\n' > "
 (cd "$R" && PATH="$WORK/bin:$PATH" bash "$SWEEP" >/dev/null 2>&1)
 assert_eq "no closed reviewed tree: the default branch is not read" "$(grep -c '^repo view' "$GH_LOG")" "0"
 rm -f "$GH_MERGED"
+
+# A sweep during a merge wait (#123). apply's wrap-up reads apply-state.json
+# live, else from the newest archive, and only from an archive of the review
+# this run consumed. The block is taken from apply/prd.md and run as written,
+# with {plugin} as the plugin root and REVIEWED_AT passed in.
+WRAP=$(awk '/^  REVIEWED_AT=</ { on = 1 } on && /^  ```$/ { exit } on { sub(/^  /, ""); print }' \
+  "$HERE/../skills/apply/prd.md")
+WRAP=$(given "$WRAP" REVIEWED_AT)
+wrapup() {   # wrapup <reviewed-at>: run the block for PRD #30 in $R
+  (cd "$R" && ARGUMENTS=30 REVIEWED_AT=$1 PATH="$WORK/bin:$PATH" bash -c "${WRAP//\{plugin\}/\$1}" _ "$HERE/..")
+}
+R="$WORK/wrap"; git init -q "$R"
+mkdir -p "$R/.stenswf/30/review" "$R/.stenswf/.archive/30-2026-01-01/review"
+echo '<prd-review for="#30" reviewed-at="aaa" base="0">' > "$R/.stenswf/.archive/30-2026-01-01/review/prd-review.xml"
+echo '{"run":"old"}' > "$R/.stenswf/.archive/30-2026-01-01/apply-state.json"
+echo '<prd-review for="#30" reviewed-at="bbb" base="0">' > "$R/.stenswf/30/review/prd-review.xml"
+echo '{"run":"this"}' > "$R/.stenswf/30/apply-state.json"
+assert_match "the wrap-up block resolves apply-state.json through the one lookup" "$WRAP" \
+  'publish-decisions.sh" path "$ARGUMENTS" apply-state.json'
+OUT=$(wrapup bbb 2>&1); RC=$?
+assert_eq "the live apply-state.json wins" "$RC:$OUT" "0:STATE=.stenswf/30/apply-state.json"
+mv "$R/.stenswf/30" "$R/.stenswf/.archive/30-$DATE"
+OUT=$(wrapup bbb 2>&1); RC=$?
+assert_eq "live tree gone: the newest archive's" "$RC:$OUT" "0:STATE=.stenswf/.archive/30-$DATE/apply-state.json"
+rm -rf "$R/.stenswf/.archive/30-$DATE"
+OUT=$(wrapup bbb 2>&1); RC=$?
+assert_eq "an older run's archive is refused" "$RC" "1"
+assert_match "naming both paths" "$OUT" \
+  ".stenswf/.archive/30-2026-01-01/apply-state.json is from another review, not this run's; .stenswf/30/apply-state.json is gone"
+rm -rf "$R/.stenswf/.archive"
+OUT=$(wrapup bbb 2>&1); RC=$?
+assert_eq "no apply-state.json anywhere stops the wrap-up" "$RC" "1"
+assert_match "naming where it looked" "$OUT" "no apply-state.json at .stenswf/30 or in its archive"
+
+# The merge-wait block runs as written once the PR merged; a sweep may have
+# archived the tree meanwhile.
+MW=$(fenced_bash '## Merge wait (`WAIT_FOR_MERGE=yes` only)' "$HERE/../references/pr-ci-merge.md")
+MW=$(given "$MW" RUN T)
+mwait() { (cd "$R" && ARGUMENTS=31 PATH="$WORK/bin:$PATH" bash -c "${MW//\{plugin\}/\$1}" _ "$HERE/.." 2>&1); }
+mkdir -p "$R/.stenswf/31"; echo '{"pr":{"status":"open"}}' > "$R/.stenswf/31/manifest.json"
+OUT=$(mwait); RC=$?
+assert_eq "the merge wait marks a live tree's manifest merged" "$RC:$(jq -r .pr.status "$R/.stenswf/31/manifest.json")" "0:merged"
+rm -rf "$R/.stenswf/31"
+OUT=$(mwait); RC=$?
+assert_eq "the merge wait ends cleanly when a sweep archived the tree" "$RC:$OUT" "0:"
 
 # --- 3. K3 replay: a PRD's final merge with a light last slice -------------------
 # Deferred cleanup, against the final code: after the merge the plan trees stay

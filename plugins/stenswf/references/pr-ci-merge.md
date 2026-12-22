@@ -428,9 +428,14 @@ while true; do
   [ "$state" = "CLOSED" ] && { echo "PR closed without merge"; exit 1; }
   sleep 30
 done
-jq '.pr.status="merged"' "$D/manifest.json" > /tmp/m.json \
-  && mv /tmp/m.json "$D/manifest.json"
+[ ! -d "$D" ] || { jq '.pr.status="merged"' "$D/manifest.json" > /tmp/m.json \
+  && mv /tmp/m.json "$D/manifest.json"; }
 ```
+
+A sweep may archive the tree once the merge closed its issue, while the run
+still waits: the block then skips the manifest. `apply`'s wrap-up reads its
+`apply-state.json` from the archive; `ship` Phase 5 does not
+([Archive](#archive)).
 
 For `ship-light` (`WAIT_FOR_MERGE=no`), stop after CI green. No
 merge-wait — user handles merge asynchronously.
