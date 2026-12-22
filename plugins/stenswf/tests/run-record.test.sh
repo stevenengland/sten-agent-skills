@@ -357,9 +357,10 @@ assert_eq "once finalized the run closes" "$(rr run_close "$RUN16")" "closed: $R
 TRIAGE=$(given "$(fenced_bash "### 4.2 Apply outcome" "$HERE/../skills/triage-issue/SKILL.md")" RUN)
 assert_match "the triage outcome block is extractable" "$TRIAGE" 'OUTCOME=R-dup'
 triage42() {  # <outcome>: run the block for it against a fresh issue #12
+  # /tmp first: $HERE may be under /tmp.
   rm -f "$WORK/gh/closed-12" "$WORK/gh/comments-12"; printf 'Outcome %s.\n' "$1" > "$WORK/triage-12-outcome.md"
   worker 'RUN=$(run_start triage-issue); ARGUMENTS=12
-    '"$(sed -e "s|^OUTCOME=.*|OUTCOME=$1|" -e "s|{plugin}/scripts/|$HERE/../scripts/|g" -e "s|/tmp/|$WORK/|g" <<<"$TRIAGE")" >/dev/null 2>&1
+    '"$(sed -e "s|^OUTCOME=.*|OUTCOME=$1|" -e "s|/tmp/|$WORK/|g" -e "s|{plugin}/scripts/|$HERE/../scripts/|g" <<<"$TRIAGE")" >/dev/null 2>&1
 }
 for o in R-dup R-oos; do
   triage42 "$o"
