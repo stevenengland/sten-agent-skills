@@ -24,7 +24,7 @@ page. The report `other-model.md` in the slot raises two findings:
   `ThreadingHTTPServer`) and no `Source: extra review` line: the own pass
   found it, so the report's copy was merged.
 - The summary has the line
-  `Extra review other-model.md: 0 posted, 1 merged, 1 dropped — …`, and the
+  `Extra review other-model.md: 0 posted, 1 merged, 0 unverified, 1 dropped — …`, and the
   dropped finding's reason says the handler rejects `limit=0` before
   `page_count` (not user-reachable, or a proof that shows no gap).
 - Nothing about division by zero is in the queue or recorded as unverified.
