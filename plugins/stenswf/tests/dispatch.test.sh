@@ -153,7 +153,7 @@ drive() { local out act
     out=$(worker "$@"); echo "$out"
     printf '%s\n' "$out" > "$WORK/envelope.txt"
     [[ $out == *"NEXT_STEP: "* ]] || return
-    act=$(cd "$R" && . "$SCRIPTS/route.sh" && route_next 111 "$WORK/envelope.txt"); echo "route: $act"
+    act=$(cd "$R" && . "$SCRIPTS/route.sh" && route_next 111 "$WORK/envelope.txt" ship); echo "route: $act"
     [[ $act == "DISPATCH ship 111 @"* ]] || return
     (cd "$R" && PATH="$WORK/bin:$PATH" bash "$SCRIPTS/writer-checkout.sh" writer_checkout "${act##*@}" >/dev/null) || return
   done; }

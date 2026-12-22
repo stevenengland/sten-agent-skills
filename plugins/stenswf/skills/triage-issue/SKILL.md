@@ -13,7 +13,7 @@ Apply context-hygiene per
 [../../references/context-hygiene.md](../../references/context-hygiene.md).
 
 **Coordinated:** follow [coordination](../../references/coordination.md); a coordinator may dispatch it.
-[Read-only](../../references/coordination.md#single-git-writer); reads code at the [base ref](../../references/coordination.md#base-ref) (also uncoordinated, when one is set). Explore via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
+[Read-only](../../references/coordination.md#single-git-writer); reads code at the [base ref](../../references/coordination.md#base-ref) (also uncoordinated, when one is set). Explore via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request). Heartbeat as `planner` (waits: Explore subagents).
 
 Triage a raw GitHub bug-report issue (issue number `$ARGUMENTS`) into
 one of two outcomes:
@@ -134,7 +134,7 @@ Action by class:
 | Class | Action |
 |---|---|
 | `bug` | Continue to Phase 1. |
-| `feature/refactor request` | Print: *"This looks like a feature/refactor request, not a bug. Recommended: `/stenswf:prd-from-grill-me $ARGUMENTS`."* Ask user to confirm class. If confirmed, exit; coordinated, the exit first writes the [triage handoff](../../references/coordination-triage.md#triage-handoff), which needs one Explore pass (a `SUBAGENT_REQUEST`) when none ran yet — say so in the confirm's `Side effects:` line, then runs `run_close "$RUN"` and ends with `NEXT_STEP: /stenswf:prd-from-grill-me $ARGUMENTS`. If user disputes, continue as bug. |
+| `feature/refactor request` | Print: *"This looks like a feature/refactor request, not a bug. Recommended: `/stenswf:prd-from-grill-me $ARGUMENTS`."* Ask user to confirm class. If confirmed, exit; coordinated, run the [triage exit](../../references/coordination-triage.md#triage-handoff), which ends `NEXT_STEP: /stenswf:prd-from-grill-me $ARGUMENTS`. Its handoff needs one Explore pass (a `SUBAGENT_REQUEST`) when none ran yet; say so in the confirm's `Side effects:` line. If user disputes, continue as bug. |
 | `support/question` | Suggest the user answer the reporter directly. Ask user to confirm. If confirmed, exit (no derived artifacts, no close — leaves the question to humans). |
 | `noise` | Treat as a candidate REJECT (out-of-scope or duplicate); proceed to Phase 1 to verify. |
 
@@ -338,6 +338,8 @@ Do **not** interview the user here — survivors stay deferred to the
 ## Phase 4 — Triage decision (USER CONFIRMS)
 
 Always ask. Triage decisions are durable.
+When only the live system holds a fact the outcome turns on, ask the owner to
+look per [live-check.md](../../references/live-check.md).
 
 ### 4.1 Present the decision panel
 
@@ -391,7 +393,7 @@ path diverges.
 | `R-info` | Post the structured needs-info comment (template below). **Do not** close. Exit. |
 | `C-1` | Continue to Phase 5 single-slice. |
 | `C-N` | Continue to Phase 5 fan-out. |
-| `E-prd` | Coordinated, write the [triage handoff](../../references/coordination-triage.md#triage-handoff) first, run `run_close "$RUN"` and end with `NEXT_STEP: /stenswf:prd-from-grill-me $ARGUMENTS`. Otherwise print the routing recommendation and exit. Log `user_override` if Phase 0.4 had classified as `bug` and the user disagreed. |
+| `E-prd` | Coordinated, run the [triage exit](../../references/coordination-triage.md#triage-handoff), which ends `NEXT_STEP: /stenswf:prd-from-grill-me $ARGUMENTS`. Otherwise print the routing recommendation and exit. Log `user_override` if Phase 0.4 had classified as `bug` and the user disagreed. |
 
 A comment or close above is an [effect](../../references/coordination.md#intake),
 its body written to `/tmp/triage-$ARGUMENTS-outcome.md` first. The comment's

@@ -3,7 +3,7 @@
 #
 # Contract: ../references/coordination-route.md.
 #
-#   route_next <issue> [<envelope-file>]
+#   route_next <issue> [<envelope-file> <skill>]
 #                          print the one action that comes next for <issue>:
 #                          DISPATCH <skill> <args>[ @<branch>][ & ...], a
 #                          git writer's step naming the branch it starts on,
@@ -13,7 +13,11 @@
 #                          STENSWF_ROUTE_ENTRY names the issue the driver was
 #                          started on (default <issue>). A hand-back for a
 #                          parent driven in slice scope also writes its
-#                          detail to the file STENSWF_ROUTE_REPORT names
+#                          detail to the file STENSWF_ROUTE_REPORT names.
+#                          <skill> is the skill whose worker wrote the
+#                          envelope: an evidence line it owes and did not
+#                          repeat goes to stderr and the friction log, never
+#                          into the route. No known <skill>: exit 2
 #   route_issues <issue>   print the issues a driver run on <issue> records: the
 #                          issue and its PRD, as far as read
 #   route_goal <issue>     print the goal a driver run on <issue> has: `parent
@@ -23,6 +27,8 @@
 #   route_run <issue>      print the open driver run with that goal, or
 #                          nothing; exit 1 when the issue or a run cannot be read
 #   route_edges            print the edge table, one `<from> <to>` per line
+#   route_owed <from> <to> print the evidence-line prefixes that edge owes, one
+#                          per line
 #
 # Route state is derived, never stored. Each call takes one observation of
 # the parent's delivery (delivery_state, scripts/delivery.sh) and decides
@@ -37,19 +43,21 @@ ROUTE_HOME=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 # The route's edges: every skill a skill's NEXT_STEP names, as `<from> <to>`.
 # route_next dispatches a NEXT_STEP as it is; tests/coordination.test.sh checks
-# this table against every NEXT_STEP line in the skills, both ways.
+# this table against every NEXT_STEP line in the skills, both ways. After the
+# edge, comma-separated, the evidence lines <from> owes when it ends there
+# (reasoning-effects.md#evidence-line).
 ROUTE_EDGES='
-triage-issue       prd-to-issues
-triage-issue       plan-light
-triage-issue       plan
+triage-issue       prd-to-issues      Reflection triage:
+triage-issue       plan-light         Reflection triage:
+triage-issue       plan               Reflection triage:
 triage-issue       prd-from-grill-me
-prd-from-grill-me  prd-to-issues
-prd-to-issues      plan-light
-prd-to-issues      plan
-plan-light         ship-light
-plan               ship
+prd-from-grill-me  prd-to-issues      Pre-mortem:, Reflection 4b:
+prd-to-issues      plan-light         Reflection 5b:
+prd-to-issues      plan               Reflection 5b:
+plan-light         ship-light         Reflection plan-light:
+plan               ship               Pre-mortem:, Reflection plan:
 ship-light         review-loop
-ship               review-loop
+ship               review-loop        Seams:
 ship               ship
 review             apply
 apply              review-loop
@@ -87,17 +95,56 @@ route_run() {
 
 route_edges() { awk 'NF { print $1, $2 }' <<<"$ROUTE_EDGES"; }
 
+route_owed() {
+  awk -v f="${1:?usage: route_owed <from> <to>}" -v t="${2:-}" '$1 == f && $2 == t && NF > 2 {
+    $1 = $2 = ""; sub(/^ +/, ""); gsub(/, */, "\n"); print }' <<<"$ROUTE_EDGES"
+}
+
 # <issue> is the issue the envelope's worker ran on; at entry, the issue the
 # owner named. The envelope is the worker's final output; its last non-empty
 # line is the terminal line.
 route_next() {
-  local n=${1:?usage: route_next <issue> [<envelope-file>]} env=${2:-} _ROUTE_OPEN_PARKS scope _ROUTE_S="" _ROUTE_ERR=""
+  local usage='usage: route_next <issue> [<envelope-file> <skill>]'
+  local n=${1:?$usage} env=${2:-} _ROUTE_OPEN_PARKS scope _ROUTE_S="" _ROUTE_ERR=""
+  if [ -n "$env" ]; then
+    _route_knows "${3:-}" || { echo "$usage: '${3:-}' is no skill of the route; name the one whose worker wrote the envelope" >&2; return 2; }
+    _route_evidence "$n" "$env" "$3" >&2 || :   # reporting never changes the route
+  fi
   [ -z "${STENSWF_ROUTE_REPORT:-}" ] || : > "$STENSWF_ROUTE_REPORT"
   scope=$(stenswf_config prScope 2>&1) || { _route_handback blocked "$n" "$scope"; return 0; }
   local STENSWF_PR_SCOPE=$scope   # one scope for the whole call
   local _ROUTE_E=${STENSWF_ROUTE_ENTRY:-$n}   # the issue the driver was started on
   _ROUTE_OPEN_PARKS=$(_route_open_parks) || { _route_handback blocked "$n" "cannot read the driver's parks"; return 0; }
   if [ -z "$env" ]; then _route_entry "$n"; else _route_terminal "$n" "$env"; fi
+}
+
+# Whether <skill> is one the driver dispatches: an end of an edge, or the
+# loop pair as its DISPATCH line names it.
+_route_knows() { { route_edges | tr ' ' '\n'; echo review-loop+apply-loop; } | grep -xF -- "$1" >/dev/null; }
+
+# The evidence lines <skill> owes for the edge its envelope names, each one
+# missing printed and logged on the worker's issue. The driver names <skill>:
+# the terminal line does not tell which skill wrote it.
+#   _route_evidence <issue> <envelope-file> <skill>
+_route_evidence() {
+  local last to p m
+  last=$(_route_last "$2")
+  [[ $last == "NEXT_STEP: /stenswf:"* ]] || return 0
+  read -r to _ <<<"${last#NEXT_STEP: /stenswf:}"
+  route_owed "$3" "$to" | while IFS= read -r p; do
+    ! grep -E "^[[:space:]]*$p.*[^[:space:]]" "$2" >/dev/null || continue
+    m="$3 ended without its evidence line \`$p\`"
+    echo "route: #$1: $m"
+    STENSWF_SKILL=coordinate STENSWF_ISSUE=$1 bash "$ROUTE_HOME/log-issue.sh" contract_violation "$m" "$3: $p" </dev/null \
+      || echo "route: cannot log it"
+  done
+}
+
+# An envelope's terminal line, or nothing.
+_route_last() {
+  local last
+  last=$(awk 'NF { l = $0 } END { print l }' "$1" 2>/dev/null) || last=""
+  printf '%s\n' "${last#"${last%%[![:space:]]*}"}"
 }
 
 # Where an issue with no envelope stands on the route. A shape with no rule
@@ -724,8 +771,7 @@ _route_step() {
 # What a worker's terminal line means: the terminal mapping.
 _route_terminal() {
   local n=$1 last skill args url sha prd _
-  last=$(awk 'NF { l = $0 } END { print l }' "$2" 2>/dev/null) || last=""
-  last=${last#"${last%%[![:space:]]*}"}
+  last=$(_route_last "$2")
   case $last in
     "NEXT_STEP: /stenswf:"*)
       read -r skill args <<<"${last#NEXT_STEP: /stenswf:}"

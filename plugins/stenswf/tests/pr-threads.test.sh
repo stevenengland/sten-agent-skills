@@ -1065,7 +1065,11 @@ printf '54\n55\n58\n' > "$CLOSES"
 assert_eq "every open sibling in the PR (closed ones, delivered or abandoned, aside): the recommendation" \
   "$(lsh 53 58 90)" "$REC"
 printf '54\n55\n58\n53\n' > "$CLOSES"
-assert_eq "a PR that also closes the PRD still recommends its review" "$(lsh 53 58 90)" "$REC"
+assert_eq "a PR that also closes the PRD delivers it: no recommendation" "$(lsh 53 58 90; echo "rc=$?")" "rc=0"
+assert_eq "and no diagnostic" "$(cat "$WORK/lsh.err")" ""
+touch "$WORK/subs-fail"
+assert_eq "a PR that closes the PRD needs no sub-issue lookup" "$(lsh 53 58 90; echo "rc=$?"; cat "$WORK/lsh.err")" "rc=0"
+rm "$WORK/subs-fail"
 touch "$WORK/subs-fail"; printf '54\n55\n58\n' > "$CLOSES"
 assert_eq "a failed sub-issue lookup: no recommendation, status 1" "$(lsh 53 58 90; echo "rc=$?")" "rc=1"
 assert_match "and a diagnostic instead" "$(cat "$WORK/lsh.err")" \

@@ -266,18 +266,21 @@ _sub_issues() {
 # last_slice_hint <prd> <slice> [<pr>]: print the capstone-review prompt when
 # no open sub-issue of <prd> is left outside the PR's closing references (PR
 # default: the current branch's), per ../references/pr-ci-merge.md#last-slice-of-a-prd.
-# A slice left prints nothing. Membership must be known: a failed lookup, a
-# PRD without sub-issues or a <slice> missing from them prints a diagnostic on
-# stderr instead, and returns 1. No PRD (empty or null), nothing to check.
+# A slice left prints nothing. A PR whose closing references include <prd>
+# delivers the PRD (PRD scope): no capstone, so nothing is printed. Membership
+# must be known: a failed lookup, a PRD without sub-issues or a <slice> missing
+# from them prints a diagnostic on stderr instead, and returns 1. No PRD (empty
+# or null), nothing to check.
 last_slice_hint() {
   local prd=$1 slice=$2 pr=${3:-} subs in left url
   case $prd in ''|null) return 0 ;; esac
+  in=$(gh pr view ${pr:+"$pr"} --json closingIssuesReferences -q '.closingIssuesReferences[].number') \
+    || { _slices_unknown "$prd" "the PR's closing references could not be read"; return 1; }
+  ! grep -qxF -- "$prd" <<<"$in" || return 0
   subs=$(_sub_issues "$prd") || { _slices_unknown "$prd" "its sub-issues could not be read"; return 1; }
   [ -n "$subs" ] || { _slices_unknown "$prd" "it has no sub-issues"; return 1; }
   awk '{ print $1 }' <<<"$subs" | grep -x -- "$slice" >/dev/null \
     || { _slices_unknown "$prd" "slice #$slice is not among its sub-issues"; return 1; }
-  in=$(gh pr view ${pr:+"$pr"} --json closingIssuesReferences -q '.closingIssuesReferences[].number') \
-    || { _slices_unknown "$prd" "the PR's closing references could not be read"; return 1; }
   left=$(awk '$2 == "open" { print $1 }' <<<"$subs" | grep -vxF -f <(printf '%s\n' $in))
   [ -z "$left" ] || return 0
   url=$(gh pr view ${pr:+"$pr"} --json url -q .url) || url="the PR"

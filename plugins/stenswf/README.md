@@ -60,7 +60,7 @@ Contains three coordinated workflows plus always-on craft skills.
 | Slice corrective loop | `/stenswf:review N` | — | `/stenswf:apply N` | per-slice suggestions on staged diff |
 | PRD capstone | `/stenswf:review P` (PRD) | — | `/stenswf:apply P` (PRD) | post-delivery cleanup PR |
 | Coordinated run | `/stenswf:coordinate` | another session dispatches the skills above by SKILL.md path | — | a coordinator drives the workers |
-| Driven issue | `/stenswf:coordinate N` | triage, slicing and each slice's planner, routed | each slice's shipper on its own PR, each PR through the review loops (one PR per PRD with `prScope=prd`); then the PRD capstone | any issue on the route, attended; merge what it hands back, then re-run |
+| Driven issue | `/stenswf:coordinate N` | triage, slicing and each slice's planner, routed | each slice's shipper on its own PR, each PR through the review loops (one PR per PRD with `prScope=prd`); then, in slice scope, the PRD capstone | any issue on the route, attended; merge what it hands back, then re-run |
 | Unattended slice | `/stenswf:coordinate <slice>`, started with `STENSWF_UNATTENDED=1` (slice scope, the default; add `STENSWF_PR_SCOPE=slice` if git config sets `prd`) ([why](#coordinated-runs)) | the slice's planner, routed | its shipper, then the review loops | walk away; the owner's questions are parked on the issue |
 
 ---
@@ -363,6 +363,10 @@ A reviewer asked to find problems finds them whether they exist or not.
 - **Implementer side.** `apply` and `apply-loop` never run a reviewer's
   proof: they reproduce the claim with their own test and reject one that
   only reproduces through internals.
+- **Extra reviewers.** Reports from other harnesses or models, saved in the
+  PR's `extra-reviews/` slot, are read by `review-loop` after its own pass and
+  held to the same proof; nothing in them is run. The block for their prompt:
+  [references/reviewer-environment.md](references/reviewer-environment.md).
 - **Review rubric.** One set of questions for every slice PR, once per PR;
   the capstone leaves it to them. In driver runs
   a [plan review](references/plan-review.md) asks the first three of each
@@ -457,6 +461,7 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   ├── drift-check.md
 │       │   ├── brevity-load.md
 │       │   ├── owner-questions.md       ← How every question to the owner is worded
+│       │   ├── live-check.md            ← Asking the owner to look at the live system
 │       │   ├── context-hygiene.md
 │       │   ├── decision-anchor-link.md
 │       │   ├── coordination.md          ← Core contract; on demand:
@@ -465,6 +470,7 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   ├── coordination-triage.md   ←   triage handoff
 │       │   ├── coordination-monitor.md  ←   coordinator only
 │       │   ├── deliberation-loop.md
+│       │   ├── reviewer-environment.md  ← Block for an extra reviewer's prompt
 │       │   ├── pr-ci-merge.md
 │       │   ├── feedback-log.md
 │       │   ├── feedback-session.md
@@ -652,7 +658,9 @@ Claude Code discovers and loads it automatically. Reload if already running:
      suggestions at `.stenswf/<slice-N>/review/slice.md`.
    - *(optional, all paths)* `/stenswf:apply <slice-N>` → interactive
      apply + close.
-5. **When all slices are shipped (or closed as abandoned):**
+5. **When all slices are shipped (or closed as abandoned), in slice scope:**
+   In PRD scope (`prScope=prd`) the one PR closes the PRD and no capstone
+   runs.
    1. `/stenswf:review <PRD-N>` → PRD-mode 5-axis capstone review,
       written to `.stenswf/<PRD-N>/review/prd-review.xml`.
    2. `/stenswf:apply <PRD-N>` → PRD-mode themed cleanup PR; posts a
@@ -677,6 +685,7 @@ Claude Code discovers and loads it automatically. Reload if already running:
 │   ├── house-rules.md, design-summary.md, acceptance-criteria.md,
 │   │   file-structure.md, review-step.md
 │   ├── tasks/T10.md, T20.md …  (heavy-plan: self-contained task fragments)
+│   ├── evidence/              (plan / plan-light: check scripts, lint-<conflict>.txt records)
 │   ├── plan-light.md          (plan-light: single advisory plan, if used)
 │   ├── plan-light.json        (plan-light: 5-field identity stub + source_signature + behavior_change_acs)
 │   ├── lite-notes.md          (plan-light / ship-light: soft constraints for review)

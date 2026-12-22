@@ -154,7 +154,10 @@ assert_match "and keeps the entries it read" "$BAD" "gh flaked"
 QBAD=$(report quiet)
 assert_match "an unreadable day log: an empty selection is flagged incomplete" "$(printf '%s' "$QBAD" | tr '[:upper:]' '[:lower:]')" "incomplete"
 assert_nomatch "and never claims the run was quiet" "$QBAD" "$(printf '%s\n' "$QUIET" | head -n 1)"
+assert_match "and names why the log could not be read" "$(printf "%s\n" "$BAD" | grep "^INCOMPLETE: the friction log could not be read (")" "2000-01-03.jsonl"
 rm "$FB/2000-01-03.jsonl"
+NG=$(mktemp -d); NOGIT=$(cd "$NG" && report "$RUN"); rm -rf "$NG"
+assert_match "outside a git repository: the report names why" "$(printf "%s\n" "$NOGIT" | grep "^INCOMPLETE: the friction log could not be read (.*); this report is partial.$")" "not inside a git repository"
 mv "$FB" "$FB.saved"
 printf 'x\n' > "$FB"
 OUT=$(bash "$LOG" --trace "$RUN" 2>&1); RC=$?
