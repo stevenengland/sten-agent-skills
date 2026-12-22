@@ -20,7 +20,7 @@ sole-writer rule, and the "handled" definition — lives in
 [../../references/pr-conversation-loop.md](../../references/pr-conversation-loop.md).
 Read it before proceeding.
 
-**Coordinated:** follow [coordination](../../references/coordination.md). Heartbeat as `reviewer` (waits: the review engine pass).
+**Coordinated:** follow [coordination](../../references/coordination.md). Heartbeat as `reviewer` (waits: the review engine pass and its subagents, the implementer's next move).
 
 ## Constraint — read-only against git, PR-writer only
 

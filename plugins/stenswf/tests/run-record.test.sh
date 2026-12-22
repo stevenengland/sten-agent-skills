@@ -142,7 +142,7 @@ DEC2="$WORK/repo/.stenswf/78/decisions.md"
 C7=$(rr checkpoint_open "$RUN" "Keep it?" 78); rr checkpoint_answer "$C7" yes >/dev/null
 rr checkpoint_applied "$C7" "Human (via coordinator): keep it." >/dev/null
 assert_eq "a decisions.md without a digest gains one at its end" \
-  "$(tail -n3 "$DEC2")" "$(printf '## Decided by coordinator\n\n- %s Keep it? — yes — #78/D1' "$C7")"
+  "$(tail -n3 "$DEC2")" "$(printf '## Decided by coordinator\n\n- %s Keep it? — yes (owner) — #78/D1' "$C7")"
 # An answer recorded without a rationale is applied unfinalized; a rationale
 # given later still completes the anchor (#86 K9).
 C8=$(rr checkpoint_open "$RUN" "Close it?" 78); rr checkpoint_answer "$C8" yes >/dev/null
@@ -151,6 +151,31 @@ rr checkpoint_applied "$C8" "Coordinator: nothing left on it." >/dev/null
 assert_match "a rationale after the effect still completes the anchor" \
   "$(between '^### D2 ' "$DEC2" '^#')" "- **Rationale:** Coordinator: nothing left on it."
 assert_match "and lists it in the digest" "$(tail -n1 "$DEC2")" "- $C8 Close it? — yes — #78/D2"
+C7D=$(rr checkpoint_open "$RUN" "Split it?" 78); rr checkpoint_answer "$C7D" no >/dev/null
+rr checkpoint_applied "$C7D" "Human (via coordinator): delegated to plan. One slice is enough." >/dev/null
+assert_eq "a delegated owner answer is labelled in the digest" \
+  "$(grep "^- $C7D " "$DEC2")" "- $C7D Split it? — no (owner delegated) — #78/D3"
+C7C=$(rr checkpoint_open "$RUN" "Rename it?" 78); rr checkpoint_answer "$C7C" no >/dev/null
+rr checkpoint_applied "$C7C" "Coordinator: the name is fine." >/dev/null
+assert_eq "a coordinator answer is not labelled" \
+  "$(grep "^- $C7C " "$DEC2")" "- $C7C Rename it? — no — #78/D4"
+# A replaced rationale refreshes the one digest line, label included (#123).
+rr checkpoint_applied "$C7C" "Human (via coordinator): keep the name." >/dev/null
+assert_eq "a coordinator answer replaced by the owner's gains the label" \
+  "$(grep "^- $C7C " "$DEC2")" "- $C7C Rename it? — no (owner) — #78/D4"
+rr checkpoint_applied "$C7" "Coordinator: kept on review." >/dev/null
+assert_eq "an owner answer replaced by the coordinator's loses the label" \
+  "$(grep "^- $C7 " "$DEC2")" "- $C7 Keep it? — yes — #78/D1"
+rr checkpoint_applied "$C7" >/dev/null
+assert_eq "applying without a rationale leaves the line" \
+  "$(grep "^- $C7 " "$DEC2")" "- $C7 Keep it? — yes — #78/D1"
+# A superseded anchor keeps its digest line on re-apply: no title lost, no
+# label changed (#123).
+sed -i.bak 's/^### D1 /### ~~D1~~ /' "$DEC2" && rm -f "$DEC2.bak"
+rr checkpoint_applied "$C7" "Human (via coordinator): keep it after all." >/dev/null
+assert_eq "re-applying a superseded decision keeps its digest line" \
+  "$(grep "^- $C7 " "$DEC2")" "- $C7 Keep it? — yes — #78/D1"
+assert_match "and its anchor" "$(between '^### ~~D1~~ ' "$DEC2" '^#')" "- **Rationale:** Coordinator: kept on review."
 
 # --- default-deny replay of external actions ------------------------------------
 # A worker records an answer's external action (type, stable key, arguments)
@@ -357,9 +382,10 @@ assert_eq "once finalized the run closes" "$(rr run_close "$RUN16")" "closed: $R
 TRIAGE=$(given "$(fenced_bash "### 4.2 Apply outcome" "$HERE/../skills/triage-issue/SKILL.md")" RUN)
 assert_match "the triage outcome block is extractable" "$TRIAGE" 'OUTCOME=R-dup'
 triage42() {  # <outcome>: run the block for it against a fresh issue #12
+  # /tmp first: $HERE may be under /tmp.
   rm -f "$WORK/gh/closed-12" "$WORK/gh/comments-12"; printf 'Outcome %s.\n' "$1" > "$WORK/triage-12-outcome.md"
   worker 'RUN=$(run_start triage-issue); ARGUMENTS=12
-    '"$(sed -e "s|^OUTCOME=.*|OUTCOME=$1|" -e "s|{plugin}/scripts/|$HERE/../scripts/|g" -e "s|/tmp/|$WORK/|g" <<<"$TRIAGE")" >/dev/null 2>&1
+    '"$(sed -e "s|^OUTCOME=.*|OUTCOME=$1|" -e "s|/tmp/|$WORK/|g" -e "s|{plugin}/scripts/|$HERE/../scripts/|g" <<<"$TRIAGE")" >/dev/null 2>&1
 }
 for o in R-dup R-oos; do
   triage42 "$o"

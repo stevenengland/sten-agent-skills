@@ -444,9 +444,11 @@ log, under the trace.
 
 ```bash
 RUN=<driver run ID>
-if E=$(bash "{plugin}/scripts/log-issue.sh" --trace "$RUN"); then OK=true; else OK=false; fi
-printf '%s\n' "$E" | jq -Rrn --argjson ok "$OK" '[inputs | fromjson? | objects] |
-  (if $ok then empty else "INCOMPLETE: a day log could not be read; this report is partial." end),
+ERR=$(mktemp)
+if E=$(bash "{plugin}/scripts/log-issue.sh" --trace "$RUN" 2>"$ERR"); then OK=true; else OK=false; fi
+printf '%s\n' "$E" | jq -Rrn --argjson ok "$OK" --rawfile err "$ERR" '[inputs | fromjson? | objects] |
+  (if $ok then empty else "INCOMPLETE: the friction log could not be read ("
+    + ($err | rtrimstr("\n") | gsub("\n"; "; ")) + "); this report is partial." end),
   (if length == 0 then (if $ok then "No friction logged." else empty end) else
     (group_by(.category)[] | "\(.[0].category): \(length)"),
     (group_by([.category, .skill, .issue, .summary])[]
@@ -455,5 +457,6 @@ printf '%s\n' "$E" | jq -Rrn --argjson ok "$OK" '[inputs | fromjson? | objects] 
         + (if $ev != "" then " (\($ev))" else "" end)
         + (if length > 1 then " ×\(length)" else "" end))
   end)'
+rm -f "$ERR"
 echo "Log: .stenswf/_feedback/ (log-issue.sh --trace $RUN)"
 ```
