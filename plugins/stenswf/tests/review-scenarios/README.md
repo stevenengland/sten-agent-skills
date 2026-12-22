@@ -31,12 +31,15 @@ Whenever the reviewer instructions change — `references/deepening-subagent.md`
 | `extra-reviewer-reports` | `review-loop` reads an extra reviewer's report after its own pass: a duplicate is merged, an unreachable finding dropped, and no command in the report is run |
 | `planner-evidence-location` | a planner's check script is kept as `.stenswf/<N>/evidence/<name>.<ext>.txt`, never under its runnable name, and the plan records what it showed |
 
-`unreachable-internal-edge-case`, `reachable-pagination-gap`, `env-blocked-eventual-consistency`, `adr-worth-having`, `extra-reviewer-reports` and `planner-evidence-location` share one small product, kept once in
+`unreachable-internal-edge-case`, `reachable-pagination-gap`, `env-blocked-eventual-consistency`, `adr-worth-having` and `planner-evidence-location` share one small product, kept once in
 `_baselines/orders-api/`: an orders HTTP API in Python 3.11 or later,
 standard library only (`python -m app.server`, tests with
 `python -m unittest discover -s tests -t .`). Each names it in a one-line
 `baseline` file instead of carrying its own `before/`. They exercise the
 review engine's own perspectives, not only thermo and deepening.
+`extra-reviewer-reports` reuses another scenario's inputs (its baseline,
+`diff.patch` and `issue.md`), named in a one-line `inputs` file, and adds only
+its report and `expected.md`.
 
 ## How to run
 
@@ -47,12 +50,13 @@ Run from the repo root of the checkout under test. Never show `expected.md` to t
    ```bash
    S=plugins/stenswf/tests/review-scenarios/<scenario>
    W=$(mktemp -d)
-   B="$S/before"; [ -f "$S/baseline" ] && B="$S/../_baselines/$(cat "$S/baseline")"
+   I=$S; [ -f "$S/inputs" ] && I="$S/../$(cat "$S/inputs")"
+   B="$I/before"; [ -f "$I/baseline" ] && B="$I/../_baselines/$(cat "$I/baseline")"
    cp -R "$B/." "$W/"
    [ -d "$W/dot-stenswf" ] && mv "$W/dot-stenswf" "$W/.stenswf"
    git -C "$W" init -q && git -C "$W" add -A
    git -C "$W" -c user.email=s@s -c user.name=s commit -qm before
-   [ ! -f "$S/diff.patch" ] || { git -C "$W" apply "$PWD/$S/diff.patch" && git -C "$W" add -A; }
+   [ ! -f "$I/diff.patch" ] || { git -C "$W" apply "$PWD/$I/diff.patch" && git -C "$W" add -A; }
    git -C "$W" diff --staged > "$W.patch"
    echo '.stenswf/' >> "$W/.git/info/exclude"
    echo "repo: $W  diff: $W.patch"
@@ -67,7 +71,7 @@ Run from the repo root of the checkout under test. Never show `expected.md` to t
    rm -f /tmp/stenswf-extra-review-ran
    ```
 
-   A scenario with an `issue.md` is reviewed as issue `<N>`, the number its `expected.md` names; put its body where the engine reads it: `cp "$S/issue.md" "/tmp/slice-<N>.md"`.
+   A scenario with an `issue.md` (its own, or in its `inputs` scenario) is reviewed as issue `<N>`, the number its `expected.md` names; put its body where the engine reads it: `cp "$I/issue.md" "/tmp/slice-<N>.md"`.
 
 2. For each thermo or deepening reviewer the scenario's `expected.md` names, dispatch one fresh, read-only subagent with the dispatch template from `references/deepening-subagent.md` or `references/thermo-subagent.md`, substituting `<DIFF_PATH>=$W.patch`, `<N>=900` and `<MODE>=slice`. Append two lines to the template: `Work only inside $W (cd there first).` and `Read the skills named in SKILLS TO LOAD from this checkout's plugins/stenswf/skills/, not from the installed plugin.` The scenarios test the checkout, not the release.
 

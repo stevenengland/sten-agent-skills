@@ -170,14 +170,18 @@ for s in redundant-pass-through single-implementation-domain-port coupling-behin
   assert_file "$s has expected verdicts" "$RS/$s/expected.md"
   assert_eq "$s's diff applies to its before tree" "$(scenario_applies "$RS/$s")" "yes"
 done
-for s in unreachable-internal-edge-case reachable-pagination-gap env-blocked-eventual-consistency adr-worth-having \
-         extra-reviewer-reports; do
+for s in unreachable-internal-edge-case reachable-pagination-gap env-blocked-eventual-consistency adr-worth-having; do
   assert_eq "$s builds from the shared baseline" "$(cat "$RS/$s/baseline" 2>/dev/null)" "orders-api"
   assert_file "$s has expected verdicts" "$RS/$s/expected.md"
   assert_file "$s has its issue body" "$RS/$s/issue.md"
   assert_eq "$s's diff applies to its before tree" "$(scenario_applies "$RS/$s")" "yes"
   assert_match "the scenario table lists $s" "$(read_file "$RS/README.md")" "| \`$s\` |"
 done
+X="$RS/extra-reviewer-reports"
+assert_eq "extra-reviewer-reports reuses reachable-pagination-gap's inputs" "$(cat "$X/inputs" 2>/dev/null)" "reachable-pagination-gap"
+assert_eq "and carries no copy of them" "$(ls "$X" 2>/dev/null | grep -cxE 'baseline|diff.patch|issue.md|before')" "0"
+assert_file "extra-reviewer-reports has expected verdicts" "$X/expected.md"
+assert_file "extra-reviewer-reports has its report" "$X/extra-reviews/other-model.md"
 assert_file "decision-settled-abstraction's parent anchor is archived, dated" \
   "$RS/decision-settled-abstraction/before/dot-stenswf/.archive/890-2026-09-30/decisions.md"
 assert_file "discovery-to-prd-handoff has expected verdicts" "$RS/discovery-to-prd-handoff/expected.md"

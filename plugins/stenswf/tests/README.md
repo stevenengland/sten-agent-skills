@@ -118,19 +118,16 @@ Dev-only. Not packaged for end users.
   entry point really user-reachable. That is judgment, checked by the
   proof scenarios in [`review-scenarios/`](review-scenarios/README.md).
 - [`reviewer-env.test.sh`](reviewer-env.test.sh) — the reviewer-environment
-  block (`scripts/reviewer-env.sh`, #141): the repository from an https,
-  `ssh://` or `git@host:` origin, without `.git`, credentials or a port; the
-  PR's head ref and SHA from `gh`; the output is the reference's block with
-  every slot filled; a missing origin, an unparsable URL, an unreadable PR or
-  no git repository fails with no block; and nothing is written.
+  block (`scripts/reviewer-env.sh`, #141): the repository from each origin
+  form, without its credentials; the diff pinned to the PR's base and head
+  commits, never `gh pr diff`; a value holding a slot token does not hang; an
+  unparsable URL is never echoed; a missing origin, an unreadable PR or no git
+  repository fails with no block; and nothing is written.
 - [`extra-reviews.test.sh`](extra-reviews.test.sh) — the extra-reviewer slot
-  in `review-loop` (#141): the pass queues its own findings, then reads the
-  reports, then posts; each report finding is held to `review-proof.md`, not
-  the implementer's validation procedure, never run, and posted with a
-  `Source:` line outside the fingerprint, merged or dropped; the shared
-  contract's cache schema and thread schema carry it. The slot's listing block
-  is extracted and run: a report is listed until the cache holds its hash, and
-  again once it changes.
+  in `review-loop` (#141): own findings queued, then reports read, then the
+  post; no report cache, so the listing block, run, lists an unchanged report
+  again; the summary counts unverified findings apart from dropped ones; the
+  shared references link to the one description instead of restating it.
 
   **Not covered — by design:** whether the reviewer judges a report's
   findings well. That is the

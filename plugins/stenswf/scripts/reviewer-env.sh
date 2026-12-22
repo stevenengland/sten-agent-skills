@@ -3,8 +3,9 @@
 # block" in ../references/reviewer-environment.md, with its slots filled. The
 # owner pastes it into the prompt of an extra, read-only reviewer (#141).
 # <HOST> and <REPO> come from `git remote get-url origin` (https, ssh:// or
-# scp-style git@host:owner/repo; credentials and a port are left out), <PR>,
-# <HEAD_REF> and <HEAD_SHA> from `gh pr view`. It writes nothing.
+# scp-style git@host:owner/repo; credentials and a port are left out), the
+# PR's <BASE_SHA> and <HEAD_SHA> from `gh pr view`, so the block pins the diff
+# the reviewer reads. It writes nothing.
 #
 # Usage:
 #   reviewer-env.sh <pr>
@@ -26,19 +27,27 @@ case "$u" in
   *) host=""; path="" ;;
 esac
 host=${host##*@}; host=${host%%:*}
-[[ -n "$host" && "$path" == */* && "$path" != "$rest" ]] || die "cannot parse the origin URL '$URL'"
+# The error never echoes the URL: it can hold credentials.
+[[ -n "$host" && "$path" == */* && "$path" != "$rest" ]] \
+  || die "cannot parse the origin URL: not an https, ssh:// or git@host:owner/repo form"
 REPO=$path
 
-read -r HEAD_REF HEAD_SHA < <(gh pr view "$PR" -R "$host/$REPO" --json headRefName,headRefOid \
-  -q '.headRefName + " " + .headRefOid' 2>/dev/null) || true
-[ -n "${HEAD_SHA:-}" ] || die "cannot read PR $PR in $host/$REPO"
+read -r BASE_SHA HEAD_SHA < <(gh pr view "$PR" -R "$host/$REPO" --json baseRefOid,headRefOid \
+  -q '.baseRefOid + " " + .headRefOid' 2>/dev/null) || true
+OID='^[0-9a-f]{40}([0-9a-f]{24})?$'
+[[ "${BASE_SHA:-}" =~ $OID && "${HEAD_SHA:-}" =~ $OID ]] || die "cannot read PR $PR in $host/$REPO"
 
-awk -v host="$host" -v repo="$REPO" -v pr="$PR" -v ref="$HEAD_REF" -v sha="$HEAD_SHA" '
-  function fill(s,   k) {
-    for (k in v) { while (index(s, k)) s = substr(s, 1, index(s, k) - 1) v[k] substr(s, index(s, k) + length(k)) }
-    return s
+# fill: one left-to-right pass, so a value that holds a slot token stays as is.
+awk -v host="$host" -v repo="$REPO" -v pr="$PR" -v base="$BASE_SHA" -v sha="$HEAD_SHA" '
+  function fill(s,   out, at, i, k, key) {
+    for (;;) {
+      at = 0
+      for (k in v) { i = index(s, k); if (i && (!at || i < at)) { at = i; key = k } }
+      if (!at) return out s
+      out = out substr(s, 1, at - 1) v[key]; s = substr(s, at + length(key))
+    }
   }
-  BEGIN { v["<HOST>"] = host; v["<REPO>"] = repo; v["<PR>"] = pr; v["<HEAD_REF>"] = ref; v["<HEAD_SHA>"] = sha }
+  BEGIN { v["<HOST>"] = host; v["<REPO>"] = repo; v["<PR>"] = pr; v["<BASE_SHA>"] = base; v["<HEAD_SHA>"] = sha }
   $0 == "## The block" { under = 1; next }
   under && /^```/ { if (fenced) { found = 1; exit } fenced = 1; next }
   fenced { print fill($0) }
