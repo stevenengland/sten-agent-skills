@@ -455,7 +455,9 @@ last_slice_hint <prd> "$ARGUMENTS" || true
 sub-issues, every page, as `prd_target` does. When it cannot know the
 membership (a failed lookup, a PRD without sub-issues, or this slice missing
 from them) it prints a diagnostic instead of the prompt; pass it on to the
-user as it is. A slice still left prints nothing.
+user as it is. A slice still left prints nothing. A PR whose closing
+references include the PRD delivers it (PRD scope): it prints nothing, since
+no capstone follows.
 
 ## Envelope (when dispatched as a subagent)
 

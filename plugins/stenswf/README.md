@@ -60,7 +60,7 @@ Contains three coordinated workflows plus always-on craft skills.
 | Slice corrective loop | `/stenswf:review N` | — | `/stenswf:apply N` | per-slice suggestions on staged diff |
 | PRD capstone | `/stenswf:review P` (PRD) | — | `/stenswf:apply P` (PRD) | post-delivery cleanup PR |
 | Coordinated run | `/stenswf:coordinate` | another session dispatches the skills above by SKILL.md path | — | a coordinator drives the workers |
-| Driven issue | `/stenswf:coordinate N` | triage, slicing and each slice's planner, routed | each slice's shipper on its own PR, each PR through the review loops (one PR per PRD with `prScope=prd`); then the PRD capstone | any issue on the route, attended; merge what it hands back, then re-run |
+| Driven issue | `/stenswf:coordinate N` | triage, slicing and each slice's planner, routed | each slice's shipper on its own PR, each PR through the review loops (one PR per PRD with `prScope=prd`); then, in slice scope, the PRD capstone | any issue on the route, attended; merge what it hands back, then re-run |
 | Unattended slice | `/stenswf:coordinate <slice>`, started with `STENSWF_UNATTENDED=1` (slice scope, the default; add `STENSWF_PR_SCOPE=slice` if git config sets `prd`) ([why](#coordinated-runs)) | the slice's planner, routed | its shipper, then the review loops | walk away; the owner's questions are parked on the issue |
 
 ---
@@ -652,7 +652,9 @@ Claude Code discovers and loads it automatically. Reload if already running:
      suggestions at `.stenswf/<slice-N>/review/slice.md`.
    - *(optional, all paths)* `/stenswf:apply <slice-N>` → interactive
      apply + close.
-5. **When all slices are shipped (or closed as abandoned):**
+5. **When all slices are shipped (or closed as abandoned), in slice scope:**
+   In PRD scope (`prScope=prd`) the one PR closes the PRD and no capstone
+   runs.
    1. `/stenswf:review <PRD-N>` → PRD-mode 5-axis capstone review,
       written to `.stenswf/<PRD-N>/review/prd-review.xml`.
    2. `/stenswf:apply <PRD-N>` → PRD-mode themed cleanup PR; posts a
