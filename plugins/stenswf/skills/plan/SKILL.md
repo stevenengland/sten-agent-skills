@@ -292,23 +292,15 @@ a module boundary, or when you predict a conflict. Record the outcome as the
 last line of `design-summary.md`: `Prototype: run (<seams>)`,
 `Prototype: not needed (<reason>)` or `Prototype: not run (<reason>)`. The validator checks the line.
 
-1. Copy the code to a throwaway directory. Not under `.stenswf/`: files
-   stored there end in `.txt` so linters skip them (#96), so the real
-   checkers would not see a stub. No worktree, no git writes:
+1. Export the code to a throwaway copy. Not under `.stenswf/`: files stored
+   there end in `.txt` so linters skip them (#96). It holds the read SHA, or
+   `HEAD` when reads are not pinned; uncommitted edits are left out. No
+   worktree, no git writes:
 
    ```bash
    READ_SHA=<the pinned read SHA, empty when reads are not pinned>
-   P=$(mktemp -d) || exit 1
-   if [ -n "$READ_SHA" ]; then
-     T=$(bash "{plugin}/scripts/base-ref.sh" base_tree "$READ_SHA") && [ -d "$T" ] || exit 1
-     cp -R "$T/." "$P"
-   else
-     git ls-files -z -co --exclude-standard | while IFS= read -r -d '' f; do
-       [ -f "$f" ] || continue
-       mkdir -p "$P/$(dirname -- "$f")" && cp -p -- "$f" "$P/$f"
-     done
-   fi
-   echo "PROTOTYPE=$P"
+   T=$(bash "{plugin}/scripts/base-ref.sh" base_tree "${READ_SHA:-HEAD}") && [ -d "$T" ] || exit 1
+   P=$(mktemp -d) && cp -R "$T/." "$P" && echo "PROTOTYPE=$P"
    ```
 
 2. Write the seam there under real names: the signatures, the types and one
@@ -320,12 +312,11 @@ last line of `design-summary.md`: `Prototype: run (<seams>)`,
    provisioning fails or the checkers cannot run, record
    `Prototype: not run (<reason>)`.
 4. Run [lint-escape](../lint-escape/SKILL.md#plan-time) Tier 1 on the design
-   for each conflict the checkers report or you predicted: change the stubs,
-   rerun the checkers after each change and record the result in the
-   conflict's record. A predicted conflict the checkers do not report needs
-   no record. Only a conflict with three failed checked attempts, or a
-   structural one, becomes a heavy decision (ASK, or PARK when unattended)
-   whose `Refs:` names its record.
+   for each conflict the seam itself causes, not the stub bodies or existing
+   code: change the stubs and rerun the checkers after each change. Only a
+   conflict with three failed checked attempts, or a structural one, becomes
+   a heavy decision (ASK, or PARK when unattended) whose `Refs:` names its
+   record.
 5. Delete the copy (`rm -rf` the printed `PROTOTYPE` path), also when a step
    failed.
 

@@ -5,9 +5,8 @@
 # tree breaks — every AC on exactly one task, one `Done when: (ACn)` line per AC a
 # task covers (IDs compared, duplicates included), and a final documentation task with no AC.
 # Plus plan-time lint conflicts (#140): `design-summary.md` carries a
-# `Prototype:` line, and a decision naming an `evidence/lint-<conflict>.txt`
-# record gets a real record of one conflict; a `Source: lint-escape`
-# escalation must name one with three failed checks or a structural reason.
+# `Prototype:` line, and each `evidence/lint-<conflict>.txt` record a decision
+# names holds one conflict with three failed checks or a structural reason.
 #
 # Run: bash plugins/stenswf/tests/plan-self-review.test.sh
 set -uo pipefail
@@ -91,61 +90,53 @@ for line in 'Prototype: run (parse_order -> OrderRepo.save)' 'Prototype: not run
   assert_eq "a design summary with '${line%% (*}' passes" "$(review)" "plan self-review: OK"
 done
 
-# Plan-time lint conflicts. Assertions name the decision or record, not the
-# wording, so the messages can change.
+# Plan-time lint conflicts. Assertions name the record, not the wording, so
+# the messages can change.
 CONFLICT='LINT_CONFLICT | orders.py | ANN401 | Dynamically typed expressions (Any) are disallowed'
 FAILED3='LINT_ATTEMPT 1/3 | design change: typed the payload as Order | check: fail
 LINT_ATTEMPT 2/3 | design change: split parse from validate | check: fail
 LINT_ATTEMPT 3/3 | design change: moved the dict behind a Protocol | check: fail'
-# decision <id> <source> <refs>: append an anchor entry to decisions.md.
-decision() {
-  printf '### %s — Resolve ANN401 in orders\n\n- **Category:** decision\n- **Source:** %s\n- **Rationale:** r\n- **Refs:** %s\n\n' \
-    "$1" "$2" "$3" >> "$D/decisions.md"
+# escalate <record>: a decision whose Refs: name the record; source as plan writes it.
+escalate() {
+  printf '### D1 — Suppress ANN401 in orders\n\n- **Category:** decision\n- **Source:** plan\n- **Rationale:** r\n- **Refs:** T10, evidence/%s\n\n' \
+    "$1" > "$D/decisions.md"
 }
 record() { mkdir -p "$D/evidence"; printf '%s\n' "$2" > "$D/evidence/lint-$1.txt"; }
 fails_naming() { local out; out=$(review)
   assert_nomatch "$1 (fails)" "$out" "plan self-review: OK"; assert_match "$1 (names it)" "$out" "$2"; }
 
-seed; : > "$D/decisions.md"; record ANN401-parse "$CONFLICT
-$FAILED3"
-decision D1 lint-escape "T10, evidence/lint-ANN401-parse.txt"
+seed; record ANN401-parse "$CONFLICT
+$FAILED3"; escalate lint-ANN401-parse.txt
 assert_eq "a suppression after three failed checked attempts passes" "$(review)" "plan self-review: OK"
 
-seed; : > "$D/decisions.md"; record ANN401-parse "$CONFLICT
-LINT_ATTEMPT 1/3 | design change: typed the payload as Order | check: pass"
-decision D1 plan "T10, evidence/lint-ANN401-parse.txt"
-assert_eq "a clean fix on the first attempt passes" "$(review)" "plan self-review: OK"
-
-seed; : > "$D/decisions.md"
-decision D1 lint-escape "T10, evidence/lint-ANN401-parse.txt"
-fails_naming "a decision naming a missing record" "D1"
-
-seed; : > "$D/decisions.md"; record ANN401 "$CONFLICT
-LINT_ATTEMPT 1/3 | design change: typed the payload as Order | check: fail
-LINT_ATTEMPT 2/3 | design change: split parse from validate | check: fail
-LINT_CONFLICT | invoices.py | ANN401 | Dynamically typed expressions (Any) are disallowed
-LINT_ATTEMPT 3/3 | design change: moved the dict behind a Protocol | check: fail"
-decision D1 lint-escape "evidence/lint-ANN401.txt"
-fails_naming "two conflicts under one rule sharing a record" "evidence/lint-ANN401.txt"
-
-seed; : > "$D/decisions.md"; record ANN401-parse "$CONFLICT
-structural: pydantic validators take Any"
-decision D1 lint-escape "evidence/lint-ANN401-parse.txt"
-fails_naming "a structural reason without a tool constraint" "D1"
-
-seed; : > "$D/decisions.md"; record ANN401-parse "$CONFLICT
+seed; record ANN401-parse "$CONFLICT
 structural: pydantic validators take Any | tool constraint: pydantic v2 field_validator(mode=\"before\") passes the raw value as Any"
-decision D1 lint-escape "evidence/lint-ANN401-parse.txt"
+escalate lint-ANN401-parse.txt
 assert_eq "a structural reason with a tool constraint passes" "$(review)" "plan self-review: OK"
 
-seed; : > "$D/decisions.md"; record ANN401-parse "$CONFLICT
-${FAILED3//check: fail/check: not run (no lockfile)}"
-decision D1 lint-escape "evidence/lint-ANN401-parse.txt"
-fails_naming "a suppression after unchecked attempts" "D1"
+seed; escalate lint-ANN401-parse.txt
+fails_naming "a decision naming a missing record" "evidence/lint-ANN401-parse.txt"
 
-seed; : > "$D/decisions.md"
-decision D2 lint-escape "T10, orders.py"
-fails_naming "a suppression decision naming no record" "D2"
+seed; record ANN401-parse "$CONFLICT
+LINT_ATTEMPT 1/3 | design change: typed the payload as Order | check: fail"
+escalate lint-ANN401-parse.txt
+fails_naming "a suppression after one failed attempt" "evidence/lint-ANN401-parse.txt"
+
+seed; record ANN401-parse "$CONFLICT
+${FAILED3//check: fail/check: not run (no lockfile)}"
+escalate lint-ANN401-parse.txt
+fails_naming "a suppression after unchecked attempts" "evidence/lint-ANN401-parse.txt"
+
+seed; record ANN401-parse "$CONFLICT
+structural: pydantic validators take Any"
+escalate lint-ANN401-parse.txt
+fails_naming "a structural reason without a tool constraint" "evidence/lint-ANN401-parse.txt"
+
+seed; record ANN401 "$CONFLICT
+LINT_CONFLICT | invoices.py | ANN401 | Dynamically typed expressions (Any) are disallowed
+$FAILED3"
+escalate lint-ANN401.txt
+fails_naming "two conflicts under one rule sharing a record" "evidence/lint-ANN401.txt"
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -151,29 +151,23 @@ each lint or type conflict a checker reports or the planner predicts, also
 inside one module. An attempt is a design change: a different signature, type
 or module split. Stop at the first one that works.
 
-Write one record per conflict, never per rule:
+A conflict the design solves needs no record. One you escalate gets its own, never one per rule:
 `.stenswf/<issue>/evidence/lint-<conflict>.txt`, `<conflict>` a short name
 such as `ANN401-parse-order`.
 
     LINT_CONFLICT | <seam or file> | <rule> | <checker message, or "predicted">
     LINT_ATTEMPT 1/3 | design change: <one sentence> | check: fail
-    LINT_ATTEMPT 2/3 | design change: <one sentence> | check: pass
 
-`check:` is the checker's result on the changed design: `pass`, `fail`, or
-`not run (<reason>)` when no checker could run. Only `fail` is a failed
-attempt; an unchecked attempt is no evidence either way, and the conflict
-stays for `ship` to settle against the real checkers. A definitively
-structural conflict replaces the attempts with one line that names what the
-tool forces:
+`check: fail` is the checker's result on the changed design; a conflict you
+could not check stays for `ship`. A definitively structural conflict replaces the attempts with one
+line that names what the tool forces:
 
     structural: <reason> | tool constraint: <the tool or library rule that forces the shape>
 
 **No record, no escalation.** A suppression, a config exception or a
-`LINT_BLOCKER` from a plan is a decision with `Source: lint-escape` whose
-`Refs:` names its record. The record shows three `check: fail` attempts or the
-`structural:` line; otherwise the coordinator or owner sends it back to
-Tier 1. Any other decision may name a record too, such as the design change
-that passed.
+`LINT_BLOCKER` from a plan is a decision whose `Refs:` names its record,
+showing three `check: fail` attempts or the `structural:` line; otherwise the
+coordinator or owner sends it back to Tier 1.
 
 ---
 

@@ -218,7 +218,7 @@ checkpoint to the human, never lower it.
 | Handover ("continue into the next skill?") | none: a `NEXT_STEP` line |
 | Apply gate, per-suggestion approval, which decisions to persist | coordinator, never for a rollback |
 | Drift: continue or re-plan | coordinator |
-| `LINT_BLOCKER`, or a suppression or config change a plan proposes | coordinator, unless the fix changes repo-wide lint rules (then human). From a plan it is a `Source: lint-escape` decision naming its [conflict record](../skills/lint-escape/SKILL.md#plan-time) in `Refs:`, showing three failed checked attempts or a structural reason with its tool constraint; without it, send it back to Tier 1 |
+| `LINT_BLOCKER`, or a suppression or config change a plan proposes | coordinator, unless the fix changes repo-wide lint rules (then human). From a plan its `Refs:` name its [conflict record](../skills/lint-escape/SKILL.md#plan-time); without one, send it back to Tier 1 |
 | Merge | human, never automated (unchanged) |
 | Skill and coordinator disagree | one counter-argument round, then human |
 
