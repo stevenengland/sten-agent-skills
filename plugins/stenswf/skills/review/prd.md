@@ -216,6 +216,9 @@ Implementation-coupled tests across the delivered slices (per
 [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md)
 bad-test audit) — list as findings, under the
 [coverage invariant](../../references/behavior-change-signal.md#coverage-invariant).
+Time the test files the delivered diff added or changed per
+[slice.md's slow tests](slice.md#slow-tests), as a `medium` `maintainability`
+finding.
 
 ### Axis 5 — Ops readiness
 
