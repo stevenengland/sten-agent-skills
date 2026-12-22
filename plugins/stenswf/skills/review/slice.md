@@ -234,12 +234,20 @@ If `DEEPEN_HIT` is empty: one line — `Deepening: skipped (no production code i
 
 ### Slow tests
 
-A test the slice added or changed that takes more than 10 % of its
-per-test timeout is a `maintainability` finding, **Medium**: it passes
-today and fails on a slower runner. Prove it per
+For every test the slice added or changed, read its effective timeout
+(a per-test override first, then the runner config, then the runner
+default) and time that one test yourself in your throwaway copy. Do this
+for each such test, including ones the shipper's report did not list:
+the `slow-tests:` evidence line names no test and screens against one
+timeout per file, so it misses a test with a lowered override and flags
+one with a raised override.
+
+A changed test that takes more than 10 % of its effective timeout is a
+`maintainability` finding, **Medium**: it passes today and fails on a
+slower runner. The proof is your independent single-test run, per
 [review-proof.md](../../references/review-proof.md#what-the-proof-holds).
-A `slow-tests:` line in the PR evidence only points you there. A slow
-test the slice did not touch is not a finding.
+A slow test the slice did not touch is informational: mention it, never
+raise it as a finding.
 
 ### Prove every finding
 

@@ -4,7 +4,8 @@
 # fails later on a slower runner. The script reads one JUnit XML file and names
 # every test over 10 % of the per-test timeout. It reports; it never blocks:
 # exit 0 whatever it finds, exit 2 only on a usage error or malformed input.
-# The runner outputs below are inline fixtures shaped like pytest (xunit1),
+# The checkpoint's block keeps the gate's exit status and removes the JUnit
+# file whatever the reporter does. The runner outputs below are inline fixtures shaped like pytest (xunit1),
 # jest-junit, vitest and go-junit-report write them.
 #
 # Run: bash plugins/stenswf/tests/slow-tests.test.sh
@@ -109,10 +110,25 @@ assert_eq "zero testcases: skipped (empty junit)" "$RC:$OUT" "0:slow-tests: skip
 run "$WORK/pytest.xml" 0
 assert_eq "a timeout of 0: skipped (no timeout)" "$RC:$OUT" "0:slow-tests: skipped (no timeout)"
 
+# --- Only timed testcases count --------------------------------------------------------
+cat >"$WORK/untimed.xml" <<'EOF'
+<testsuites><testsuite name="t"><testcase classname="a" name="no_time"/><testcase classname="a" name="bad" time="n/a"/><testcase classname="a" name="nan" time="nan"/></testsuite></testsuites>
+EOF
+run "$WORK/untimed.xml" 5
+assert_eq "testcases without a valid time: skipped (no timings), never 0 slow" "$RC:$OUT" "0:slow-tests: skipped (no timings)"
+
+# --- No XML reader: skipped, never guessed ---------------------------------------------
+mkdir -p "$WORK/nopath"
+OUT=$(PATH="$WORK/nopath" "$BASH" "$SLOW" "$WORK/pytest.xml" 5 2>&1); RC=$?
+assert_eq "no python3 on PATH: skipped (no xml reader)" "$RC:$OUT" "0:slow-tests: skipped (no xml reader)"
+
 # --- Errors: exit 2 ------------------------------------------------------------------
 printf 'FAILED tests/test_api.py::test_retry\n' >"$WORK/text.xml"
 run "$WORK/text.xml" 5
-assert_eq "no testsuite element: cannot parse, exit 2" "$RC:$OUT" "2:slow-tests: cannot parse $WORK/text.xml"
+assert_eq "not XML: cannot parse, exit 2" "$RC:$OUT" "2:slow-tests: cannot parse $WORK/text.xml"
+printf '<report><testcase name="x" time="9"/></report>\n' >"$WORK/nosuite.xml"
+run "$WORK/nosuite.xml" 5
+assert_eq "no testsuite element: cannot parse, exit 2" "$RC:$OUT" "2:slow-tests: cannot parse $WORK/nosuite.xml"
 if [ "$(id -u)" != 0 ]; then
   cp "$WORK/pytest.xml" "$WORK/locked.xml" && chmod 000 "$WORK/locked.xml"
   run "$WORK/locked.xml" 5
@@ -130,32 +146,35 @@ assert_eq "an extra argument is a usage error" "$RC" "2"
 OUT=$(cd "$WORK" && GIT_CEILING_DIRECTORIES="$WORK" bash "$SLOW" pytest.xml 5 2>&1); RC=$?
 assert_eq "a relative path outside any git repo works" "$RC:$(tail -1 <<<"$OUT")" "0:slow-tests: 1 slow"
 
-# --- Wiring ----------------------------------------------------------------------------
+# --- The checkpoint block: the gate's status wins, the JUnit file goes ---------------
+# Run the documented block with stub scripts in a throwaway repo: the stub gate
+# writes JUnit to the path it is given and exits $GATE_STUB; the stub reporter
+# exits $REPORT_STUB. Under errexit too, since an agent's shell may set it.
 PCM="$HERE/../references/pr-ci-merge.md"
-CHK=$(between '^## Delivery checkpoint' "$PCM" '^### Clean-tree gate')
-SLOW_DOC=$(between '^### Slow tests' "$PCM" '^##')
-assert_match "checkpoint step 6 points at the slow-test report" "$CHK" "[slow tests](#slow-tests)"
-assert_match "the slow-test block calls the script" "$SLOW_DOC" 'bash "{plugin}/scripts/slow-tests.sh" "$JUNIT" "$TIMEOUT"'
-assert_match "the JUnit file lives outside the work tree" "$SLOW_DOC" 'git rev-parse --git-common-dir'
-assert_match "the suite writes JUnit to \$1" "$SLOW_DOC" '"$1"'
-assert_match "and the gate passes it the JUnit path" "$SLOW_DOC" ' sh "$JUNIT"'
-assert_match "the JUnit file is removed after" "$SLOW_DOC" 'rm -f "$JUNIT"'
-assert_match "the threshold is stated" "$SLOW_DOC" "10 %"
-assert_match "the report never blocks the checkpoint" "$SLOW_DOC" "never fails the checkpoint"
-assert_match "no reporter package is added" "$SLOW_DOC" "Never add a reporter package"
-assert_match "only the total line goes in the PR evidence" "$SLOW_DOC" "\`slow-tests:\` line goes in the evidence"
-gate_at=$(grep -n -m1 '^Only `gate: pass` passes' "$PCM" | cut -d: -f1)
-slow_at=$(grep -n -m1 '^### Slow tests' "$PCM" | cut -d: -f1)
-[ -n "$gate_at" ] && [ -n "$slow_at" ] && [ "$gate_at" -lt "$slow_at" ] \
-  && ok "the slow-test block comes after the gate's pass rule" \
-  || fail "the slow-test block comes after the gate's pass rule (gate=$gate_at slow=$slow_at)"
-SLOW_RULE=$(between '^### Slow tests' "$HERE/../skills/review/slice.md" '^##')
-assert_match "review raises a slow test the slice added or changed" "$SLOW_RULE" "added or changed"
-assert_match "as a Medium maintainability finding" "$SLOW_RULE" "\`maintainability\` finding, **Medium**"
-assert_match "with the proof review-proof names" "$SLOW_RULE" "review-proof.md#what-the-proof-holds"
-PROOF=$(between '^## What the proof holds' "$HERE/../references/review-proof.md" '^## Reachability')
-assert_match "review-proof names the slow-test proof: the reviewer's own run" "$PROOF" "Slow test"
-assert_match "the shipper's line is never the proof" "$PROOF" "never the proof"
+STUB="$WORK/stub"; mkdir -p "$STUB/scripts"
+cat >"$STUB/scripts/clean-tree-gate.sh" <<'EOF'
+for a; do last=$a; done
+printf '%s\n' "$last" >"$SEEN"
+printf '<testsuites><testsuite name="s"><testcase name="t" time="1"/></testsuite></testsuites>\n' >"$last"
+exit "$GATE_STUB"
+EOF
+printf 'exit "$REPORT_STUB"\n' >"$STUB/scripts/slow-tests.sh"
+BLOCK=$(given "$(fenced_bash '### Slow tests' "$PCM")" TIMEOUT)
+BLOCK=${BLOCK//\{plugin\}/$STUB}
+git init -q "$WORK/repo"
+block() { # <shell flag> <gate rc> <reporter rc>
+  rm -f "$WORK/seen"
+  (cd "$WORK/repo" && SEEN="$WORK/seen" TIMEOUT=5 GATE_STUB=$2 REPORT_STUB=$3 bash $1 -c "$BLOCK" >/dev/null 2>&1); RC=$?
+  JUNIT_LEFT=$( [ -s "$WORK/seen" ] && [ -e "$(cat "$WORK/seen")" ] && echo left || echo gone )
+}
+for flag in +e -e; do
+  block "$flag" 1 2
+  assert_eq "bash $flag: a failed gate keeps its status when the reporter fails, and the JUnit file goes" "$RC:$JUNIT_LEFT" "1:gone"
+  block "$flag" 0 2
+  assert_eq "bash $flag: a reporter error never fails a passing gate" "$RC:$JUNIT_LEFT" "0:gone"
+done
+[ -s "$WORK/seen" ] && ok "the gate was handed the JUnit path" || fail "the gate was handed the JUnit path"
+
 README=$(cat "$HERE/README.md")
 assert_match "the suite is listed in tests/README.md" "$README" "[\`slow-tests.test.sh\`](slow-tests.test.sh)"
 assert_match "and has its run line" "$README" "bash plugins/stenswf/tests/slow-tests.test.sh"

@@ -35,10 +35,11 @@ handler already rejects the input, no run shows the gap, so raise nothing.
 | `docs` | A quote of the prose and the code, run or other doc it contradicts. *Redundant ADR:* a quote of the ADR and of where the same thing already lives, and why the ADR records no decision rationale (no alternative weighed, no reason given); a repeated fact alone does not show that. *Misplaced ADR:* a quote of the ADR, the place it belongs, and why its scope fits there (one module, reversible: a code comment or `decisions.md`). |
 
 *Slow test:* a test the slice added or changed that takes more than 10 %
-of its per-test timeout (a `maintainability` finding). The proof is your
-own run of that one test in your throwaway copy, its time against the
-timeout and where the timeout comes from. The shipper's `slow-tests:`
-evidence line is a pointer, never the proof.
+of its effective per-test timeout (a `maintainability` finding). The
+proof is your own run of that one test in your throwaway copy, its time
+against the effective timeout and where that timeout comes from (a
+per-test override or the runner config). The shipper's `slow-tests:`
+evidence line is a screen, never the proof.
 
 `ops` covers failure modes in operation: what breaks first in production,
 config, rollback, logging. A broken code snippet inside a doc is a

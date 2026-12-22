@@ -2,7 +2,8 @@
 # Slow-test report: name every test in one JUnit XML file that took more than
 # 10 % of the per-test timeout. It reports and never blocks. Usage:
 #   slow-tests.sh <junit.xml> <timeout-seconds>
-# A timeout of 0 means the runner has none. Parsed with awk, no new dependency.
+# A timeout of 0 means the runner has none. The file is read with python3's
+# standard XML reader; without python3 the report is skipped, never guessed.
 # Output lines and rules: ../references/pr-ci-merge.md#slow-tests.
 set -u
 
@@ -14,40 +15,52 @@ FILE=$1 TIMEOUT=$2
 [ -e "$FILE" ] && [ -s "$FILE" ] || { echo "slow-tests: skipped (no junit)"; exit 0; }
 [ -r "$FILE" ] || { echo "slow-tests: cannot parse $FILE"; exit 2; }
 [[ "$TIMEOUT" =~ ^0*([.]0*)?$ ]] && { echo "slow-tests: skipped (no timeout)"; exit 0; }
+command -v python3 >/dev/null 2>&1 || { echo "slow-tests: skipped (no xml reader)"; exit 0; }
 
-LC_ALL=C awk -v timeout="$TIMEOUT" -v pct="$PCT" -v file="$FILE" '
-  { doc = doc $0 "\n" }
-  # Drop the spans that hold text, not tags: CDATA (captured output) and comments.
-  function cut(s, op, cl,   i, j, out) {
-    out = ""
-    while ((i = index(s, op)) > 0) {
-      j = index(substr(s, i + length(op)), cl)
-      if (j == 0) return out substr(s, 1, i - 1)
-      out = out substr(s, 1, i - 1); s = substr(s, i + length(op) + j - 1 + length(cl))
-    }
-    return out s
-  }
-  function attr(tag, key,   m, v) {
-    if (!match(tag, "[[:space:]]" key "=(\"[^\"]*\"|\047[^\047]*\047)")) return ""
-    v = substr(tag, RSTART + length(key) + 3, RLENGTH - length(key) - 4)
-    gsub(/&lt;/, "<", v); gsub(/&gt;/, ">", v); gsub(/&quot;/, "\"", v); gsub(/&apos;/, "\047", v)
-    gsub(/&amp;/, "\\&", v)
-    return v
-  }
-  END {
-    doc = cut(cut(doc, "<![CDATA[", "]]>"), "<!--", "-->")
-    if (doc !~ /<testsuite/) { print "slow-tests: cannot parse " file; exit 2 }
-    n = 0; slow = 0
-    while (match(doc, /<testcase[[:space:]/>][^>]*>/)) {
-      tag = substr(doc, RSTART, RLENGTH); doc = substr(doc, RSTART + RLENGTH); n++
-      t = attr(tag, "time"); if (t == "" || t * 100 <= timeout * pct) continue
-      cls = attr(tag, "classname"); name = attr(tag, "name"); f = attr(tag, "file")
-      if (f == "" && cls ~ /\//) f = cls
-      id = (f == "" ? "file unknown" : f) "::" (cls == "" || cls == f ? name : cls "." name)
-      share = sprintf("%.1f", t * 100 / timeout); sub(/[.]0$/, "", share)
-      printf "slow: %s %ss of %ss (%s%%)\n", id, t, timeout, share
-      slow++
-    }
-    if (n == 0) { print "slow-tests: skipped (empty junit)"; exit 0 }
-    print "slow-tests: " slow " slow"
-  }' "$FILE"
+exec python3 -I - "$FILE" "$TIMEOUT" "$PCT" <<'PY'
+import math, sys
+import xml.etree.ElementTree as ET
+
+path, timeout_arg, pct = sys.argv[1], sys.argv[2], float(sys.argv[3])
+timeout = float(timeout_arg)
+try:
+    root = ET.parse(path).getroot()
+except (ET.ParseError, OSError, ValueError):
+    root = None
+if root is None or next(root.iter("testsuite"), None) is None:
+    print("slow-tests: cannot parse %s" % path)
+    sys.exit(2)
+
+cases = list(root.iter("testcase"))
+if not cases:
+    print("slow-tests: skipped (empty junit)")
+    sys.exit(0)
+
+def seconds(raw):
+    try:
+        t = float(raw)
+    except (TypeError, ValueError):
+        return None
+    return t if math.isfinite(t) and t >= 0 else None
+
+timed = [(c, seconds(c.get("time"))) for c in cases]
+timed = [(c, t) for c, t in timed if t is not None]
+if not timed:
+    print("slow-tests: skipped (no timings)")
+    sys.exit(0)
+
+slow = 0
+for case, t in timed:
+    if t * 100 <= timeout * pct:
+        continue
+    cls, name, f = case.get("classname", ""), case.get("name", ""), case.get("file", "")
+    if not f and "/" in cls:
+        f = cls
+    test = name if not cls or cls == f else "%s.%s" % (cls, name)
+    share = "%.1f" % (t * 100 / timeout)
+    if share.endswith(".0"):
+        share = share[:-2]
+    print("slow: %s::%s %ss of %ss (%s%%)" % (f or "file unknown", test, case.get("time"), timeout_arg, share))
+    slow += 1
+print("slow-tests: %d slow" % slow)
+PY

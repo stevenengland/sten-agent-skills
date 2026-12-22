@@ -49,10 +49,12 @@ Dev-only. Not packaged for end users.
 - [`slow-tests.test.sh`](slow-tests.test.sh) — the delivery checkpoint's
   slow-test report (`scripts/slow-tests.sh`, #142) on inline pytest, jest,
   vitest and go JUnit XML: a test over 10 % of its timeout is named, the run
-  still exits 0; a missing or empty file, zero testcases and no timeout each
-  give one `skipped` line; a file with no `<testsuite>` or an unreadable one
-  exits 2; plus wiring in `pr-ci-merge.md`, `review/slice.md` and
-  `review-proof.md`.
+  still exits 0; a missing or empty file, zero testcases, no valid timing,
+  no timeout and no python3 each give one `skipped` line; a file that is not
+  XML, has no `<testsuite>` or is unreadable exits 2; plus the checkpoint
+  block in `pr-ci-merge.md`, run with stubs with and without errexit: a
+  failed gate keeps its status when the reporter fails, a reporter error
+  never fails a passing gate, and the JUnit file is removed.
 - [`log-issue.test.sh`](log-issue.test.sh) — the feedback boundary ping counts only its own session's entries; the run-wide trace is recorded and selects one run's entries; any text, ANSI escapes and control characters included, comes back intact; parallel writers keep every record whole, once; an unreadable day log fails `--trace` and flags the report incomplete; the driver's logging block and friction report, replayed; the report shows at the merge and capped hand-backs only; each coordinator event's category; "Who must log" names every skill that logs.
 - [`plugin-paths.test.sh`](plugin-paths.test.sh) — script calls name the
   plugin root as `{plugin}` (#127, `references/paths.md`): no skill,

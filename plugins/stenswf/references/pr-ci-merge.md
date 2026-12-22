@@ -179,14 +179,19 @@ JUnit XML to a file outside the work tree, so the gate does not move it:
 
 ```bash
 JUNIT=$(mktemp "$(cd "$(git rev-parse --git-common-dir)" && pwd)/stenswf-junit-XXXXXX") || exit 1
+trap 'rm -f "$JUNIT"' EXIT
 TIMEOUT=<per-test timeout in seconds, 0 when there is none>
-bash "{plugin}/scripts/clean-tree-gate.sh" sh -c '<lint> && <each applicable check> && <suite writing JUnit XML to "$1">' sh "$JUNIT"
-bash "{plugin}/scripts/slow-tests.sh" "$JUNIT" "$TIMEOUT"
-rm -f "$JUNIT"
+GATE_RC=0
+bash "{plugin}/scripts/clean-tree-gate.sh" sh -c '<lint> && <each applicable check> && <suite writing JUnit XML to "$1">' sh "$JUNIT" || GATE_RC=$?
+bash "{plugin}/scripts/slow-tests.sh" "$JUNIT" "$TIMEOUT" || true
+exit "$GATE_RC"
 ```
 
-The gate's lines and rules are unchanged. Run one `slow-tests.sh` call
-per JUnit file.
+The gate's lines and rules are unchanged, and the block ends with the
+gate's exit status: the report is best-effort, so a reporter error never
+changes the result, and the trap removes the JUnit file however the
+block ends. The suite still runs once. Run one `slow-tests.sh` call per
+JUnit file.
 
 - **JUnit output.** Use what the runner already has.
   Never add a reporter package for it: a runner without native JUnit
@@ -204,26 +209,36 @@ per JUnit file.
 - **Timeout.** Read the per-test timeout from the repo's runner config:
   jest `testTimeout` (default 5 s), vitest `testTimeout` (default 5 s),
   pytest-timeout `timeout`, mocha `timeout` (default 2 s). No per-test
-  timeout and no runner default → `TIMEOUT=0`.
+  timeout and no runner default → `TIMEOUT=0`. One timeout per file is
+  only a screening default: a per-test override (jest and vitest
+  `test(name, fn, ms)`, `@pytest.mark.timeout`, mocha `this.timeout`)
+  changes the effective timeout, so the report can flag a fast test with
+  a raised override and miss one with a lowered override. `review` checks
+  the effective timeout of every test the slice added or changed.
 - **Threshold.** A test is slow when it takes more than 10 % of the
   timeout. The share is fixed in the script.
 
-`scripts/slow-tests.sh` prints, and exits 0 whatever it finds:
+`scripts/slow-tests.sh` reads the file with python3's standard XML
+reader (`python3 -I`, `xml.etree`). It prints, and exits 0 whatever it
+finds:
 
 - `slow: <file>::<classname>.<name> <t>s of <timeout>s (<pct>%)` for each
   slow test. The file comes from the `file` attribute, or from a
   classname that is a path; otherwise it says `file unknown`.
-- `slow-tests: <n> slow`, or `slow-tests: skipped (<reason>)` with
-  `no junit`, `empty junit` (no testcase) or `no timeout`.
-- `slow-tests: cannot parse <path>` with exit 2, for an unreadable file
-  or one with no `<testsuite>` element, and a usage line with exit 2
-  for wrong arguments.
+- `slow-tests: <n> slow`, counting only tests with a valid `time`, or
+  `slow-tests: skipped (<reason>)` with `no junit`, `empty junit` (no
+  testcase), `no timings` (no testcase with a valid `time`), `no
+  timeout` or `no xml reader` (no python3).
+- `slow-tests: cannot parse <path>` with exit 2, for an unreadable file,
+  one that is not well-formed XML or one with no `<testsuite>` element,
+  and a usage line with exit 2 for wrong arguments.
 
 The `slow-tests:` line goes in the evidence under `## Validation`; the
-`slow:` lines and an exit 2 go in the run's report. A slow test or a
-parse error never fails the checkpoint. Never raise a suite-wide timeout
-to quiet the report. `review` raises a slow test the slice added or
-changed as a finding, with its own run as the proof.
+`slow:` lines and an exit 2 go in the run's report. The evidence names no
+test: `review` times the tests the slice added or changed itself
+([review: slow tests](../skills/review/slice.md#slow-tests)). A slow test
+or a parse error never fails the checkpoint. Never raise a suite-wide
+timeout to quiet the report.
 
 ## PRD scope
 
