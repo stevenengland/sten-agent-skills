@@ -20,6 +20,9 @@ cell() { awk -F'|' -v label="$1" -v n="$2" '
   { l = $2; gsub(/^ +| +$/, "", l) }
   l == label { c = $(n + 2); gsub(/^ +| +$/, "", c); print c; exit }'; }
 
+# Stdin on one line, spaces squeezed, so a pinned sentence may wrap anywhere.
+flat() { tr '\n' ' ' | tr -s ' '; }
+
 TIERS="$REFS/subagent-tiers.md"
 LENSES="$REFS/interview-lenses.md"
 ADR="$REPO/docs/stenswf/decisions/2026-12-11-subagent-tiers.md"
@@ -60,6 +63,11 @@ for c in fast standard strong; do
   done
 done
 assert_nomatch "no tier is marked not allowed" "$TT" "not allowed"
+# At `high` these would block a `medium` caller instead of running at its effort.
+assert_match "the matrix holds task minimums" "$MATRIX" "The examples show task minimums"
+for x in "planned TDD task" "Precedent lens"; do
+  assert_match "matrix: $x has a medium minimum" "$(cell "\`standard\`" 2 <<<"$MATRIX")" "$x"
+done
 assert_match "the matrix columns are the three efforts" "$MATRIX" "| | \`low\` | \`medium\` | \`high\` |"
 
 # --- 3. Rails, the stop and the announce lines (AC3) -------------------------
@@ -73,7 +81,7 @@ EFF=$(between '^## Effective tier' "$TIERS" '^## ')
 assert_match "effective tier: resolve each axis on its own" "$EFF" "one axis at a time"
 assert_match "effective tier: unset axes take the harness's defaults" "$EFF" \
   "the harness's own default or override"
-assert_match "effective tier: the pair is checked before dispatch" "$EFF" \
+assert_match "effective tier: the pair is checked before dispatch" "$(flat <<<"$EFF")" \
   "meets the task minimum and stays within the rails"
 assert_nomatch "effective tier: an unknown effort is not assumed medium" "$EFF" "take it as \`medium\`"
 assert_match "effective tier: an unknown value stays unknown" "$EFF" "A value that stays unknown is never assumed."
@@ -102,6 +110,13 @@ ANNOUNCE=$(between '^## Announce' "$TIERS" '^## ')
 assert_match "the requested announce line" "$ANNOUNCE" "Tier: <class>/<effort> — <role>, <source> — <one-clause reason>"
 assert_match "the fallback announce line" "$ANNOUNCE" \
   "Tier: <requested> → <effective> (harness fallback) — <reason>"
+assert_match "the caller-effort announce line follows the fallback one" \
+  "${ANNOUNCE#*(harness fallback) — <reason>}" \
+  "Tier: <requested> → <effective> (caller effort) — <reason>"
+assert_match "rail: a default above the caller's effort runs at it, class kept" "$(flat <<<"$RAILS")" \
+  "This rail is the cost control. A default whose effort is above the caller's runs at the caller's effort when that still meets the task minimum; its model class is never lowered this way."
+assert_match "over the rails: the needed pair is the task minimum" "$(flat <<<"$OVER")" \
+  "the needed pair (the task minimum, not the starting point)"
 
 # --- 4. Per-role starting points (AC3) ---------------------------------------
 # POSIX word edges: \b is a GNU extension.
@@ -117,7 +132,7 @@ explore-lookup=fast/low
 triage-repro=standard/medium
 triage-root-cause=strong/medium
 friction-scan=strong/medium
-precedent-lens=standard/medium
+precedent-lens=standard/high
 design-lens=strong/medium
 strategy-lens=strong/medium
 thermo-reviewer=strong/medium
@@ -125,7 +140,7 @@ deepening-reviewer=strong/medium
 security-reviewer=strong/medium
 plan-review=strong/medium
 design-it-twice=strong/medium
-task-implementer=standard/medium
+task-implementer=standard/high
 ROWS
 assert_eq "role ids are unique" "$(sort <<<"$IDS" | uniq -d)" ""
 assert_eq "role ids are kebab-case" "$(grep -vE '^[a-z][a-z0-9]*(-[a-z0-9]+)*$' <<<"$IDS")" ""
@@ -134,14 +149,36 @@ for id in $IDS; do
 done
 # Worker roles live only in the README routing table, one valid tier per row.
 ROUTING=$(between '^### Recommended tier routing' "$ROOT/README.md" '^### ')
-for sk in $(grep -oE '^[|] `/stenswf:[a-z0-9-]+`' <<<"$ROUTING" | sed 's/^| `\/stenswf://; s/`$//'); do
-  rt=$(cell "\`/stenswf:$sk\`" 1 <<<"$ROUTING")
-  [[ "$rt" =~ ^\`(fast|standard|strong)/(low|medium|high)\`$ ]] \
-    && ok "routing row $sk has a valid tier" || fail "routing row $sk has a valid tier: $rt"
-done
-for sk in review-loop apply-loop; do
-  assert_match "routing table has $sk" "$ROUTING" "| \`/stenswf:$sk\` |"
-done
+PINNED=
+while IFS='=' read -r sk tier; do
+  assert_eq "routing row $sk is $tier" "$(cell "\`/stenswf:$sk\`" 1 <<<"$ROUTING")" "\`$tier\`"
+  PINNED+="\`/stenswf:$sk\`"$'\n'
+done <<'ROWS'
+wayfinder=strong/high
+triage-issue=strong/high
+grill-me=standard/medium
+prd-from-grill-me=strong/high
+prd-to-issues=standard/medium
+plan=strong/high
+ship=standard/high
+plan-light=strong/high
+ship-light=standard/high
+visual-pr=standard/medium
+review=strong/high
+review-loop=strong/high
+apply=standard/high
+apply-loop=standard/high
+improve-codebase-architecture=strong/high
+ROWS
+# Every table row below the header, so an extra or repeated row fails.
+LABELS=$(awk -F'|' '/^[|]/ { l = $2; gsub(/^ +| +$/, "", l)
+  if (l != "Skill" && l !~ /^-+$/) print l }' <<<"$ROUTING")
+assert_eq "the routing table has exactly the pinned rows" \
+  "$(sort <<<"$LABELS")" "$(printf '%s' "$PINNED" | sort)"
+assert_match "README: run the coordinator at strong/high" "$(flat <<<"$ROUTING")" \
+  "Run the coordinator at \`strong/high\`: a lower caller effort lowers every default above it that still meets its task minimum there ([Rails](references/subagent-tiers.md#rails))."
+assert_nomatch "plan-light does not assume the shipper's model class" \
+  "$(flat <"$ROOT/skills/plan-light/SKILL.md")" "same model class"
 assert_nomatch "the reference keeps no worker table" "$START" "| \`plan\` |"
 assert_nomatch "no single hardest-question rule for a lens" "$START" "hardest question routed to it"
 assert_match "a batch takes class and effort per question" "$START" \
@@ -149,9 +186,9 @@ assert_match "a batch takes class and effort per question" "$START" \
 assert_match "a batch runs at the max of each axis" "$START" "the highest of each"
 assert_match "an unpermitted batch pair routes the outlier elsewhere" "$START" "route the outlying"
 assert_match "a moved starting point states why" "$START" "stated reason"
-assert_nomatch "no starting point uses high effort" "$START" "/high\` |"
-assert_match "high only when the task minimum needs it" "$START" \
-  "\`high\` is chosen only when the task minimum needs it"
+assert_match "a starting point may be high; a move up to high needs the task minimum" \
+  "$(flat <<<"$START")" \
+  "A starting point is a preferred depth, not the task minimum, and may be \`high\`. Move a role up to \`high\` only when the task minimum needs it; the announce line gives the reason."
 
 # --- 5. decision-escalation is linked, not restated (AC4) --------------------
 assert_match "the reference links decision-escalation" "$TT" "(decision-escalation.md)"
@@ -192,7 +229,7 @@ assert_eq "the lens contract names no vendor model" "$(grep -ciE "$VENDOR" "$LEN
 # stays in the reference. Not dispatch points: ship-light works in its own
 # session; review-loop runs the review engine's passes, pinned at the engine.
 POINTS=$(cat <<'EOF'
-references/interview-lenses.md|^Dispatch the routed lenses|standard/medium
+references/interview-lenses.md|^Dispatch the routed lenses|standard/high
 references/interview-lenses.md|^The lens budget [(]at most once per run[)]|fast/medium
 skills/plan/SKILL.md|^Dispatch .Explore. subagent [(]don't read files directly[)]|fast/medium
 skills/plan/SKILL.md|^- Codebase questions → targeted Explore|fast/medium|^-[ ]
@@ -214,7 +251,7 @@ skills/review/slice.md|^[*]Only if .SECURE_HIT. is set[*], and in|strong/medium
 references/thermo-subagent.md|^Each review dispatches it at most once|strong/medium
 references/deepening-subagent.md|^Each review dispatches it at most once|strong/medium
 references/security-subagent.md|^It starts at .strong/medium. per|strong/medium
-skills/ship/dispatch.md|^Each dispatch pastes .stable-prefix[.]md.|standard/medium
+skills/ship/dispatch.md|^Each dispatch pastes .stable-prefix[.]md.|standard/high
 skills/codebase-design/design-it-twice.md|^Spawn 3[+] sub-agents in parallel|strong/medium
 EOF
 )

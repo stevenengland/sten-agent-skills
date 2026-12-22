@@ -2,6 +2,7 @@
 
 Status: **adopted**.
 Source: PRD #71, slice #75.
+Default tiers since changed: [2026-12-22-tier-defaults.md](2026-12-22-tier-defaults.md).
 
 ## Decision
 

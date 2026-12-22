@@ -19,7 +19,7 @@ current-task tracker are the orchestrator's state.
 Each dispatch pastes `stable-prefix.md` **verbatim** as the prompt head
 (prompt caching hits on dispatches 2..N; the one prompt not handed over as a
 file, per [paths](../../references/paths.md#subagents-and-coordinated-briefs)), then task-specific tail, and
-starts at `standard/medium` per
+starts at `standard/high` per
 [subagent-tiers.md](../../references/subagent-tiers.md). Unless coordinated (below), each task is
 dispatched; only when that reference finds no eligible pair for a task (over
 the rails) does the orchestrator work that one task in its own session per

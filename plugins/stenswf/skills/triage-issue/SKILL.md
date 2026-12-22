@@ -41,7 +41,7 @@ If during triage the issue turns out to be a feature/refactor request
 rather than a bug, exit with a routing recommendation
 (`/stenswf:prd-from-grill-me <N>`) — do not invoke that skill.
 
-Recommended tier: **`strong/medium`**. Phase 3 root-cause investigation is
+Recommended tier: **`strong/high`**. Phase 3 root-cause investigation is
 the expensive part; backward tracing through unfamiliar code is the same
 workload `plan` and `review` are routed to `strong` for.
 
