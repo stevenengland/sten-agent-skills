@@ -82,6 +82,19 @@ HITL escape hatch|references/hitl-escape-hatch.md|^## Resolve|^## Commit|`Kind: 
 interview-lenses section 5|references/interview-lenses.md|^## 5[.]|^## 6[.]|`Kind: decision`
 review unverified claims|references/review-proof.md|^[*][*]Routing in .review.[.]|^[*][*]Routing in .review-loop|`Kind: decision`|`Tier: human`
 EOF
+# A coordinated exit posts the digest, then stamps the triage handoff (its
+# intake hash), then closes the run: the comment must not stale the handoff.
+in_order() { local label=$1 body=$2 rest; shift 2; rest=$body
+  for t in "$@"; do
+    [[ "$rest" == *"$t"* ]] || { fail "$label: '$t' in order"; return; }
+    rest=${rest#*"$t"}
+  done; ok "$label: $* in order"; }
+for row in '| `feature/refactor request` |' '| `E-prd` |'; do
+  in_order "triage exit $row" "$(grep -F -- "$row" "$SK/triage-issue/SKILL.md")" \
+    '(../../references/coordination.md#decided-by-coordinator)' '(../../references/coordination-triage.md#triage-handoff)' 'run_close "$RUN"' 'NEXT_STEP:'
+done
+has "run_close comes after the digest comment" "$(flat "$(read_file "$COORD")")" \
+  'runs `run_close <run>`, after its last effect, the digest comment included'
 
 # The PR loops end with the one terminal line pr-conversation-loop.md defines
 # (#86 K10): each links it and names both lines; the definition closes the run.
@@ -269,7 +282,7 @@ in_file "$ROOT/references/coordination-recovery.md" "## Re-entry" "route_run <is
   "run_find <skill> <issue>" "\`Run ID:\`" "hands back \`blocked\` at a dispatch"
 in_file "$ROUTE" "whose planner's run is still open" "own open PR"
 has "triage's feature exits name the interview" "$(read_file "$SK/triage-issue/SKILL.md")" \
-  "If confirmed, exit; coordinated, the exit first writes the [triage handoff]" \
+  "If confirmed, exit; coordinated, the exit first returns the \`Decided by coordinator\` digest" "then writes the [triage handoff]" \
   "NEXT_STEP: /stenswf:prd-from-grill-me \$ARGUMENTS"
 assert_eq "both feature exits of triage end with the interview's NEXT_STEP" \
   "$(grep -c 'NEXT_STEP: /stenswf:prd-from-grill-me' "$SK/triage-issue/SKILL.md")" "2"

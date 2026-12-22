@@ -28,9 +28,10 @@ It prints what the handler prints, such as a new issue's URL, and reports
 `acted: <id>` (`present: <id>` when the effect already exists) on stderr.
 A site that also runs attended passes `"${RUN:--}"`: with `-` the handler
 runs unrecorded, the same `gh` call an attended run makes.
-Before its final line a finished skill runs `run_close <run>`, which records
-phase `done` and fails, naming them, while any checkpoint is not applied; a
-turn that ends waiting for an answer, or `PARKED`, leaves the run open.
+Before its final line a finished skill runs `run_close <run>`, after its
+last effect, the digest comment included. `run_close` records phase `done`
+and fails, naming them, while any checkpoint is not applied; a turn that
+ends waiting for an answer, or `PARKED`, leaves the run open.
 
 A git writer's brief from the driver carries `Branch: <branch>`, the branch
 the driver checked out for it
@@ -124,7 +125,8 @@ A coordinator answer has no label.
 
 It posts the digest as an issue comment only when
 `stenswf_config publishIssueComment` is true, as `run_effect <run>
-issue_comment digest <N> <file>`.
+issue_comment digest <N> <file>`, and before `run_close`: an effect after it
+is recorded after the run closed.
 
 **Carry-over.** Answers given before an issue exists stay in the run record
 until the issue's `decisions.md` is seeded. A skill that seeds a new issue
