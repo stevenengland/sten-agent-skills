@@ -9,9 +9,10 @@
 # reflection comes first, then the line, then the step it is printed before;
 # plan and plan-light print the line before a PARK and end it with the
 # ponytail text, which only ponytail-pass.md writes; triage's panel and ship's
-# all-done resume run the reflection first; coordinate's driver table owes each
-# skill run its prefixes; and the decision record gives seven verdicts, all
-# "line". Prose is pinned by prefix, anchor or link, not by whole sentences.
+# all-done resume run the reflection first; route.sh's evidence table owes each
+# skill run its prefixes, every one indexed, at an edge of the route; and the
+# decision record gives seven verdicts, all "line". Prose is pinned by
+# prefix, anchor or link, not by whole sentences.
 #
 # It cannot prove that an agent prints the line, that it prints it at the
 # right moment, or that the counts and named items are honest. Those limits
@@ -90,17 +91,35 @@ RES=$(between '^- \[ \] [*][*]Resume detection' "$SKILLS/ship/SKILL.md" '^---$' 
   | grep -oE 'All done →[^`]*`Seams:`[^[]*\[post-dispatch\.md\]')
 assert_match "ship's all-done resume runs the seam reflection, then post-dispatch" "$RES" "seam reflection"
 
-# --- 5. The driver owes each skill run its prefixes -----------------------------
-ROWS=$(between '^## Evidence lines$' "$CO" '^## ' | grep '^| `')
-assert_eq "coordinate's table has six skills" "$(printf '%s\n' "$ROWS" | grep -c .)" "6"
-for m in 'triage-issue|Reflection triage:' 'prd-from-grill-me|Pre-mortem: Reflection 4b:' \
-  'prd-to-issues|Reflection 5b:' 'plan|Pre-mortem: Reflection plan:' \
+# --- 5. route.sh owes each skill run its prefixes (#139) ------------------------
+. "$ROOT/scripts/route.sh"
+EV=$(route_evidence)
+assert_eq "route.sh's evidence table has nine endings" "$(printf '%s\n' "$EV" | grep -c .)" "9"
+for m in 'triage-issue|Reflection triage:' 'prd-from-grill-me|Pre-mortem:; Reflection 4b:' \
+  'prd-to-issues|Reflection 5b:' 'plan|Pre-mortem:; Reflection plan:' \
   'plan-light|Reflection plan-light:' 'ship|Seams:'; do
   s=${m%%|*}
-  got=$(printf '%s\n' "$ROWS" | awk -F'|' -v s="\`$s\`" '{ a = $2; gsub(/ /, "", a) } a == s { print $4 }' \
-    | grep -oE "$PFX" | tr '\n' ' ' | sed 's/ $//')
-  assert_eq "coordinate: $s owes ${m#*|}" "$got" "${m#*|}"
+  got=$(printf '%s\n' "$EV" | awk -F'|' -v s="$s" '$1 == s { for (i = 3; i <= NF; i++) print $i }' | LC_ALL=C sort -u \
+    | paste -sd';' - | sed 's/;/; /g')
+  assert_eq "route.sh: $s owes ${m#*|}" "$got" "${m#*|}"
 done
+assert_eq "every ending is an edge of the route" \
+  "$(comm -23 <(printf '%s\n' "$EV" | awk -F'|' '{ sub(/^next:/, "", $2); print $1, $2 }' | sort -u) <(route_edges | sort -u))" ""
+# Each owed prefix lives in the owing skill's SKILL.md, or in the reference
+# Inlined-by names for it, which that skill links.
+while IFS='|' read -r s _ ps; do
+  IFS='|' read -r -a owed <<<"$ps"
+  for p in "${owed[@]}"; do
+    f=$(printf '%s\n' "$INDEX" | awk -F'\t' -v p="$p" '$2 == p { print $1 }')
+    [ "$f" = "skills/$s/SKILL.md" ] || f=$(grep -oF "/${f#references/}" "$SKILLS/$s/SKILL.md" | head -1)
+    assert_match "$s owes '$p': its template is in its SKILL.md or a reference it links" "$f" "."
+  done
+done <<<"$EV"
+assert_eq "route.sh owes exactly the prefixes Inlined-by indexes" \
+  "$(printf '%s\n' "$EV" | cut -d'|' -f3- | tr '|' '\n' | sort -u)" "$(printf '%s\n' "$INDEX" | cut -f2 | sort -u)"
+CE=$(between '^## Evidence lines$' "$CO" '^## ' | join)
+assert_nomatch "coordinate keeps no table of owed lines" "$CE" "| Lines owed |"
+assert_match "coordinate links route.sh's table" "$CE" "route_evidence"
 
 # --- 6. The decision record ----------------------------------------------------
 assert_file "the decision record exists" "$ADR"

@@ -7,9 +7,12 @@ The rules `/stenswf:coordinate <issue>` follows between workers, run by
 
 ## Actions
 
-`route_next <issue> [<envelope-file>]` prints one line. `<issue>` is the
+`route_next <issue> [<envelope-file> <skill>]` prints one line. `<issue>` is the
 issue the envelope's worker ran on, or, with no envelope, the issue to
-enter. The envelope's last non-empty line is the terminal line.
+enter. The envelope's last non-empty line is the terminal line. `<skill>`
+is the skill the driver dispatched for that worker; the envelope cannot
+tell it (a `NEXT_STEP` to `plan` ends `triage-issue` or `prd-to-issues`).
+Missing, or no skill of the route, it exits 2 and prints no action.
 `STENSWF_ROUTE_ENTRY` names the issue the driver was started on (unset:
 `<issue>`). In slice scope it decides what the run drives: started on a
 slice, that slice alone; started on a PRD, a bug brief or a request that
@@ -37,6 +40,14 @@ became one, every slice of it.
   the reason lists them, as run effects; then route the entry again, with no envelope
   ([Capstone](#capstone)).
 - `HANDBACK <kind> <url>` — stop; a reason may follow after ` — `.
+
+When the envelope ends a skill run that owes
+[evidence lines](reasoning-effects.md#evidence-line) (`route_evidence`: a
+`NEXT_STEP` to the next stage, `ship`'s after `PR_OPENED`), each owed
+prefix that no line above the terminal line starts with is printed on
+stderr and logged as `contract_violation`
+[coordinator friction](feedback-log.md#coordinator-friction) on `<issue>`,
+under `STENSWF_TRACE`, once per trace. The action is the same either way.
 
 Every call takes one observation of the parent's
 [delivery](#delivery) and decides from it alone; nothing is stored. So a

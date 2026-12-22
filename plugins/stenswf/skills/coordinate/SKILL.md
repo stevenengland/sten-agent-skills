@@ -159,11 +159,15 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
    export STENSWF_TRACE=$RUN STENSWF_SKILL=coordinate STENSWF_ISSUE=<issue> STENSWF_PR_SCOPE=<the scope printed in step 1>
    export STENSWF_ROUTE_ENTRY=<issue> STENSWF_ROUTE_REPORT=.stenswf/_runs/$RUN/report.txt
    source "{plugin}/scripts/route.sh"
-   route_next <the worker's issue> .stenswf/_runs/$RUN/envelope.txt   # no envelope: route_next <issue>
+   route_next <the worker's issue> .stenswf/_runs/$RUN/envelope.txt <skill>   # no envelope: route_next <issue>
    ```
 
 2. Act on the line it prints, then route again as above, with
-   `route_next <the worker's issue> .stenswf/_runs/$RUN/envelope.txt`:
+   `route_next <the worker's issue> .stenswf/_runs/$RUN/envelope.txt <skill>`.
+   `<skill>` is the skill the `DISPATCH` line named for that worker: for
+   `a & b`, the part that started it; for the loop pair,
+   `review-loop+apply-loop`; for a `WAIT` re-route, the same skill as before
+   ([Evidence lines](#evidence-lines)):
    - `DISPATCH <skill> <args>` — brief a worker per [Brief](#brief), with
      `Trace: $RUN`, its `Environment:` line, for `plan`,
      `plan-light` and `prd-to-issues` with [`Plan review: required`](#brief),
@@ -227,8 +231,6 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
      other kind leaves the run open, so the re-run after the owner acts
      reuses it. After a close, the next invocation starts a new run.
 
-   When a skill run ends, check it per [Evidence lines](#evidence-lines).
-
    Before each wait on a worker or on checks, beat as `driver`, naming what
    you wait on (the worker's skill, or `checks`):
 
@@ -285,22 +287,13 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
 
 ## Evidence lines
 
-As the driver, check each skill run that ended as the table says for the
+`route_next` checks each skill run that ends for the
 [evidence lines](../../references/reasoning-effects.md#evidence-line) it
-owes, in one output: the final output of the worker that ended it, the
-envelope file you passed to `route_next`. Its worker repeats there every
-line the run recorded, so checkpoints, resumes and replacement workers
-need no other read:
-
-| Skill | Ended with | Lines owed |
-|---|---|---|
-| `triage-issue` | `NEXT_STEP` to `plan`, `plan-light` or `prd-to-issues` | `Reflection triage:` |
-| `prd-from-grill-me` | `NEXT_STEP` to `prd-to-issues` | `Pre-mortem:`, `Reflection 4b:` |
-| `prd-to-issues` | `NEXT_STEP` to `plan` or `plan-light` | `Reflection 5b:` |
-| `plan` | `NEXT_STEP` to `ship` | `Pre-mortem:`, `Reflection plan:` |
-| `plan-light` | `NEXT_STEP` to `ship-light` | `Reflection plan-light:` |
-| `ship` | `PR_OPENED` | `Seams:` |
-
-Log each missing line per
-[Coordinator friction](../../references/feedback-log.md#coordinator-friction),
-on the run's issue; the friction report lists it.
+owes, as `route_evidence` in
+[scripts/route.sh](../../scripts/route.sh) lists them, in one output: the
+envelope file you pass it, with the skill you dispatched. Its worker repeats
+there every line the run recorded, so checkpoints, resumes and replacement
+workers need no other read. A missing line goes to stderr and is logged as
+[coordinator friction](../../references/feedback-log.md#coordinator-friction),
+once per run; the action is the same. A missing or unknown `<skill>` exits 2
+and prints no action: route again with the skill the `DISPATCH` line named.

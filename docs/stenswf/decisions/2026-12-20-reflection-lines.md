@@ -53,6 +53,7 @@ the worker ending the run repeats them all above its envelope: the driver
 checks one output, the envelope file it already saves for `route_next`. A deterministic check
 in `route.sh` was considered and deferred: it changes the route's design
 and deserves its own change (#139).
+Since #139, `route.sh` makes that check: [2026-12-22](2026-12-22-evidence-check-in-route.md).
 
 ## Consequences
 
