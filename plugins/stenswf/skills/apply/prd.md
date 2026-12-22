@@ -293,18 +293,25 @@ With these substitutions:
   order. If one fails, it stops and says how many it posted: name that in
   the closing message. A re-run posts every part again.
 
-- **On merge:** read `apply-state.json` live, else from the newest archive
-  ([a sweep may have taken the tree](../../references/pr-ci-merge.md#archive)):
+- **On merge:** copy `apply-state.json` from the live tree, else from the
+  newest archive, to `/tmp`
+  ([a sweep may move the tree](../../references/pr-ci-merge.md#archive),
+  so a failed copy looks it up once more):
 
   ```bash
-  STATE=$(bash "{plugin}/scripts/publish-decisions.sh" path "$ARGUMENTS" apply-state.json) \
-    || { echo "PRD #$ARGUMENTS: no apply-state.json at .stenswf/$ARGUMENTS or in its archive" >&2; exit 1; }
+  STATE=/tmp/prd-$ARGUMENTS-apply-state.json
+  for try in 1 2; do
+    SRC=$(bash "{plugin}/scripts/publish-decisions.sh" path "$ARGUMENTS" apply-state.json) \
+      || { echo "PRD #$ARGUMENTS: no apply-state.json at .stenswf/$ARGUMENTS or in its archive" >&2; exit 1; }
+    cp "$SRC" "$STATE" && break
+    [ "$try" = 1 ] || { echo "PRD #$ARGUMENTS: cannot copy $SRC" >&2; exit 1; }
+  done
   echo "STATE=$STATE"
   ```
 
   Then post a wrap-up comment listing themed commits and findings addressed
-  (from `$STATE`, written to `/tmp/prd-<N>-wrapup.md`), close the PRD, then
-  archive its tree [by name](../../references/pr-ci-merge.md#archive), each
+  (read from the copy at `$STATE`, written to `/tmp/prd-<N>-wrapup.md`),
+  close the PRD, then archive its tree [by name](../../references/pr-ci-merge.md#archive), each
   only once the one before it succeeded. No labels. The named archive exits 0
   when the sweep already took the tree.
 

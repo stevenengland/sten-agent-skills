@@ -229,7 +229,7 @@ assert_file "reviewed after its merge with every finding applied or skipped: arc
 assert_file "reviewed after its merge and not applied yet: kept" "$R/.stenswf/19/manifest.json"
 assert_match "and the sweep says why" "$ERR" "kept #19: reviewed after its merge and its apply is unfinished"
 assert_file "a merge time that cannot be read is a doubt: kept" "$R/.stenswf/20/manifest.json"
-assert_match "and the sweep says why" "$ERR" "kept #20: cannot tell whether its review came after its merge; archive it with archive-closed.sh 20"
+assert_match "and the sweep says why" "$ERR" "kept #20: cannot tell whether its review came after its merge; archive it with archive-closed.sh 20 only once its apply is finished or its review predates the merge"
 assert_file "a finding with no apply entry is unfinished: kept" "$R/.stenswf/25/manifest.json"
 assert_match "and the sweep says why" "$ERR" "kept #25: reviewed after its merge and its apply is unfinished"
 assert_file "reviewed before its merge, apply unfinished: archived" "$R/.stenswf/.archive/26-$DATE/manifest.json"
@@ -248,13 +248,15 @@ rm -rf "$R/.stenswf"; tree 23; tree 24 review; printf '23 CLOSED\n24 OPEN\n' > "
 assert_eq "no closed reviewed tree: the default branch is not read" "$(grep -c '^repo view' "$GH_LOG")" "0"
 rm -f "$GH_MERGED"
 
-# A sweep during a merge wait (#123). apply's wrap-up reads apply-state.json
-# live, else from the newest archive. The block is taken from apply/prd.md and
-# run as written, with {plugin} as the plugin root.
-WRAP=$(awk '/^  STATE=\$\(.*apply-state.json/ { on = 1 } on && /^  ```$/ { exit } on { sub(/^  /, ""); print }' \
+# A sweep during a merge wait (#123). apply's wrap-up copies apply-state.json
+# from the live tree, else the newest archive, to /tmp. The block is taken from
+# apply/prd.md and run as written, with {plugin} as the plugin root.
+WRAP=$(awk '/^  STATE=\/tmp\/prd-.*apply-state.json/ { on = 1 } on && /^  ```$/ { exit } on { sub(/^  /, ""); print }' \
   "$HERE/../skills/apply/prd.md")
-wrapup() {   # run the block for PRD #30 in $R
-  (cd "$R" && ARGUMENTS=30 PATH="$WORK/bin:$PATH" bash -c "${WRAP//\{plugin\}/\$1}" _ "$HERE/..")
+COPY=/tmp/prd-30-apply-state.json
+wrapup() {   # run the block for PRD #30 in $R; $1 overrides PATH's head
+  rm -f "$COPY"
+  (cd "$R" && ARGUMENTS=30 PATH="${1:-$WORK/bin}:$PATH" bash -c "${WRAP//\{plugin\}/\$1}" _ "$HERE/..")
 }
 R="$WORK/wrap"; git init -q "$R"
 mkdir -p "$R/.stenswf/30" "$R/.stenswf/.archive/30-2026-01-01"
@@ -263,14 +265,28 @@ echo '{"run":"this"}' > "$R/.stenswf/30/apply-state.json"
 assert_match "the wrap-up block resolves apply-state.json through the one lookup" "$WRAP" \
   'publish-decisions.sh" path "$ARGUMENTS" apply-state.json'
 OUT=$(wrapup 2>&1); RC=$?
-assert_eq "the live apply-state.json wins" "$RC:$OUT" "0:STATE=.stenswf/30/apply-state.json"
-mv "$R/.stenswf/30" "$R/.stenswf/.archive/30-$DATE"
+assert_eq "the live apply-state.json wins" "$RC:$OUT:$(cat "$COPY")" "0:STATE=$COPY:{\"run\":\"this\"}"
+# A sweep moves the tree between the lookup and the copy: the first cp fails
+# after moving it, and the block looks up once more.
+mkdir -p "$WORK/movebin"
+cat > "$WORK/movebin/cp" <<EOS
+#!/usr/bin/env bash
+[ -e "$WORK/moved" ] && exec /bin/cp "\$@"
+touch "$WORK/moved"; mv .stenswf/30 .stenswf/.archive/30-$DATE; /bin/cp "\$@"
+EOS
+chmod +x "$WORK/movebin/cp"
+OUT=$(wrapup "$WORK/movebin:$WORK/bin" 2>&1); RC=$?
+assert_eq "tree moved mid-copy: the retry copies the archived one" "$RC:${OUT##*$'\n'}:$(cat "$COPY")" "0:STATE=$COPY:{\"run\":\"this\"}"
+assert_file "the first copy did fail on the moved tree" "$WORK/moved"
+echo '{"run":"swept"}' > "$R/.stenswf/.archive/30-$DATE/apply-state.json"
 OUT=$(wrapup 2>&1); RC=$?
-assert_eq "live tree gone: the newest archive's" "$RC:$OUT" "0:STATE=.stenswf/.archive/30-$DATE/apply-state.json"
+assert_eq "live tree gone: the newest archive's" "$RC:$OUT:$(cat "$COPY")" "0:STATE=$COPY:{\"run\":\"swept\"}"
 rm -rf "$R/.stenswf/.archive"
 OUT=$(wrapup 2>&1); RC=$?
 assert_eq "no apply-state.json anywhere stops the wrap-up" "$RC" "1"
 assert_match "naming where it looked" "$OUT" "no apply-state.json at .stenswf/30 or in its archive"
+assert_eq "and copies nothing" "$([ -e "$COPY" ] && echo yes || echo no)" "no"
+rm -f "$COPY"
 
 # The merge-wait block runs as written once the PR merged; a sweep may have
 # archived the tree meanwhile.

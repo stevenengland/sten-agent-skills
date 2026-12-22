@@ -488,9 +488,10 @@ paths); coordinated, it appends that stderr to its `DONE:` line.
 
 A kept tree is archived on a later date: a later sweep takes it once its
 doubt clears. When its kept line names `archive-closed.sh <n>` (a lookup,
-default branch or time that cannot be read), check the
-merge and run `bash "{plugin}/scripts/archive-closed.sh" <n>`, never `mv` by
-hand.
+default branch or time that cannot be read), the named run checks nothing:
+first confirm the merge and, for a review it cannot place, that apply is
+finished or that the review predates the merge. Then run
+`bash "{plugin}/scripts/archive-closed.sh" <n>`, never `mv` by hand.
 
 ## Last slice of a PRD
 

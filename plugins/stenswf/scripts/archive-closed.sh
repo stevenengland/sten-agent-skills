@@ -86,7 +86,8 @@ reviewed() {
   ! applied "$1" || return 0
   at=$(review_time "$1"); mt=$(jq -r '.merged_at | fromdateiso8601' <<<"$mb" 2>/dev/null) || mt=""
   if [ -z "$at" ] || [ -z "$mt" ]; then
-    kept "$1" "cannot tell whether its review came after its merge"; return 1
+    kept "$1" "cannot tell whether its review came after its merge" \
+      "archive it with archive-closed.sh $1 only once its apply is finished or its review predates the merge"; return 1
   fi
   [ "$at" -ge "$mt" ] || return 0
   kept "$1" "reviewed after its merge and its apply is unfinished" "a later sweep takes it once apply finishes"
