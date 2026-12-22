@@ -20,8 +20,9 @@ get_fm() {
 # terminates at the next `## `.
 extract_section() {
   local heading="$1" body="$2"
-  awk -v h="^## $heading" '
-    $0 ~ h { inside=1; next }
+  # Via ENVIRON: GNU awk -v rewrites the heading's \( to a bare (.
+  h="^## $heading" awk '
+    $0 ~ ENVIRON["h"] { inside=1; next }
     inside && /^## / { exit }
     inside { print }
   ' "$body"

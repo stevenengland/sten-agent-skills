@@ -85,7 +85,7 @@ assert_eq "only ponytail-pass.md writes the 'lean already' text" "$writers" "ref
 P41=$(between '^### 4[.]1 Present the decision panel' "$SKILLS/triage-issue/SKILL.md" '^```')
 assert_match "triage 4.1 runs the reflection first" "$P41" "(#pre-finalize-reflection-before-phase-4-user-prompt)"
 assert_match "triage 4.1 names the reflection's line" "$P41" "\`Reflection triage:\`"
-RES=$(between '^- \[ \] [*][*]Resume detection' "$SKILLS/ship/SKILL.md" '^---$' | join \
+RES=$(between '^- [[] []] [*][*]Resume detection' "$SKILLS/ship/SKILL.md" '^---$' | join \
   | grep -oE 'All done →[^`]*`Seams:`[^[]*\[post-dispatch\.md\]')
 assert_match "ship's all-done resume runs the seam reflection, then post-dispatch" "$RES" "seam reflection"
 

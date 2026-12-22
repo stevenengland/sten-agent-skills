@@ -158,6 +158,12 @@ assert_match "the resolved-judgment-calls section is part of the signature" \
 assert_eq "every plan-light temp file maps to a known section" \
   "$(printf '%s' "$PL" | grep -c 'UNMAPPED' || true)" "0"
 
+# The skills escape the parentheses in these headings; both must be found.
+assert_match "the skills' Conventions pattern finds the section" \
+  "$(extract_section 'Conventions \(from PRD\)' "$FIX/issue-slice-lite.md")" "None — slice-local decisions only."
+assert_match "the skills' Files pattern finds the section" \
+  "$(extract_section 'Files \(hint\)' "$FIX/issue-slice-lite.md")" "src/routes/healthz.ts"
+
 # Adding the 4th section must not disturb slices the hatch never touched.
 sig3() { { extract_section 'What to build' "$1"; extract_section 'Conventions \(from PRD\)' "$1"; extract_section 'Acceptance criteria' "$1"; } 2>/dev/null | sha256sum | cut -d' ' -f1; }
 sig4() { sig3 "$1" >/dev/null; { extract_section 'What to build' "$1"; extract_section 'Conventions \(from PRD\)' "$1"; extract_section 'Acceptance criteria' "$1"; extract_section 'Resolved judgment calls' "$1"; } 2>/dev/null | sha256sum | cut -d' ' -f1; }
