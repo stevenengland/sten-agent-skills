@@ -201,6 +201,7 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
    (file tree, call tree, pseudocode, Mermaid; `diff` against today's shape).
    Look for deep modules extractable in isolation.
    Consult the `codebase-design` skill (deletion test, seam and adapter rules) alongside the `architecture` skill.
+   Design zero-trust: treat every input, caller and dependency as untrusted until verified, and grant the least privilege that works.
    Keep the agreed design in the PRD's `## Change outline` as a
    GitHub-renderable view; translate an accepted HTML view, do not paste it.
 

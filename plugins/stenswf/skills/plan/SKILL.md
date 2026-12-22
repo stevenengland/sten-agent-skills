@@ -253,6 +253,8 @@ question in the lens pass; ask the user only what the classifier leaves
 heavy. When only the live system holds the deciding fact, ask the owner to
 look per [live-check.md](../../references/live-check.md).
 
+Design zero-trust: treat every input, caller and dependency as untrusted until verified, and grant the least privilege that works.
+
 - [ ] Decide what interface changes are needed.
 - [ ] Decide which behaviors to test, and their priority.
 - [ ] Identify opportunities for [deep modules](../codebase-design/SKILL.md)
