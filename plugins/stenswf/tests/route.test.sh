@@ -128,7 +128,7 @@ checked() { rm -rf .stenswf/_feedback
   ERR=$(cat "$WORK/err")
   LOG=$(cat .stenswf/_feedback/*.jsonl 2>/dev/null | jq -r '"\(.issue) \(.skill) \(.trace) \(.category) \(.evidence): \(.summary)"'); }
 missed() { echo "$1 ended without its evidence line \`$2\`"; }
-entry() { echo "108 coordinate coordinate-139 contract_violation $WORK/envelope.txt: $(missed "$@")"; }
+entry() { echo "108 coordinate coordinate-139 contract_violation $1: $2: $(missed "$@")"; }
 RT="Reflection triage: class bug; gaps 0"; PM="Pre-mortem: 3 recommendations; flipped 0"
 while IFS='|' read -r s next a b; do
   end="NEXT_STEP: /stenswf:$next"
@@ -166,7 +166,7 @@ triage-issue|NEXT_STEP: /stenswf:prd-from-grill-me 108
 plan-light|NEXT_STEP: /stenswf:ship 108
 plan-light|ROUTE_HEAVY: scope >6 tasks
 plan|PARKED: retry policy
-apply-loop|LOOP_CAPPED $PR 5aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+review-loop+apply-loop|LOOP_CAPPED $PR 5aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 EOT
 checked ship "  Seams: 4 tasks; unowned 0" "NEXT_STEP: /stenswf:review-loop $PR"
 assert_eq "an indented evidence line counts" "$ERR$LOG" ""
@@ -177,7 +177,7 @@ done
 # The driver names the skill it dispatched: without a name the route knows,
 # nothing is routed, checked or cleared, and the driver calls again.
 echo kept > "$WORK/kept.txt"
-for s in "" shipp review-loop+apply-loop; do
+for s in "" shipp apply-loop; do
   STENSWF_ROUTE_REPORT="$WORK/kept.txt" checked "$s" "NEXT_STEP: /stenswf:review-loop $PR"
   assert_eq "an envelope with the skill '$s': refused" "$RC $OUT$LOG" "2 "
   assert_match "'$s' refused with the usage" "$ERR" "usage: route_next <issue> [<envelope-file> <skill>]"
@@ -1310,7 +1310,7 @@ assert_eq "the shared push block, PR creation failing, replayed: blocked, not re
 for loop in review-loop apply-loop; do
   LOOP_BLOCK=$(fenced_bash "## Phase 0 — Resolve target + mode" "$ROOT/skills/$loop/SKILL.md")
   assert_eq "$loop without a PR, replayed: blocked, not re-planned" \
-    "$(replay 108 "$loop" "$(out_block "$LOOP_BLOCK" ARGUMENTS=)")" "HANDBACK blocked $U/108 — no PR for arg/current branch"
+    "$(replay 108 review-loop+apply-loop "$(out_block "$LOOP_BLOCK" ARGUMENTS=)")" "HANDBACK blocked $U/108 — no PR for arg/current branch"
 done
 for f in "$PL" "$SL"; do
   LINE=$(tr -s '[:space:]' ' ' < "$f" | grep -oE '`[A-Z_]+: untagged AC[^`]*`' | tr -d '`')

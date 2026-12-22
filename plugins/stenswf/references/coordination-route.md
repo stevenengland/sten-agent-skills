@@ -10,7 +10,7 @@ The rules `/stenswf:coordinate <issue>` follows between workers, run by
 `route_next <issue> [<envelope-file> <skill>]` prints one line. `<issue>` is
 the issue the envelope's worker ran on, or, with no envelope, the issue to
 enter. The envelope's last non-empty line is the terminal line. `<skill>` is
-the skill you dispatched that worker for (`review-loop` for the loop pair),
+the skill you dispatched that worker for, as its `DISPATCH` step names it,
 required with an envelope: a name the route does not know exits 2 with a
 usage error and routes nothing, so call again with the right one.
 `STENSWF_ROUTE_ENTRY` names the issue the driver was started on (unset:
@@ -359,8 +359,7 @@ each edge owes (`route_owed <from> <to>`). When an envelope ends in
 with text after the prefix. It prints a missing one on stderr and logs it as
 [coordinator friction](feedback-log.md#coordinator-friction) on the worker's
 issue. The action line and the exit status stay the same. Any other ending,
-and an edge that owes nothing, is not checked. The check rests on the
-`<skill>` you pass: the terminal line does not tell which skill wrote it.
+and an edge that owes nothing, is not checked.
 
 | Terminal line | Action |
 |---|---|

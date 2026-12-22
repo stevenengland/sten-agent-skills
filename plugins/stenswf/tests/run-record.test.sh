@@ -620,7 +620,7 @@ assert_eq "a find that exits non-zero: run_find fails" "$RC" "1"
 
 # --- run_evidence: the lines a run's workers printed -------------------------
 # The worker that ends a run repeats every evidence line the run owes, so the
-# driver checks one output; the lines printed by earlier workers reach it here.
+# route_next checks one output; the lines printed by earlier workers reach it here.
 E=$(rr run_start prd-from-grill-me)
 EREC="$WORK/repo/.stenswf/_runs/$E/state.md"
 assert_eq "a run with no evidence line prints nothing" "$(rr run_evidence "$E"; echo "rc=$?")" "rc=0"

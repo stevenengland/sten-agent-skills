@@ -606,7 +606,7 @@ run_settled() {
 }
 
 # The evidence lines the run's workers printed, so the worker that ends the
-# run can repeat them all in the one output the driver checks
+# run can repeat them all in the one output `route_next` checks
 # (coordination.md#next_step). A resumed worker may print a line again, or
 # an updated one: the latest line per prefix (up to the first `:`) is kept,
 # in the place of the first.

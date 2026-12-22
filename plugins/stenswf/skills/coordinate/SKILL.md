@@ -164,7 +164,7 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
 
 2. Act on the line it prints, then route again as above, with
    `route_next <the worker's issue> .stenswf/_runs/$RUN/envelope.txt <the worker's skill>`,
-   the skill you dispatched (`review-loop` for the loop pair):
+   the skill as its `DISPATCH` step names it:
    - `DISPATCH <skill> <args>` — brief a worker per [Brief](#brief), with
      `Trace: $RUN`, its `Environment:` line, for `plan`,
      `plan-light` and `prd-to-issues` with [`Plan review: required`](#brief),

@@ -118,9 +118,9 @@ route_next() {
   if [ -z "$env" ]; then _route_entry "$n"; else _route_terminal "$n" "$env"; fi
 }
 
-# Whether <skill> is one the driver dispatches: an end of an edge, or
-# apply-loop, which runs beside review-loop.
-_route_knows() { [ "$1" = apply-loop ] || route_edges | tr ' ' '\n' | grep -xF -- "$1" >/dev/null; }
+# Whether <skill> is one the driver dispatches: an end of an edge, or the
+# loop pair as its DISPATCH line names it.
+_route_knows() { { route_edges | tr ' ' '\n'; echo review-loop+apply-loop; } | grep -xF -- "$1" >/dev/null; }
 
 # The evidence lines <skill> owes for the edge its envelope names, each one
 # missing printed and logged on the worker's issue. The driver names <skill>:
@@ -135,7 +135,7 @@ _route_evidence() {
     ! grep -E "^[[:space:]]*$p.*[^[:space:]]" "$2" >/dev/null || continue
     m="$3 ended without its evidence line \`$p\`"
     echo "route: #$1: $m"
-    STENSWF_SKILL=coordinate STENSWF_ISSUE=$1 bash "$ROUTE_HOME/log-issue.sh" contract_violation "$m" "$2" </dev/null \
+    STENSWF_SKILL=coordinate STENSWF_ISSUE=$1 bash "$ROUTE_HOME/log-issue.sh" contract_violation "$m" "$3: $p" </dev/null \
       || echo "route: cannot log it"
   done
 }
