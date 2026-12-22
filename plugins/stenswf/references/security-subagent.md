@@ -1,11 +1,8 @@
 # Security subagent — dispatch + harmonization contract
 
-Shared by `review/slice.md` and `review/prd.md` (in a PRD-scope PR's
-`review-loop`), when `SECURE_HIT` is set. Each runs it once per PR, on the
-first pass, full or delta, that finds code or config in the whole PR; again
-only when that run's record is unread or was never posted. The capstone and
-the cleanup PR run none: their code reached them through PRs that ran it
-([decision](../../../docs/stenswf/decisions/2026-12-22-security-specialist.md)).
+Shared by `review/slice.md` and `review/prd.md` when `SECURE_HIT` is set
+and, in `review-loop`, `DUE` lists it; placement:
+[decision](../../../docs/stenswf/decisions/2026-12-22-security-specialist.md).
 It reviews the whole PR from a zero-trust stance in an **isolated,
 read-only subagent**, so it can follow input across files without bloating
 the main review session. Findings are merged into the caller's existing
@@ -19,8 +16,7 @@ thermo pass ([thermo-subagent.md](thermo-subagent.md)). The caller's inline
 security check (slice Perspective 3, PRD Axis 5) covers passes where it does
 not run. It never proves a finding: the caller does.
 
-Each review dispatches it at most once. It starts at `strong/medium` per
-[subagent-tiers.md](subagent-tiers.md).
+It starts at `strong/medium` per [subagent-tiers.md](subagent-tiers.md).
 
 ## Dispatch
 
@@ -117,9 +113,10 @@ followed by any pre-existing lines.
 The caller (slice.md or prd.md) parses the returned blocks and folds survivors
 into its own output contract:
 
-1. **Dedup against the inline security check.** A security finding
-   duplicates another when it targets the same `file:line` region AND the
-   same weakness. Collapse to a single entry: **higher severity wins**.
+1. **Dedup against the other perspectives and axes.** A security finding
+   duplicates another perspective's or axis's finding when it targets the
+   same `file:line` region AND the same weakness. Collapse to a single
+   entry: **higher severity wins**.
 2. **Prove each survivor** in the caller's "prove every finding" step, as
    class `security`, per [review-proof.md](review-proof.md): an executed
    proof built from the reproduction, or a

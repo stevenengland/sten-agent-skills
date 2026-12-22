@@ -3,8 +3,9 @@
 Status: **adopted**.
 Source: issue #152.
 Supersedes: in the [review specialists record](2026-12-20-review-specialists-once.md),
-the three-name marker, "A delta pass runs none" for `security`, and the
-Placement table without a Security column.
+the three-name marker and "A delta pass runs none" for `security`; its
+[placement table](2026-12-20-review-specialists-once.md#placement) gains a
+Security column.
 Refs: `plugins/stenswf/references/security-subagent.md`,
 `plugins/stenswf/references/review-proof.md`,
 `plugins/stenswf/references/review-finding-validation.md`,
@@ -46,8 +47,14 @@ separate step.
 - **D5 — trigger.** `SECURE_HIT` is `DEEPEN_HIT`'s rule with config,
   manifests and lockfiles counted: only `.md`/`.markdown`, test paths and
   `.txt` other than `requirements*.txt` are skipped.
-- **D6 — placement.** See the table below. PRD mode is gated by the same
-  `SECURE_HIT`.
+- **D6 — placement.** Once on every slice, standalone slice, PRD-scope and
+  cleanup PR (`prd/<N>-cleanup`); none at the capstone
+  ([placement table](2026-12-20-review-specialists-once.md#placement)). PRD
+  mode is gated by the same `SECURE_HIT`. The cleanup PR holds new code
+  `apply` wrote for capstone findings, which no slice PR reviewed; deepening,
+  the rubric and thermo still run none there. The cleanup-PR run is the
+  coordinator's call, made for Steven after the PR review; Steven can
+  overrule it.
 - **D7 — proof.** The subagent returns candidates with a reproduction; the
   caller proves them. A new narrow
   [static security proof](../../../plugins/stenswf/references/review-proof.md#static-security-proof)
@@ -55,7 +62,8 @@ separate step.
   workflow permission, an unpinned action, an advisory range). A secret is
   never quoted: file, line and kind, the value as `<redacted>`, and an
   instruction to rotate it.
-- **D8 — pre-existing weaknesses** are never posted to a PR, an issue or a
+- **D8 — pre-existing weaknesses** (ones the diff did not introduce or
+  worsen) are not findings and are never posted to a PR, an issue or a
   committed file: they go to the local summary only, with a note that the
   owner may open a private advisory.
 - **D9 — severity.** `critical`, `high`, `medium`; no `low`. Slice mode
@@ -66,23 +74,6 @@ separate step.
 - **D12 — harness.** A plugin-owned prompt, not a harness's built-in
   security review: stenswf stays harness-agnostic.
 
-## Placement
-
-| Where | Security pass | Inline check |
-| --- | --- | --- |
-| Standalone slice PR, slice PR | once, when `SECURE_HIT` | slice Perspective 3, on passes without it |
-| PRD-scope PR | once, when `SECURE_HIT` | PRD Axis 5 |
-| Capstone | none | PRD Axis 5 |
-| Cleanup PR | none | PRD Axis 5 |
-
-Invariants:
-
-- No pass reruns a specialist a marker lists; `security` alone may run on a
-  delta pass.
-- Only a problem the diff introduced or worsened is a finding.
-- No secret value and no pre-existing weakness reaches a PR, an issue or a
-  committed file.
-
 ## Consequences
 
 - One more strong subagent run per PR that touches code or config, once,
@@ -91,9 +82,8 @@ Invariants:
   specialists once (retry uncertain work).
 - PRs mid-loop at upgrade get the security pass on their next pass, delta
   included.
-- The capstone and the cleanup PR get only the Axis 5 inline check, so
-  cross-slice security interactions and cleanup-PR code get no dedicated
-  pass.
+- The capstone gets only the Axis 5 inline check, so cross-slice security
+  interactions get no dedicated pass.
 - A `.md`-only diff never triggers the pass, bash blocks in a SKILL.md
   included.
 
@@ -106,6 +96,8 @@ Invariants:
 - **Every pass.** Multiplies a strong dispatch by the fix-up rounds.
 - **A capstone run.** Every slice PR ran it; the capstone would reread the
   same code.
+- **No pass on the cleanup PR.** `apply`'s fixes for capstone findings would
+  reach the default branch with only the inline check.
 - **The harness's built-in security review.** Ties stenswf to one harness.
 - **Full passes only, like the other specialists.** A docs-only first pass
   would skip security for the rest of the PR (D4).

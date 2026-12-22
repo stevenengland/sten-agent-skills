@@ -1458,8 +1458,11 @@ assert_eq "a PR that closes the parent with its slices runs all four" \
 assert_eq "a PR closing the parent alone while a manifest-only slice is open is no cleanup PR" \
   "$(due "$(cx prd 300 '[300]')")" "deepening rubric security thermo"
 setst 301 closed completed; setst 302 closed completed
-assert_eq "the cleanup PR runs none" "$(due "$(cx prd 300 '[300]')")" ""
-assert_eq "not even security on a delta pass" "$(due "$(cx prd 300 '[300]')" delta)" ""
+assert_eq "the cleanup PR runs only security: apply wrote new code there" "$(due "$(cx prd 300 '[300]')")" "security"
+assert_eq "…on a delta pass too" "$(due "$(cx prd 300 '[300]')" delta)" "security"
+said 92 "<!-- stenswf-specialists: $SHA1 security -->"
+assert_eq "…and none once a marker lists it" "$(due "$(cx prd 300 '[300]')")" ""
+nojs 92
 assert_eq "a PR closing a parent without known slices is no cleanup PR" "$(due "$(cx prd 320 '[320]')")" "deepening rubric security thermo"
 touch "$WORK/subs-fail"
 assert_eq "members unread: no cleanup PR assumed, thermo stays due" "$(due "$(cx prd 300 '[300]')")" "deepening rubric security thermo"
@@ -1507,7 +1510,7 @@ jq --arg bb "$(fm bug-brief '')" --arg s80 "$(fm 'slice — AFK' 80)" '. + {
 printf '80\n' > "$CLOSES"
 assert_eq "a PR closing a bug brief alone is its cleanup PR, in prd mode" \
   "$(pr_context 77 | jq -c '[.mode, .target, .parent, .in_scope]')" '["prd",80,80,[80]]'
-assert_eq "and runs no specialist" "$(due "$(pr_context 77)")" ""
+assert_eq "and runs only security" "$(due "$(pr_context 77)")" "security"
 unset STENSWF_PR_SCOPE
 
 # capstone_specialists: the end of the delivery decides by evidence, never by count.

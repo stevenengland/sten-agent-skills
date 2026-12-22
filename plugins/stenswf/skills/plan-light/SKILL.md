@@ -300,7 +300,9 @@ Walk each AC. For every ambiguity:
 **Interface and behavior checklist (agent-side, mirrors heavy `plan`'s
 interview).** Walk the same checks against the codebase + conventions;
 resolve easy ones in-line, escalate heavy forks per the disposition above.
+
 Design zero-trust: treat every input, caller and dependency as untrusted until verified, and grant the least privilege that works.
+
 Per slice:
 
 - [ ] Name the public interface each `(behavior)` AC implies (signature,

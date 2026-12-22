@@ -130,7 +130,7 @@ echo "Deepening trigger: $([ -n "$DEEPEN_HIT" ] && echo on || echo off)"
 
 ### Security trigger (rule-based)
 
-Runs the security subagent (below) when the whole change — staged, or in `review-loop` the whole PR, `PR_RANGE`, even on a delta pass — changes any file outside docs and test paths. Unlike deepening, config, manifests and lockfiles count; `.txt` counts only as `requirements*.txt`. The block writes that diff for the subagent.
+Runs the security subagent (below) when the whole change — staged, or in `review-loop` the whole PR, `PR_RANGE` — changes any file outside docs and test paths. The block writes that diff for the subagent.
 
 ```bash
 PR_RANGE=<the whole-PR range review-loop gives, empty otherwise>

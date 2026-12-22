@@ -352,9 +352,8 @@ thermo and deepening have.
 
 - **Trigger.** A read-only security subagent runs once per PR when the whole
   PR changes anything outside docs and test paths (`SECURE_HIT`; config,
-  manifests and lockfiles count). It stays due on a delta pass until it has
-  run, so a fix-up that brings the PR's first code still gets it. The capstone
-  and the cleanup PR run none.
+  manifests and lockfiles count). The capstone runs none; the cleanup PR runs
+  it on the fixes `apply` wrote there.
 - **Zero trust.** It treats every input, caller, file and dependency as
   untrusted until verified. On passes without it, slice review's Perspective 3
   and PRD review's Axis 5 do a light inline check. Planning gets one

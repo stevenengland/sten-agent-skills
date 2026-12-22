@@ -213,7 +213,7 @@ skills/review/slice.md|^[*]Only if .DEEPEN_HIT. is set[*], and in|strong/medium
 skills/review/slice.md|^[*]Only if .SECURE_HIT. is set[*], and in|strong/medium
 references/thermo-subagent.md|^Each review dispatches it at most once|strong/medium
 references/deepening-subagent.md|^Each review dispatches it at most once|strong/medium
-references/security-subagent.md|^Each review dispatches it at most once|strong/medium
+references/security-subagent.md|^It starts at .strong/medium. per|strong/medium
 skills/ship/dispatch.md|^Each dispatch pastes .stable-prefix[.]md.|standard/medium
 skills/codebase-design/design-it-twice.md|^Spawn 3[+] sub-agents in parallel|strong/medium
 EOF

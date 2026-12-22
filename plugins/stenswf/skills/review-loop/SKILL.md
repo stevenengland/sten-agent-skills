@@ -147,9 +147,8 @@ git worktree remove --force "$T"
 [review rubric](../../references/review-proof.md#review-rubric) run until
 the PR's record says they ran, thermo once at the end of a PRD or bug brief:
 recorded work is skipped, uncertain work retried
-([decision](../../../../docs/stenswf/decisions/2026-12-20-review-specialists-once.md)).
-Security stays due on a delta pass too, until it has run
-([decision](../../../../docs/stenswf/decisions/2026-12-22-security-specialist.md)).
+([decision](../../../../docs/stenswf/decisions/2026-12-20-review-specialists-once.md),
+[security](../../references/pr-conversation-loop.md#review-specialists)).
 Ask which are due on this pass:
 
 ```bash
@@ -163,8 +162,7 @@ The engine's thermo, deepening, security and rubric steps run only for the
 names in `DUE`; in slice mode deepening also needs `DEEPEN_HIT`, and in both
 modes security needs `SECURE_HIT`. A rubric note and the security pass's
 pre-existing lines go in the end-of-session summary, never on the PR. When
-`DUE` lists `security`, its trigger and subagent read the whole PR, on a delta
-pass too; write the range this prints as `PR_RANGE` in the engine's security
+`DUE` lists `security`, its trigger and subagent read the whole PR; write the range this prints as `PR_RANGE` in the engine's security
 trigger:
 
 ```bash

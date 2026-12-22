@@ -52,8 +52,7 @@ tokens; never running loses the review.
   fingerprints dedup the threads of a retried run.
 - **Trigger: a full pass, not yet recorded.** A specialist runs on a full
   pass when no marker on the PR lists it. ~~A delta pass runs none.~~
-  Superseded by [2026-12-22-security-specialist.md](2026-12-22-security-specialist.md): a delta pass runs `security` alone, while no marker
-  lists it. Update
+  Superseded for `security` by [2026-12-22-security-specialist.md](2026-12-22-security-specialist.md). Update
   branch, a rebase or force-push, a fresh clone, a replacement worker and a
   bug brief's children rerun none that the marker lists.
 - **One eligible member set.** A delivery's members are its sub-issues and
@@ -96,10 +95,7 @@ specialist once. "Eligible" counts as above.
 | Slice PR, two or more eligible | once | once | once | skipped, names the capstone | Deepening and the rubric judge a slice's design while it can still change cheaply, reading the merged code of earlier slices; thermo runs once at the end |
 | PRD-scope PR (`prScope=prd`) | once | once | once | once | One PR is both the slices and the end; no capstone is routed, as before |
 | Capstone (see above) | none | none | none | over the whole delivered patch, unless every delivered slice PR's marker lists it | Deepening and the rubric ran per slice; Axis 3 keeps its own coherence check |
-| Cleanup PR | none | none | none | none | The capstone ran them |
-
-~~The table had no Security column.~~ Superseded by [2026-12-22-security-specialist.md](2026-12-22-security-specialist.md): the Security
-column comes from that record.
+| Cleanup PR | none | none | once | none | The capstone ran the others; security reviews the new code `apply` wrote |
 
 Deepening keeps its `DEEPEN_HIT` gate, security its `SECURE_HIT` gate
 ([2026-12-22-security-specialist.md](2026-12-22-security-specialist.md)). Manual `/stenswf:review <slice>`
