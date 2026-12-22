@@ -31,13 +31,14 @@ The only writes this skill performs are:
 - a feedback record under `.stenswf/_feedback/<date>.jsonl` (per
   [../../references/feedback-log.md](../../references/feedback-log.md)),
 - scratch files under `/tmp/`,
-- the run record under `.stenswf/_runs/` (coordinated runs only).
+- the run record under `.stenswf/_runs/` and the heartbeat under
+  `.stenswf/<issue>/heartbeat/` (coordinated runs only).
 
 No other writes; no `git add/commit/push/reset/rebase/merge`, no
 `gh issue comment`.
 
 **Coordinated:** follow [coordination](../../references/coordination.md); the digest is never posted.
-The due thermo and deepening passes via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request), in one request; none due, no request.
+The due thermo and deepening passes via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request), in one request; none due, no request. Heartbeat as `reviewer` (waits: the thermo and deepening subagents).
 
 `review` MAY dispatch **read-only** maintainability subagents (thermo per
 [../../references/thermo-subagent.md](../../references/thermo-subagent.md),

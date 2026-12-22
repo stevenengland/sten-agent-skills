@@ -131,7 +131,7 @@ report to the running log and stop:
     Rule:      <rule code and human name>
     Error:     <exact error message from the tool>
     Tiers tried:
-      Tier 1:  <summary of 3 approaches tried, or "structural skip">
+      Tier 1:  <the three LINT_ATTEMPT lines verbatim (at plan time, the conflict record), or "structural skip: <reason>">
       Tier 2:  <why ineligible>
       Tier 3:  <why ineligible>
     Options for resolution (choose one):
@@ -141,6 +141,33 @@ report to the running log and stop:
 
 Stage all files that are clean and passing. Do not stage files with
 unresolved errors. Stop. Do not proceed to further tasks.
+
+---
+
+## Plan time
+
+`plan` and `plan-light` run Tier 1 on a design, before any code exists, for
+each lint or type conflict a checker reports or the planner predicts, also
+inside one module. An attempt is a design change: a different signature, type
+or module split. Stop at the first one that works.
+
+A conflict the design solves needs no record. One you escalate gets its own, never one per rule:
+`.stenswf/<issue>/evidence/lint-<conflict>.txt`, `<conflict>` a short name
+such as `ANN401-parse-order`.
+
+    LINT_CONFLICT | <seam or file> | <rule> | <checker message, or "predicted">
+    LINT_ATTEMPT 1/3 | design change: <one sentence> | check: fail
+
+`check: fail` is the checker's result on the changed design; a conflict you
+could not check stays for `ship`. A definitively structural conflict replaces the attempts with one
+line that names what the tool forces:
+
+    structural: <reason> | tool constraint: <the tool or library rule that forces the shape>
+
+**No record, no escalation.** A suppression, a config exception or a
+`LINT_BLOCKER` from a plan is a decision whose `Refs:` names its record,
+showing three `check: fail` attempts or the `structural:` line; otherwise the
+coordinator or owner sends it back to Tier 1.
 
 ---
 

@@ -43,7 +43,7 @@ Dev-only. Not packaged for end users.
 - [`base-ref.test.sh`](base-ref.test.sh) — pinned reads: read ref, snapshot, integration base.
 - [`heartbeat.test.sh`](heartbeat.test.sh) — the per-role heartbeat line.
 - [`repo-root.test.sh`](repo-root.test.sh) — scripts called from anywhere in the repo, or outside git; every state-writing script refuses, writing nothing, inside the plugin root (installed, inside a git checkout, or through a symlink), while a checkout that holds the plugin stays a target repo from its root (#127).
-- [`plan-self-review.test.sh`](plan-self-review.test.sh) — plan's self-review validator: every AC on exactly one task, `Done when: (ACn)` IDs match the manifest, duplicates included, and a final docs task with an unnumbered `Done when`.
+- [`plan-self-review.test.sh`](plan-self-review.test.sh) — plan's self-review validator: every AC on exactly one task, `Done when: (ACn)` IDs match the manifest, duplicates included, a final docs task with an unnumbered `Done when`, a `Prototype:` line in `design-summary.md`, and each conflict record a decision names: one conflict, three failed checked attempts or a structural reason with its tool constraint (#140).
 - [`dispatch.test.sh`](dispatch.test.sh) — dispatch directories, the wait-all check, and `dispatch_output`: a failed, timed-out, empty or unpublished item gives no result; a `No changes.` review is usable; plus `ship`'s batches, worker to router to worker, each block in a fresh shell.
 - [`delivery.test.sh`](delivery.test.sh) — shipping scripts: the branch slug, the archive sweep, and the clean-tree gate (`scripts/clean-tree-gate.sh`: a dirty start refused, and the run's changes saved as binary patches that re-apply, restored and named, created files moved and named — `git mv`, an index-only change, a staged new file, a binary rewrite, a deletion, a created directory, a path with a space, a concurrent edit, a file the run untracked and replaced, a directory where a tracked file was and a file where a tracked directory was, each recoverable from the save folder; ignored content in a tracked path's place, a held index lock and a moved `HEAD` fail), plus wiring: the checkpoint commits before the gate, checks run read-only first, and earlier steps, older Phase 3 checklists included, run only the affected tests.
 - [`log-issue.test.sh`](log-issue.test.sh) — the feedback boundary ping counts only its own session's entries; the run-wide trace is recorded and selects one run's entries; any text, ANSI escapes and control characters included, comes back intact; parallel writers keep every record whole, once; an unreadable day log fails `--trace` and flags the report incomplete; the driver's logging block and friction report, replayed; the report shows at the merge and capped hand-backs only; each coordinator event's category; "Who must log" names every skill that logs.
@@ -63,7 +63,7 @@ Dev-only. Not packaged for end users.
   failed`, owner questions before any edit, and a changed slice set re-quizzed.
 - [`delivery-state.test.sh`](delivery-state.test.sh) — delivery discovery (`scripts/delivery.sh`), on a fake `gh`: a parent's members (sub-issues and manifest slices, open or closed), one observation of each slice's state, blockers, plans and HITL, the one definition of a slice PR (no stacked PR counts), the PRD-scope PR, the cleanup PR and the merged PR that closed a slice; a read that fails fails the whole call; and the capstone gates read members here, never by searching issue bodies.
 - [`writer-checkout.test.sh`](writer-checkout.test.sh) — branch transitions between coordinated git writers (`scripts/writer-checkout.sh`), with real git and a local remote: two independent heavy slices end to end — ship A on its own branch, then the driver's checkout for B, after which `ship`'s own adopt-or-create step (read from its SKILL.md) succeeds where without it it refuses A's branch — then PR-A's branch for the loop pair, fast-forwarded; a dirty tree and a diverged branch refused, the checkout untouched; an interrupted writer's unpushed commits kept; and the worker's `Branch:` intake check.
-- [`route.test.sh`](route.test.sh) — the driver's routing (`scripts/route.sh`) on real git with a fake `gh`, from any entry point and on re-entry, plus replays of real worker output to the hand-back, every terminal line also under `bash -e`. A PR GitHub reports as conflicting never gets the merge hand-back, whatever its checks; mergeability not computed yet is read again. Also #126's review: one delivery read per call, a failed read blocked and reported nowhere, the PRD-scope guard on slice entry, each writer's `@<branch>`, run goals (a slice-only run never takes the PRD's run, and a park outlives the run that posted it), the driver's fetch, budgets settled at the reported SHA, missing final-only evidence regenerated (`VERIFY`), the capstone applied only while fresh, and a one-slice bug brief closed only on merged PRs. #130: a bug brief whose delivered slice PRs' markers lack thermo routes the capstone as a PRD.
+- [`route.test.sh`](route.test.sh) — the driver's routing (`scripts/route.sh`) on real git with a fake `gh`, from any entry point and on re-entry, plus replays of real worker output to the hand-back, every terminal line also under `bash -e`. A PR GitHub reports as conflicting never gets the merge hand-back, whatever its checks; mergeability not computed yet is read again. Also #126's review: one delivery read per call, a failed read blocked and reported nowhere, the PRD-scope guard on slice entry, each writer's `@<branch>`, run goals (a slice-only run never takes the PRD's run, and a park outlives the run that posted it), the driver's fetch, budgets settled at the reported SHA, missing final-only evidence regenerated (`VERIFY`), the capstone applied only while fresh, and a one-slice bug brief closed only on merged PRs. #130: a bug brief whose delivered slice PRs' markers lack thermo routes the capstone as a PRD. #139: an evidence line the ended skill owes and did not repeat is printed and logged on the worker's issue, and never changes the route.
 - Read-only skills under a coordinator — checked by [`scenarios/coordinated-runs.md`](scenarios/coordinated-runs.md), not a shell test.
 - Full PRD dry runs through every workflow skill, attended and coordinated (#86) — recorded in [`scenarios/full-prd-runs.md`](scenarios/full-prd-runs.md), with the evidence in [`scenarios/full-prd-runs/`](scenarios/full-prd-runs/).
 - A coordinated driver run from one request to the merge hand-back (#107, before #119 merged) — recorded in [`scenarios/coordinated-driver-run/report.md`](scenarios/coordinated-driver-run/report.md), with its evidence beside it.
@@ -108,6 +108,16 @@ Dev-only. Not packaged for end users.
   **Not covered — by design:** whether a reviewer's proof is sound or its
   entry point really user-reachable. That is judgment, checked by the
   proof scenarios in [`review-scenarios/`](review-scenarios/README.md).
+- [`extra-reviews.test.sh`](extra-reviews.test.sh) — the extra-reviewer slot
+  in `review-loop` (#141): own findings queued, then reports read, then the
+  post, then each report moved to `read/`; the listing block, run, finds a
+  report under any issue folder of the PR and skips other PRs and `read/`;
+  a claim `list_unverified` still lists is merged, never noted again.
+
+  **Not covered — by design:** whether the reviewer judges a report's
+  findings well. That is the
+  [`extra-reviewer-reports`](review-scenarios/extra-reviewer-reports/expected.md)
+  review scenario.
 - [`code-drift.test.sh`](code-drift.test.sh) — the heavy path adapts to code
   drift (#51): the DRIFT RULE is one section of `references/drift-check.md`,
   reaches every executor through the stable-prefix template or `ship`'s
@@ -206,8 +216,8 @@ Dev-only. Not packaged for end users.
   file the reflection comes first, then the line, then the step it is printed
   before; `plan` and `plan-light` print the line before a PARK and end it with
   the ponytail text, which only `ponytail-pass.md` writes; triage's panel and
-  `ship`'s all-done resume run the reflection first; `coordinate` owes each
-  skill run its prefixes; the decision record gives seven verdicts, all "line".
+  `ship`'s all-done resume run the reflection first; `route.sh`'s edge table
+  owes each skill run its prefixes, exactly the indexed ones; the decision record gives seven verdicts, all "line".
 
   **Not covered:** that an agent prints the line, or that its counts and
   named items are honest.
@@ -232,6 +242,15 @@ Dev-only. Not packaged for end users.
 
   **Not covered — by design:** whether a question is actually clear to the
   owner. That needs a live run.
+- [`live-check.test.sh`](live-check.test.sh) — guards the live-check rules
+  (#143): every planning skill links `references/live-check.md` by a link
+  that resolves, and the reference's own links resolve; the reference calls
+  no script, keeps raw output out of artifacts, leaves a fresh live query
+  with the owner even when a connector could run it, and never recommends a
+  "best estimate" of the fact.
+
+  **Not covered — by design:** whether an agent asks only as a last resort.
+  That needs a live run.
 - [`shell-state.test.sh`](shell-state.test.sh) — every bash block in the
   skills and references stands on its own, since a variable, an export or a
   sourced function does not survive into the next shell call (#131,
@@ -295,6 +314,7 @@ bash plugins/stenswf/tests/wayfinder.test.sh
 bash plugins/stenswf/tests/inherit-decisions.test.sh
 bash plugins/stenswf/tests/apply-verification.test.sh
 bash plugins/stenswf/tests/review-proof.test.sh
+bash plugins/stenswf/tests/extra-reviews.test.sh
 bash plugins/stenswf/tests/code-drift.test.sh
 bash plugins/stenswf/tests/hitl-escape-hatch.test.sh
 bash plugins/stenswf/tests/publish-decisions.test.sh
@@ -319,6 +339,7 @@ bash plugins/stenswf/tests/park.test.sh
 bash plugins/stenswf/tests/strategic-programming.test.sh
 bash plugins/stenswf/tests/deliberation.test.sh
 bash plugins/stenswf/tests/owner-questions.test.sh
+bash plugins/stenswf/tests/live-check.test.sh
 bash plugins/stenswf/tests/issue-comments.test.sh
 bash plugins/stenswf/tests/deepening-trigger.test.sh
 bash plugins/stenswf/tests/codebase-design.test.sh

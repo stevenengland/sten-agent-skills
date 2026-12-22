@@ -129,6 +129,7 @@ that will actually ship:
    full suite, lint and every applicable check, structural validators
    included
    ([Structural completion](behavior-change-signal.md#structural-completion)).
+   Let the runner report [slow tests](#slow-tests) in that same run.
 7. The full suite runs once per candidate commit: after any fix, CI
    repairs included, run again from step 2 on the new commit.
 
@@ -167,6 +168,21 @@ Only `gate: pass` passes. Name each restored and moved file and the
 saved folder in the run's report: a test that writes into the tree is a
 finding, even on a pass. Never commit a restored rewrite to quiet the
 gate; an intended update is a change like any other, made before step 2.
+
+### Slow tests
+
+A test that takes over 10 % of its per-test timeout passes today and
+fails on a slower runner. In the gate command, let the runner report such
+tests with its own option; send jest `--verbose` or go `-v` to a file.
+Take each test's effective timeout: its own override, else its file's
+(`jest.setTimeout`), else the repo's config, else the runner default (jest
+and vitest 5 s, vitest browser mode 15 s, mocha 2 s); go's `-timeout`
+covers the whole binary, so it does not count. Never add a package for
+this. Write one line under `## Validation` in `pr-evidence.md` and, when
+the caller has already built `$PR_BODY_FILE`, in it too, so the published
+body carries it: `slow-tests: <n> slow (<test> <t>s of <timeout>s, …)` or
+`slow-tests: skipped (no durations | no timeout)`. It never fails the
+checkpoint. Never raise a suite-wide timeout to quiet it.
 
 ## PRD scope
 
@@ -462,10 +478,11 @@ merge wait, a coordinated run); those trees stay live until archived by hand
 
 Once a shipping run has its PR, it checks whether its slice was the PRD's
 last: no open sub-issue of the PRD is left outside the PR's closing
-references. Then it prompts the capstone review, whose `apply` closes the
-PRD. Print the line before any envelope. `<prd>` is the slice's PRD: `.prd`
-in `ship`'s manifest, `prd_ref` in `ship-light`'s front-matter; none, no
-check:
+references. A PR whose closing references include the PRD delivers it (PRD
+scope): no capstone follows, so the check prints nothing. Then it prompts the
+capstone review, whose `apply` closes the PRD. Print the line before any
+envelope. `<prd>` is the slice's PRD: `.prd` in `ship`'s manifest,
+`prd_ref` in `ship-light`'s front-matter; none, no check:
 
 ```bash
 source "{plugin}/scripts/pr-threads.sh"

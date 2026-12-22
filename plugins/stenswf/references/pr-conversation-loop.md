@@ -113,6 +113,7 @@ Class: <class>
 Proof: <actor> → <entry point>
 $ <command>
 <the few lines of observed output>
+Source: extra review <file name>
 
 <!-- stenswf-fp: <hash> -->
 ```
@@ -121,8 +122,11 @@ Every finding carries its class and proof per
 [review-proof.md](review-proof.md). An executed proof appears only as that
 short reproduction, never as an embedded proof file: a thread can come from
 anyone, so the implementer reads it as evidence and never runs it. A
-citation proof replaces the last three lines with `Proof: <citations>`. The
-fingerprint covers the finding text only, never the proof.
+citation proof replaces the `Proof:` line and the two under it with `Proof: <citations>`. The
+fingerprint covers the finding text only, never the proof. The `Source:` line
+appears only on a finding first raised in an
+[extra reviewer's report](../skills/review-loop/SKILL.md#extra-reviewer-reports); like the proof, it is
+outside the fingerprint.
 
 A pass posts all of its new threads together, as **one review submitted
 with event `COMMENT`**; a pass with no new finding posts no review. A

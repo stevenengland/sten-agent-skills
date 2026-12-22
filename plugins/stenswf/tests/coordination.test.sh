@@ -82,6 +82,22 @@ HITL escape hatch|references/hitl-escape-hatch.md|^## Resolve|^## Commit|`Kind: 
 interview-lenses section 5|references/interview-lenses.md|^## 5[.]|^## 6[.]|`Kind: decision`
 review unverified claims|references/review-proof.md|^[*][*]Routing in .review.[.]|^[*][*]Routing in .review-loop|`Kind: decision`|`Tier: human`
 EOF
+# A coordinated triage exit posts the digest, then stamps the handoff (its
+# intake hash), then closes the run: the comment must not stale the handoff.
+# The sequence lives once in coordination-triage.md; both exits link to it.
+in_order() { local label=$1 body=$2 rest; shift 2; rest=$body
+  for t in "$@"; do
+    [[ "$rest" == *"$t"* ]] || { fail "$label: '$t' in order"; return; }
+    rest=${rest#*"$t"}
+  done; ok "$label: $* in order"; }
+in_order "the triage exit sequence" "$(read_file "$ROOT/references/coordination-triage.md")" \
+  '(coordination.md#decided-by-coordinator)' 'Write this handoff' 'run_close "$RUN"' 'NEXT_STEP: /stenswf:prd-from-grill-me'
+for row in '| `feature/refactor request` |' '| `E-prd` |'; do
+  has "triage exit $row links the sequence" "$(grep -F -- "$row" "$SK/triage-issue/SKILL.md")" \
+    '(../../references/coordination-triage.md#triage-handoff)'
+done
+has "run_close comes after the digest comment" "$(flat "$(read_file "$COORD")")" \
+  'runs `run_close <run>`, after its last effect, the digest comment included'
 
 # The PR loops end with the one terminal line pr-conversation-loop.md defines
 # (#86 K10): each links it and names both lines; the definition closes the run.
@@ -109,14 +125,18 @@ done
 for f in triage-issue plan plan-light prd-to-issues review prd-from-grill-me ship; do
   has "$f intake" "$(intake "$f")" '[`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request)'
 done
-while read -r f role; do has "$f intake" "$(intake "$f")" "eartbeat as \`$role\`"; done <<'ROLES'
+ROLES='triage-issue planner
+prd-from-grill-me planner
+prd-to-issues planner
 plan planner
+plan-light planner
+review reviewer
 review-loop reviewer
 apply applier
 apply-loop applier
 ship shipper
-ship-light shipper
-ROLES
+ship-light shipper'
+while read -r f role; do has "$f intake" "$(intake "$f")" "eartbeat as \`$role\`"; done <<<"$ROLES"
 
 # --- the core and its on-demand files: each on-demand file links back to the
 # core and defines no envelope (checked above); only the coordinator is sent
@@ -220,7 +240,7 @@ has "coordinate brief" "$(between '^## Brief' "$CO" '^## ')" "You are running co
   "READ AND FOLLOW: {plugin}/skills/<skill>/SKILL.md with \$ARGUMENTS=<args>"
 has "coordinate envelopes" "$(between '^## Envelopes' "$CO" '^## ')" "**\`DECISION_NEEDED\`**" \
   "**\`SUBAGENT_REQUEST\`**" "**\`NEXT_STEP\`** — dispatch that skill next, or stop." "**Overdue or dead worker**"
-in_file "$ROUTE" "(coordination.md" "route_next <issue> [<envelope-file>]" "DISPATCH review-loop+apply-loop <pr-url>" \
+in_file "$ROUTE" "(coordination.md" "route_next <issue> [<envelope-file> <skill>]" "DISPATCH review-loop+apply-loop <pr-url>" \
   "WAIT checks <pr-url>" "held in PRD scope while a slice of the PRD has not pushed" "ci_snapshot" "Kind: confirm" "Tier: coordinator"
 assert_eq "one hold rule: no goal variable beside the PRD route" "$(grep -rln 'STENSWF_ROUTE_GOAL' "$ROOT" --exclude=coordination.test.sh)" ""
 assert_nomatch "the hand-back line is defined once, in coordinate" "$(read_file "$ROUTE")" "<merge|parked|blocked|capped|stopped|done>"
@@ -259,11 +279,6 @@ in_file "$ROUTE" "## A PRD's slices" "just in time" "one at a time" "blocker ord
 in_file "$ROOT/references/coordination-recovery.md" "## Re-entry" "route_run <issue>" "route_issues" \
   "run_find <skill> <issue>" "\`Run ID:\`" "hands back \`blocked\` at a dispatch"
 in_file "$ROUTE" "whose planner's run is still open" "own open PR"
-has "triage's feature exits name the interview" "$(read_file "$SK/triage-issue/SKILL.md")" \
-  "If confirmed, exit; coordinated, the exit first writes the [triage handoff]" \
-  "NEXT_STEP: /stenswf:prd-from-grill-me \$ARGUMENTS"
-assert_eq "both feature exits of triage end with the interview's NEXT_STEP" \
-  "$(grep -c 'NEXT_STEP: /stenswf:prd-from-grill-me' "$SK/triage-issue/SKILL.md")" "2"
 
 # Unattended runs and liveness (#112). Workers stay coordinated under an
 # unattended driver: the brief's first line is the signal the availability
