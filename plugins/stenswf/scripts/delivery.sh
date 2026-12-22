@@ -99,17 +99,17 @@ _dl_slice() {
 }
 
 # The merged PR into <default> that closes <slice>, as {number, url,
-# merge_sha}, or null. Fails when the PRs cannot be read, or when a full page
-# of search hits holds none: the PR may lie past it.
+# merge_sha, merged_at}, or null. Fails when the PRs cannot be read, or when a
+# full page of search hits holds none: the PR may lie past it.
 delivery_merged_by() {
   local l
   l=$(gh pr list --state merged --search "$1" --limit 100 \
-    --json number,url,mergeCommit,baseRefName,closingIssuesReferences 2>/dev/null) \
+    --json number,url,mergeCommit,mergedAt,baseRefName,closingIssuesReferences 2>/dev/null) \
     || { echo "delivery: cannot read the merged PRs of #$1" >&2; return 1; }
   jq -c --argjson s "$1" --arg d "$2" '. as $all
     | [.[] | select(.baseRefName == $d and any(.closingIssuesReferences[]; .number == $s))]
     | if . == [] and ($all | length) >= 100 then error("full") else . end
-    | sort_by(.number) | last | if . == null then null else {number, url, merge_sha: .mergeCommit.oid} end' <<<"$l" 2>/dev/null \
+    | sort_by(.number) | last | if . == null then null else {number, url, merge_sha: .mergeCommit.oid, merged_at: .mergedAt} end' <<<"$l" 2>/dev/null \
     || { echo "delivery: cannot tell which merged PR closed #$1: the search found 100 or more" >&2; return 1; }
 }
 

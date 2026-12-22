@@ -16,7 +16,7 @@
 # taken (stderr names both paths); 2 usage; 1 any other failure.
 # Neither mode nests a tree into a taken name or overwrites it.
 set -eu
-default_branch=""   # read once by reviewed(), only when a closed tree holds review/
+default_branch=""   # GitHub's, read once by reviewed(), only when a closed tree holds review/
 
 if [ $# -gt 1 ] || { [ $# -eq 1 ] && [[ ! $1 =~ ^[1-9][0-9]*$ ]]; }; then
   echo "usage: archive-closed.sh [<issue-number>]" >&2; exit 2
@@ -43,42 +43,54 @@ fi
 # later sweep takes it, or else how to archive it.
 kept() { echo "archive-closed: kept #$1: $2; ${3:-archive it with archive-closed.sh $1}" >&2; }
 
-# The commit <n>'s review was made at, from its review file, or nothing.
-reviewed_at() {
+# The finding IDs of <n>'s review: F<n> from prd-review.xml, S<n> from the
+# numbered suggestions of slice.md.
+review_ids() {
   local d=".stenswf/$1/review"
-  { sed -n 's/.*<prd-review[^>]* reviewed-at="\([0-9a-f]*\)".*/\1/p' "$d/prd-review.xml"
-    sed -n 's/.*reviewed-at: \([0-9a-f]*\).*/\1/p' "$d/slice.md"; } 2>/dev/null | awk NF | head -1
+  { grep -oE '<finding[^>]*>' "$d/prd-review.xml" | sed -n 's/.* id="\([^"]*\)".*/\1/p'
+    sed -n '/^## Suggestions/,/^## /s/^\([0-9][0-9]*\)\. \*\*What:\*\*.*/S\1/p' "$d/slice.md"; } 2>/dev/null
 }
 
-# Exit 0 when <n>'s apply is finished: every entry applied or skipped.
+# Exit 0 when <n>'s apply is finished: apply-state.json has every finding of
+# its review, and every entry, applied or skipped.
 applied() {
-  jq -e '[.entries // {} | .[] | .status] | all(. == "applied" or . == "skipped")' \
-    ".stenswf/$1/apply-state.json" >/dev/null 2>&1
+  review_ids "$1" | jq -Rne --slurpfile s ".stenswf/$1/apply-state.json" '($s[0].entries // {}) as $e
+    | [inputs] + ($e | keys) | all(. as $id | $e[$id].status | . == "applied" or . == "skipped")' >/dev/null 2>&1
+}
+
+# When <n>'s newest review file was written, in epoch seconds, or nothing.
+review_time() {
+  local f t best=""
+  for f in ".stenswf/$1/review/prd-review.xml" ".stenswf/$1/review/slice.md"; do
+    t=$(date -r "$f" +%s 2>/dev/null) || continue
+    [ -n "$best" ] && [ "$best" -ge "$t" ] || best=$t
+  done
+  printf '%s' "$best"
 }
 
 # reviewed <n>: exit 0 when closed <n>'s tree holding review/ may go; else
-# say why it stays and exit 1. A review made before the merge (review-loop)
-# goes; one made after it (a bug brief's children) waits for its apply.
+# say why it stays and exit 1. It stays while its apply is unfinished and its
+# review was written after the merge (a bug brief's children); one written
+# before it (review-loop) goes.
 reviewed() {
-  local mb at
-  [ -n "$default_branch" ] || default_branch=$(bash "$HERE/base-ref.sh" default_branch 2>/dev/null) \
-    || default_branch=-
+  local mb at mt
+  if [ -z "$default_branch" ]; then
+    default_branch=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name 2>/dev/null) \
+      && [ -n "$default_branch" ] || default_branch=-
+  fi
   [ "$default_branch" != - ] || { kept "$1" "holds review/ and the default branch cannot be read"; return 1; }
   mb=$(bash "$HERE/delivery.sh" delivery_merged_by "$1" "$default_branch") \
     || { kept "$1" "holds review/ and its merged PR cannot be read"; return 1; }
   [ "$mb" != null ] || { kept "$1" "holds review/ and no merged PR closes it" \
     "a later sweep takes it once its PR merges"; return 1; }
   ! applied "$1" || return 0
-  at=$(reviewed_at "$1")
-  if [ -n "$at" ]; then
-    git merge-base --is-ancestor "$(jq -r .merge_sha <<<"$mb")" "$at" 2>/dev/null
-    case $? in
-      0) kept "$1" "reviewed after its merge and its apply is unfinished" \
-           "a later sweep takes it once apply finishes"; return 1 ;;
-      1) return 0 ;;
-    esac
+  at=$(review_time "$1"); mt=$(jq -r '.merged_at | fromdateiso8601' <<<"$mb" 2>/dev/null) || mt=""
+  if [ -z "$at" ] || [ -z "$mt" ]; then
+    kept "$1" "cannot tell whether its review came after its merge"; return 1
   fi
-  kept "$1" "cannot tell whether its review came after its merge"; return 1
+  [ "$at" -ge "$mt" ] || return 0
+  kept "$1" "reviewed after its merge and its apply is unfinished" "a later sweep takes it once apply finishes"
+  return 1
 }
 
 for dir in .stenswf/[0-9]*/; do

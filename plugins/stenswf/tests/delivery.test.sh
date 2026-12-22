@@ -61,8 +61,9 @@ cat > "$WORK/bin/gh" <<'GH'
 #!/usr/bin/env bash
 # gh issue view <n> --json state -q .state, from "<n> <STATE>" lines in $GH_STATES;
 # gh pr list --state merged --search <n>: every PR in $GH_MERGED (the caller
-# filters), failing for the <n> in $GH_MERGED_FAIL; gh repo view: the default
-# branch in $GH_DEFAULT, failing when that file is missing. Calls go to $GH_LOG.
+# filters), failing for the <n> in $GH_MERGED_FAIL; gh repo view --json
+# defaultBranchRef: GitHub's default branch, named in $GH_DEFAULT, failing when
+# that file is missing. Calls go to $GH_LOG.
 echo "$*" >> "$GH_LOG"
 case "$1 $2" in
   "issue view")
@@ -76,7 +77,8 @@ case "$1 $2" in
   "pr view") echo MERGED ;;
   "repo view")
     [ -f "$GH_DEFAULT" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
-    cat "$GH_DEFAULT" ;;
+    p=""; q=.; for a in "$@"; do [ "$p" != -q ] || q=$a; p=$a; done
+    jq -nr --arg d "$(cat "$GH_DEFAULT")" "{defaultBranchRef: {name: \$d}} | $q" ;;
   *) echo "fake gh: unexpected $*" >&2; exit 64 ;;
 esac
 GH
@@ -153,32 +155,54 @@ assert_nomatch "no slice defers its archive to a slice that may never wait" \
 # keeps the tree and says why on stderr.
 R="$WORK/rev"; git init -q "$R"
 git -C "$R" config user.email t@example.com; git -C "$R" config user.name t
-for c in before merged after; do git -C "$R" commit -q --allow-empty -m "$c"; done
-BEFORE=$(git -C "$R" rev-parse HEAD~2); MERGE=$(git -C "$R" rev-parse HEAD~1); AFTER=$(git -C "$R" rev-parse HEAD)
-merged() {   # merged <pr> <issue> <merge-sha> [<base>]: a merged PR that closes <issue>
-  jq --argjson n "$1" --argjson i "$2" --arg m "$3" --arg b "${4:-master}" '. + [{number: $n,
-    url: "https://github.com/o/r/pull/\($n)", mergeCommit: {oid: $m}, baseRefName: $b,
+git -C "$R" commit -q --allow-empty -m init
+# A stale origin/HEAD: GitHub's default is master, this clone still says dev.
+git -C "$R" update-ref refs/remotes/origin/dev HEAD
+git -C "$R" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/dev
+MAT=2026-06-01T00:00:00Z   # when each PR merged; reviews are dated around it
+merged() {   # merged <pr> <issue> [<base>] [<merged-at>|null]: a merged PR that closes <issue>
+  jq --argjson n "$1" --argjson i "$2" --arg b "${3:-master}" --arg t "${4:-$MAT}" '. + [{number: $n,
+    url: "https://github.com/o/r/pull/\($n)", mergeCommit: {oid: "5e0000000000000000000000000000000000000e"},
+    baseRefName: $b, mergedAt: (if $t == "null" then null else $t end),
     closingIssuesReferences: [{number: $i}]}]' "$GH_MERGED" > "$GH_MERGED.t" && mv "$GH_MERGED.t" "$GH_MERGED"
 }
 tree() {     # tree <n> [review]: a plan tree, holding review/ when asked
   mkdir -p "$R/.stenswf/$1"; echo "$1" > "$R/.stenswf/$1/manifest.json"
   [ -z "${2:-}" ] || mkdir -p "$R/.stenswf/$1/review"
 }
-slice_review() { printf '# review\n\n<!-- reviewed-at: %s diff-sha256: 0 -->\n' "$2" > "$R/.stenswf/$1/review/slice.md"; }
-prd_review() { printf '<prd-review for="#%s" reviewed-at="%s" base="0">\n</prd-review>\n' "$1" "$2" > "$R/.stenswf/$1/review/prd-review.xml"; }
-apply_state() { printf '{"mode":"slice","entries":{"S1":{"status":"applied"},"S2":{"status":"%s"}}}\n' "$2" > "$R/.stenswf/$1/apply-state.json"; }
+when() { case $1 in before) echo 202601010000 ;; after) echo 202612010000 ;; esac; }
+# slice_review <n> before|after: suggestions 1 and 2 (S1, S2), written then.
+slice_review() {
+  printf '# Review plan for issue %s\n\n## Suggestions\n1. **What:** a\n   **Priority:** high\n2. **What:** b\n\nSummary: 2 high\n\n## Follow-ups (not counted)\n1. **What:** not a suggestion\n\n<!-- reviewed-at: 0 diff-sha256: 0 -->\n' \
+    "$1" > "$R/.stenswf/$1/review/slice.md"; touch -t "$(when "$2")" "$R/.stenswf/$1/review/slice.md"
+}
+# prd_review <n> before|after <id>...: findings with those IDs, written then.
+prd_review() {
+  local n=$1 t=$2 f=$R/.stenswf/$1/review/prd-review.xml; shift 2
+  { printf '<prd-review for="#%s" reviewed-at="0" base="0">\n' "$n"
+    for i in "$@"; do printf '<finding id="%s" severity="high" class="behaviour"></finding>\n' "$i"; done
+    echo '</prd-review>'; } > "$f"; touch -t "$(when "$t")" "$f"
+}
+# apply_state <n> <id>=<status>...: apply-state.json with those entries.
+apply_state() {
+  local n=$1 e; shift
+  e=$(printf '%s\n' "$@" | jq -Rn '[inputs | split("=") | {key: .[0], value: {status: .[1]}}] | from_entries')
+  jq -n --argjson e "$e" '{mode: "slice", entries: $e}' > "$R/.stenswf/$n/apply-state.json"
+}
 echo '[]' > "$GH_MERGED"
-printf '11 CLOSED\n12 CLOSED\n13 CLOSED\n14 OPEN\n15 CLOSED\n16 CLOSED\n17 CLOSED\n18 CLOSED\n19 CLOSED\n20 CLOSED\n' > "$GH_STATES"
-tree 11 review; merged 101 11 "$MERGE"; slice_review 11 "$BEFORE"               # reviewed before its merge
-tree 12 review; merged 102 12 "$MERGE" dev                                      # merged into another branch only
-tree 13 review; echo 13 > "$GH_MERGED_FAIL"                                     # the lookup fails
-tree 14 review; merged 104 14 "$MERGE"                                          # open
-tree 15                                                                         # no review/
-tree 16 review; merged 106 16 "$MERGE"; slice_review 16 "$BEFORE"; mkdir -p "$R/.stenswf/.archive/16-$DATE" # name taken
-tree 17 review; merged 107 17 "$MERGE"; slice_review 17 "$AFTER"; apply_state 17 pending   # bug-brief child
-tree 18 review; merged 108 18 "$MERGE"; prd_review 18 "$AFTER"; apply_state 18 skipped    # applied after merge
-tree 19 review; merged 109 19 "$MERGE"; slice_review 19 "$AFTER"                         # no apply yet
-tree 20 review; merged 110 20 "$(printf 'e%.0s' $(seq 40))"; slice_review 20 "$AFTER"     # merge commit unknown here
+printf '%s CLOSED\n' 11 12 13 15 16 17 18 19 20 25 26 > "$GH_STATES"; echo '14 OPEN' >> "$GH_STATES"
+tree 11 review; merged 101 11; slice_review 11 before                         # reviewed before its merge
+tree 12 review; merged 102 12 dev                                             # merged into another branch only
+tree 13 review; echo 13 > "$GH_MERGED_FAIL"                                   # the lookup fails
+tree 14 review; merged 104 14                                                 # open
+tree 15                                                                       # no review/
+tree 16 review; merged 106 16; slice_review 16 before; mkdir -p "$R/.stenswf/.archive/16-$DATE" # name taken
+tree 17 review; merged 107 17; slice_review 17 after; apply_state 17 S1=applied S2=pending # squash-merged bug-brief child
+tree 18 review; merged 108 18; prd_review 18 after F1 F2; apply_state 18 F1=applied F2=skipped # applied after merge
+tree 19 review; merged 109 19; slice_review 19 after                          # no apply yet
+tree 20 review; merged 110 20 master null; slice_review 20 after              # mergedAt unreadable
+tree 25 review; merged 125 25; prd_review 25 after F1 F2; apply_state 25 F1=applied # F2 has no entry
+tree 26 review; merged 126 26; slice_review 26 before; apply_state 26 S1=pending   # before its merge, apply unfinished
 : > "$GH_LOG"
 OUT=$(cd "$R" && PATH="$WORK/bin:$PATH" bash "$SWEEP" 2>"$WORK/err"); RC=$?
 ERR=$(cat "$WORK/err")
@@ -186,8 +210,9 @@ assert_eq "the sweep over reviewed trees succeeds" "$RC" "0"
 assert_file "closed, merged, reviewed before the merge: archived" "$R/.stenswf/.archive/11-$DATE/manifest.json"
 [ -d "$R/.stenswf/.archive/11-$DATE/review" ] && ok "with its review/" || fail "with its review/"
 assert_match "and the move is reported" "$OUT" "archived #11 → .stenswf/.archive/11-$DATE"
-assert_file "a PR merged into another branch does not count: kept" "$R/.stenswf/12/manifest.json"
+assert_file "a PR merged into another branch does not count, whatever origin/HEAD says: kept" "$R/.stenswf/12/manifest.json"
 assert_match "and the sweep says why" "$ERR" "kept #12: holds review/ and no merged PR closes it; a later sweep takes it once its PR merges"
+assert_match "the default branch is GitHub's, read authoritatively" "$(cat "$GH_LOG")" "repo view --json defaultBranchRef"
 assert_file "a merged-PR lookup that fails: kept" "$R/.stenswf/13/manifest.json"
 assert_match "and the sweep names the failure" "$ERR" "kept #13: holds review/ and its merged PR cannot be read"
 assert_match "and the fix" "$ERR" "cannot be read; archive it with archive-closed.sh 13"
@@ -198,16 +223,19 @@ assert_file "a closed tree without review/ is archived as before" "$R/.stenswf/.
 assert_file "a taken archive name keeps the reviewed tree" "$R/.stenswf/16/manifest.json"
 [ ! -e "$R/.stenswf/.archive/16-$DATE/16" ] && ok "and never nests it" || fail "and never nests it"
 assert_match "and names both paths" "$ERR" "kept #16 at .stenswf/16: .stenswf/.archive/16-$DATE exists"
-assert_file "reviewed after its merge with apply unfinished: kept" "$R/.stenswf/17/manifest.json"
+assert_file "a squash-merged child reviewed after the merge, apply unfinished: kept" "$R/.stenswf/17/manifest.json"
 assert_match "and the sweep says why" "$ERR" "kept #17: reviewed after its merge and its apply is unfinished; a later sweep takes it once apply finishes"
-assert_file "reviewed after its merge with apply finished: archived" "$R/.stenswf/.archive/18-$DATE/manifest.json"
+assert_file "reviewed after its merge with every finding applied or skipped: archived" "$R/.stenswf/.archive/18-$DATE/manifest.json"
 assert_file "reviewed after its merge and not applied yet: kept" "$R/.stenswf/19/manifest.json"
 assert_match "and the sweep says why" "$ERR" "kept #19: reviewed after its merge and its apply is unfinished"
-assert_file "a merge commit this clone lacks is a doubt: kept" "$R/.stenswf/20/manifest.json"
+assert_file "a merge time that cannot be read is a doubt: kept" "$R/.stenswf/20/manifest.json"
 assert_match "and the sweep says why" "$ERR" "kept #20: cannot tell whether its review came after its merge; archive it with archive-closed.sh 20"
+assert_file "a finding with no apply entry is unfinished: kept" "$R/.stenswf/25/manifest.json"
+assert_match "and the sweep says why" "$ERR" "kept #25: reviewed after its merge and its apply is unfinished"
+assert_file "reviewed before its merge, apply unfinished: archived" "$R/.stenswf/.archive/26-$DATE/manifest.json"
 assert_eq "the default branch is read once per sweep" "$(grep -c '^repo view' "$GH_LOG")" "1"
 
-rm -f "$GH_DEFAULT" "$GH_MERGED_FAIL"; tree 21 review; tree 22; printf '21 CLOSED\n22 CLOSED\n' >> "$GH_STATES"; merged 111 21 "$MERGE"
+rm -f "$GH_DEFAULT" "$GH_MERGED_FAIL"; tree 21 review; tree 22; printf '21 CLOSED\n22 CLOSED\n' >> "$GH_STATES"; merged 111 21
 OUT=$(cd "$R" && PATH="$WORK/bin:$PATH" bash "$SWEEP" 2>"$WORK/err"); RC=$?
 assert_eq "an unresolved default branch fails no sweep" "$RC" "0"
 assert_file "but keeps every closed reviewed tree" "$R/.stenswf/21/manifest.json"
@@ -255,6 +283,23 @@ assert_eq "the merge wait marks a live tree's manifest merged" "$RC:$(jq -r .pr.
 rm -rf "$R/.stenswf/31"
 OUT=$(mwait); RC=$?
 assert_eq "the merge wait ends cleanly when a sweep archived the tree" "$RC:$OUT" "0:"
+# A sweep that archives the tree between the block's check and its update.
+mkdir -p "$WORK/jqbin"
+cat > "$WORK/jqbin/jq" <<JQ
+#!/usr/bin/env bash
+case "\$*" in *pr.status*) [ ! -f "$WORK/jq-sweeps" ] || mv "$R/.stenswf/31" "$R/.stenswf/.archive-31"; exit 2 ;; esac
+exec $(command -v jq) "\$@"
+JQ
+chmod +x "$WORK/jqbin/jq"
+jmwait() { (cd "$R" && ARGUMENTS=31 PATH="$WORK/jqbin:$WORK/bin:$PATH" bash -c "${MW//\{plugin\}/\$1}" _ "$HERE/.." 2>&1); }
+mkdir -p "$R/.stenswf/31"; echo '{"pr":{"status":"open"}}' > "$R/.stenswf/31/manifest.json"; touch "$WORK/jq-sweeps"
+OUT=$(jmwait); RC=$?
+assert_eq "a sweep archiving the tree during the manifest update fails no merge wait" "$RC:$([ -d "$R/.stenswf/31" ] || echo gone)" "0:gone"
+rm -rf "$R/.stenswf/.archive-31" "$WORK/jq-sweeps"
+mkdir -p "$R/.stenswf/31"; echo '{"pr":{"status":"open"}}' > "$R/.stenswf/31/manifest.json"
+OUT=$(jmwait); RC=$?
+assert_eq "a manifest update that fails on a live tree still fails the merge wait" "$([ "$RC" -ne 0 ] && echo failed)" "failed"
+rm -rf "$R/.stenswf/31"
 
 # --- 3. K3 replay: a PRD's final merge with a light last slice -------------------
 # Deferred cleanup, against the final code: after the merge the plan trees stay

@@ -21,8 +21,8 @@ someone ran `archive-closed.sh <n>` by hand.
 
 **The rule.** The sweep takes a closed tree holding `review/` once a merged
 PR into the default branch closes its issue. `delivery_merged_by` in
-`delivery.sh` stays the one owner of "merged". The default branch is read
-once per sweep, and only when such a tree exists. Rules:
+`delivery.sh` stays the one owner of "merged". GitHub's default branch (not a
+cached `origin/HEAD`) is read once per sweep, and only when such a tree exists. Rules:
 [Archive](../../../plugins/stenswf/references/pr-ci-merge.md#archive).
 
 **Why it keeps on doubt.** A tree the sweep takes too early loses a review
@@ -50,11 +50,14 @@ a later date than today.
 
 These came from the plan review, not from the owner.
 
-- A tree reviewed after its merge whose apply is unfinished is a doubt case:
-  kept. A bug brief's children are reviewed only once every slice merged, and
-  their `apply` needs `review/slice.md`. Unfinished means `apply-state.json`
-  is missing or has an entry neither applied nor skipped. A review made
-  before the merge (`review-loop`) still goes.
+- A tree whose apply is unfinished and whose review file was written after
+  the PR's `mergedAt` is kept: a bug brief's children are reviewed only once
+  every slice merged, and their `apply` needs `review/slice.md`. Unfinished
+  means `apply-state.json` is missing, or a finding or suggestion ID of the
+  review has no applied or skipped entry. Times compare the review file's
+  mtime with `mergedAt`, never commit ancestry, which a squash merge breaks;
+  a time that cannot be read keeps the tree. A review written before the
+  merge (`review-loop`) still goes.
 - `ship` Phase 5 has the same race: it reads the manifest after the merge
   wait, and a sweep may have taken the tree. Accepted; no fallback.
 

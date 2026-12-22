@@ -89,8 +89,8 @@ dropr 160
 # The merged PR that closed a slice: the delivery claim needs it; closed as
 # completed by hand has none.
 dropr 111; mergedpr 211 11 5e11eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-assert_eq "a slice a merged PR closed: that PR and its merge commit" "$(st 10 '.slices[0] | [.state, .state_reason, .merged_by]')" \
-  '["closed","completed",{"number":211,"url":"https://github.com/o/r/pull/211","merge_sha":"5e11eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}]'
+assert_eq "a slice a merged PR closed: that PR, its merge commit and time" "$(st 10 '.slices[0] | [.state, .state_reason, .merged_by]')" \
+  '["closed","completed",{"number":211,"url":"https://github.com/o/r/pull/211","merge_sha":"5e11eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","merged_at":"2026-06-01T00:00:00Z"}]'
 set_issue 13 '.state = "closed" | .state_reason = "completed"'
 assert_eq "a slice closed as completed by hand: no merged PR" "$(st 10 '.slices[2].merged_by')" "null"
 set_issue 13 '.state = "open" | .state_reason = null'
