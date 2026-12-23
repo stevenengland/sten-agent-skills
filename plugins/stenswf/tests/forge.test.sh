@@ -128,7 +128,7 @@ iss() { jq -n --argjson n "$1" --arg w "$W" '{number: $n, id: ($n + 5000), html_
   state_reason: null, user: {login: "dev"}, labels: [{name: "bug"}], parent_issue_url: "https://api.github.com/repos/o/r/issues/3"} | '"${2:-.}"; }
 iss 7 | serve "GET issues/7"
 assert_eq "an issue's shape" "$(f issue_json 7)" \
-  '{"number":7,"url":"https://github.com/o/r/issues/7","title":"I7","body":"","state":"open","state_reason":null,"author":"dev","labels":["bug"],"parent":3}'
+  '{"number":7,"url":"https://github.com/o/r/issues/7","title":"I7","body":"","state":"open","state_reason":null,"author":"dev","assignees":[],"labels":["bug"],"parent":3}'
 { for i in $(seq 1 99); do iss "$i" ".body = (\"x\" * 3000)"; done; iss 100 '.pull_request = {url: "u"}'; } | jq -s . | serve "GET issues"
 { iss 101; iss 102; } | jq -s . | serve "GET issues.2"
 assert_eq "a list reads every page and leaves PRs out" "$(f issue_list all | jq -c '[length, last.number]')" "[101,102]"
@@ -189,7 +189,7 @@ assert_eq "it is the one into the base that closes the issue" "$(f pr_merged_clo
 assert_nomatch "a PR that only mentions it is not read" "$(cat "$CALLS")" "pulls/22"
 hit 22 "mentions 7" | hits; assert_eq "none closes it: null" "$(f pr_merged_closing 7 main)" "null"
 for i in $(seq 100 199); do hit "$i" "7"; done | hits
-OUT=$(f pr_merged_closing 7 main 2>&1); assert_eq "a full page without it: refused, never null" "$?:${OUT##*: }" "1:the search found 100 or more"
+OUT=$(f pr_merged_closing 7 main 2>&1); assert_eq "a full page without it: refused, never null" "$?:${OUT##*: }" "3:the search found 100 or more"
 
 # --- checks ---------------------------------------------------------------------------------
 pull 9 x
@@ -224,7 +224,7 @@ assert_eq "the wait ends when nothing is pending, whatever the outcome" "$RC:$(j
 rules unit never; OUT=$(STENSWF_CHECKS_EXPECTED=0 f pr_checks_wait 9 required 2>&1)
 assert_eq "a required check that never reports ends the wait, named" "$?:$OUT" "1:forge: a required check has not reported: never"
 { run unit failure 1; run gone failure 2; run lint success 3; } | runs; printf 'boom\n' | serve "GET actions/jobs/1/logs"
-OUT=$(f pr_failed_logs 9 2>"$WORK/err"); assert_eq "failed logs: each under its name; one unreadable fails" "$?:$OUT" $'1:== gone (l2)\n== unit (l1)\nboom'
+OUT=$(f pr_failed_logs 9 2>"$WORK/err"); assert_eq "failed logs: each under its name; one unreadable fails" "$?:$OUT" $'1:== unit (l1)\nboom\n== gone (l2)'
 assert_match "and is named" "$(cat "$WORK/err")" "cannot read the log of gone (l2)"
 
 # --- review decision ---------------------------------------------------------------------------
@@ -306,6 +306,24 @@ OUT=$(FAKE_NO_GRAPHQL=1 f check 2>/dev/null); assert_match "check: neither route
 echo '{"full_name": "o/r", "permissions": {"push": false}}' | serve "GET "; blocked "a read-only account" "this gh account cannot write to o/r"
 printf '#!/bin/sh\necho "none of the git remotes configured for this repository point to a known GitHub host" >&2; exit 1\n' > "$WORK/bin/gh"
 blocked "another host, by name" "the remote is on gitlab.example.com, not a GitHub host"
+
+# --- nothing else calls gh ----------------------------------------------------------------------------
+# Skills and scripts name an operation; only the GitHub backend calls gh, so
+# another host is one more backend file.
+ROOT="$HERE/.."
+GH_CALL='(^|[^[:alnum:]_./-])gh[[:space:]]+(api|issue|pr|repo|run|search|label|auth)([^[:alnum:]_]|$)|command -v gh'
+for bad in 'gh pr view "$pr"' 'X=$(gh api user)' '   gh issue list' 'run `gh repo view`' 'x && gh run view'; do
+  grep -qE "$GH_CALL" <<<"$bad" && ok "the guard catches: $bad" || fail "the guard catches: $bad"
+done
+for good in 'forge_pr_json "$pr"' '"$SHIM/gh" api' 'through gh, the CLI' 'high pressure'; do
+  grep -qE "$GH_CALL" <<<"$good" && fail "the guard spares: $good" || ok "the guard spares: $good"
+done
+assert_eq "only the GitHub backend calls gh" \
+  "$(grep -rlE "$GH_CALL" "$ROOT/scripts" "$ROOT"/skills --include='*.sh' | sed 's#.*/\.\./##')" "scripts/forge/github.sh"
+# reviewer-environment.md speaks to a reviewer that has no plugin.
+assert_eq "no skill or reference tells an agent to run gh" \
+  "$(grep -rnE "$GH_CALL" "$ROOT/skills" "$ROOT/references" "$ROOT/README.md" --include='*.md' | grep -v '/reviewer-environment.md:')" ""
+assert_eq "nor claims a host the scripts cannot reach" "$(grep -rnwE 'glab|tea' "$ROOT/skills" "$ROOT/references" "$ROOT/README.md")" ""
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
