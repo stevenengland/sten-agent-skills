@@ -18,7 +18,7 @@
 # render --excerpt  the committed docs/ tier: active ∩ {arch, decision} ∩ has
 #                   a file-path Ref, and no markers or heading.
 # pr-body           the compact PR form, for appending to a PR body before
-#                   `gh pr create`: one line per entry the slice made itself,
+#                   the PR is created: one line per entry the slice made itself,
 #                   the PRD's entries as one count line. The issue comment
 #                   keeps the full entries.
 #
@@ -489,8 +489,7 @@ upsert_pr() {
   # several issues is a PRD-scope PR: each slice's entries stay on its own
   # issue comment, and rendering one issue's block there would claim to
   # speak for all of them.
-  _closes=$(gh pr view "$_pr" --json closingIssuesReferences \
-              -q '.closingIssuesReferences[].number') || {
+  _closes=$(forge_pr_closes "$_pr") || {
     echo "publish-decisions: cannot read PR $_pr closing issues" >&2
     return 1
   }
@@ -504,7 +503,7 @@ upsert_pr() {
   # prScope key, and a slice with a prd_ref.
   _scope=$(stenswf_config prScope) || return 1
   if [ "$_scope" = prd ]; then
-    _ibody=$(gh api "repos/{owner}/{repo}/issues/$_issue" -q .body) || {
+    _ibody=$(forge_issue_get body "$_issue") || {
       echo "publish-decisions: cannot read issue $_issue" >&2
       return 1
     }
@@ -519,13 +518,13 @@ upsert_pr() {
   _tmp=$(mktemp)
   trap 'rm -f "$_tmp" "$_tmp.merge"' EXIT
 
-  gh pr view "$_pr" --json body -q .body > "$_tmp" || {
+  forge_pr_get body "$_pr" > "$_tmp" || {
     echo "publish-decisions: cannot read PR $_pr body" >&2
     return 1
   }
 
   merge_block "$_tmp" "$_block"
-  gh pr edit "$_pr" --body-file "$_tmp"
+  forge_pr_edit_body "$_pr" "$_tmp"
 }
 
 # The issue's single decisions comment. Every lifecycle skill that publishes
@@ -540,42 +539,33 @@ upsert_issue() {
   _block=$(render "$_issue")
 
   # Restrict to comments we authored, so a human quoting the block in their
-  # own comment is never overwritten. If the login is unavailable, fall back
-  # to marker-only matching rather than posting a duplicate.
-  _me=$(gh api user --jq .login 2>/dev/null) || _me=""
-  _filter='.[] | select(.body | contains("'"$MARK_START"'"))'
-  [ -n "$_me" ] && _filter="$_filter | select(.user.login == \"$_me\")"
-  _filter="$_filter | .id"
-
-  # Assign before piping: a pipeline's status is `tail`'s, so piping here
-  # would make a failed listing indistinguishable from "no comment yet" — and
-  # the fallback for that is to POST, which is how a rate limit or transient
-  # 5xx turns into a second decisions comment. The older one then lingers
-  # with stale content forever, because the next run's `tail -1` targets the
-  # newer. Failing loudly is the only safe answer; the `pr` path does the same.
-  _list=$(gh api "repos/{owner}/{repo}/issues/$_issue/comments" --paginate \
-            --jq "$_filter") || {
+  # own comment is never overwritten. Where the host will not say which are
+  # ours (`mine` is null), fall back to marker-only matching rather than
+  # posting a duplicate.
+  #
+  # A failed listing must not read as "no comment yet": the answer to that is
+  # to POST, which is how a rate limit or transient 5xx turns into a second
+  # decisions comment. The older one then lingers with stale content forever,
+  # because the next run targets the newer. Failing loudly is the only safe
+  # answer; the `pr` path does the same.
+  _list=$(forge_comments issue "$_issue") || {
     echo "publish-decisions: cannot list comments on issue $_issue" >&2
     return 1
   }
-  _cid=$(printf '%s\n' "$_list" | tail -1)
+  _own=$(jq -c --arg m "$MARK_START" 'map(select((.body | contains($m)) and .mine != false)) | last // empty' <<<"$_list")
 
-  if [ -z "$_cid" ]; then
+  if [ -z "$_own" ]; then
     # Nothing published yet. An empty anchor stays silent — most lite slices
     # decide nothing worth recording, and an empty comment is noise.
     [ -n "$_block" ] || return 0
-    printf '%s\n' "$_block" | gh issue comment "$_issue" --body-file -
+    printf '%s\n' "$_block" | forge_comment issue "$_issue" -
     return
   fi
 
   _tmp=$(mktemp)
   trap 'rm -f "$_tmp" "$_tmp.merge"' EXIT
 
-  gh api "repos/{owner}/{repo}/issues/comments/$_cid" --jq .body > "$_tmp" || {
-    echo "publish-decisions: cannot read comment $_cid on issue $_issue" >&2
-    return 1
-  }
-
+  jq -r .body <<<"$_own" > "$_tmp"
   merge_block "$_tmp" "$_block"
 
   # A comment body cannot be empty. If every entry was superseded and the
@@ -583,8 +573,7 @@ upsert_issue() {
   # rendered state standing.
   [ -s "$_tmp" ] || printf '_All recorded decisions were superseded._\n' > "$_tmp"
 
-  gh api --method PATCH "repos/{owner}/{repo}/issues/comments/$_cid" \
-    -F body=@"$_tmp" >/dev/null
+  forge_comment_edit issue "$_issue" "$(jq -r .id <<<"$_own")" "$_tmp" >/dev/null
 }
 
 CMD="${1:-}"

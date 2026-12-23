@@ -93,13 +93,16 @@ def closing: web as $web | ($web | sub("^https?://[^/]+/"; "") | ascii_downcase)
      | select((.url // $web | ascii_downcase) == ($web | ascii_downcase) and (.repo // $repo | ascii_downcase) == $repo)
      | .n | tonumber]
   | reduce .[] as $n ([]; if index([$n]) then . else . + [$n] end);
-def pull: {number, url: .html_url, title, body: (.body // ""),
+# An answer without a body field is broken, not an empty body: callers rewrite
+# the whole body from this one.
+def text: if has("body") then .body // "" else error("GitHub sent no body") end;
+def pull: {number, url: .html_url, title, body: text,
   state: (if .merged_at != null then "MERGED" else .state | ascii_upcase end),
   isDraft: (.draft // false), author: login,
   headRefName: .head.ref, headRefOid: .head.sha, baseRefName: .base.ref, baseRefOid: .base.sha,
   mergeable: (if .mergeable == true then "MERGEABLE" elif .mergeable == false then "CONFLICTING" else "UNKNOWN" end),
   closingIssuesReferences: [if .base.ref == .base.repo.default_branch then closing[] else empty end | {number: .}]};
-def issue: {number, url: .html_url, title, body: (.body // ""), state, state_reason, author: login,
+def issue: {number, url: .html_url, title, body: text, state, state_reason, author: login,
   labels: [.labels[]?.name], parent: (((.parent_issue_url // "") | capture("/(?<n>[0-9]+)$").n | tonumber) // null)};
 def members_only: select(.author_association | IN("OWNER", "MEMBER", "COLLABORATOR"));
 '

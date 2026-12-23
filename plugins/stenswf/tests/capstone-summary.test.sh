@@ -32,9 +32,11 @@ XML="$W/.stenswf/9/review/prd-review.xml"
 STATE="$W/.stenswf/9/apply-state.json"
 OUT="$W/.stenswf/9/review/prd-review-comment.md"
 
-# A fake gh that only logs: "nothing was posted" is an empty log.
+# A fake gh that only logs its calls, `<method> <path> <body field>`: "nothing
+# was posted" is an empty log.
 GHLOG="$W/gh-calls"
-printf '#!/usr/bin/env bash\necho "$*" >> "%s"\n' "$GHLOG" > "$W/bin/gh"
+loggh() { printf '#!/usr/bin/env bash\necho "$3 $4 $6" >> "%s"\necho "{\\"html_url\\": \\"u\\"}"\n%s\n' "$GHLOG" "${1:-}" > "$W/bin/gh"; }
+loggh
 chmod +x "$W/bin/gh"
 run() { (cd "$W" && PATH="$W/bin:$PATH" bash "$SUMMARY" "$@"); }
 
@@ -162,7 +164,7 @@ N=$(wc -c < "$OUT" | tr -d ' ')
 bash "$PRBODY" check comment "$OUT" && ok "and stay under the comment cap ($N bytes)" \
   || fail "and stay under the comment cap ($N bytes)"
 assert_eq "one gh call, the comment from the saved file" "$(cat "$GHLOG")" \
-  "pr comment 77 --body-file .stenswf/9/review/prd-review-comment.md"
+  "POST repos/{owner}/{repo}/issues/77/comments body=@.stenswf/9/review/prd-review-comment.md"
 
 # --- 3. oversize splits into numbered comments, posted in order -----------------
 big_xml 150
@@ -170,7 +172,7 @@ big_xml 150
 run post 9 77 >/dev/null 2>&1 && ok "an oversize summary still posts" || fail "an oversize summary still posts"
 PARTS=$(ls "$W/.stenswf/9/review/" | grep -c '^prd-review-comment\.[0-9]*\.md$')
 [ "$PARTS" -ge 2 ] && ok "it is split into $PARTS comments" || fail "it is split into several comments ($PARTS)"
-EXPECT=$(for i in $(seq 1 "$PARTS"); do echo "pr comment 77 --body-file .stenswf/9/review/prd-review-comment.$i.md"; done)
+EXPECT=$(for i in $(seq 1 "$PARTS"); do echo "POST repos/{owner}/{repo}/issues/77/comments body=@.stenswf/9/review/prd-review-comment.$i.md"; done)
 assert_eq "one gh call per part, in order" "$(cat "$GHLOG")" "$EXPECT"
 ALL=""
 for i in $(seq 1 "$PARTS"); do
@@ -185,12 +187,12 @@ assert_eq "every finding row is posted once" "$(printf '%s' "$ALL" | grep -c '^|
 assert_eq "…none twice" "$(printf '%s' "$ALL" | cut -d'|' -f2 | sort | uniq -d)" ""
 
 # A failure midway is reported, not silent.
-printf '#!/usr/bin/env bash\necho "$*" >> "%s"\n[ "$(wc -l < "%s")" -lt 2 ]\n' "$GHLOG" "$GHLOG" > "$W/bin/gh"
+loggh "[ \"\$(wc -l < '$GHLOG')\" -lt 2 ]"
 : > "$GHLOG"
 ERR=$(run post 9 77 2>&1 >/dev/null) && fail "a failed part fails the post" || ok "a failed part fails the post"
 assert_match "naming how far it got" "$ERR" "posted 1 of $PARTS"
 assert_eq "and posting stops there" "$(wc -l < "$GHLOG" | tr -d ' ')" "2"
-printf '#!/usr/bin/env bash\necho "$*" >> "%s"\n' "$GHLOG" > "$W/bin/gh"
+loggh
 # A smaller review afterwards leaves no stale part behind.
 big_xml 60; run post 9 77 >/dev/null 2>&1
 assert_eq "a later single post removes old parts" "$(ls "$W/.stenswf/9/review/" | grep -c '^prd-review-comment\.[0-9]')" "0"

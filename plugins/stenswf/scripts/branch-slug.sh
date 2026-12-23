@@ -4,7 +4,7 @@
 # and at most 40 characters, cut after a whole word.
 #
 # Usage:
-#   gh issue view <n> --json title -q .title | bash branch-slug.sh
+#   bash forge.sh issue_get title <n> | bash branch-slug.sh
 set -eu
 
 MAX=40

@@ -13,18 +13,12 @@
 # re-run: claiming detects a collision, the map append verifies it stuck,
 # and the handoff generator rebuilds its output from scratch.
 #
-# All tracker access goes through the `gh` CLI so the host is swappable
-# and the functions are testable by injecting a fake `gh` on PATH.
+# All tracker access goes through forge.sh, which extractors.sh sources.
 
 _WF_HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=./extractors.sh
 . "$_WF_HERE/extractors.sh"
 . "$_WF_HERE/repo-root.sh" || return 1
-
-# Repository owner and name, space-separated. Internal helper.
-_wf_repo() {
-  gh repo view --json owner,name -q '.owner.login + " " + .name'
-}
 
 # This session's claim token. Unique per invocation — NOT per GitHub
 # user, which is the whole point: two of the same human's sessions
@@ -44,12 +38,12 @@ _wf_session_id() {
 # winner from the same data — unlike `createdAt`, which is only
 # second-granular and can tie.
 _wf_first_claim() {
-  gh issue view "$1" --json comments -q '
-    [ .comments[]
-      | { n:   (.url  | [scan("issuecomment-([0-9]+)")] | flatten | first // "0" | tonumber),
-          sid: (.body | [scan("<!-- stenswf-claim: ([A-Za-z0-9._-]+) -->")] | flatten | first) }
+  local j
+  j=$(forge_comments issue "$1") && jq -r '
+    [ .[]
+      | { id, sid: (.body | [scan("<!-- stenswf-claim: ([A-Za-z0-9._-]+) -->")] | flatten | first) }
       | select(.sid != null) ]
-    | sort_by(.n) | first | .sid // ""'
+    | sort_by(.id) | first | .sid // ""' <<<"$j"
 }
 
 # Claim a ticket for this session. Prints the winning session id and
@@ -59,7 +53,7 @@ _wf_first_claim() {
 #
 # Assignment alone cannot do this. GitHub's assignee field is a set with
 # no compare-and-set, and when two sessions share one identity the second
-# `--add-assignee @me` is a silent no-op that reports success — so the
+# assignment is a silent no-op that reports success — so the
 # loser could not detect the loss by reading assignees. The claim comment
 # supplies the missing per-session token and a total order to break the
 # tie with. Assignment is kept because it is what a human sees.
@@ -72,8 +66,9 @@ _wf_first_claim() {
 claim_ticket() {
   local ticket="$1" sid winner
   sid=$(_wf_session_id)
-  gh issue edit "$ticket" --add-assignee @me >/dev/null || return 1
-  gh issue comment "$ticket" --body "$(printf 'Claiming this ticket for a wayfinder session.\n\n<!-- stenswf-claim: %s -->' "$sid")" >/dev/null || return 1
+  forge_issue_assign "$ticket" || return 1
+  printf 'Claiming this ticket for a wayfinder session.\n\n<!-- stenswf-claim: %s -->' "$sid" \
+    | forge_comment issue "$ticket" - >/dev/null || return 1
   winner=$(_wf_first_claim "$ticket")
   if [ "$winner" = "$sid" ]; then
     printf '%s\n' "$sid"
@@ -89,25 +84,17 @@ claim_ticket() {
 # nobody else is left holding the ticket, unassign.
 #
 # The conditional unassign matters. Two sessions of one human share an
-# assignee, so an unconditional `--remove-assignee @me` by the loser
+# assignee, so an unconditional unassign by the loser
 # would strip the WINNER's assignment too — the ticket would then look
 # unclaimed to every later session while someone was actively working
 # it. Remaining claim comments are what distinguish "nobody holds this"
 # from "someone else does".
 #   withdraw_claim <ticket> <session-id>
 withdraw_claim() {
-  local ticket="$1" sid="$2" owner name url cid
-  read -r owner name < <(_wf_repo)
-  url=$(gh issue view "$ticket" --json comments -q "
-    [ .comments[] | select(.body | test(\"<!-- stenswf-claim: $sid -->\")) | .url ]
-    | first // \"\"")
-  cid=${url##*issuecomment-}
-  case "$cid" in
-    ''|*[!0-9]*) : ;;   # no comment of ours to delete
-    *) gh api -X DELETE "repos/$owner/$name/issues/comments/$cid" >/dev/null 2>&1 ;;
-  esac
-  if [ -z "$(_wf_first_claim "$ticket")" ]; then
-    gh issue edit "$ticket" --remove-assignee @me >/dev/null 2>&1
+  local ticket="$1" sid="$2" holder
+  _wf_delete_comments_matching "$ticket" "<!-- stenswf-claim: $sid -->"
+  if holder=$(_wf_first_claim "$ticket") && [ -z "$holder" ]; then
+    forge_issue_unassign "$ticket" 2>/dev/null
   fi
   return 0
 }
@@ -130,16 +117,12 @@ _WF_LOCK_TTL=${STENSWF_MAP_LOCK_TTL:-300}
 # left in place rather than deleted — deleting another session's comment
 # on a guess is worse than a little noise.
 _wf_lock_holder() {
-  local map="$1" now
-  now=$(date +%s)
-  gh issue view "$map" --json comments -q "
-    [ .comments[]
-      | { n:   (.url  | [scan(\"issuecomment-([0-9]+)\")] | flatten | first // \"0\" | tonumber),
-          sid: (.body | [scan(\"<!-- stenswf-maplock: ([A-Za-z0-9._-]+) at [0-9]+ -->\")] | flatten | first),
-          at:  (.body | [scan(\"<!-- stenswf-maplock: [A-Za-z0-9._-]+ at ([0-9]+) -->\")] | flatten | first // \"0\" | tonumber) }
-      | select(.sid != null)
-      | select($now - .at < $_WF_LOCK_TTL) ]
-    | sort_by(.n) | first | .sid // \"\""
+  local j
+  j=$(forge_comments issue "$1") && jq -r --argjson now "$(date +%s)" --argjson ttl "$_WF_LOCK_TTL" '
+    [ .[]
+      | { id, lock: (.body | [scan("<!-- stenswf-maplock: ([A-Za-z0-9._-]+) at ([0-9]+) -->")] | first) }
+      | select(.lock != null and $now - (.lock[1] | tonumber) < $ttl) ]
+    | sort_by(.id) | first | .lock[0] // ""' <<<"$j"
 }
 
 # Take the map lock, retrying while another session holds it. Prints the
@@ -148,9 +131,8 @@ acquire_map_lock() {
   local map="$1" sid attempt holder
   sid="lock-$(_wf_session_id)"
   for attempt in 1 2 3 4 5; do
-    gh issue comment "$map" \
-      --body "$(printf 'Holding the map body for an edit.\n\n<!-- stenswf-maplock: %s at %s -->' "$sid" "$(date +%s)")" \
-      >/dev/null || return 1
+    printf 'Holding the map body for an edit.\n\n<!-- stenswf-maplock: %s at %s -->' "$sid" "$(date +%s)" \
+      | forge_comment issue "$map" - >/dev/null || return 1
     holder=$(_wf_lock_holder "$map")
     if [ "$holder" = "$sid" ]; then
       printf '%s\n' "$sid"
@@ -182,38 +164,27 @@ with_map_lock() {
 # Delete every comment on an issue whose body matches a literal marker.
 # Internal.
 _wf_delete_comments_matching() {
-  local issue="$1" marker="$2" owner name url cid
-  read -r owner name < <(_wf_repo)
-  while :; do
-    url=$(gh issue view "$issue" --json comments -q "
-      [ .comments[] | select(.body | contains(\"$marker\")) | .url ] | first // \"\"")
-    cid=${url##*issuecomment-}
-    case "$cid" in
-      ''|*[!0-9]*) return 0 ;;
-      *) gh api -X DELETE "repos/$owner/$name/issues/comments/$cid" >/dev/null 2>&1 || return 0 ;;
-    esac
+  local j id
+  j=$(forge_comments issue "$1") || return 0
+  for id in $(jq -r --arg m "$2" '.[] | select(.body | contains($m)) | .id' <<<"$j"); do
+    forge_comment_delete issue "$1" "$id" 2>/dev/null || return 0
   done
 }
 
 # --- Resolution records ---------------------------------------------------
+
+# A ticket's latest resolution comment, or nothing. Internal.
+_wf_resolution() {
+  local j
+  j=$(forge_comments issue "$1") \
+    && jq -r 'map(select(.body | test("<!-- stenswf-resolved:v1"))) | last | .body // empty' <<<"$j"
+}
 
 # Read one key out of a ticket's resolution block. Internal.
 _wf_resolution_field() {
   sed -n '/^<!-- stenswf-resolved:v1/,/^-->/p' "$2" \
     | sed -n 's/^'"$1"':[[:space:]]*\(.*\)$/\1/p' \
     | head -1
-}
-
-# Has this ticket already been resolved?
-#
-# Keyed on the resolution marker itself, NOT on the decision fields: a
-# `task` ticket resolves without a decision (there was nothing to decide),
-# and keying on the decision would make exactly those tickets re-post
-# their resolution comment on every retry.
-_wf_has_resolution() {
-  gh issue view "$1" --json comments -q '
-    [ .comments[].body | select(test("<!-- stenswf-resolved:v1")) ] | length' \
-    2>/dev/null | grep -v '^0$' >/dev/null
 }
 
 # Is this issue a ticket of THIS map? Internal — the body search that
@@ -243,10 +214,8 @@ _wf_is_ticket_of() {
 _wf_resolved_tickets() {
   local map="$1" limit="${STENSWF_TICKET_LIMIT:-1000}" cands rows jf body rc=0
   local number title url at
-  cands=$(gh issue list --state all --limit "$limit" \
-    --search "in:body \"Parent map: #$map\"" \
-    --json number,title,url \
-    -q '.[] | [(.number|tostring), .title, .url] | @tsv') || return 1
+  cands=$(forge_issue_search "\"Parent map: #$map\"" "$limit") \
+    && cands=$(jq -r '.[] | [(.number|tostring), .title, .url] | @tsv' <<<"$cands") || return 1
   if [ "$(printf '%s\n' "$cands" | grep -c .)" -ge "$limit" ]; then
     printf 'TICKET_LIMIT: map #%s has at least %s tickets — raise STENSWF_TICKET_LIMIT\n' \
       "$map" "$limit" >&2
@@ -263,20 +232,14 @@ _wf_resolved_tickets() {
   # a short list is what turns a rebuild into an erasure.
   while IFS=$'\t' read -r number title url; do
     [ -n "$number" ] || continue
-    # One fetch serves both filters — membership reads the body, the sort
-    # key reads the comments.
-    if ! gh issue view "$number" --json body,comments > "$jf" 2>/dev/null; then
+    if ! forge_issue_get body "$number" > "$body" 2>/dev/null; then
       printf 'TICKET_READ: could not read ticket #%s of map #%s\n' "$number" "$map" >&2
       rc=1; break
     fi
-    if ! jq -r '.body // ""' "$jf" > "$body" 2>/dev/null; then
-      printf 'TICKET_READ: malformed response for ticket #%s\n' "$number" >&2
-      rc=1; break
-    fi
     _wf_is_ticket_of "$map" "$body" || continue
-    if ! at=$(jq -r '[ .comments[]? | select(.body | test("<!-- stenswf-resolved:v1")) ]
-                     | last | .createdAt // ""' "$jf" 2>/dev/null); then
-      printf 'TICKET_READ: malformed comments for ticket #%s\n' "$number" >&2
+    if ! forge_comments issue "$number" > "$jf" 2>/dev/null \
+      || ! at=$(jq -r 'map(select(.body | test("<!-- stenswf-resolved:v1"))) | last | .created_at // ""' "$jf" 2>/dev/null); then
+      printf 'TICKET_READ: could not read the comments of ticket #%s\n' "$number" >&2
       rc=1; break
     fi
     [ -n "$at" ] || continue
@@ -309,7 +272,7 @@ _wf_sync_map_index() {
   hf=$(mktemp); kf=$(mktemp); tf=$(mktemp); out=$(mktemp)
   _wf_tmp="$cur $bullets $block $cands $hf $kf $tf $out"
 
-  if ! gh issue view "$map" --json body -q .body > "$cur"; then
+  if ! forge_issue_get body "$map" > "$cur"; then
     rm -f $_wf_tmp
     return 1
   fi
@@ -330,9 +293,7 @@ _wf_sync_map_index() {
     # on a FAILED read would quietly overwrite a real one-line summary with
     # the word "resolved" — a rebuild that loses information while looking
     # like it worked.
-    if ! gh issue view "$ticket" --json comments -q '
-      [ .comments[].body | select(test("<!-- stenswf-resolved:v1")) ] | last // ""' \
-      > "$block" 2>/dev/null; then
+    if ! _wf_resolution "$ticket" > "$block" 2>/dev/null; then
       printf 'TICKET_READ: could not read the resolution of ticket #%s\n' "$ticket" >&2
       rm -f $_wf_tmp
       return 1
@@ -363,7 +324,7 @@ _wf_sync_map_index() {
     if [ -s "$tf" ]; then printf '\n'; cat "$tf"; fi
   } > "$out"
 
-  gh issue edit "$map" --body-file "$out"
+  forge_issue_edit_body "$map" "$out"
   rc=$?
   rm -f $_wf_tmp
   return $rc
@@ -389,12 +350,15 @@ sync_map_index() {
 # so the retry is a no-op where the write already landed.
 #   resolve_ticket <map> <ticket> <resolution-body-file>
 resolve_ticket() {
-  local map="$1" ticket="$2" resolution="$3"
-  if ! _wf_has_resolution "$ticket"; then
-    gh issue comment "$ticket" --body-file "$resolution" >/dev/null || return 1
-  fi
+  local map="$1" ticket="$2" resolution="$3" posted
+  # Keyed on the resolution marker itself, NOT on the decision fields: a
+  # `task` ticket resolves without a decision (there was nothing to decide),
+  # and keying on the decision would make exactly those tickets re-post
+  # their resolution comment on every retry.
+  posted=$(_wf_resolution "$ticket") || return 1
+  [ -n "$posted" ] || forge_comment issue "$ticket" "$resolution" >/dev/null || return 1
   sync_map_index "$map" || return 1
-  gh issue close "$ticket" >/dev/null || return 1
+  forge_issue_close "$ticket" || return 1
 }
 
 # --- Handoff --------------------------------------------------------------
@@ -439,9 +403,7 @@ generate_decisions() {
     # effort that never made that decision, and it is the durable record
     # a PRD is written from — better no new anchor than a plausible one
     # with a hole in it.
-    if ! gh issue view "$ticket" --json comments -q '
-      [ .comments[].body | select(test("<!-- stenswf-resolved:v1")) ] | last // ""' \
-      > "$comment" 2>/dev/null; then
+    if ! _wf_resolution "$ticket" > "$comment" 2>/dev/null; then
       printf 'TICKET_READ: could not read the resolution of ticket #%s\n' "$ticket" >&2
       rm -f "$cands" "$comment" "$tmp"
       return 1

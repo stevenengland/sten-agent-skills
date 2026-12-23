@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Behavior tests for the wayfinder tracker plumbing.
 #
-# Exercises scripts/wayfinder.sh through the `gh` seam. The fake `gh`
+# Exercises scripts/wayfinder.sh through the forge. The fake `gh`
 # keeps issue bodies, comments, assignees and state in files under a
 # temp dir, so two "sessions" can race the same ticket and the same map
 # body the way two real sessions do — including the case that matters
@@ -28,89 +28,73 @@ WORK=$(mktemp -d)
 ORIG=$PWD
 trap 'cd "$ORIG"; rm -rf "$WORK"' EXIT
 
-cat > "$WORK/gh" <<'GHEOF'
+cat > "$WORK/gh" <<GHEOF
 #!/usr/bin/env bash
-# Minimal fake gh for issue/tracker operations, backed by files in $WFT.
+. "$HERE/lib/gh-api.sh"
+GHEOF
+cat >> "$WORK/gh" <<'GHEOF'
+# Minimal fake GitHub for issues and their comments, backed by files in $WFT.
 D="$WFT"
-printf '%s\n' "$1 $2" >> "$D/calls"
+gh_api "$@"
+printf '%s\n' "$METHOD $P${PARAM[state]:+ state=${PARAM[state]}}" >> "$D/calls"
+n=${P#issues/}; n=${n%%/*}
 
-# The value of the -q/--jq flag, if any.
-qexpr() { local prev=""; for a in "$@"; do case "$prev" in -q|--jq) printf '%s' "$a"; return;; esac; prev="$a"; done; }
-# The value of a --flag that takes an argument.
-flagval() { local want="$1" prev=""; shift; for a in "$@"; do [ "$prev" = "$want" ] && { printf '%s' "$a"; return; }; prev="$a"; done; }
+case "$METHOD $P" in
+  "GET user") echo '{"login": "me"}' ;;
 
-case "$1 $2" in
-  "repo view") echo "octo-org octo-repo" ;;
+  "GET search/issues")
+    # The map's tickets in EVERY state — which state a ticket is in is not
+    # what makes it indexable; carrying a resolution block is.
+    [ -f "$D/list-fails" ] && http 502 "issue search failed"
+    jq '{total_count: length, items: map({number, title, html_url: .url, state: "open", body: ""})}' "$D/ticket-list.json" ;;
 
-  "issue view")
-    n=$3
-    # Two ways a read can fail: the whole ticket, or just the fetch of its
+  "DELETE issues/comments/"*)
+    for f in "$D"/comments-*.json; do
+      jq --arg id "${P##*/}" 'map(select((.url | endswith("issuecomment-" + $id)) | not))' \
+        "$f" > "$D/t" && mv "$D/t" "$f"
+    done ;;
+
+  "GET issues/"*/comments)
+    # Two ways a read can fail: the ticket itself, or a later fetch of its
     # resolution comment. They abort different parts of the plumbing.
-    [ -f "$D/read-fails-$n" ] && { echo "fake gh: read failed" >&2; exit 1; }
-    if printf '%s' "$*" | grep -q -- '--json body,comments'; then
-      # One fetch serving both the membership filter and the sort key.
-      [ -f "$D/body-$n.md" ] || exit 1
-      q=$(qexpr "$@")
-      jq -n --rawfile b "$D/body-$n.md" --slurpfile c "$D/comments-$n.json" \
-        '{body: $b, comments: $c[0]}' | { [ -n "$q" ] && jq -r "$q" || cat; }
-    elif printf '%s' "$*" | grep -q -- '--json comments'; then
-      [ -f "$D/block-fails-$n" ] && { echo "fake gh: comment read failed" >&2; exit 1; }
-      jq -n --slurpfile c "$D/comments-$n.json" '{comments: $c[0]}' \
-        | jq -r "$(qexpr "$@")"
-    else
-      cat "$D/body-$n.md"
-    fi ;;
+    if [ -f "$D/block-fails-$n" ]; then
+      [ ! -s "$D/block-fails-$n" ] || http 502 "comment read failed"
+      echo read-once > "$D/block-fails-$n"
+    fi
+    jq 'map({id: (.url | capture("(?<n>[0-9]+)$").n | tonumber), html_url: .url, body, created_at: .createdAt,
+      user: {login: "me"}, author_association: "OWNER"})' "$D/comments-$n.json" ;;
 
-  "issue comment")
-    n=$3
-    body=$(flagval --body "$@")
-    if [ -z "$body" ]; then bf=$(flagval --body-file "$@"); body=$(cat "$bf"); fi
+  "POST issues/"*/comments)
     id=$(( $(cat "$D/next-comment-id") ))
     echo $((id + 1)) > "$D/next-comment-id"
     # Server-assigned timestamps advance with the id, as the real ones do:
     # resolution order is read off these.
     s=$((id - 1000))
     at=$(printf '2026-07-20T11:%02d:%02dZ' $((s / 60)) $((s % 60)))
-    jq --arg b "$body" --arg u "https://x/issues/$n#issuecomment-$id" --arg t "$at" \
+    jq --arg b "$(param body)" --arg u "https://x/issues/$n#issuecomment-$id" --arg t "$at" \
        '. + [{url: $u, body: $b, createdAt: $t}]' "$D/comments-$n.json" > "$D/t" \
        && mv "$D/t" "$D/comments-$n.json"
-    echo "https://x/issues/$n#issuecomment-$id" ;;
+    jq -n --arg u "https://x/issues/$n#issuecomment-$id" '{html_url: $u}' ;;
 
-  "issue edit")
-    n=$3
-    if bf=$(flagval --body-file "$@"); [ -n "$bf" ]; then
-      if [ -f "$D/clobber-once" ]; then
-        # Simulate a concurrent session whose whole-body write lands on
-        # top of ours: our edit is silently discarded exactly once.
-        rm -f "$D/clobber-once"
-      else
-        cp "$bf" "$D/body-$n.md"
-      fi
-    fi
-    # Assignees are a SET, as on GitHub: a second add by the same identity
-    # is a silent no-op that still reports success.
-    if a=$(flagval --add-assignee "$@"); [ -n "$a" ]; then
-      grep -qxF "$a" "$D/assignees-$n" 2>/dev/null || echo "$a" >> "$D/assignees-$n"
-    fi
-    if r=$(flagval --remove-assignee "$@"); [ -n "$r" ]; then
-      grep -vxF "$r" "$D/assignees-$n" > "$D/t" 2>/dev/null; mv "$D/t" "$D/assignees-$n"
-    fi ;;
+  # Assignees are a SET, as on GitHub: a second add by the same identity
+  # is a silent no-op that still reports success.
+  "POST issues/"*/assignees)
+    a=$(param 'assignees[]'); grep -qxF "$a" "$D/assignees-$n" 2>/dev/null || echo "$a" >> "$D/assignees-$n"; echo '{}' ;;
+  "DELETE issues/"*/assignees)
+    grep -vxF "$(param 'assignees[]')" "$D/assignees-$n" > "$D/t" 2>/dev/null; mv "$D/t" "$D/assignees-$n"; echo '{}' ;;
 
-  "issue close") echo "CLOSED" > "$D/state-$3" ;;
+  "GET issues/"*)
+    [ -f "$D/read-fails-$n" ] && http 502 "read failed"
+    jq -n --rawfile b "$D/body-$n.md" --argjson n "$n" '{number: $n, html_url: "https://x/issues/\($n)", body: $b, state: "open"}' ;;
 
-  "issue list")
-    # The map's tickets in EVERY state — which state a ticket is in is not
-    # what makes it indexable; carrying a resolution block is.
-    [ -f "$D/list-fails" ] && { echo "fake gh: issue list failed" >&2; exit 1; }
-    jq -r "$(qexpr "$@")" "$D/ticket-list.json" ;;
-
-  "api -X"|"api DELETE")
-    # gh api -X DELETE repos/o/r/issues/comments/<id>
-    target=${!#}; target=${target##*/}
-    for f in "$D"/comments-*.json; do
-      jq --arg id "$target" 'map(select((.url | endswith("issuecomment-" + $id)) | not))' \
-        "$f" > "$D/t" && mv "$D/t" "$f"
-    done ;;
+  "PATCH issues/"*)
+    if [ -n "${PARAM[state]:-}" ]; then echo "CLOSED" > "$D/state-$n"
+    elif [ -f "$D/clobber-once" ]; then
+      # Simulate a concurrent session whose whole-body write lands on
+      # top of ours: our edit is silently discarded exactly once.
+      rm -f "$D/clobber-once"
+    else param body > "$D/body-$n.md"; fi
+    echo '{"html_url": "u"}' ;;
 
   *) echo "fake gh: unhandled: $*" >&2; exit 3 ;;
 esac
@@ -195,7 +179,7 @@ assert_nomatch "the loser withdrew its claim comment" "$claims" "stenswf-claim: 
 
 # The loser must not strip the assignment it shares with the winner.
 assert_eq "the winner is still assigned after the loser withdraws" \
-  "$(grep -c '@me' "$WORK/assignees-47")" "1"
+  "$(grep -cx 'me' "$WORK/assignees-47")" "1"
 
 # --- map lock: mutual exclusion over the whole body ------------------------
 # Verifying after a write cannot stop a stale whole-body write that lands
@@ -240,8 +224,8 @@ resolution "$WORK/r48.md" "earliest claim comment wins" \
   arch "Arbitrate claims by claim comment" "Assignment has no compare-and-set."
 resolution "$WORK/r49.md" "access provisioned"          # a task: no decision
 
-gh issue comment 47 --body-file "$WORK/r47.md" >/dev/null
-gh issue comment 48 --body-file "$WORK/r48.md" >/dev/null
+forge_comment issue 47 "$WORK/r47.md" >/dev/null
+forge_comment issue 48 "$WORK/r48.md" >/dev/null
 
 sync_map_index 41
 body=$(cat "$WORK/body-41.md")
@@ -305,7 +289,7 @@ assert_match "the real gist is still there" \
 # --- resolve ordering: the close is LAST ----------------------------------
 : > "$WORK/calls"
 resolve_ticket 41 47 "$WORK/r47.md"
-assert_eq "resolve_ticket closes the ticket last" "$(tail -1 "$WORK/calls")" "issue close"
+assert_eq "resolve_ticket closes the ticket last" "$(tail -1 "$WORK/calls")" "PATCH issues/47 state=closed"
 assert_eq "the ticket ends up closed" "$(cat "$WORK/state-47")" "CLOSED"
 
 # A failure before the close must leave the ticket open and retryable.
@@ -315,7 +299,7 @@ mv "$WORK/body-41.md" "$WORK/body-41.saved"        # make the map unreadable
 resolve_ticket 41 47 "$WORK/r47.md" 2>/dev/null \
   && fail "a failed map write aborts the resolution" || ok "a failed map write aborts the resolution"
 assert_eq "the ticket stays open when the map write fails" "$(cat "$WORK/state-47")" "OPEN"
-assert_nomatch "no close was issued" "$(cat "$WORK/calls")" "issue close"
+assert_nomatch "no close was issued" "$(cat "$WORK/calls")" "state=closed"
 mv "$WORK/body-41.saved" "$WORK/body-41.md"
 
 assert_eq "the resolution comment was posted once" \

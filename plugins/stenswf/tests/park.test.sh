@@ -180,7 +180,7 @@ assert_eq "a rerun on an issue keeps one comment" "$(comments 5)" "1"
 assert_eq "the issue body is never edited (drift-check hashes it)" "$(jq -r '.issues["5"].body' "$S")" "Do X."
 
 # A failed comment listing posts nothing: a blind POST would duplicate it.
-jq '.fail_rules = [{argv_regex: "^api repos/[{]owner[}]/[{]repo[}]/issues/5/comments", exit: 1, stderr: "rate limit"}]' "$S" > "$S.t" && mv "$S.t" "$S"
+jq '.fail_rules = [{argv_regex: "^api --paginate repos/[{]owner[}]/[{]repo[}]/issues/5/comments", exit: 1, stderr: "rate limit"}]' "$S" > "$S.t" && mv "$S.t" "$S"
 park post issue 5 5/D1 "$WORK/ok.md" >/dev/null 2>&1; RC=$?
 assert_eq "a failed listing fails the post" "$RC" "1"
 assert_eq "a failed listing posts no second comment" "$(comments 5)" "1"
@@ -196,7 +196,7 @@ assert_eq "…and leaves a human's comment quoting the marker alone" \
   "$(jq -r '.issues["5"].comments[] | select(.id == 91) | .body' "$S")" "quoting <!-- stenswf:park:5/D1 -->"
 assert_eq "…and posts nothing" "$(comments 5)" "2"
 # A failed edit of our comment fails the post, and the PR line keeps its text.
-jq '.fail_rules = [{argv_regex: "^api --method PATCH", exit: 1, stderr: "HTTP 502"}]' "$S" > "$S.t" && mv "$S.t" "$S"
+jq '.fail_rules = [{argv_regex: "^api -X PATCH", exit: 1, stderr: "HTTP 502"}]' "$S" > "$S.t" && mv "$S.t" "$S"
 B0=$(body)
 park post pr 7 5/D2 "$WORK/ok2.md" >/dev/null 2>&1; RC=$?
 assert_eq "a failed comment edit fails the post" "$RC" "1"
@@ -214,11 +214,11 @@ assert_match "the body line shows that same first Decision" "$(grep -F 'stenswf:
 mkdir -p "$WORK/bin2"
 cat > "$WORK/bin2/gh" <<GHEOF
 #!/usr/bin/env bash
-case "\$*" in "pr view 7 --json body") printf '%s' "\$(cat "$WORK/view")"; exit 0 ;; esac
+case "\$*" in "api repos/{owner}/{repo}/pulls/7") printf '%s' "\$(cat "$WORK/view")"; exit 0 ;; esac
 exec "$WORK/bin/gh" "\$@"
 GHEOF
 chmod +x "$WORK/bin2/gh"
-for V in '{"body": null}' '{}' '{"body":'; do
+for V in '{"number": 7}' '{"body": 5}' '{"body":'; do
   printf '%s' "$V" > "$WORK/view"; B0=$(body)
   ( cd "$WORK" && PATH="$WORK/bin2:$PATH" bash "$PARK" post pr 7 5/D4 "$WORK/ok.md" ) >/dev/null 2>&1; RC=$?
   assert_eq "a PR view of $V fails the post" "$RC" "1"

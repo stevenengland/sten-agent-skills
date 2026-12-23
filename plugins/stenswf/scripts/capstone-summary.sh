@@ -19,7 +19,7 @@
 #         and follow-up text stay local.
 # post    writes `.stenswf/<prd>/review/prd-review-comment.md`, checks it with
 #         `pr-body.sh check comment` (the comment cap lives there, with the
-#         other caps), and only then calls gh. Over the cap it splits the rows
+#         other caps), and only then posts it. Over the cap it splits the rows
 #         into comments `prd-review-comment.<k>.md`, each under the cap and
 #         headed `(k/N)`; the first keeps the summary and counts. It checks
 #         every part before the first post, posts them in order, and stops
@@ -29,6 +29,7 @@ set -eu
 
 . "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" || exit 1
 PRBODY="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../skills/visual-pr/scripts" && pwd)/pr-body.sh"
+. "$(dirname -- "${BASH_SOURCE[0]}")/forge.sh"
 cd "$STENSWF_TOP"
 
 usage() {
@@ -159,7 +160,7 @@ post() {
   mv "$_out.tmp" "$_out"
   rm -f "$_dir"/prd-review-comment.[0-9]*.md
   if bash "$PRBODY" check comment "$_out" 2>/dev/null; then
-    gh pr comment "$2" --body-file "$_out"
+    forge_comment pr "$2" "$_out"
     return
   fi
   _n=$(split_rows "$_out" "$(bash "$PRBODY" cap comment)" "$_dir/prd-review-comment")
@@ -170,7 +171,7 @@ post() {
     }
   done
   for _k in $(seq 1 "$_n"); do
-    gh pr comment "$2" --body-file "$_dir/prd-review-comment.$_k.md" || {
+    forge_comment pr "$2" "$_dir/prd-review-comment.$_k.md" || {
       echo "capstone-summary: posted $((_k - 1)) of $_n comments; part $_k failed — the full review stays at $_dir/prd-review.xml" >&2
       exit 1
     }

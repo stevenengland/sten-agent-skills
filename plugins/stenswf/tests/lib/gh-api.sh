@@ -10,7 +10,7 @@
 #
 # With FAKE_NO_GRAPHQL set, a call that GraphQL would serve gets the cloud's
 # 403, `gh issue`, `gh pr` and `gh repo` included.
-declare -A PARAM
+declare -A PARAM=()
 GRAPHQL_REFUSAL='gh: GitHub GraphQL is not available from Claude Code sessions; use the REST API (gh api repos/{owner}/{repo}/...).'
 
 http() { echo '{"message": "error"}'; echo "gh: $2 (HTTP $1)" >&2; exit 1; }

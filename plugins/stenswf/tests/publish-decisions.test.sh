@@ -386,53 +386,37 @@ CMETA="$WORK/comment-meta"   # holds its id once created
 
 cat > "$WORK/gh" <<GHEOF
 #!/usr/bin/env bash
-# Minimal fake gh. PR body and issue comment both round-trip through files,
+# Minimal fake GitHub. PR body and issue comment both round-trip through files,
 # so a second upsert reads back what the first wrote — the property the
 # idempotence claim actually rests on.
+. "$HERE/lib/gh-api.sh"
 BODY="$BODY"; CBODY="$CBODY"; CMETA="$CMETA"
-args="\$*"
-flagval() { local want="\$1" prev=""; shift; for a in "\$@"; do [ "\$prev" = "\$want" ] && { printf '%s' "\$a"; return; }; prev="\$a"; done; }
-
-case "\$1 \$2" in
-  # The pr mode's scope check: the PR's closing issues, from \$WORK/closes
-  # when a test sets it, else from the body's own Closes lines.
-  "pr view")
-    if [ "\${*#*closingIssuesReferences}" != "\$*" ]; then
-      if [ -e "$WORK/closes" ]; then cat "$WORK/closes"
-      else sed -n 's/^Closes #\([0-9][0-9]*\)\$/\1/p' "\$BODY"; fi
-    else cat "\$BODY"; fi ;;
-  "pr edit")
-    f=\$(flagval --body-file "\$@")
-    [ -n "\$f" ] || { echo "fake gh: pr edit without --body-file" >&2; exit 3; }
-    cp "\$f" "\$BODY" ;;
-  "issue comment")
-    f=\$(flagval --body-file "\$@")
-    [ "\$f" = "-" ] && cat > "\$CBODY" || cp "\$f" "\$CBODY"
-    echo 4242 > "\$CMETA" ;;
-  "api user") echo "octocat" ;;
+gh_api "\$@"
+case "\$METHOD \$P" in
   # The trailer mode asks for the default branch to scope its git-log scan.
-  "repo view") echo "master" ;;
-  *)
-    case "\$args" in
-      # List comments: emit the one comment, if it exists, as the --jq
-      # filter would have selected it (marker present, authored by us).
-      *"/comments"*" --paginate"*)
-        # Fail ONLY the listing call, to model a rate limit or transient 5xx
-        # while every other endpoint keeps working.
-        [ -e "$WORK/list-fails" ] && { echo "fake gh: API rate limit exceeded" >&2; exit 1; }
-        [ -s "\$CMETA" ] || exit 0
-        grep -qF '<!-- stenswf:decisions:start -->' "\$CBODY" || exit 0
-        cat "\$CMETA" ;;
-      *"--method PATCH"*"issues/comments/"*)
-        f=\$(flagval -F "\$@"); f="\${f#body=@}"
-        cp "\$f" "\$CBODY" ;;
-      *"issues/comments/"*) cat "\$CBODY" ;;
-      # The pr mode's scope check reads the issue's front-matter.
-      *"/issues/90"[0-9]" -q .body"*)
-        [ -e "$WORK/issue-fails" ] && { echo "fake gh: issue read failed" >&2; exit 1; }
-        cat "$WORK/issue-body" 2>/dev/null || true ;;
-      *) echo "fake gh: unhandled: \$args" >&2; exit 3 ;;
-    esac ;;
+  "GET ") echo '{"default_branch": "master"}' ;;
+  "GET user") echo '{"login": "octocat"}' ;;
+  "GET pulls/"*)
+    # The pr mode's scope check: the PR's closing issues, from \$WORK/closes
+    # when a test sets it (the first read), else from the body's own lines.
+    b="\$BODY"
+    if [ -e "$WORK/closes" ]; then sed 's/^/Closes #/' "$WORK/closes" > "$WORK/closes.body"; b="$WORK/closes.body"; rm "$WORK/closes"; fi
+    jq -n --rawfile b "\$b" '{number: 77, html_url: "https://github.com/o/r/pull/77", body: \$b, state: "open", merged_at: null,
+      head: {ref: "x"}, base: {ref: "master", repo: {default_branch: "master"}}}' ;;
+  "PATCH pulls/"*) param body > "\$BODY"; echo '{"html_url": "https://github.com/o/r/pull/77"}' ;;
+  "GET issues/"*/comments)
+    # Fail ONLY the listing call, to model a rate limit or transient 5xx
+    # while every other endpoint keeps working.
+    [ -e "$WORK/list-fails" ] && http 403 "API rate limit exceeded"
+    [ -s "\$CMETA" ] || { echo '[]'; exit 0; }
+    jq -n --rawfile b "\$CBODY" --argjson id "\$(cat "\$CMETA")" '[{id: \$id, body: \$b, html_url: "u", user: {login: "octocat"}, author_association: "OWNER"}]' ;;
+  "POST issues/"*/comments) param body > "\$CBODY"; echo 4242 > "\$CMETA"; echo '{"html_url": "u"}' ;;
+  "PATCH issues/comments/"*) param body > "\$CBODY"; echo '{"html_url": "u"}' ;;
+  # The pr mode's scope check reads the issue's front-matter.
+  "GET issues/90"[0-9])
+    [ -e "$WORK/issue-fails" ] && http 502 "issue read failed"
+    cat "$WORK/issue-body" 2>/dev/null | jq -Rs '{number: 901, html_url: "u", body: ., state: "open"}' ;;
+  *) echo "fake gh: unhandled: \$METHOD \$P" >&2; exit 3 ;;
 esac
 GHEOF
 chmod +x "$WORK/gh"
@@ -941,7 +925,7 @@ rm -f "$WORK/issue-fails" "$WORK/issue-body"
 printf 'Closes #901\n\nBody.\n' > "$BODY"
 cat > "$WORK/gh" <<GHEOF
 #!/usr/bin/env bash
-case "\$*" in *closingIssuesReferences*) echo "fake gh: lookup failed" >&2; exit 1 ;; esac
+case "\$*" in *pulls/77*) echo "fake gh: lookup failed" >&2; exit 1 ;; esac
 exec "$WORK/gh.real" "\$@"
 GHEOF
 chmod +x "$WORK/gh"; cp "$BODY" "$WORK/lookup.before"

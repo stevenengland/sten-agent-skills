@@ -151,15 +151,22 @@ in_file "$COORD" "[paths.md](paths.md)"
 in_file "$ROOT/references/coordination-dispatch.md" "absolute SKILL.md path" '${TMPDIR:-/tmp}'
 in_file "$COORD" "Working directory (repo root):"
 # Issue comments, closes and creates a skill runs go through run_effect (#86 K13, K14).
-assert_eq "no skill runs gh issue comment, close or create outside run_effect" \
-  "$(grep -rnE '^\s*([A-Z_]+=\$\()?gh issue (comment|close|create)' --include='*.md' "$SK")" ""
+assert_eq "no skill runs an issue comment, close or create outside run_effect" \
+  "$(grep -rnE 'forge\.sh" (comment|issue_close|issue_create)' --include='*.md' "$SK")" ""
 has "the replay policy" "$(read_file "$ROOT/references/coordination-recovery.md")" checkpoint_replay \
   push prd_pr_close publish_pr publish_issue pr_open issue_create "parked:"
 
 # Behavior: the stamps decide currency.
 . "$ROOT/scripts/extractors.sh"
 HW=$(mktemp -d); trap 'rm -rf "$HW"' EXIT
-gh() { jq -r "$7" "$HW/issue-$3.json"; }   # gh issue view <n> --json <f> -q <expr>
+gh() (   # issue <n> and its comments, from $HW/issue-<n>.json
+  . "$HERE/lib/gh-api.sh"; gh_api "$@"; n=${P#issues/}
+  case $P in
+    */comments) jq '[.comments[] | {id: 1, user: .author, body}]' "$HW/issue-${n%/*}.json" ;;
+    user) echo '{"login": "me"}' ;;
+    *) jq '{number: 7, html_url: "u", body, state: "open"}' "$HW/issue-$n.json" ;;
+  esac
+)
 echo '{"body": "Add X.", "comments": []}' > "$HW/issue-7.json"
 H0=$(intake_hash 7)
 F="$HW/triage-handoff.md"

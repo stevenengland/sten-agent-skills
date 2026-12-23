@@ -8,6 +8,8 @@
 # below are the single source of truth — do not duplicate them
 # elsewhere.
 
+. "$(dirname -- "${BASH_SOURCE[0]}")/forge.sh" || return 1
+
 # Read a single front-matter key.
 get_fm() {
   local key="$1" body="$2"
@@ -34,18 +36,22 @@ extract_section() {
 # Never write it into a parsed or hashed body file (concept.md, drift check).
 # The one hash it feeds is intake_hash, which must change with a new comment.
 get_comments() {
-  gh issue view "$1" --json comments -q '
-    .comments | if length == 0 then empty else
+  local j
+  j=$(forge_comments issue "$1") && jq -r '
+    if length == 0 then empty else
       "## Comments — analyse; a change conflicting with the body: check the code, else escalate (decision-escalation.md § Issue comments)",
-      (.[] | "\n@\(.author.login // "ghost"):\n\(.body)")
-    end'
+      (.[] | "\n@\(.author):\n\(.body)")
+    end' <<<"$j"
 }
 
 # Intake hash for the triage handoff: sha256 of the issue body plus every
-# comment, so an edited body or a new comment changes it.
+# comment, so an edited body or a new comment changes it. Fails, printing
+# nothing, when either cannot be read: the hash of a partial read would stamp a
+# handoff nobody can match again. The `x` keeps trailing newlines.
 intake_hash() {
-  { gh issue view "$1" --json body -q .body; get_comments "$1"; } \
-    | sha256sum | cut -d' ' -f1
+  local text
+  text=$(forge_issue_get body "$1" && get_comments "$1" && printf x) || return 1
+  printf '%s' "${text%x}" | sha256sum | cut -d' ' -f1
 }
 
 # Succeed only when the handoff file exists and is stamped with both the given

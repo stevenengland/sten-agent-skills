@@ -32,12 +32,22 @@ source "$ROOT/scripts/extractors.sh"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
-# Fake gh: `gh issue view <n> --json comments -q <expr>` → the -q expression
-# applied to $WORK/comments-<n>.json, as gh's built-in jq would.
-gh() {
-  [ "$1 $2 $4 $5 $6" = "issue view --json comments -q" ] || { echo "fake gh: unexpected call: $*" >&2; return 99; }
-  jq -r "$7" "$WORK/comments-$3.json"
-}
+# Fake gh: issue <n>'s comments from $WORK/comments-<n>.json, its body from
+# $WORK/body-<n>.
+cat > "$WORK/gh" <<GHEOF
+#!/usr/bin/env bash
+. "$HERE/lib/gh-api.sh"
+gh_api "\$@"
+n=\${P#issues/}; n=\${n%%/*}
+case "\$METHOD \$P" in
+  "GET user") echo '{"login": "me"}' ;;
+  "GET issues/"*/comments) [ ! -f "$WORK/comments-fail" ] || http 502 "Bad Gateway"
+    jq '[.comments[] | {id: 1, html_url: "u", user: .author, author_association: "NONE", body, created_at: "t"}]' "$WORK/comments-\$n.json" ;;
+  "GET issues/"*) jq -n --rawfile b "$WORK/body-\$n" '{number: 1, html_url: "u", body: \$b, state: "open"}' ;;
+  *) echo "fake gh: unexpected call: \$*" >&2; exit 99 ;;
+esac
+GHEOF
+chmod +x "$WORK/gh"; PATH="$WORK:$PATH"
 
 # ---------------------------------------------------------------------------
 # 1. get_comments — every comment, compact, in order
@@ -72,6 +82,14 @@ assert_nomatch "no JSON metadata leaks into the output" "$OUT" "isMinimized"
 
 echo '{"comments": []}' > "$WORK/comments-2.json"
 assert_eq "no comments prints nothing" "$(get_comments 2)" ""
+
+# The intake hash covers the body and that text, as gh printed them, so a
+# handoff stamped before the forge existed stays current; a partial read has none.
+printf 'Do X.\n\n' > "$WORK/body-1"
+assert_eq "intake_hash is the hash of the body, a newline and the comments" "$(intake_hash 1)" \
+  "$({ printf 'Do X.\n\n\n'; get_comments 1; } | sha256sum | cut -d' ' -f1)"
+touch "$WORK/comments-fail"; FAILED=$(intake_hash 1 2>/dev/null); assert_eq "unreadable comments: no hash" "$?:$FAILED" "1:"
+FAILED=$(get_comments 1 2>/dev/null); assert_eq "and get_comments fails" "$?:$FAILED" "1:"; rm "$WORK/comments-fail"
 
 # ---------------------------------------------------------------------------
 # 2. The rule the header points at exists
