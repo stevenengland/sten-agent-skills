@@ -600,14 +600,14 @@ cmd_api() {
     [ -n "$kv" ] || continue
     k=${kv%%=*}; v=${kv#*=}; v=${v//\{owner\}/$OWNER}; v=${v//\{repo\}/$NAME}
     if [ "${v#@}" != "$v" ]; then
-      if [ "$v" = "@-" ]; then v=$(cat); else [ -f "${v#@}" ] || die 1 "open ${v#@}: no such file or directory"; v=$(cat -- "${v#@}"); fi
+      if [ "$v" = "@-" ]; then v=$(cat <&3); else [ -f "${v#@}" ] || die 1 "open ${v#@}: no such file or directory"; v=$(cat -- "${v#@}"); fi
       params=$(jq -c --arg k "$k" --arg v "$v" '.[$k] = $v' <<<"$params")
     else
       params=$(jq -c --arg k "$k" --arg v "$v" '
         ($v | if test("^(true|false|null)$") or test("^-?[0-9]+$") then fromjson else . end) as $x
         | if ($k | endswith("[]")) then .[$k[:-2]] += [$x] else .[$k] = $x end' <<<"$params")
     fi
-  done < <(multi typed)
+  done 3<&0 < <(multi typed)   # @- is the caller's stdin, not this loop's
   method=${OPT[method]:-}
   [ -n "$method" ] || { if [ "$params" = '{}' ]; then method=GET; else method=POST; fi; }
   method=$(printf '%s' "$method" | tr '[:lower:]' '[:upper:]')

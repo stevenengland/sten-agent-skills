@@ -413,7 +413,7 @@ out=$(gh pr review $PR --approve 2>&1); r=$?
 eq "self-approval refused" "$r" 1; has "self-approval message" "$out" "Can not approve your own pull request"
 rc 0 "signal_convergence (comment route)" signal_convergence $PR "nothing more" "$H"
 eq "read_convergence converged" "$(read_convergence $PR)" converged
-eq "reviewDecision REVIEW_REQUIRED" "$(read_review_decision $PR)" REVIEW_REQUIRED
+eq "no review decision without an approval" "$(read_review_decision $PR)" ""
 rc 0 "approve as another identity" env GH_FAKE_USER=reviewer-bot gh pr review $PR --approve --body ok
 eq "reviewDecision APPROVED" "$(read_review_decision $PR)" APPROVED
 eq "read_convergence approved" "$(read_convergence $PR)" approved
