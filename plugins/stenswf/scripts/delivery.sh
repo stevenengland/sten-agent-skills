@@ -40,7 +40,7 @@ delivery_members() {
   all=$({ awk '{ print $1 }' <<<"$subs"; printf '%s\n' "$ms"; } | awk NF | sort -nu)
   for n in $all; do
     if [ -n "$want" ]; then
-      st=$(forge_issue_get state "$n" 2>/dev/null) \
+      st=$(forge issue_get state "$n" 2>/dev/null) \
         || { echo "delivery: cannot read slice #$n" >&2; return 1; }
       [ "$st" = "$want" ] || continue
     fi
@@ -49,7 +49,7 @@ delivery_members() {
 }
 
 # One issue, in the forge's shape. The caller names a failure.
-_dl_issue() { forge_issue_json "$1" 2>/dev/null; }
+_dl_issue() { forge issue_json "$1" 2>/dev/null; }
 
 # The plans a slice has on disk: none, lite, heavy or both.
 _dl_plans() {
@@ -99,7 +99,7 @@ _dl_slice() {
 # full page of search hits holds none: the PR may lie past it.
 delivery_merged_by() {
   local rc=0
-  forge_pr_merged_closing "$1" "$2" 2>/dev/null || rc=$?
+  forge pr_merged_closing "$1" "$2" 2>/dev/null || rc=$?
   case $rc in
     0) ;;
     3) echo "delivery: cannot tell which merged PR closed #$1: the search found 100 or more" >&2; return 1 ;;
@@ -130,9 +130,9 @@ delivery_state() {
     members=$(delivery_members "$p") || return 1
     list=$members
   fi
-  def=$(forge_default_branch 2>/dev/null) \
+  def=$(forge default_branch 2>/dev/null) \
     || { echo "delivery: cannot resolve the default branch" >&2; return 1; }
-  prs=$(forge_pr_list open 2>/dev/null) || { echo "delivery: cannot read the open PRs" >&2; return 1; }
+  prs=$(forge pr_list open 2>/dev/null) || { echo "delivery: cannot read the open PRs" >&2; return 1; }
   for s in $list; do
     if [ "$s" = "$n" ]; then sj=$j
     else sj=$(_dl_issue "$s") || { echo "delivery: cannot read slice #$s" >&2; return 1; }; fi

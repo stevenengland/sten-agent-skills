@@ -37,7 +37,7 @@ extract_section() {
 # The one hash it feeds is intake_hash, which must change with a new comment.
 get_comments() {
   local j
-  j=$(forge_comments issue "$1") && jq -r '
+  j=$(forge comments issue "$1") && jq -r '
     if length == 0 then empty else
       "## Comments — analyse; a change conflicting with the body: check the code, else escalate (decision-escalation.md § Issue comments)",
       (.[] | "\n@\(.author):\n\(.body)")
@@ -50,7 +50,7 @@ get_comments() {
 # handoff nobody can match again. The `x` keeps trailing newlines.
 intake_hash() {
   local text
-  text=$(forge_issue_get body "$1" && get_comments "$1" && printf x) || return 1
+  text=$(forge issue_get body "$1" && get_comments "$1" && printf x) || return 1
   printf '%s' "${text%x}" | sha256sum | cut -d' ' -f1
 }
 

@@ -8,8 +8,7 @@ Dev-only. Not packaged for end users.
   resolved flag, the preflight; and the guard that nothing else calls `gh`.
 - [`pr-threads.test.sh`](pr-threads.test.sh) — behavior tests for the PR
   conversation loop's plumbing (`scripts/pr-threads.sh`).
-- [`pr-threads-no-graphql.test.sh`](pr-threads-no-graphql.test.sh),
-  [`route-no-graphql.test.sh`](route-no-graphql.test.sh) — those two suites
+- [`pr-threads-no-graphql.test.sh`](pr-threads-no-graphql.test.sh) — that suite
   again on a host that refuses GraphQL (`FAKE_NO_GRAPHQL`), as a Claude Code
   cloud session does.
 - [`apply-loop-restart.test.sh`](apply-loop-restart.test.sh) — restart
@@ -321,7 +320,6 @@ Dev-only. Not packaged for end users.
 bash plugins/stenswf/tests/forge.test.sh
 bash plugins/stenswf/tests/pr-threads.test.sh
 bash plugins/stenswf/tests/pr-threads-no-graphql.test.sh
-bash plugins/stenswf/tests/route-no-graphql.test.sh
 bash plugins/stenswf/tests/apply-loop-restart.test.sh
 bash plugins/stenswf/tests/wayfinder.test.sh
 bash plugins/stenswf/tests/inherit-decisions.test.sh

@@ -43,7 +43,7 @@ fi
 reviewed() {
   local d=".stenswf/$1" review mb at late why
   review=$(ls -t "$d/review/slice.md" "$d/review/prd-review.xml" 2>/dev/null | head -1)
-  default_branch=${default_branch:-$(forge_default_branch 2>/dev/null || echo -)}
+  default_branch=${default_branch:-$(forge default_branch 2>/dev/null || echo -)}
   if [ "$default_branch" = - ]; then
     why="holds review/ and the default branch cannot be read; archive it with archive-closed.sh $1"
   elif ! mb=$(bash "$HERE/delivery.sh" delivery_merged_by "$1" "$default_branch"); then
@@ -69,7 +69,7 @@ for dir in .stenswf/[0-9]*/; do
   [ -d "$dir" ] || continue
   n=$(basename "$dir")
   case "$n" in *[!0-9]*) continue ;; esac
-  state=$(forge_issue_get state "$n" 2>/dev/null) || {
+  state=$(forge issue_get state "$n" 2>/dev/null) || {
     echo "archive-closed: kept #$n: its state could not be read" >&2; continue; }
   [ "$state" = closed ] || continue
   [ ! -d "$dir/review" ] || reviewed "$n" || continue

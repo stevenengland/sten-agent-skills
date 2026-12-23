@@ -489,7 +489,7 @@ upsert_pr() {
   # several issues is a PRD-scope PR: each slice's entries stay on its own
   # issue comment, and rendering one issue's block there would claim to
   # speak for all of them.
-  _closes=$(forge_pr_closes "$_pr") || {
+  _closes=$(forge pr_closes "$_pr") || {
     echo "publish-decisions: cannot read PR $_pr closing issues" >&2
     return 1
   }
@@ -503,7 +503,7 @@ upsert_pr() {
   # prScope key, and a slice with a prd_ref.
   _scope=$(stenswf_config prScope) || return 1
   if [ "$_scope" = prd ]; then
-    _ibody=$(forge_issue_get body "$_issue") || {
+    _ibody=$(forge issue_get body "$_issue") || {
       echo "publish-decisions: cannot read issue $_issue" >&2
       return 1
     }
@@ -518,13 +518,13 @@ upsert_pr() {
   _tmp=$(mktemp)
   trap 'rm -f "$_tmp" "$_tmp.merge"' EXIT
 
-  forge_pr_get body "$_pr" > "$_tmp" || {
+  forge pr_get body "$_pr" > "$_tmp" || {
     echo "publish-decisions: cannot read PR $_pr body" >&2
     return 1
   }
 
   merge_block "$_tmp" "$_block"
-  forge_pr_edit_body "$_pr" "$_tmp"
+  forge pr_edit_body "$_pr" "$_tmp"
 }
 
 # The issue's single decisions comment. Every lifecycle skill that publishes
@@ -548,7 +548,7 @@ upsert_issue() {
   # decisions comment. The older one then lingers with stale content forever,
   # because the next run targets the newer. Failing loudly is the only safe
   # answer; the `pr` path does the same.
-  _list=$(forge_comments issue "$_issue") || {
+  _list=$(forge comments issue "$_issue") || {
     echo "publish-decisions: cannot list comments on issue $_issue" >&2
     return 1
   }
@@ -558,7 +558,7 @@ upsert_issue() {
     # Nothing published yet. An empty anchor stays silent — most lite slices
     # decide nothing worth recording, and an empty comment is noise.
     [ -n "$_block" ] || return 0
-    printf '%s\n' "$_block" | forge_comment issue "$_issue" -
+    printf '%s\n' "$_block" | forge comment issue "$_issue" -
     return
   fi
 
@@ -573,7 +573,7 @@ upsert_issue() {
   # rendered state standing.
   [ -s "$_tmp" ] || printf '_All recorded decisions were superseded._\n' > "$_tmp"
 
-  forge_comment_edit issue "$_issue" "$(jq -r .id <<<"$_own")" "$_tmp" >/dev/null
+  forge comment_edit issue "$_issue" "$(jq -r .id <<<"$_own")" "$_tmp" >/dev/null
 }
 
 CMD="${1:-}"

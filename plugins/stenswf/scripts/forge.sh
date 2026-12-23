@@ -4,7 +4,7 @@
 # the backend (forge/github.sh) knows the host's CLI and API.
 #
 #   bash "{plugin}/scripts/forge.sh" <operation> [<arg>...]     from a skill
-#   . "{plugin}/scripts/forge.sh"; forge_<operation> [<arg>...]  from a script
+#   . "{plugin}/scripts/forge.sh"; forge <operation> [<arg>...]  from a script
 #
 # Contract
 #   - The result goes to stdout. A failed read or write exits non-zero with a
@@ -20,11 +20,11 @@
 # Shapes (JSON)
 #   issue    {number, url, title, body, state: open|closed, state_reason:
 #            completed|not_planned|reopened|null, author, assignees: [login],
-#            labels: [name], parent: number|null}
+#            parent: number|null}
 #   comment  {id, url, author, body, created_at, mine, trusted}; oldest first.
 #            mine: written by `viewer` (null when the host will not say who
 #            that is); trusted: mine, or by an owner, member or collaborator
-#   pr       {number, url, title, body, state: OPEN|CLOSED|MERGED, isDraft,
+#   pr       {number, url, title, body, state: OPEN|CLOSED|MERGED,
 #            author, headRefName, headRefOid, baseRefName, baseRefOid,
 #            mergeable: MERGEABLE|CONFLICTING|UNKNOWN (UNKNOWN in a list),
 #            closingIssuesReferences: [{number}]}
@@ -43,9 +43,9 @@ default_branch
 viewer
 issue_json <issue>
 issue_get <field> <issue>
-issue_list <open|closed|all> [<limit>]
+issue_list <open|closed|all> <limit>
 issue_search <text> [<limit>]
-issue_create <title> <file> [<label>...]
+issue_create <title> <file>
 issue_edit_body <issue> <file>
 issue_close <issue> [<completed|not_planned>]
 issue_assign <issue>
@@ -102,23 +102,22 @@ review_post <pr> <text> <file>
 # Another host is another backend file here, defining backend_<operation>
 # for each line above.
 
-! declare -F forge_check >/dev/null || return 0 2>/dev/null
+! declare -F forge >/dev/null || return 0 2>/dev/null
 _FORGE_HOME=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 . "$_FORGE_HOME/forge/github.sh" || return 1 2>/dev/null || exit 1
 
-# _forge <operation> [<arg>...]: check the arguments against _FORGE_OPS, then
+# forge <operation> [<arg>...]: check the arguments against _FORGE_OPS, then
 # run the backend's operation.
-_forge() {
-  local op=$1 sig p min=0 max=0 i=0 names; shift
+forge() {
+  local op=$1 sig p min=0 i=0 names; shift
   [[ $op =~ ^[a-z_]+$ && $_FORGE_OPS =~ $'\n'("$op"( [^$'\n']*)?)$'\n' ]] || {
     printf 'forge: unknown operation %s; one of:%s' "$op" "$_FORGE_OPS" >&2; return 2; }
   sig=${BASH_REMATCH[1]}
   read -ra names <<<"${sig#"$op"}"
   for p in ${names[@]+"${names[@]}"}; do
     case $p in '['*) ;; *) min=$((min + 1)) ;; esac
-    case $p in *...*) max=99 ;; *) max=$((max + 1)) ;; esac
   done
-  [ $# -ge "$min" ] && [ $# -le "$max" ] || { echo "usage: forge.sh $sig" >&2; return 2; }
+  [ $# -ge "$min" ] && [ $# -le "${#names[@]}" ] || { echo "usage: forge.sh $sig" >&2; return 2; }
   for p in "$@"; do
     case ${names[$i]:-} in
       '<file>') [ "$p" = - ] || [ -r "$p" ] || { echo "forge: $op: cannot read $p" >&2; return 2; } ;;
@@ -130,12 +129,7 @@ _forge() {
   "backend_$op" "$@"
 }
 
-while read -r _forge_op _; do
-  [ -z "$_forge_op" ] || eval "forge_$_forge_op() { _forge $_forge_op \"\$@\"; }"
-done <<<"$_FORGE_OPS"
-unset _forge_op
-
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   . "$_FORGE_HOME/repo-root.sh" || exit 1
-  _forge "${1:-(none)}" "${@:2}"
+  forge "${1:-(none)}" "${@:2}"
 fi

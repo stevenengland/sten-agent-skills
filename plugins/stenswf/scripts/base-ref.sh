@@ -35,7 +35,7 @@ default_branch() {
   local d
   d=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null) || d=""
   d=${d#origin/}
-  [ -n "$d" ] || d=$(forge_default_branch 2>/dev/null) || d=""
+  [ -n "$d" ] || d=$(forge default_branch 2>/dev/null) || d=""
   [ -n "$d" ] || { echo "base_ref: cannot resolve the default branch" >&2; return 1; }
   printf '%s\n' "$d"
 }
@@ -44,7 +44,7 @@ fetch_default() {
   local d
   d=$(git ls-remote --symref origin HEAD 2>/dev/null | sed -n 's|^ref: refs/heads/\([^[:space:]]*\)[[:space:]]*HEAD$|\1|p')
   # No cached origin/HEAD here: it can name a default GitHub has since changed.
-  [ -n "$d" ] || d=$(forge_default_branch 2>/dev/null) || d=""
+  [ -n "$d" ] || d=$(forge default_branch 2>/dev/null) || d=""
   [ -n "$d" ] || { echo "base_ref: cannot resolve the current default branch" >&2; return 1; }
   git fetch -q origin "$d" 2>/dev/null || { echo "base_ref: cannot fetch origin/$d" >&2; return 1; }
   git remote set-head origin "$d" >/dev/null 2>&1 || :

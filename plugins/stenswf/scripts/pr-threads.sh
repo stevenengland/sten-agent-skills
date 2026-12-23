@@ -54,7 +54,7 @@ cross_anchor() {
 resolve_pr() {
   local arg="${1:-}" num
   case "$arg" in
-    ''|*[!0-9]*) num=$(forge_pr_get number "$arg") \
+    ''|*[!0-9]*) num=$(forge pr_get number "$arg") \
       || { printf 'PR: could not resolve %s to a PR number\n' "${arg:-the current branch}" >&2; return 1; } ;;
     *) num="$arg" ;;
   esac
@@ -65,7 +65,7 @@ resolve_pr() {
 # loudly. Internal helper.
 _closing_issues() {
   local pr="$1" nums
-  nums=$(forge_pr_closes "$pr") || return 1
+  nums=$(forge pr_closes "$pr") || return 1
   [ -n "$nums" ] || {
     printf 'BLOCKED: PR #%s closes no issue — add "Closes #<n>" to its body\n' "$pr" >&2
     return 1
@@ -92,7 +92,7 @@ resolve_issue() {
 # `prd_ref` name different parents is refused. Internal helper.
 _issue_mode_parent() {
   local n="$1" j body TYPE MODE SLICE_TYPE parent sub
-  j=$(forge_issue_json "$n") && body=$(jq -r .body <<<"$j") || return 1
+  j=$(forge issue_json "$n") && body=$(jq -r .body <<<"$j") || return 1
   TYPE=$(get_fm type /dev/stdin <<<"$body")
   parse_type || return 1
   case "$MODE" in
@@ -154,7 +154,7 @@ pr_context() {
   fi
   read -r base head <<<"$refs"
   if [ -n "$parent" ]; then
-    slices=$(forge_sub_issues "$parent") || return 1
+    slices=$(forge sub_issues "$parent") || return 1
     slices=$(jq -c --argjson scope "$(printf '%s\n' $nums | jq -sc .)" '
           if . == [] then null else map({number, status: (
             if .state == "closed" then
@@ -177,7 +177,7 @@ pr_context() {
 #   prd_target <slice>
 prd_target() {
   local n="$1" body title prd cur base def prs cands pr="" head="" have="" subs left br="" k=2 closes rc
-  body=$(forge_issue_get body "$n") || return 1
+  body=$(forge issue_get body "$n") || return 1
   prd=$(get_fm prd_ref /dev/stdin <<<"$body")
   [ -n "$prd" ] || return 0
   _issue_mode_parent "$n" >/dev/null || return 1
@@ -187,11 +187,11 @@ prd_target() {
       "$n" "$prd" "$cur" "${BASH_REMATCH[1]}" >&2
     return 1
   fi
-  title=$(forge_issue_get title "$prd") || return 1
+  title=$(forge issue_get title "$prd") || return 1
   base="impl/$prd-$(bash "$(dirname -- "${BASH_SOURCE[0]}")/branch-slug.sh" <<<"$title")" || return 1
   subs=$(_sub_issues "$prd") || return 1
-  def=$(forge_default_branch) || return 1
-  prs=$(forge_pr_list open) || return 1
+  def=$(forge default_branch) || return 1
+  prs=$(forge pr_list open) || return 1
   # A candidate is an impl/<PRD>-* PR into the default branch that closes the
   # PRD or one of its slices.
   cands=$(jq -r --arg p "impl/$prd-" --arg default_branch "$def" \
@@ -242,7 +242,7 @@ prd_target() {
 # Internal helper.
 _sub_issues() {
   local j
-  j=$(forge_sub_issues "$1") && jq -r '.[] | "\(.number) \(.state)"' <<<"$j"
+  j=$(forge sub_issues "$1") && jq -r '.[] | "\(.number) \(.state)"' <<<"$j"
 }
 
 # last_slice_hint <prd> <slice> [<pr>]: print the capstone-review prompt when
@@ -256,7 +256,7 @@ _sub_issues() {
 last_slice_hint() {
   local prd=$1 slice=$2 pr=${3:-} subs in left url
   case $prd in ''|null) return 0 ;; esac
-  in=$(forge_pr_closes "$pr") \
+  in=$(forge pr_closes "$pr") \
     || { _slices_unknown "$prd" "the PR's closing references could not be read"; return 1; }
   ! grep -qxF -- "$prd" <<<"$in" || return 0
   subs=$(_sub_issues "$prd") || { _slices_unknown "$prd" "its sub-issues could not be read"; return 1; }
@@ -265,7 +265,7 @@ last_slice_hint() {
     || { _slices_unknown "$prd" "slice #$slice is not among its sub-issues"; return 1; }
   left=$(awk '$2 == "open" { print $1 }' <<<"$subs" | grep -vxF -f <(printf '%s\n' $in))
   [ -z "$left" ] || return 0
-  url=$(forge_pr_get url "$pr") || url="the PR"
+  url=$(forge pr_get url "$pr") || url="the PR"
   printf 'PRD #%s has no slice left to ship. Once %s is merged, run /stenswf:review %s.\n' "$prd" "$url" "$prd"
 }
 
@@ -277,7 +277,7 @@ _slices_unknown() {
 # Whether a merged PR has <branch> as its head: 0 yes, 1 no, 2 lookup failed.
 _head_merged() {
   local c
-  c=$(forge_pr_list merged "$1") || return 2
+  c=$(forge pr_list merged "$1") || return 2
   [ "$c" != '[]' ]
 }
 
@@ -296,7 +296,7 @@ prd_pr_close() {
   if [ -s "$ev" ]; then
     bash "$(dirname -- "${BASH_SOURCE[0]}")/../skills/visual-pr/scripts/pr-body.sh" check evidence "$ev" || return 1
   fi
-  body=$(forge_pr_get body "$pr") || return 1
+  body=$(forge pr_get body "$pr") || return 1
   [ -n "$body" ] || { printf 'BLOCKED: PR #%s body read empty; not editing it\n' "$pr" >&2; return 1; }
   new=$body
   if [ -s "$ev" ]; then
@@ -314,7 +314,7 @@ prd_pr_close() {
   [ "$new" != "$body" ] || return 0
   f=$(mktemp)
   printf '%s\n' "$new" > "$f"
-  forge_pr_edit_body "$pr" "$f"; local rc=$?
+  forge pr_edit_body "$pr" "$f"; local rc=$?
   rm -f "$f"; return $rc
 }
 
@@ -339,7 +339,7 @@ blockers_unmet() {
   pr=$(jq -r '.pr // empty' <<<"${t:-null}") || return 1
   [ -z "$pr" ] || in=$(_closing_issues "$pr") || return 1
   for b; do
-    j=$(forge_issue_json "$b") || return 1
+    j=$(forge issue_json "$b") || return 1
     jq -e '.state == "closed" and .state_reason == "completed"' <<<"$j" >/dev/null || grep -qx -- "$b" <<<"$in" || printf '%s\n' "$b"
   done
 }
@@ -371,7 +371,7 @@ prd_push() {
   bash "$eff" run_effect "${4:--}" push "$(git branch --show-current)" >&2 || return 1
   # shellcheck disable=SC2046  # one argument per closing issue
   bash "$eff" run_effect "${4:--}" prd_pr_close "$pr" "$2" "$3" $(jq -r '.closes[]' <<<"$1") >&2 || return 1
-  forge_pr_get url "$pr"
+  forge pr_get url "$pr"
 }
 
 # prd_waits <target>: 0 when the current branch's PR waits for merge, because
@@ -379,7 +379,7 @@ prd_push() {
 prd_waits() {
   local prd n
   prd=$(jq -r .prd <<<"$1") || return 1
-  n=$(forge_pr_closes) || return 1
+  n=$(forge pr_closes) || return 1
   [ "$(grep -c . <<<"$n")" -ge 10 ] || grep -qx -- "$prd" <<<"$n"
 }
 
@@ -388,7 +388,7 @@ prd_waits() {
 # session fails here instead of committing fixes to the wrong branch.
 assert_pr_branch() {
   local pr="$1" want have
-  want=$(forge_pr_get headRefName "$pr")
+  want=$(forge pr_get headRefName "$pr")
   have=$(git rev-parse --abbrev-ref HEAD)
   if [ -n "$want" ] && [ "$want" = "$have" ]; then
     return 0
@@ -434,7 +434,7 @@ _DISPOSITION_JQ='def disposition: .disposition = (
 # posted finding (#43).
 _threads_json() {
   local t
-  t=$(forge_threads "$1") || return 1
+  t=$(forge threads "$1") || return 1
   # One compact JSON object per line (NDJSON), not a TSV row wrapping the
   # object in a JSON *string*: `tojson | @tsv` double-escapes a body's
   # backslashes (#17).
@@ -527,7 +527,7 @@ post_findings() {
     || { echo "post_findings: unreadable findings queue $queue" >&2; return 1; }
   n=$(jq length <<<"$uniq")
   [ "$n" -gt 0 ] || return 0
-  out=$(forge_review_post "$pr" "review-loop: new findings on this pass." - <<<"$uniq") \
+  out=$(forge review_post "$pr" "review-loop: new findings on this pass." - <<<"$uniq") \
     || { echo "post_findings: GitHub rejected the review; none of its $n threads were posted" >&2; return 1; }
   read -r st count <<<"$out"
   [ "$st" = COMMENTED ] && [ "$count" = "$n" ] || {
@@ -554,12 +554,12 @@ reraise_thread() {
 # Submit a PR approval — the cross-harness "nothing more to say" signal
 # (PRD #12, D5). Optional review body.
 submit_approval() {
-  forge_pr_approve "$1" "${2:-}"
+  forge pr_approve "$1" "${2:-}"
 }
 
 # Report the PR's review decision: APPROVED, CHANGES_REQUESTED or empty.
 read_review_decision() {
-  forge_pr_review_decision "$1"
+  forge pr_review_decision "$1"
 }
 
 # Can the current identity formally approve this PR? GitHub refuses an
@@ -568,8 +568,8 @@ read_review_decision() {
 # the answer is no. Returns 0 when approval is possible.
 assert_can_approve() {
   local pr="$1" me author
-  me=$(forge_viewer 2>/dev/null)
-  author=$(forge_pr_get author "$pr")
+  me=$(forge viewer 2>/dev/null)
+  author=$(forge pr_get author "$pr")
   [ -n "$me" ] && [ -n "$author" ] && [ "$me" != "$author" ]
 }
 
@@ -607,7 +607,7 @@ signal_convergence() {
   local approve=1
   [ "${1:-}" = "--no-approve" ] && { approve=0; shift; }
   local pr="$1" body="${2:-reviewer loop: nothing more to say}" sha="${3:-}"
-  [ -n "$sha" ] || sha=$(forge_pr_get headRefOid "$pr") || return 1
+  [ -n "$sha" ] || sha=$(forge pr_get headRefOid "$pr") || return 1
   [ -n "$sha" ] || { echo "CONVERGE: no head SHA for PR $pr" >&2; return 1; }
   if [ "$approve" = 1 ] && assert_can_approve "$pr"; then
     submit_approval "$pr" "$body" || return 1
@@ -618,7 +618,7 @@ $(_converged_marker "$sha")"
 }
 
 # Post <text> as a comment on the PR.
-_pr_say() { printf '%s' "$2" | forge_comment pr "$1" -; }
+_pr_say() { printf '%s' "$2" | forge comment pr "$1" -; }
 
 # A read that gates a write. Runs <cmd...> and prints its output, retrying
 # once; on a second failure it prints nothing and returns non-zero. A caller
@@ -637,7 +637,7 @@ _read_or_fail() {
 # Anyone else on a public repo could forge a marker.
 _trusted_bodies() {
   local j
-  j=$(forge_comments pr "$1") && jq -c 'map(select(.trusted) | .body)' <<<"$j"
+  j=$(forge comments pr "$1") && jq -c 'map(select(.trusted) | .body)' <<<"$j"
 }
 
 # Record a claim the reviewer could not prove because the environment lacks
@@ -790,7 +790,7 @@ _converged_on() {
 # was made about.
 read_convergence() {
   local pr="$1" sha rc=0
-  sha=$(forge_pr_get headRefOid "$pr") \
+  sha=$(forge pr_get headRefOid "$pr") \
     || { echo "read_convergence: could not read the head of PR $pr" >&2; return 1; }
   _converged_on "$pr" "$sha" || rc=$?
   case $rc in
@@ -930,7 +930,7 @@ capstone_specialists() {
 # A PR's base and head SHAs, from one read. Internal helper.
 _pr_refs() {
   local j
-  j=$(forge_pr_json "$1") && jq -r '.baseRefOid + " " + .headRefOid' <<<"$j"
+  j=$(forge pr_json "$1") && jq -r '.baseRefOid + " " + .headRefOid' <<<"$j"
 }
 
 # Fetch the PR's head from the remote and print its SHA.
@@ -1074,7 +1074,7 @@ _wait_for_pr() {
   deadline=$(( $(date +%s) + timeout ))
   base=$(_thread_digest "$pr")
   while :; do
-    if head=$(forge_pr_get headRefOid "$pr") && [ -n "$head" ]; then
+    if head=$(forge pr_get headRefOid "$pr") && [ -n "$head" ]; then
       if [ "$head" != "$since" ]; then
         printf 'head-advanced %s\n' "$head"
         return 0
@@ -1112,10 +1112,10 @@ CI_JQ_DEFS='
 ci_snapshot() {
   local pr="$1" sha="$2" err cur all="" why=""
   err=$(mktemp) || { printf 'ci-unknown %s cannot create a temporary file\n' "$sha"; return 3; }
-  cur=$(forge_pr_get headRefOid "$pr" 2>"$err") || why=$(head -n1 "$err")
+  cur=$(forge pr_get headRefOid "$pr" 2>"$err") || why=$(head -n1 "$err")
   if [ -z "$why" ] && [ "$cur" = "$sha" ]; then
-    all=$(forge_pr_checks "$pr" 2>"$err") || why=$(head -n1 "$err")
-    cur=$(forge_pr_get headRefOid "$pr" 2>"$err") || why=${why:-$(head -n1 "$err")}
+    all=$(forge pr_checks "$pr" 2>"$err") || why=$(head -n1 "$err")
+    cur=$(forge pr_get headRefOid "$pr" 2>"$err") || why=${why:-$(head -n1 "$err")}
   fi
   rm -f "$err"
   if [ -n "$cur" ] && [ "$cur" != "$sha" ]; then
@@ -1138,8 +1138,8 @@ ci_snapshot() {
 #   final_checks <pr> <sha> [<deferred-check>...]
 final_checks() {
   local pr="$1" sha="$2" snap rc out; shift 2
-  forge_pr_checks_wait "$pr" required >/dev/null 2>&1
-  [ $# -eq 0 ] || forge_pr_checks_wait "$pr" >/dev/null 2>&1
+  forge pr_checks_wait "$pr" required >/dev/null 2>&1
+  [ $# -eq 0 ] || forge pr_checks_wait "$pr" >/dev/null 2>&1
   snap=$(ci_snapshot "$pr" "$sha"); rc=$?
   [ "$rc" -eq 0 ] || { printf '%s\n' "$snap"; return "$rc"; }
   out=$(jq -rn --argjson s "$snap" "$CI_JQ_DEFS"'
@@ -1256,12 +1256,12 @@ loop_cycle_bump() {
 # comment's id.
 #   add_reply <thread-id> <body>
 add_reply() {
-  printf '%s' "$2" | forge_thread_reply "$1" -
+  printf '%s' "$2" | forge thread_reply "$1" -
 }
 
 # Mark a review thread resolved, once its finding is fixed and pushed.
 # Prints `true`.
 #   resolve_thread <thread-id>
 resolve_thread() {
-  forge_thread_resolve "$1"
+  forge thread_resolve "$1"
 }

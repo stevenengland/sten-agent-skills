@@ -99,12 +99,12 @@ def closing: web as $web | ($web | sub("^https?://[^/]+/"; "") | ascii_downcase)
 def text: if has("body") then .body // "" else error("GitHub sent no body") end;
 def pull: {number, url: .html_url, title, body: text,
   state: (if .merged_at != null then "MERGED" else .state | ascii_upcase end),
-  isDraft: (.draft // false), author: login,
+  author: login,
   headRefName: .head.ref, headRefOid: .head.sha, baseRefName: .base.ref, baseRefOid: .base.sha,
   mergeable: (if .mergeable == true then "MERGEABLE" elif .mergeable == false then "CONFLICTING" else "UNKNOWN" end),
   closingIssuesReferences: [if .base.ref == .base.repo.default_branch then closing[] else empty end | {number: .}]};
 def issue: {number, url: .html_url, title, body: text, state, state_reason, author: login,
-  assignees: [.assignees[]?.login], labels: [.labels[]?.name], parent: (((.parent_issue_url // "") | capture("/(?<n>[0-9]+)$").n | tonumber) // null)};
+  assignees: [.assignees[]?.login], parent: (((.parent_issue_url // "") | capture("/(?<n>[0-9]+)$").n | tonumber) // null)};
 def members_only: select(.author_association | IN("OWNER", "MEMBER", "COLLABORATOR"));
 '
 
@@ -184,7 +184,7 @@ backend_issue_get() {
 
 backend_issue_list() {
   local j
-  j=$(_gh_first "${2:-1000000}" . '.pull_request == null' 'repos/{owner}/{repo}/issues' -f state="$1") \
+  j=$(_gh_first "$2" . '.pull_request == null' 'repos/{owner}/{repo}/issues' -f state="$1") \
     && jq -c "$_GH_JQ map(issue)" <<<"$j"
 }
 
@@ -201,9 +201,7 @@ backend_issue_search() {
 }
 
 backend_issue_create() {
-  local title=$1 file=$2 l labels=(); shift 2
-  for l in "$@"; do labels+=(-f "labels[]=$l"); done
-  _gh_url -X POST 'repos/{owner}/{repo}/issues' -f title="$title" -F body=@"$file" ${labels[@]+"${labels[@]}"}
+  _gh_url -X POST 'repos/{owner}/{repo}/issues' -f title="$1" -F body=@"$2"
 }
 
 # A write that answers with the URL of what it made or changed.

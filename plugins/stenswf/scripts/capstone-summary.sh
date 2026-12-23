@@ -160,7 +160,7 @@ post() {
   mv "$_out.tmp" "$_out"
   rm -f "$_dir"/prd-review-comment.[0-9]*.md
   if bash "$PRBODY" check comment "$_out" 2>/dev/null; then
-    forge_comment pr "$2" "$_out"
+    forge comment pr "$2" "$_out"
     return
   fi
   _n=$(split_rows "$_out" "$(bash "$PRBODY" cap comment)" "$_dir/prd-review-comment")
@@ -171,7 +171,7 @@ post() {
     }
   done
   for _k in $(seq 1 "$_n"); do
-    forge_comment pr "$2" "$_dir/prd-review-comment.$_k.md" || {
+    forge comment pr "$2" "$_dir/prd-review-comment.$_k.md" || {
       echo "capstone-summary: posted $((_k - 1)) of $_n comments; part $_k failed — the full review stays at $_dir/prd-review.xml" >&2
       exit 1
     }

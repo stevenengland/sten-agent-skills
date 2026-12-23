@@ -22,7 +22,7 @@ all=""; case " \$* " in *" --paginate "*) all=1 ;; esac
 gh_api "\$@"
 f="\$API/\$METHOD \${P//\//.}"
 { printf '%s %s' "\$METHOD" "\$P"
-  for k in q state head event body title base state_reason 'labels[]' 'assignees[]' sub_issue_id id; do
+  for k in q state head event body title base state_reason 'assignees[]' sub_issue_id id; do
     [ -z "\${PARAM[\$k]+x}" ] || printf ' %s=%s' "\$k" "\${PARAM[\$k]}"; done; echo "\${INPUT:+ \$INPUT}"; } >> "\$CALLS"
 [ ! -f "\$f.fail" ] || { read -r c m < "\$f.fail"; http "\$c" "\$m"; }
 n=\$(param page); n=\${n:-1}; [ "\$n" = 1 ] || f="\$f.\$n"
@@ -51,9 +51,9 @@ assert_match "that lists the operations" "$OUT" "issue_json <issue>"
 OUT=$(f issue_json 2>&1); assert_eq "a missing argument is a usage error" "$?:$OUT" "2:usage: forge.sh issue_json <issue>"
 f comment issue 7 "$WORK/none" >/dev/null 2>&1; assert_eq "an unreadable body file is refused before any request" "$?:$(grep -c POST "$CALLS")" "2:0"
 UNDEF=$(. "$FORGE"; sed -n "/^_FORGE_OPS='/,/^'/p" "$FORGE" | sed '1d;$d' | while read -r op _; do
-  declare -F "backend_$op" >/dev/null || echo "$op"; declare -F "forge_$op" >/dev/null || echo "forge_$op"; done)
+  declare -F "backend_$op" >/dev/null || echo "$op"; done)
 assert_eq "the backend defines every operation of the contract" "$UNDEF" ""
-assert_eq "sourcing works under set -eu, twice" "$(bash -euc '. "$1"; . "$1"; forge_viewer' _ "$FORGE")" "me"
+assert_eq "sourcing works under set -eu, twice" "$(bash -euc '. "$1"; . "$1"; forge viewer' _ "$FORGE")" "me"
 
 # --- which issues a body closes -------------------------------------------------
 closes() { pull 9 "$1" "${2:-.}"; f pr_closes 9 | paste -sd' ' -; }
@@ -125,13 +125,13 @@ assert_match "naming the failure" "$(cat "$WORK/err")" "HTTP 404"
 
 # --- issues and comments -------------------------------------------------------------
 iss() { jq -n --argjson n "$1" --arg w "$W" '{number: $n, id: ($n + 5000), html_url: "\($w)/issues/\($n)", title: "I\($n)", body: null, state: "open",
-  state_reason: null, user: {login: "dev"}, labels: [{name: "bug"}], parent_issue_url: "https://api.github.com/repos/o/r/issues/3"} | '"${2:-.}"; }
+  state_reason: null, user: {login: "dev"}, parent_issue_url: "https://api.github.com/repos/o/r/issues/3"} | '"${2:-.}"; }
 iss 7 | serve "GET issues/7"
 assert_eq "an issue's shape" "$(f issue_json 7)" \
-  '{"number":7,"url":"https://github.com/o/r/issues/7","title":"I7","body":"","state":"open","state_reason":null,"author":"dev","assignees":[],"labels":["bug"],"parent":3}'
+  '{"number":7,"url":"https://github.com/o/r/issues/7","title":"I7","body":"","state":"open","state_reason":null,"author":"dev","assignees":[],"parent":3}'
 { for i in $(seq 1 99); do iss "$i" ".body = (\"x\" * 3000)"; done; iss 100 '.pull_request = {url: "u"}'; } | jq -s . | serve "GET issues"
 { iss 101; iss 102; } | jq -s . | serve "GET issues.2"
-assert_eq "a list reads every page and leaves PRs out" "$(f issue_list all | jq -c '[length, last.number]')" "[101,102]"
+assert_eq "a list reads every page and leaves PRs out" "$(f issue_list all 1000 | jq -c '[length, last.number]')" "[101,102]"
 assert_eq "a limit counts issues only, across pages" "$(f issue_list all 100 | jq -c '[length, last.number]')" "[100,101]"
 echo '{"total_count": 1, "incomplete_results": false, "items": []}' | serve "GET search/issues"
 f issue_search "dark mode" >/dev/null
@@ -157,7 +157,7 @@ echo '{"html_url": "u#1", "id": 1}' | tee "$API/POST issues.7.comments" "$API/PA
 echo '' > "$API/DELETE issues.comments.4"
 printf 'true' > "$WORK/body"; : > "$CALLS"
 { f comment issue 7 "$WORK/body"; echo hi | f comment issue 7 -; f comment_edit issue 7 4 "$WORK/body"; f comment_delete issue 7 4
-  f issue_create "A = b" "$WORK/body" bug "help wanted"; f issue_edit_body 7 "$WORK/body"; f issue_close 7; f issue_close 7 "not planned"
+  f issue_create "A = b" "$WORK/body"; f issue_edit_body 7 "$WORK/body"; f issue_close 7; f issue_close 7 "not planned"
   f issue_assign 7; f issue_unassign 7; f sub_issue_add 3 7
   f pr_create impl/7-x main T "$WORK/body"; f pr_edit_body 9 "$WORK/body"; f pr_approve 9 fine; } > "$WORK/out" 2>&1
 assert_eq "each write sends one request" "$(grep -v '^GET' "$CALLS")" 'POST issues/7/comments body=true
@@ -165,8 +165,7 @@ POST issues/7/comments body=hi
 
 PATCH issues/comments/4 body=true
 DELETE issues/comments/4
-POST issues body=true title=A = b labels[]=bug
-help wanted
+POST issues body=true title=A = b
 PATCH issues/7 body=true
 PATCH issues/7 state=closed state_reason=completed
 PATCH issues/7 state=closed state_reason=not_planned
@@ -315,7 +314,7 @@ GH_CALL='(^|[^[:alnum:]_./-])gh[[:space:]]+(api|issue|pr|repo|run|search|label|a
 for bad in 'gh pr view "$pr"' 'X=$(gh api user)' '   gh issue list' 'run `gh repo view`' 'x && gh run view'; do
   grep -qE "$GH_CALL" <<<"$bad" && ok "the guard catches: $bad" || fail "the guard catches: $bad"
 done
-for good in 'forge_pr_json "$pr"' '"$SHIM/gh" api' 'through gh, the CLI' 'high pressure'; do
+for good in 'forge pr_json "$pr"' '"$SHIM/gh" api' 'through gh, the CLI' 'high pressure'; do
   grep -qE "$GH_CALL" <<<"$good" && fail "the guard spares: $good" || ok "the guard spares: $good"
 done
 assert_eq "only the GitHub backend calls gh" \

@@ -60,16 +60,16 @@ comment() {
   m=$(marker "$3")
   # Only our own comment: a human quoting the marker is never overwritten.
   # Where no author can be confirmed, nothing is posted.
-  list=$(forge_comments "$kind" "$n") \
+  list=$(forge comments "$kind" "$n") \
     || { echo "park: cannot list the comments on #$n; nothing posted" >&2; return 1; }
   last=$(jq -er --arg m "$m" 'map(select(.body | contains($m)))
     | if any(.[]; .mine == null) then error("park: cannot tell which account wrote the comments; nothing posted") else . end
     | map(select(.mine)) | last | if . == null then "" else .id end' <<<"$list") || return 1
   { cat "$4"; printf '\n%s\n' "$m"; } > "$TMP/comment.md"
   if [ -z "$last" ]; then
-    forge_comment "$kind" "$n" "$TMP/comment.md"
+    forge comment "$kind" "$n" "$TMP/comment.md"
   else
-    forge_comment_edit "$kind" "$n" "$last" "$TMP/comment.md" \
+    forge comment_edit "$kind" "$n" "$last" "$TMP/comment.md" \
       || { echo "park: cannot edit comment $last on #$n" >&2; return 1; }
   fi
 }
@@ -80,7 +80,7 @@ body_line() {
   local pr=$1
   # Only a body that decodes to a string is rebuilt: a missing body or a
   # broken read would leave the parks block alone to replace the PR's text.
-  forge_pr_json "$pr" > "$TMP/pr.json" \
+  forge pr_json "$pr" > "$TMP/pr.json" \
     && jq -j 'if (.body | type) == "string" then .body else error("no body") end' \
          "$TMP/pr.json" > "$TMP/raw" 2>/dev/null \
     || { echo "park: cannot read PR $pr; its body is left alone" >&2; exit 1; }
@@ -109,7 +109,7 @@ body_line() {
       if (bs) for (i = be + 1; i <= NR; i++) print line[i]
     }' "$TMP/body" > "$TMP/new" || exit 1
   # The read body may lack a final newline; only a change in content counts.
-  [ "$(cat "$TMP/body")" = "$(cat "$TMP/new")" ] || forge_pr_edit_body "$pr" "$TMP/new" >/dev/null
+  [ "$(cat "$TMP/body")" = "$(cat "$TMP/new")" ] || forge pr_edit_body "$pr" "$TMP/new" >/dev/null
 }
 
 post() {

@@ -224,8 +224,8 @@ resolution "$WORK/r48.md" "earliest claim comment wins" \
   arch "Arbitrate claims by claim comment" "Assignment has no compare-and-set."
 resolution "$WORK/r49.md" "access provisioned"          # a task: no decision
 
-forge_comment issue 47 "$WORK/r47.md" >/dev/null
-forge_comment issue 48 "$WORK/r48.md" >/dev/null
+forge comment issue 47 "$WORK/r47.md" >/dev/null
+forge comment issue 48 "$WORK/r48.md" >/dev/null
 
 sync_map_index 41
 body=$(cat "$WORK/body-41.md")

@@ -39,7 +39,7 @@ _wf_session_id() {
 # second-granular and can tie.
 _wf_first_claim() {
   local j
-  j=$(forge_comments issue "$1") && jq -r '
+  j=$(forge comments issue "$1") && jq -r '
     [ .[]
       | { id, sid: (.body | [scan("<!-- stenswf-claim: ([A-Za-z0-9._-]+) -->")] | flatten | first) }
       | select(.sid != null) ]
@@ -66,9 +66,9 @@ _wf_first_claim() {
 claim_ticket() {
   local ticket="$1" sid winner
   sid=$(_wf_session_id)
-  forge_issue_assign "$ticket" || return 1
+  forge issue_assign "$ticket" || return 1
   printf 'Claiming this ticket for a wayfinder session.\n\n<!-- stenswf-claim: %s -->' "$sid" \
-    | forge_comment issue "$ticket" - >/dev/null || return 1
+    | forge comment issue "$ticket" - >/dev/null || return 1
   winner=$(_wf_first_claim "$ticket")
   if [ "$winner" = "$sid" ]; then
     printf '%s\n' "$sid"
@@ -94,7 +94,7 @@ withdraw_claim() {
   local ticket="$1" sid="$2" holder
   _wf_delete_comments_matching "$ticket" "<!-- stenswf-claim: $sid -->"
   if holder=$(_wf_first_claim "$ticket") && [ -z "$holder" ]; then
-    forge_issue_unassign "$ticket" 2>/dev/null
+    forge issue_unassign "$ticket" 2>/dev/null
   fi
   return 0
 }
@@ -118,7 +118,7 @@ _WF_LOCK_TTL=${STENSWF_MAP_LOCK_TTL:-300}
 # on a guess is worse than a little noise.
 _wf_lock_holder() {
   local j
-  j=$(forge_comments issue "$1") && jq -r --argjson now "$(date +%s)" --argjson ttl "$_WF_LOCK_TTL" '
+  j=$(forge comments issue "$1") && jq -r --argjson now "$(date +%s)" --argjson ttl "$_WF_LOCK_TTL" '
     [ .[]
       | { id, lock: (.body | [scan("<!-- stenswf-maplock: ([A-Za-z0-9._-]+) at ([0-9]+) -->")] | first) }
       | select(.lock != null and $now - (.lock[1] | tonumber) < $ttl) ]
@@ -132,7 +132,7 @@ acquire_map_lock() {
   sid="lock-$(_wf_session_id)"
   for attempt in 1 2 3 4 5; do
     printf 'Holding the map body for an edit.\n\n<!-- stenswf-maplock: %s at %s -->' "$sid" "$(date +%s)" \
-      | forge_comment issue "$map" - >/dev/null || return 1
+      | forge comment issue "$map" - >/dev/null || return 1
     holder=$(_wf_lock_holder "$map")
     if [ "$holder" = "$sid" ]; then
       printf '%s\n' "$sid"
@@ -165,9 +165,9 @@ with_map_lock() {
 # Internal.
 _wf_delete_comments_matching() {
   local j id
-  j=$(forge_comments issue "$1") || return 0
+  j=$(forge comments issue "$1") || return 0
   for id in $(jq -r --arg m "$2" '.[] | select(.body | contains($m)) | .id' <<<"$j"); do
-    forge_comment_delete issue "$1" "$id" 2>/dev/null || return 0
+    forge comment_delete issue "$1" "$id" 2>/dev/null || return 0
   done
 }
 
@@ -176,7 +176,7 @@ _wf_delete_comments_matching() {
 # A ticket's latest resolution comment, or nothing. Internal.
 _wf_resolution() {
   local j
-  j=$(forge_comments issue "$1") \
+  j=$(forge comments issue "$1") \
     && jq -r 'map(select(.body | test("<!-- stenswf-resolved:v1"))) | last | .body // empty' <<<"$j"
 }
 
@@ -214,7 +214,7 @@ _wf_is_ticket_of() {
 _wf_resolved_tickets() {
   local map="$1" limit="${STENSWF_TICKET_LIMIT:-1000}" cands rows jf body rc=0
   local number title url at
-  cands=$(forge_issue_search "\"Parent map: #$map\"" "$limit") \
+  cands=$(forge issue_search "\"Parent map: #$map\"" "$limit") \
     && cands=$(jq -r '.[] | [(.number|tostring), .title, .url] | @tsv' <<<"$cands") || return 1
   if [ "$(printf '%s\n' "$cands" | grep -c .)" -ge "$limit" ]; then
     printf 'TICKET_LIMIT: map #%s has at least %s tickets — raise STENSWF_TICKET_LIMIT\n' \
@@ -232,12 +232,12 @@ _wf_resolved_tickets() {
   # a short list is what turns a rebuild into an erasure.
   while IFS=$'\t' read -r number title url; do
     [ -n "$number" ] || continue
-    if ! forge_issue_get body "$number" > "$body" 2>/dev/null; then
+    if ! forge issue_get body "$number" > "$body" 2>/dev/null; then
       printf 'TICKET_READ: could not read ticket #%s of map #%s\n' "$number" "$map" >&2
       rc=1; break
     fi
     _wf_is_ticket_of "$map" "$body" || continue
-    if ! forge_comments issue "$number" > "$jf" 2>/dev/null \
+    if ! forge comments issue "$number" > "$jf" 2>/dev/null \
       || ! at=$(jq -r 'map(select(.body | test("<!-- stenswf-resolved:v1"))) | last | .created_at // ""' "$jf" 2>/dev/null); then
       printf 'TICKET_READ: could not read the comments of ticket #%s\n' "$number" >&2
       rc=1; break
@@ -272,7 +272,7 @@ _wf_sync_map_index() {
   hf=$(mktemp); kf=$(mktemp); tf=$(mktemp); out=$(mktemp)
   _wf_tmp="$cur $bullets $block $cands $hf $kf $tf $out"
 
-  if ! forge_issue_get body "$map" > "$cur"; then
+  if ! forge issue_get body "$map" > "$cur"; then
     rm -f $_wf_tmp
     return 1
   fi
@@ -324,7 +324,7 @@ _wf_sync_map_index() {
     if [ -s "$tf" ]; then printf '\n'; cat "$tf"; fi
   } > "$out"
 
-  forge_issue_edit_body "$map" "$out"
+  forge issue_edit_body "$map" "$out"
   rc=$?
   rm -f $_wf_tmp
   return $rc
@@ -356,9 +356,9 @@ resolve_ticket() {
   # and keying on the decision would make exactly those tickets re-post
   # their resolution comment on every retry.
   posted=$(_wf_resolution "$ticket") || return 1
-  [ -n "$posted" ] || forge_comment issue "$ticket" "$resolution" >/dev/null || return 1
+  [ -n "$posted" ] || forge comment issue "$ticket" "$resolution" >/dev/null || return 1
   sync_map_index "$map" || return 1
-  forge_issue_close "$ticket" || return 1
+  forge issue_close "$ticket" || return 1
 }
 
 # --- Handoff --------------------------------------------------------------

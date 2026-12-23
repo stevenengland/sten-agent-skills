@@ -284,7 +284,7 @@ refresh_pr() {
   _tmp=$(mktemp)
   trap 'rm -f "$_tmp" "$_tmp.raw" "$_tmp.body" "$_tmp.merged"' EXIT
 
-  forge_pr_json "$_pr" > "$_tmp" \
+  forge pr_json "$_pr" > "$_tmp" \
     && jq -j .body "$_tmp" > "$_tmp.raw" || {
     echo "pr-body: cannot read PR $_pr" >&2
     exit 1
@@ -293,7 +293,7 @@ refresh_pr() {
   merge "$_tmp.body" "$_region" > "$_tmp.merged"
   mkdir -p "$(dirname -- "$_desc")"
   cp "$_tmp.merged" "$_desc"
-  forge_pr_edit_body "$_pr" "$_desc"
+  forge pr_edit_body "$_pr" "$_desc"
 }
 
 CMD="${1:-}"
