@@ -356,16 +356,15 @@ _route_survey() {
 _route_record() {
   local s=$1 plans pr r b
   r=$(_route_s --argjson s "$s" '.slices[] | select(.number == $s)
-    | [.plans, .hitl, .lite_eligible, (if .several_prs then "several" elif .pr then "\(.pr.url)\t\(.pr.head)"
-       elif .unlinked_pr then "unlinked\t\(.unlinked_pr)" else "-" end)] | join("\t")')
+    | [.plans, .hitl, .lite_eligible, (if .several_prs then "stop\t#\($s) has several open PRs"
+       elif .unlinked_pr then "stop\t\(.unlinked_pr) is on #\($s)'"'"'s branch but does not close it: add \"Closes #\($s)\" to its body"
+       elif .pr then "\(.pr.url)\t\(.pr.head)" else "-" end)] | join("\t")')
   IFS=$'\t' read -r plans _ _ pr <<<"$r"
   plans=$(_route_plans "$s" "$plans")
   [ "$plans" != both ] || { printf 'stop\t%s\n' "$(_route_both "$s")"; return 1; }
   if grep -qxF -- "$s" <<<"$2"; then printf 'held\t%s\n' "$s"
   elif [ "$(_route_scope)" = prd ]; then _route_met "$s" && printf 'pushed\t%s\n' "$s"
-  elif [ "$pr" = several ]; then printf 'stop\t%s\n' "$(_route_handback blocked "$s" "#$s has several open PRs")"; return 1
-  elif [[ $pr == unlinked* ]]; then
-    printf 'stop\t%s\n' "$(_route_handback blocked "$s" "${pr#*$'\t'} is on #$s's branch but does not close it: add \"Closes #$s\" to its body")"; return 1
+  elif [[ $pr == stop* ]]; then printf 'stop\t%s\n' "$(_route_handback blocked "$s" "${pr#*$'\t'}")"; return 1
   elif [ "$pr" != - ]; then printf 'pr\t%s\t%s\t%s\n' "$s" "$pr" "$(_route_verdict "${pr%%$'\t'*}" "${pr#*$'\t'}")"
   else false; fi && return 0
   b=$(_route_unmet "$s" | paste -sd' ' -)

@@ -52,12 +52,9 @@ cross_anchor() {
 # a reference it cannot resolve is an error worth failing on before the loop
 # starts writing to a PR that may not be the intended one.
 resolve_pr() {
-  local arg="${1:-}" num
-  case "$arg" in
-    ''|*[!0-9]*) num=$(forge pr_get number "$arg") \
-      || { printf 'PR: could not resolve %s to a PR number\n' "${arg:-the current branch}" >&2; return 1; } ;;
-    *) num="$arg" ;;
-  esac
+  local num="${1:-}"
+  [[ $num =~ ^[0-9]+$ ]] || num=$(forge pr_get number "$num") \
+    || { printf 'PR: could not resolve %s to a PR number\n' "${1:-the current branch}" >&2; return 1; }
   printf '%s\n' "$num"
 }
 
@@ -516,9 +513,9 @@ queue_finding() {
 # error, since it means the pass lost its findings.
 #
 # Prints each posted fingerprint once it reads back from the PR. Non-zero
-# when posting the review or reading it back fails, when it is not submitted with every
-# thread, or when a fingerprint does not read back: a caller must never
-# treat a finding as posted when no visible thread carries it.
+# when posting or reading back fails, or the review is not submitted with
+# every thread: a caller must never treat a finding as posted when no visible
+# thread carries it.
 #   post_findings <pr> <queue>
 post_findings() {
   local pr="$1" queue="$2" uniq n out st count seen fp

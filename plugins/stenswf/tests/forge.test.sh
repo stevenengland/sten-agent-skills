@@ -50,7 +50,8 @@ repo
 # --- the contract -------------------------------------------------------------
 OUT=$(f nonsense 2>&1); assert_eq "an unknown operation is a usage error" "$?" "2"
 assert_match "that lists the operations" "$OUT" "issue_json <issue>"
-OUT=$(f issue_json 2>&1); assert_eq "a missing argument is a usage error" "$?:$OUT" "2:usage: forge.sh issue_json <issue>"
+OUT=$(f issue_json 2>&1); assert_eq "a missing argument is a usage error" "$?:$OUT" "2:usage: forge.sh issue_json <issue>; <issue> is missing or empty"
+for a in "issue_get body ''" "viewer extra" "issue_json 7 8" "comment issue 7"; do eval "f $a" >/dev/null 2>&1; assert_eq "so is: $a" "$?" "2"; done
 f comment issue 7 "$WORK/none" >/dev/null 2>&1; assert_eq "an unreadable body file is refused before any request" "$?:$(grep -c POST "$CALLS")" "2:0"
 UNDEF=$(. "$FORGE"; sed -n "/^_FORGE_OPS='/,/^'/p" "$FORGE" | sed '1d;$d' | while read -r op _; do
   declare -F "backend_$op" >/dev/null || echo "$op"; done)

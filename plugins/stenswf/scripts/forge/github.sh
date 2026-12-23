@@ -130,14 +130,13 @@ backend_default_branch() {
 # An app's token may not ask REST who it is, but GraphQL tells it. REST names
 # an app `<slug>[bot]` wherever it is an author.
 backend_viewer() {
-  local j err rc=0
+  local j err
   err=$(mktemp) || return 1
-  if j=$(_gh_api user 2>"$err"); then jq -er .login <<<"$j" || rc=1
+  if j=$(_gh_api user 2>"$err"); then j=$(jq -er .login <<<"$j")
   elif _gh_refused "$err" && j=$(_gh_graphql -f query='{viewer{login}}'); then
-    jq -er '.data.viewer.login | sub("\\[bot\\]$"; "") + "[bot]"' <<<"$j" || rc=1
-  else cat "$err" >&2; rc=1; fi
-  rm -f "$err"
-  return "$rc"
+    j=$(jq -er '.data.viewer.login | sub("\\[bot\\]$"; "") + "[bot]"' <<<"$j")
+  else cat "$err" >&2; j=""; fi || j=""
+  rm -f "$err"; [ -n "$j" ] && printf '%s\n' "$j"
 }
 
 # Whether gh's error message in <file> says the host refuses such a request at
@@ -416,16 +415,14 @@ backend_pr_checks() {
 # such as one a path filter skips, would hold it for ever: once only such are
 # left, STENSWF_CHECKS_EXPECTED seconds (600) are enough.
 backend_pr_checks_wait() {
-  local p checks left since="" failed=0
+  local p checks left=pending since="" failed=0
   p=$(_gh_pull_path "${1:-}") || return 1
   while :; do
-    checks=$(backend_pr_checks "${p##*/}") || {
-      failed=$((failed + 1)); [ "$failed" -lt 3 ] || return 1
-      sleep "${STENSWF_CHECKS_INTERVAL:-15}"; continue; }
-    failed=0
-    left=$(jq -r --arg only "${2:-}" '.req + (if $only == "required" then [] else .all end)
-      | [.[] | select(.state | IN("PENDING", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED", "EXPECTED"))]
-      | if . == [] then "" elif all(.[]; .state == "EXPECTED") then "expected " + (map(.name) | join(", ")) else "pending" end' <<<"$checks") || return 1
+    if checks=$(backend_pr_checks "${p##*/}"); then
+      failed=0; left=$(jq -r --arg only "${2:-}" '.req + (if $only == "required" then [] else .all end)
+        | [.[] | select(.state | IN("PENDING", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED", "EXPECTED"))]
+        | if . == [] then "" elif all(.[]; .state == "EXPECTED") then "expected " + (map(.name) | join(", ")) else "pending" end' <<<"$checks") || return 1
+    else failed=$((failed + 1)); [ "$failed" -lt 3 ] || return 1; fi
     case $left in
       '') return 0 ;;
       pending) since="" ;;

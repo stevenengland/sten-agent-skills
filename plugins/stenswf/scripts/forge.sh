@@ -112,22 +112,18 @@ _FORGE_HOME=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # forge <operation> [<arg>...]: check the arguments against _FORGE_OPS, then
 # run the backend's operation.
 forge() {
-  local op=$1 sig p min=0 i=0 names; shift
+  local op=$1 sig n p i names; shift
   [[ $op =~ ^[a-z_]+$ && $_FORGE_OPS =~ $'\n'("$op"( [^$'\n']*)?)$'\n' ]] || {
     printf 'forge: unknown operation %s; one of:%s' "$op" "$_FORGE_OPS" >&2; return 2; }
   sig=${BASH_REMATCH[1]}
   read -ra names <<<"${sig#"$op"}"
-  for p in ${names[@]+"${names[@]}"}; do
-    case $p in '['*) ;; *) min=$((min + 1)) ;; esac
-  done
-  [ $# -ge "$min" ] && [ $# -le "${#names[@]}" ] || { echo "usage: forge.sh $sig" >&2; return 2; }
-  for p in "$@"; do
-    case ${names[$i]:-} in
-      '<file>') [ "$p" = - ] || [ -r "$p" ] || { echo "forge: $op: cannot read $p" >&2; return 2; } ;;
+  for ((i = 0; i < ${#names[@]} || i < $#; i++)); do
+    n=${names[$i]:-} p=${*:i+1:1}
+    case $n in
       '['*) ;;
-      *) [ -n "$p" ] || { echo "forge: $op: ${names[$i]} is empty; usage: forge.sh $sig" >&2; return 2; } ;;
+      '<file>') [ "$p" = - ] || [ -r "$p" ] || { echo "forge: $op: cannot read ${p:-<file>}; usage: forge.sh $sig" >&2; return 2; } ;;
+      *) [ -n "$n" ] && [ -n "$p" ] || { echo "usage: forge.sh $sig${n:+; $n is missing or empty}" >&2; return 2; } ;;
     esac
-    i=$((i + 1))
   done
   "backend_$op" "$@"
 }
