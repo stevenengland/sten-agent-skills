@@ -192,7 +192,7 @@ OUT=$(f pr_merged_closing 7 main 2>&1); assert_eq "a full page without it: refus
 
 # --- checks ---------------------------------------------------------------------------------
 pull 9 x
-run() { jq -n --arg n "$1" --arg c "$2" --argjson id "$3" --argjson suite "${4:-1}" '{name: $n, id: $id, app: {slug: "github-actions"}, html_url: "l\($id)",
+run() { jq -n --arg n "$1" --arg c "$2" --argjson id "$3" --argjson suite "${4:-1}" '{name: $n, id: $id, app: {id: 15368, slug: "github-actions"}, html_url: "l\($id)",
   check_suite: {id: $suite}, started_at: "2026-01-01T00:00:0\($id)Z"} + (if ($c | test("^[a-z]+(_progress|ed)$") and ($c | IN("skipped", "cancelled", "timed_out") | not)) then {status: $c, conclusion: null} else {status: "completed", conclusion: $c} end)'; }
 runs() { jq -s '{total_count: length, check_runs: .}' | serve "GET commits/h9/check-runs"; }
 rules() { jq -n '[{type: "required_status_checks", parameters: {required_status_checks: ($ARGS.positional | map({context: .}))}}]' --args "$@" | serve "GET rules/branches/main"; }
@@ -215,13 +215,38 @@ assert_eq "a job of the same name in another workflow does not hide a failure" "
 broken "GET rules/branches/main" "403 Upgrade to GitHub Pro or make this repository public"; f pr_checks 9 >/dev/null; assert_eq "a plan without rulesets has none" "$?" "0"
 broken "GET rules/branches/main" "502 Bad Gateway"; f pr_checks 9 >/dev/null 2>&1; assert_eq "rules that cannot be read fail" "$?" "1"; mended "GET rules/branches/main"
 
+
+# A rule may pin the app that must report a check; no app, or -1, is any. An
+# app's commit status names it only by its avatar.
+echo '{}' | serve "GET branches/main"; { run build success 1; run lint success 2; run any success 3; } | runs
+pin() { jq -n --argjson a "$1" '[{type: "required_status_checks", parameters: {required_status_checks: [{context: "build", integration_id: $a}]}}]' | serve "GET rules/branches/main"; }
+req() { f pr_checks 9 | jq -c '[.req[] | "\(.name) \(.state)"] | sort'; }
+pin 15368; assert_eq "a check of the app a ruleset pins counts" "$(req)" '["build SUCCESS"]'
+pin 99; assert_eq "another app's check of that name does not" "$(req)" '["build EXPECTED"]'
+echo '{"statuses": [{"context": "build", "state": "failure", "avatar_url": "https://avatars.githubusercontent.com/in/99?v=4"}]}' | serve "GET commits/h9/status"
+assert_eq "the pinned app's commit status does" "$(req)" '["build FAILURE"]'; echo '{"statuses": []}' | serve "GET commits/h9/status"
+rules; echo '{"protection": {"required_status_checks": {"contexts": ["build", "lint", "any"], "checks": [{"context": "build", "app_id": 99}, {"context": "lint", "app_id": null}, {"context": "any", "app_id": -1}]}}}' | serve "GET branches/main"
+assert_eq "branch protection pins alike" "$(req)" '["any SUCCESS","build EXPECTED","lint SUCCESS"]'
+echo '{}' | serve "GET branches/main"
+
+# A list of the wrong shape is no empty list.
+for a in "check-runs {}" "status {}" 'check-runs {"check_runs": null}'; do
+  runs </dev/null; echo '{"statuses": []}' | serve "GET commits/h9/status"; echo "${a#* }" | serve "GET commits/h9/${a%% *}"
+  OUT=$(f pr_checks 9 2>/dev/null); assert_eq "$a is an error, not \"no checks\"" "$?:$OUT" "1:"
+done; runs </dev/null; echo '{"statuses": []}' | serve "GET commits/h9/status"
+: | serve "GET pulls/9/reviews"; f pr_review_decision 9 >/dev/null 2>&1; assert_eq "nor is an empty answer an empty list" "$?" "1"
+echo '{}' | serve "GET issues"; rm "$API/GET issues.2"; f issue_list all 5 >/dev/null 2>&1; assert_eq "nor one read up to a limit" "$?" "1"
+
 export STENSWF_CHECKS_INTERVAL=0.2
 { run unit success 1; run slow in_progress 2; } | runs; rules unit
 f pr_checks_wait 9 required; assert_eq "waiting for required checks ignores another's" "$?" "0"
 (sleep 0.6; { run unit success 1; run slow failure 2; } | runs) & f pr_checks_wait 9; RC=$?; wait
 assert_eq "the wait ends when nothing is pending, whatever the outcome" "$RC:$(jq -r '.check_runs[1].conclusion' "$API/GET commits.h9.check-runs")" "0:failure"
 rules unit never; OUT=$(STENSWF_CHECKS_EXPECTED=0 f pr_checks_wait 9 required 2>&1)
-assert_eq "a required check that never reports ends the wait, named" "$?:$OUT" "1:forge: a required check has not reported: never"
+assert_eq "a required check that never reports ends the wait, named" "$?:$OUT" "3:forge: a required check has not reported: never"
+rules unit; echo "502 Bad Gateway" > "$API/GET commits.h9.check-runs.fail"; (sleep 0.3; mended "GET commits/h9/check-runs") & f pr_checks_wait 9 required 2>/dev/null; RC=$?; wait
+assert_eq "one failed poll does not end the wait" "$RC" "0"
+broken "GET commits/h9/check-runs" "502 Bad Gateway"; f pr_checks_wait 9 >/dev/null 2>&1; assert_eq "polls that keep failing do, as a failed read" "$?" "1"; mended "GET commits/h9/check-runs"
 { run unit failure 1; run gone failure 2; run lint success 3; } | runs; printf 'boom\n' | serve "GET actions/jobs/1/logs"
 OUT=$(f pr_failed_logs 9 2>"$WORK/err"); assert_eq "failed logs: each under its name; one unreadable fails" "$?:$OUT" $'1:== unit (l1)\nboom\n== gone (l2)'
 assert_match "and is named" "$(cat "$WORK/err")" "cannot read the log of gone (l2)"

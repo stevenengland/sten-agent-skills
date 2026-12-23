@@ -342,11 +342,13 @@ workflow's `concurrency` to cancel.
 Wait for the checks, then read how each ended:
 
 ```bash
-bash "{plugin}/scripts/forge.sh" pr_checks_wait && bash "{plugin}/scripts/forge.sh" pr_checks
+bash "{plugin}/scripts/forge.sh" pr_checks_wait; WAITED=$?
+bash "{plugin}/scripts/forge.sh" pr_checks && exit "$WAITED"
 ```
 
 `req` lists the required checks, `all` every one that reported. The wait
-fails, naming it, when a required check never reports. Both lists can still be
+fails with exit 3, naming it, when a required check never reports; a check
+that failed meanwhile still takes the red path below. Both lists can still be
 empty right after a push: ask again before you take that for "no CI". On green, confirm each deferred
 CI-only check named on a `tests:` line: it counts only when that
 specific job ran green on the delivered commit. A generic green status

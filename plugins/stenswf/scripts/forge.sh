@@ -31,8 +31,8 @@
 #            Closing issues are those the body closes by keyword (`Closes #n`)
 #            in the same repository, for a PR into the default branch only.
 #   checks   {req: [{name, state}], all: [{name, state}]}: the required ones
-#            and all that reported. A required check that has not reported is
-#            in req as EXPECTED. State is the conclusion once finished, else
+#            and all that reported. A required check that has not reported,
+#            or not from the app its rule names, is in req as EXPECTED. State is the conclusion once finished, else
 #            the run's status, in capitals.
 #   thread   {id, resolved, comments: [{author, body}]}, one per line
 #
@@ -88,7 +88,7 @@ review_post <pr> <text> <file>
 #   pr_review_decision  APPROVED or CHANGES_REQUESTED by the latest review of
 #                       each owner, member or collaborator, else nothing
 #   pr_checks_wait      returns once no check (with `required`: no required
-#                       one) is pending; says nothing of how they ended. Exit 1
+#                       one) is pending; says nothing of how they ended. Exit 3
 #                       when a required check never reports
 #   pr_failed_logs      the CI log of each failed check, under its name; a log
 #                       that cannot be read is named on stderr, exit 1

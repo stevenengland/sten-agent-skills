@@ -66,10 +66,10 @@ assert_eq "a skipped or neutral required check is unconfirmed, not green" "$RC:$
   "4:ci-unconfirmed sha-conv test: skipped, e2e: neutral"
 
 checks lint:SUCCESS:req actionlint:SUCCESS
-at 3 lint:SUCCESS:req actionlint:PENDING   # started again once the wait was over
+at 2 lint:SUCCESS:req actionlint:PENDING   # started again once the wait was over
 run actionlint
 assert_eq "a pending deferred check is unconfirmed" "$RC:$OUT" "4:ci-unconfirmed sha-conv actionlint: pending"
-at 2 lint:SUCCESS:req actionlint:PENDING
+at 1 lint:SUCCESS:req actionlint:PENDING
 run actionlint
 assert_eq "a deferred check is waited for too" "$RC:$OUT" "0:ci-green sha-conv"
 
@@ -77,9 +77,12 @@ checks lint:SUCCESS:req
 run actionlint
 assert_eq "a deferred check that never ran is unconfirmed" "$RC:$OUT" "4:ci-unconfirmed sha-conv actionlint: missing"
 jq '. + [{name: "never", state: "SUCCESS", required: true}]' "$WORK/checks.json" > "$WORK/c" && mv "$WORK/c" "$WORK/checks.json"
-for k in 1 2 3; do at $k lint:SUCCESS:req; done
+for k in 1 2; do at $k lint:SUCCESS:req; done
 STENSWF_CHECKS_EXPECTED=0 run
 assert_eq "so is a required check that never reported" "$RC:$OUT" "4:ci-unconfirmed sha-conv never: expected"
+for k in 1 2; do at $k lint:SUCCESS:req; done
+STENSWF_CHECKS_EXPECTED=0 run lint
+assert_eq "with a deferred check named, that wait still runs once" "$OUT:$(grep -c . "$WORK/reads")" "ci-unconfirmed sha-conv never: expected:2"
 
 checks lint:SUCCESS:req actionlint:SUCCESS
 run actionlint

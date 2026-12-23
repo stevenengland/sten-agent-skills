@@ -17,13 +17,16 @@ _gh_api() {
   printf '%s\n' "$out"
 }
 
+# A page that is no array is a broken answer, not an empty list.
+_GH_LIST='def list: if type == "array" then . else error("no list") end;'
+
 # Every page of a list, as one array. <jq> finds the items of a page.
 #   _gh_all <path> [<jq>]
 _gh_all() {
   local out sep='?'
   case $1 in *\?*) sep='&' ;; esac
   out=$(_gh_api --paginate "$1${sep}per_page=100") || return 1
-  jq -sc "map(${2:-.}) | add // []" <<<"$out" 2>/dev/null \
+  jq -sc "$_GH_LIST"' map('"${2:-.}"' | list) | add | list' <<<"$out" 2>/dev/null \
     || { echo "forge: GitHub's answer for ${1##*\}/} is not the list expected" >&2; return 1; }
 }
 
@@ -33,7 +36,7 @@ _gh_first() {
   local limit=$1 items=$2 keep=$3 page=1 out all=''; shift 3
   while :; do
     out=$(_gh_api -X GET "$@" -F per_page=100 -F page="$page") || return 1
-    out=$(jq -c "$items" <<<"$out") || return 1
+    out=$(jq -ce "$_GH_LIST $items | list" <<<"$out") || return 1
     all+=$(jq -c ".[] | select($keep)" <<<"$out")$'\n' || return 1
     [ "$(jq length <<<"$out")" -eq 100 ] && [ "$(grep -c . <<<"$all")" -lt "$limit" ] || break
     page=$((page + 1))
@@ -348,9 +351,10 @@ backend_pr_review_decision() {
 
 # --- checks ------------------------------------------------------------------------
 
-# The names of the checks a PR into <base> needs, as JSON: branch protection's
-# and the rulesets'. GitHub offers no rulesets to a free private repository
-# (403, "Upgrade") or on an older server (404): none then.
+# The checks a PR into <base> needs, branch protection's and the rulesets', as
+# [{name, app}]: the ID of the app that must report it, null for any. GitHub
+# offers no rulesets to a free private repository (403, "Upgrade") or on an
+# older server (404): none then.
 #   _gh_required <pull path> <base>
 _gh_required() {
   local repo=${1%/pulls/*} b prot rules err
@@ -362,15 +366,18 @@ _gh_required() {
     rules='[]'; }
   rm -f "$err"
   jq -c --argjson rules "$rules" '(.protection.required_status_checks // {}) as $p
-    | [$p.contexts[]?, $p.checks[]?.context,
-       ($rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]?.context)]
+    | [$p.checks[]? | {context, app: .app_id}] as $checks
+    | $checks + [($p.contexts // [] | . - [$checks[].context])[] | {context: .}]
+      + [$rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]? | {context, app: .integration_id}]
+    | map({name: .context, app: (if .app == -1 then null else .app end)})
     | reduce .[] as $n ([]; if index([$n]) then . else . + [$n] end)' <<<"$prot"
 }
 
 # The latest run of each check at <sha>, and its commit statuses:
-# [{name, state, id, app, url}]. Two workflows may both have a job called
+# [{name, state, id, app, app_id, url}]. Two workflows may both have a job called
 # `test`: only a rerun or a new event's run of the same workflow replaces the
-# older one, so equal names are told apart by their workflow run.
+# older one, so equal names are told apart by their workflow run. An app's
+# commit status names the app only in its avatar's address.
 #   _gh_reported <pull path> <sha>
 _gh_reported() {
   local repo=${1%/pulls/*} runs st wf='[]'
@@ -382,44 +389,44 @@ _gh_reported() {
   jq -sc '. as [$runs, $st, $wf]
     | ($wf | map({key: (.check_suite_id | tostring), value: [.workflow_id, .event]}) | from_entries) as $of
     | ($runs | group_by([.name, .app.slug, $of[.check_suite.id // 0 | tostring]]) | map(max_by([.started_at, .id])
-       | {name, state: (if .status == "completed" then .conclusion else .status end | ascii_upcase), id, app: .app.slug, url: .html_url}) | sort_by(.id))
-      + ($st | map({name: .context, state: (.state | ascii_upcase), id: null, app: null, url: .target_url}))' <<<"$runs$st$wf"
+       | {name, state: (if .status == "completed" then .conclusion else .status end | ascii_upcase), id, app: .app.slug, app_id: .app.id, url: .html_url}) | sort_by(.id))
+      + ($st | map({name: .context, state: (.state | ascii_upcase), id: null, app: null,
+          app_id: ((.avatar_url // "" | capture("/in/(?<n>[0-9]+)").n | tonumber) // null), url: .target_url}))' <<<"$runs$st$wf"
 }
-
-# {req, all} from the reported checks and the required names.
-_GH_CHECKS_JQ='def checks($req): map({name, state}) as $all
-  | {req: [$req[] as $n | [$all[] | select(.name == $n)] | if . == [] then {name: $n, state: "EXPECTED"} else .[] end], all: $all};'
 
 backend_pr_checks() {
   local p j req all
   p=$(_gh_pull_path "${1:-}") && j=$(_gh_api "$p") || return 1
   req=$(_gh_required "$p" "$(jq -r .base.ref <<<"$j")") || return 1
   all=$(_gh_reported "$p" "$(jq -r .head.sha <<<"$j")") || return 1
-  jq -c --argjson req "$req" "$_GH_CHECKS_JQ checks(\$req)" <<<"$all"
+  jq -c --argjson req "$req" '. as $all | map({name, state}) as $shown
+    | {req: [$req[] as $r | [$all[] | select(.name == $r.name and ($r.app == null or .app_id == $r.app)) | {name, state}]
+         | if . == [] then {name: $r.name, state: "EXPECTED"} else .[] end], all: $shown}' <<<"$all"
 }
 
-# Polls the PR's current head every STENSWF_CHECKS_INTERVAL seconds (15). A
-# required check that never reports, such as one a path filter skips, would
-# hold it for ever: once only such are left, STENSWF_CHECKS_EXPECTED seconds
-# (600) are enough.
+# Polls the PR's current head every STENSWF_CHECKS_INTERVAL seconds (15); the
+# third failed read in a row ends it. A required check that never reports,
+# such as one a path filter skips, would hold it for ever: once only such are
+# left, STENSWF_CHECKS_EXPECTED seconds (600) are enough.
 backend_pr_checks_wait() {
-  local p j req all left since=""
-  p=$(_gh_pull_path "${1:-}") && j=$(_gh_api "$p") && req=$(_gh_required "$p" "$(jq -r .base.ref <<<"$j")") || return 1
+  local p checks left since="" failed=0
+  p=$(_gh_pull_path "${1:-}") || return 1
   while :; do
-    all=$(_gh_reported "$p" "$(jq -r .head.sha <<<"$j")") || return 1
-    left=$(jq -r --argjson req "$req" --arg only "${2:-}" "$_GH_CHECKS_JQ"' checks($req)
-      | .req + (if $only == "required" then [] else .all end)
+    checks=$(backend_pr_checks "${p##*/}") || {
+      failed=$((failed + 1)); [ "$failed" -lt 3 ] || return 1
+      sleep "${STENSWF_CHECKS_INTERVAL:-15}"; continue; }
+    failed=0
+    left=$(jq -r --arg only "${2:-}" '.req + (if $only == "required" then [] else .all end)
       | [.[] | select(.state | IN("PENDING", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED", "EXPECTED"))]
-      | if . == [] then "" elif all(.[]; .state == "EXPECTED") then "expected " + (map(.name) | join(", ")) else "pending" end' <<<"$all") || return 1
+      | if . == [] then "" elif all(.[]; .state == "EXPECTED") then "expected " + (map(.name) | join(", ")) else "pending" end' <<<"$checks") || return 1
     case $left in
       '') return 0 ;;
       pending) since="" ;;
       *) since=${since:-$SECONDS}
          [ $((SECONDS - since)) -lt "${STENSWF_CHECKS_EXPECTED:-600}" ] \
-           || { echo "forge: a required check has not reported: ${left#expected }" >&2; return 1; } ;;
+           || { echo "forge: a required check has not reported: ${left#expected }" >&2; return 3; } ;;
     esac
     sleep "${STENSWF_CHECKS_INTERVAL:-15}"
-    j=$(_gh_api "$p") || return 1
   done
 }
 

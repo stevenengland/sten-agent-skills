@@ -1138,8 +1138,7 @@ ci_snapshot() {
 #   final_checks <pr> <sha> [<deferred-check>...]
 final_checks() {
   local pr="$1" sha="$2" snap rc out; shift 2
-  forge pr_checks_wait "$pr" required >/dev/null 2>&1
-  [ $# -eq 0 ] || forge pr_checks_wait "$pr" >/dev/null 2>&1
+  if [ $# -gt 0 ]; then forge pr_checks_wait "$pr"; else forge pr_checks_wait "$pr" required; fi >/dev/null 2>&1
   snap=$(ci_snapshot "$pr" "$sha"); rc=$?
   [ "$rc" -eq 0 ] || { printf '%s\n' "$snap"; return "$rc"; }
   out=$(jq -rn --argjson s "$snap" "$CI_JQ_DEFS"'
