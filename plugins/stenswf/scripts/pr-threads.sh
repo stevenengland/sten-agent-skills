@@ -4,8 +4,9 @@
 # Sourced, not executed. From a skill:
 #   source "{plugin}/scripts/pr-threads.sh"
 #
-# Contract, thread schema and fingerprint scheme live in ../references/pr-conversation-loop.md. Function
-# bodies below are the single source of truth — do not duplicate them.
+# Contract, thread schema and fingerprint scheme live in
+# ../references/pr-conversation-loop.md. Function bodies below are the single
+# source of truth — do not duplicate them.
 #
 # The file hosts both sides, but the sole-writer rule still binds by
 # caller (PRD #12, D4): the reviewer-side functions (fetch, read, post
