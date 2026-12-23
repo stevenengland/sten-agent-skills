@@ -539,9 +539,7 @@ upsert_issue() {
   _block=$(render "$_issue")
 
   # Restrict to comments we authored, so a human quoting the block in their
-  # own comment is never overwritten. Where the host will not say which are
-  # ours (`mine` is null), fall back to marker-only matching rather than
-  # posting a duplicate.
+  # own comment is never overwritten.
   #
   # A failed listing must not read as "no comment yet": the answer to that is
   # to POST, which is how a rate limit or transient 5xx turns into a second
@@ -552,7 +550,7 @@ upsert_issue() {
     echo "publish-decisions: cannot list comments on issue $_issue" >&2
     return 1
   }
-  _own=$(jq -c --arg m "$MARK_START" 'map(select((.body | contains($m)) and .mine != false)) | last // empty' <<<"$_list")
+  _own=$(jq -c --arg m "$MARK_START" 'map(select((.body | contains($m)) and .mine)) | last // empty' <<<"$_list")
 
   if [ -z "$_own" ]; then
     # Nothing published yet. An empty anchor stays silent — most lite slices

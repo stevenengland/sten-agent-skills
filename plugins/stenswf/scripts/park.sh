@@ -59,12 +59,10 @@ comment() {
   local kind=$1 n=$2 m list last
   m=$(marker "$3")
   # Only our own comment: a human quoting the marker is never overwritten.
-  # Where no author can be confirmed, nothing is posted.
   list=$(forge comments "$kind" "$n") \
     || { echo "park: cannot list the comments on #$n; nothing posted" >&2; return 1; }
-  last=$(jq -er --arg m "$m" 'map(select(.body | contains($m)))
-    | if any(.[]; .mine == null) then error("park: cannot tell which account wrote the comments; nothing posted") else . end
-    | map(select(.mine)) | last | if . == null then "" else .id end' <<<"$list") || return 1
+  last=$(jq -er --arg m "$m" 'map(select(.mine and (.body | contains($m))))
+    | last | if . == null then "" else .id end' <<<"$list") || return 1
   { cat "$4"; printf '\n%s\n' "$m"; } > "$TMP/comment.md"
   if [ -z "$last" ]; then
     forge comment "$kind" "$n" "$TMP/comment.md"

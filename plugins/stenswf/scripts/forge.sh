@@ -12,8 +12,9 @@
 #     Bad arguments exit 2.
 #   - Lists are complete: every page is read, unless a <limit> is given.
 #   - <issue> is a number or its URL; <pr> a number, its URL or a branch, by
-#     default the current branch's PR. <file> is a body or JSON file, `-` for
-#     stdin. A thread ID is opaque: pass back the one `threads` printed.
+#     default the current branch's PR. A URL of another repository is refused.
+#     <file> is a body or JSON file, `-` for stdin. A thread ID is opaque: pass
+#     back the one `threads` printed.
 #   - Writes act as `viewer` and print the URL of what they made or changed,
 #     where one exists.
 #
@@ -22,8 +23,8 @@
 #            completed|not_planned|reopened|null, author, assignees: [login],
 #            parent: number|null}
 #   comment  {id, url, author, body, created_at, mine, trusted}; oldest first.
-#            mine: written by `viewer` (null when the host will not say who
-#            that is); trusted: mine, or by an owner, member or collaborator
+#            mine: written by `viewer`; trusted: mine, or by an owner, member
+#            or collaborator
 #   pr       {number, url, title, body, state: OPEN|CLOSED|MERGED,
 #            author, headRefName, headRefOid, baseRefName, baseRefOid,
 #            mergeable: MERGEABLE|CONFLICTING|UNKNOWN (UNKNOWN in a list),
@@ -32,8 +33,9 @@
 #            in the same repository, for a PR into the default branch only.
 #   checks   {req: [{name, state}], all: [{name, state}]}: the required ones
 #            and all that reported. A required check that has not reported,
-#            or not from the app its rule names, is in req as EXPECTED. State is the conclusion once finished, else
-#            the run's status, in capitals.
+#            or not from the app its rule names, is in req as EXPECTED. State
+#            is the conclusion once finished, else the run's status, in
+#            capitals.
 #   thread   {id, resolved, comments: [{author, body}]}, one per line
 #
 # Operations; [<x>] is optional
@@ -74,9 +76,9 @@ thread_resolve <thread-id>
 review_post <pr> <text> <file>
 '
 # What the less obvious ones do:
-#   check               the preflight: one line naming the backend and how it
+#   check               the read-only preflight: one line naming the backend and how it
 #                       reads review threads, or `BLOCKED: <what is missing>`
-#                       and exit 1. Writes nothing.
+#                       and exit 1. It does not certify that writes work.
 #   issue_get, pr_get   one field of the shape, raw; a missing value is empty
 #   issue_search        issues whose title or body match the words or "phrase"
 #   issue_assign        to `viewer`; issue_unassign takes only `viewer` off
@@ -85,7 +87,8 @@ review_post <pr> <text> <file>
 #   pr_merged_closing   the merged PR into <base-branch> that closes <issue>,
 #                       {number, url, merge_sha, merged_at}, or `null`; exit 3
 #                       when the host lists more candidates than it can search
-#   pr_review_decision  APPROVED or CHANGES_REQUESTED by the latest review of
+#   pr_review_decision  a review summary, not the host's merge decision:
+#                       APPROVED or CHANGES_REQUESTED by the latest review of
 #                       each owner, member or collaborator, else nothing
 #   pr_checks_wait      returns once no check (with `required`: no required
 #                       one) is pending; says nothing of how they ended. Exit 3

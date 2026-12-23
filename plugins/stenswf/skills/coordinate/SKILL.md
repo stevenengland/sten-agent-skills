@@ -21,6 +21,17 @@ The skill loader's base directory for this skill names the live plugin copy,
 Never use a cached or repo-local copy. Write `{plugin}` out as that absolute
 path in every brief ([paths](../../references/paths.md)).
 
+## Preflight
+
+Before the first worker you dispatch, and before the driver's run record, run
+this once. A `BLOCKED:` line names what this host cannot do: stop and pass it
+on. It only reads, so it does not certify writes. A call that asks for
+guidance alone needs none.
+
+```bash
+bash "{plugin}/scripts/forge.sh" check
+```
+
 ## Brief
 
 ```
@@ -136,7 +147,7 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
 
    ```bash
    export STENSWF_SKILL=coordinate STENSWF_ISSUE=<issue>   # the route logs a slice's invalid HITL state
-   bash "{plugin}/scripts/forge.sh" check || exit 1   # BLOCKED: names what this host cannot do, before a run or a worker starts
+   bash "{plugin}/scripts/forge.sh" check || exit 1   # [Preflight](#preflight)
    source "{plugin}/scripts/route.sh"
    SCOPE=$(bash "{plugin}/scripts/config.sh" prScope) || exit 1   # an invalid value stops here, naming it
    export STENSWF_PR_SCOPE=$SCOPE

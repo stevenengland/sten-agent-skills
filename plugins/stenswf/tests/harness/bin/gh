@@ -580,10 +580,15 @@ api_out() {  # print a REST/GraphQL response, through --jq when given
 api_404() { echo '{"message":"Not Found","documentation_url":"https://docs.github.com/rest","status":"404"}'; die 1 "gh: Not Found (HTTP 404)"; }
 api_422() { echo "{\"message\":\"$1\",\"status\":\"422\"}"; die 1 "gh: $1 (HTTP 422)"; }
 
+refuse_graphql() {
+  die 1 "gh: GitHub GraphQL is not available from Claude Code sessions; use the REST API (gh api repos/{owner}/{repo}/...). For review threads use the CCR routes on api.github.com: GET /repos/{owner}/{repo}/pulls/{n}/ccr/review_threads. (HTTP 403)"
+}
+
 cmd_api() {
-  parse_args "-X|--method=method:v -f|--raw-field=raw:m -F|--field=typed:m -q|--jq=jq:v --paginate=paginate:b -H|--header=header:m --slurp=slurp:b --input=input:v" "$@"
+  parse_args "-X|--method=method:v -f|--raw-field=raw:m -F|--field=typed:m -q|--jq=jq:v --paginate=paginate:b -H|--header=header:m --slurp=slurp:b --input=input:v --cache=cache:v" "$@"
   [ ${#POS[@]} -eq 1 ] || die 1 "accepts 1 arg(s), received ${#POS[@]}"
   local path=${POS[0]} params='{}' kv k v method
+  [ -z "$NO_GRAPHQL" ] || [ "${path#/}" != graphql ] || refuse_graphql
   # --input: the whole request body, a JSON object.
   if has input; then
     if [ "${OPT[input]}" = - ]; then v=$(cat); else [ -f "${OPT[input]}" ] || die 1 "open ${OPT[input]}: no such file or directory"; v=$(cat -- "${OPT[input]}"); fi
@@ -866,6 +871,9 @@ api_graphql() {
   me=$(viewer) || exit $?
   case $query in
     '{viewer{login}}') api_out "$(jq -nc --arg l "$me" '{data: {viewer: {login: $l}}}')" ;;
+    query*"pullRequests(last:1)"*)   # the preflight: the newest PR's threads
+      q -c '{data: {repository: {pullRequests: {nodes: [.pulls | to_entries | max_by(.key | tonumber) // empty
+        | {reviewThreads: {nodes: [(.value.threads // [])[:1][] | {isResolved: .is_resolved}]}}]}}}}' ;;
     query*reviewThreads*)
       [ "$(jq -r '.owner // ""' <<<"$params")/$(jq -r '.name // ""' <<<"$params")" = "$FULL" ] \
         || foreign "$(jq -r '.owner // ""' <<<"$params")/$(jq -r '.name // ""' <<<"$params")"
@@ -974,11 +982,8 @@ fi
 # A Claude Code cloud session serves REST only: with GH_FAKE_NO_GRAPHQL set, or
 # `.no_graphql` in state.json, whatever gh sends through GraphQL is refused.
 if [ -n "${GH_FAKE_NO_GRAPHQL:-}" ] || jq -e '.no_graphql // false' "$STATE" >/dev/null; then
-  case "${1:-} ${2:-}" in
-    "issue "*|"pr "*|"repo "*|"api graphql")
-      die 1 "gh: GitHub GraphQL is not available from Claude Code sessions; use the REST API (gh api repos/{owner}/{repo}/...). (HTTP 403)" ;;
-  esac
-  NO_GRAPHQL=1
+  case ${1:-} in issue|pr|repo) refuse_graphql ;; esac
+  NO_GRAPHQL=1   # cmd_api refuses the endpoint
 fi
 
 case ${1:-} in

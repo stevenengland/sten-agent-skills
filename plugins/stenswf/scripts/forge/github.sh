@@ -44,14 +44,18 @@ _gh_first() {
   jq -sc --argjson n "$limit" '.[:$n]' <<<"$all"
 }
 
-# The API path of an issue or PR given as a number or its URL. A URL names its
-# own repository, so one of another repository never reads this one's number.
+# The API path of an issue or PR given as a number or its URL. Another
+# repository's URL is refused: its number would name something else here.
 #   _gh_path <issues|pulls> <ref>
 _gh_path() {
-  local url='^https?://[^/]+/([^/]+)/([^/]+)/(issues|pull)/([0-9]+)([/?#].*)?$'
-  if [[ $2 =~ ^#?([0-9]+)$ ]]; then printf 'repos/{owner}/{repo}/%s/%s\n' "$1" "${BASH_REMATCH[1]}"
-  elif [[ $2 =~ $url ]]; then printf 'repos/%s/%s/%s/%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "$1" "${BASH_REMATCH[4]}"
-  else echo "forge: '$2' is no issue or pull request number or URL" >&2; return 1; fi
+  local url='^(https?://[^/]+/[^/]+/[^/]+)/(issues|pull)/([0-9]+)([/?#].*)?$' n=${2#\#} there here
+  if [[ $2 =~ $url ]]; then
+    there=${BASH_REMATCH[1]} n=${BASH_REMATCH[3]}
+    here=$(_gh_api --cache 1h 'repos/{owner}/{repo}') && here=$(jq -er .html_url <<<"$here") || return 1
+    [ "${there,,}" = "${here,,}" ] || { echo "forge: $2 is not in $here" >&2; return 1; }
+  fi
+  [[ $n =~ ^[0-9]+$ ]] || { echo "forge: '$2' is no issue or pull request number or URL" >&2; return 1; }
+  printf 'repos/{owner}/{repo}/%s/%s\n' "$1" "$n"
 }
 
 # The API path of a PR given as a number, its URL or a branch: a branch's open
@@ -102,7 +106,7 @@ def closing: web as $web | ($web | sub("^https?://[^/]+/"; "") | ascii_downcase)
 def text: if has("body") then .body // "" else error("GitHub sent no body") end;
 def pull: {number, url: .html_url, title, body: text,
   state: (if .merged_at != null then "MERGED" else .state | ascii_upcase end),
-  author: login,
+  author: (.user.login // "ghost"),
   headRefName: .head.ref, headRefOid: .head.sha, baseRefName: .base.ref, baseRefOid: .base.sha,
   mergeable: (if .mergeable == true then "MERGEABLE" elif .mergeable == false then "CONFLICTING" else "UNKNOWN" end),
   closingIssuesReferences: [if .base.ref == .base.repo.default_branch then closing[] else empty end | {number: .}]};
@@ -113,7 +117,7 @@ def members_only: select(.author_association | IN("OWNER", "MEMBER", "COLLABORAT
 
 # One field of a shape, raw. <name> names the shape in the error.
 _gh_field() {
-  jq -er --arg f "$1" --arg what "$2" 'if has($f) then .[$f] // "" else error("no field \($f) in \($what)") end' <<<"$3"
+  jq -r --arg f "$1" --arg what "$2" 'if has($f) then .[$f] | values else error("no field \($f) in \($what)") end' <<<"$3"
 }
 
 # --- repository ----------------------------------------------------------------
@@ -123,18 +127,16 @@ backend_default_branch() {
   j=$(_gh_api 'repos/{owner}/{repo}') && jq -er .default_branch <<<"$j"
 }
 
+# An app's token may not ask REST who it is, but GraphQL tells it. REST names
+# an app `<slug>[bot]` wherever it is an author.
 backend_viewer() {
-  local j
-  j=$(_gh_api user) && jq -er .login <<<"$j"
-}
-
-# An app's token may not ask who it is; that is no failed read.
-_gh_viewer_if_told() {
-  local err me rc=0
+  local j err rc=0
   err=$(mktemp) || return 1
-  me=$(backend_viewer 2>"$err") || { me=""; _gh_refused "$err" || { cat "$err" >&2; rc=1; }; }
+  if j=$(_gh_api user 2>"$err"); then jq -er .login <<<"$j" || rc=1
+  elif _gh_refused "$err" && j=$(_gh_graphql -f query='{viewer{login}}'); then
+    jq -er '.data.viewer.login | sub("\\[bot\\]$"; "") + "[bot]"' <<<"$j" || rc=1
+  else cat "$err" >&2; rc=1; fi
   rm -f "$err"
-  printf '%s\n' "$me"
   return "$rc"
 }
 
@@ -142,35 +144,35 @@ _gh_viewer_if_told() {
 # all: 403, but not for a rate limit, which passes.
 _gh_refused() { grep -q 'HTTP 403' "$1" && ! grep -qiE 'rate limit|abuse' "$1"; }
 
+# What is missing, then gh's own last message.
 backend_check() {
-  local j err url host rc how n
+  local err out why
   command -v gh >/dev/null || { echo "BLOCKED: the GitHub CLI (gh) is not installed; install it and run gh auth login"; return 1; }
   err=$(mktemp) || return 1
-  j=$(_gh_api 'repos/{owner}/{repo}' 2>"$err"); rc=$?
-  url=$(git remote get-url origin 2>/dev/null) || url=""
-  host=$(sed -E 's#^[a-z+]+://##; s#^[^@/]*@##; s#[:/].*##' <<<"$url")
-  if [ "$rc" -ne 0 ]; then
-    if grep -q 'known GitHub host' "$err"; then
-      echo "BLOCKED: the remote is on ${host:-no host}, not a GitHub host gh is logged in to; only GitHub is supported"
-    else echo "BLOCKED: cannot read this repository through gh api: $(tail -n1 "$err")"; fi
-    rm -f "$err"; return 1
-  fi
-  if jq -e '.permissions.push == false' <<<"$j" >/dev/null; then
-    rm -f "$err"; echo "BLOCKED: this gh account cannot write to $(jq -r .full_name <<<"$j"); log in with one that can"; return 1
-  fi
-  _gh_api user >/dev/null 2>"$err" \
-    || { echo "BLOCKED: cannot read which account gh is logged in as: $(tail -n1 "$err")"; rm -f "$err"; return 1; }
-  rc=0; _gh_graphql -f query='{viewer{login}}' >/dev/null 2>"$err" || rc=$?
+  if out=$(_gh_preflight 2>"$err"); then echo "$out"; rm -f "$err"; return 0; fi
+  why=$(tail -n1 "$err"); rm -f "$err"
+  echo "BLOCKED: $out${why:+: $why}"; return 1
+}
+
+# Reads what a run needs, the threads of the newest PR included. A repository
+# without a PR proves the session route by the refusal's text, which names it.
+_gh_preflight() {
+  local j out n rc=0 how="GraphQL"
+  j=$(_gh_api 'repos/{owner}/{repo}') || { echo "cannot read this repository through gh api"; return 1; }
+  jq -e '.permissions.push != false' <<<"$j" >/dev/null \
+    || { echo "this gh account cannot write to $(jq -r .full_name <<<"$j"); log in with one that can"; return 1; }
+  backend_viewer >/dev/null || { echo "cannot read which account gh is logged in as"; return 1; }
+  # shellcheck disable=SC2016  # the variables are GraphQL's
+  out=$(_gh_graphql -F owner='{owner}' -F name='{repo}' -f query='query($owner:String!,$name:String!){repository(owner:$owner,name:$name){pullRequests(last:1){nodes{reviewThreads(first:1){nodes{isResolved}}}}}}') || rc=$?
   case $rc in
-    0) how="through GraphQL" ;;
-    2) how="through the Claude Code session route"
-       # Prove the route on the newest PR; a repository without one has none to read.
-       n=$(_gh_api 'repos/{owner}/{repo}/pulls?state=all&per_page=1' 2>"$err") && n=$(jq -r '.[0].number // empty' <<<"$n") \
-         && { [ -z "$n" ] || _gh_api "repos/{owner}/{repo}/pulls/$n/ccr/review_threads" >/dev/null 2>"$err"; } || rc=1 ;;
-  esac
-  [ "$rc" -ne 1 ] || { echo "BLOCKED: cannot read whether a review thread is resolved: $(tail -n1 "$err")"; rm -f "$err"; return 1; }
-  rm -f "$err"
-  echo "forge: GitHub, $(jq -r .full_name <<<"$j"); review threads $how"
+    0) jq -e '.data.repository.pullRequests.nodes | type == "array" and all(.[]; .reviewThreads.nodes | type == "array")' <<<"$out" >/dev/null ;;
+    2) how="the Claude Code session route"
+       n=$(_gh_api 'repos/{owner}/{repo}/pulls?state=all&per_page=1') && n=$(jq -r '.[0].number // empty' <<<"$n") \
+         && if [ -n "$n" ]; then _gh_all "repos/{owner}/{repo}/pulls/$n/ccr/review_threads" >/dev/null
+            else [[ $out == */ccr/review_threads* ]] || { printf '%s\n' "$out" >&2; false; }; fi ;;
+    *) false ;;
+  esac || { echo "cannot read whether a review thread is resolved"; return 1; }
+  echo "forge: GitHub, $(jq -r .full_name <<<"$j"); review threads through $how"
 }
 
 # --- issues --------------------------------------------------------------------
@@ -246,10 +248,10 @@ backend_sub_issue_add() {
 backend_comments() {
   local p j me=""
   p=$(_gh_comments_path "$1" "$2") && j=$(_gh_all "$p/comments") || return 1
-  [ "$j" = '[]' ] || me=$(_gh_viewer_if_told) || return 1
-  jq -c --arg me "$me" "$_GH_JQ"' map((if $me == "" then null else .user.login == $me end) as $mine
+  [ "$j" = '[]' ] || me=$(backend_viewer) || return 1
+  jq -c --arg me "$me" "$_GH_JQ"' map((.user.login == $me) as $mine
     | {id, url: .html_url, author: login, body: (.body // ""), created_at, mine: $mine,
-       trusted: ($mine == true or ([members_only] != []))})' <<<"$j"
+       trusted: ($mine or ([members_only] != []))})' <<<"$j"
 }
 
 backend_comment() {
@@ -279,10 +281,15 @@ _gh_pull() {
   p=$(_gh_pull_path "${1:-}") && _gh_api "$p"
 }
 
-# The raw PRs, newest first: <open|closed|all> [<head branch>].
+# The raw PRs, newest first: <open|closed|all> [<head branch>]. The head's
+# owner is that of the remote the local branch pushes to, a fork's maybe.
 _gh_pulls() {
-  local q="state=$1"
-  [ -z "${2:-}" ] || q+="&head={owner}:$(jq -rn --arg b "$2" '$b | @uri')"
+  local q="state=$1" owner='{owner}' r
+  if [ -n "${2:-}" ]; then
+    r=$(git for-each-ref --format='%(push:remotename)' "refs/heads/$2") && r=$(git remote get-url "$r" 2>/dev/null || echo "$r")
+    [[ ! $r =~ (://|@).*[:/]([^/:]+)/[^/]+$ ]] || owner=${BASH_REMATCH[2]}
+    q+="&head=$owner:$(jq -rn --arg b "$2" '$b | @uri')"
+  fi
   _gh_all "repos/{owner}/{repo}/pulls?$q"
 }
 
@@ -448,13 +455,14 @@ backend_pr_failed_logs() {
 
 # --- review threads -------------------------------------------------------------
 
-# A GraphQL request: exit 2, saying nothing, when the host refuses GraphQL, and
-# 1 when it only failed (a 502, a rate limit), which never picks another route.
+# A GraphQL request: exit 2, the refusal on stdout, when the host refuses
+# GraphQL, and 1 when it only failed (a 502, a rate limit), which never picks
+# another route.
 _gh_graphql() {
   local err out rc=0
   err=$(mktemp) || return 1
   if out=$(gh api graphql "$@" 2>"$err"); then printf '%s\n' "$out"
-  elif _gh_refused "$err"; then rc=2
+  elif _gh_refused "$err"; then cat "$err"; rc=2
   else cat "$err" >&2; rc=1; fi
   rm -f "$err"
   return "$rc"
@@ -475,7 +483,7 @@ _gh_resolved() {
   case $rc in
     0) jq -r '.data.repository.pullRequest.reviewThreads.nodes[]
          | "\(.comments.nodes[0].url // "" | capture("(?<n>[0-9]+)$").n) \(.isResolved) \(.id)"' <<<"$out" ;;
-    2) out=$(_gh_api "$1/ccr/review_threads") \
+    2) out=$(_gh_all "$1/ccr/review_threads") \
          || { echo "forge: cannot read whether a review thread is resolved: this host refuses GraphQL and has no session route" >&2; return 1; }
        jq -r '.[] | .resolved as $r | .comment_ids[] | "\(.) \($r) -"' <<<"$out" ;;
     *) return 1 ;;
@@ -491,7 +499,7 @@ _gh_drafts() {
 
 # A thread is a comment and its replies; its ID is that comment's.
 backend_threads() {
-  local p comments id n resolved
+  local p comments id n resolved out
   p=$(_gh_pull_path "$1") && comments=$(_gh_all "$p/comments") && id=$(_gh_drafts "$p") || return 1
   for id in $id; do
     n=$(_gh_all "$p/reviews/$id/comments") || return 1
@@ -501,11 +509,12 @@ backend_threads() {
   done
   [ "$comments" != '[]' ] || return 0
   resolved=$(_gh_resolved "$p") || return 1
-  jq -c --arg r "$resolved" "$_GH_JQ"' ($r | split("\n") | map(split(" ") | {key: .[0], value: (.[1] == "true")}) | from_entries) as $done
+  out=$(jq -c --arg r "$resolved" "$_GH_JQ"' ($r | split("\n") | map(split(" ") | {key: .[0], value: (.[1] == "true")}) | from_entries) as $done
     | group_by(.in_reply_to_id // .id)[] | sort_by(.id) | (.[0] | .in_reply_to_id // .id) as $id
     | [.[] | $done[.id | tostring] | values] as $state
     | if $state == [] then error("forge: GitHub does not say whether review thread \($id) is resolved") else . end
-    | {id: ($id | tostring), resolved: $state[0], comments: map({author: login, body: (.body // "")})}' <<<"$comments"
+    | {id: ($id | tostring), resolved: $state[0], comments: map({author: login, body: (.body // "")})}' <<<"$comments") || return 1
+  printf '%s\n' "$out"
 }
 
 # The API path of the PR that review thread <id> is on.

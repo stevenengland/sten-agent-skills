@@ -404,7 +404,9 @@ eq "without GraphQL, the same threads through the session route" "$(list_threads
 eq "and a thread resolves there" "$(resolve_thread "$TID2")/$(list_open_threads $PR | wc -l)" "true/0"
 rc 1 "gh's own subcommands are refused, as in a cloud session" gh pr view $PR
 eq "the preflight names the route" "$(bash $P/forge.sh check)" "forge: GitHub, test-owner/stenswf-it; review threads through the Claude Code session route"
+rc 1 "GraphQL is refused wherever the endpoint stands" gh api --method POST graphql -f 'query={viewer{login}}'
 unset GH_FAKE_NO_GRAPHQL
+has "with GraphQL, the preflight reads the newest PR's threads" "$(bash $P/forge.sh check)" "review threads through GraphQL"
 eq "digest stable" "$(_thread_digest $PR)" "$(_thread_digest $PR)"
 
 echo "== reviews and convergence"

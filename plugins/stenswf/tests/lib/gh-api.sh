@@ -11,7 +11,7 @@
 # With FAKE_NO_GRAPHQL set, a call that GraphQL would serve gets the cloud's
 # 403, `gh issue`, `gh pr` and `gh repo` included.
 declare -A PARAM=()
-GRAPHQL_REFUSAL='gh: GitHub GraphQL is not available from Claude Code sessions; use the REST API (gh api repos/{owner}/{repo}/...).'
+GRAPHQL_REFUSAL='gh: GitHub GraphQL is not available from Claude Code sessions; use the REST API (gh api repos/{owner}/{repo}/...). For review threads use the CCR routes on api.github.com: GET /repos/{owner}/{repo}/pulls/{n}/ccr/review_threads.'
 
 http() { echo '{"message": "error"}'; echo "gh: $2 (HTTP $1)" >&2; exit 1; }
 param() { printf '%s' "${PARAM[$1]:-}"; }
@@ -25,14 +25,11 @@ _gh_set() {
   if [ -n "${PARAM[$1]+x}" ]; then PARAM[$1]+=$'\n'$v; else PARAM[$1]=$v; fi
 }
 
-gh_refused() {
-  [ -n "${FAKE_NO_GRAPHQL:-}" ] || return 0
-  case "$1 ${2:-}" in "issue "*|"pr "*|"repo "*|"api graphql") echo "$GRAPHQL_REFUSAL (HTTP 403)" >&2; exit 1 ;; esac
-}
+gh_refused() { [ -z "${FAKE_NO_GRAPHQL:-}" ] || { echo "$GRAPHQL_REFUSAL (HTTP 403)" >&2; exit 1; }; }
 
 gh_api() {
   local a kv
-  gh_refused "$@"
+  case $1 in issue|pr|repo) gh_refused ;; esac
   [ "$1" = api ] || { echo "fake gh: only gh api is answered: $*" >&2; exit 3; }
   shift; METHOD="" P=""
   while [ $# -gt 0 ]; do
@@ -43,10 +40,12 @@ gh_api() {
       -F|--field) _gh_set "${1%%=*}" "${1#*=}" typed; shift ;;
       --input) INPUT=$(cat -- "${1/#-/\/dev\/stdin}"); shift; METHOD=${METHOD:-POST} ;;
       --paginate) ;;
+      --cache) shift ;;
       -*) echo "fake gh: unknown flag $a" >&2; exit 3 ;;
       *) P=$a ;;
     esac
   done
+  [ "$P" != graphql ] || gh_refused
   [ -n "$METHOD" ] || { [ ${#PARAM[@]} -eq 0 ] && METHOD=GET || METHOD=POST; }
   case $P in *\?*)
     a=${P#*\?}; P=${P%%\?*}

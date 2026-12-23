@@ -18,7 +18,7 @@ GHEOF
 cat >> "$WORK/bin/gh" <<'GHEOF'
 gh_api "$@"
 # The preflight's probe; without GraphQL it asks for the session route.
-[ "$METHOD $P" != "POST graphql" ] || { echo '{"data": {"viewer": {"login": "me"}}}'; exit 0; }
+[ "$METHOD $P" != "POST graphql" ] || { echo '{"data": {"repository": {"pullRequests": {"nodes": []}}}}'; exit 0; }
 case "$METHOD $P" in "POST issues/"*/comments) echo '{"html_url": "u"}'; exit 0 ;; esac
 [ "$METHOD" = GET ] || { echo "fake gh: unhandled: $*" >&2; exit 3; }
 n=${P#*/}; n=${n%%/*}
@@ -27,13 +27,12 @@ from() { jq -e --arg n "$n" --arg d "$(<"$WORK/default-branch")" "$REST_JQ $1" "
 # The PR whose checks are asked for by SHA and base: the last one read.
 last_pull() { n=$(<"$WORK/last-pull"); }
 case $P in
-  '') from '{default_branch: $d}' ;;
+  '') from '{default_branch: $d, html_url: "https://github.com/o/r"}' ;;
   user) echo '{"login": "me"}' ;;
   search/issues) from '[.pulls[] | select(.state == "MERGED") | rest_pull($d)] | .[:100] | {total_count: length, items: .}' ;;
   pulls)
     st=$(param state); hd=$(param head); hd=${hd#o:}; hd=${hd//%2F//}
     n=$hd; from "[.pulls[] | rest_pull(\$d) | select((\"$st\" == \"all\" or .state == \"$st\") and (\$n == \"\" or .head.ref == \$n))]" ;;
-  pulls/*/ccr/review_threads) echo '[]' ;;
   pulls/*)
     echo "$n" > "$WORK/last-pull"
     # Mergeability GitHub has not computed yet: $WORK/mergeable-unknown

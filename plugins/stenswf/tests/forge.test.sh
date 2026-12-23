@@ -44,6 +44,8 @@ pull() {
     | serve "GET pulls/$1"
 }
 echo '{"login": "me"}' | serve "GET user"
+repo() { jq -n --arg w "$W" --argjson p "${1:-true}" '{html_url: $w, full_name: "o/r", default_branch: "main", permissions: {push: $p}}' | serve "GET "; }
+repo
 
 # --- the contract -------------------------------------------------------------
 OUT=$(f nonsense 2>&1); assert_eq "an unknown operation is a usage error" "$?" "2"
@@ -109,9 +111,25 @@ f pr_get nope 9 >/dev/null 2>&1 && fail "an unknown field fails" || ok "an unkno
 jq -s '[(.[0] | .number = 12 | .state = "closed"), .[0]]' "$API/GET pulls.9" | serve "GET pulls"
 assert_eq "a branch names its open PR, not a newer closed one" "$(f pr_get number impl/7-x)" "9"
 assert_match "asking GitHub for that head" "$(cat "$CALLS")" "head=o:impl%2F7-x"
-git checkout -qb impl/7-x; assert_eq "no PR given: the current branch's" "$(f pr_get number)" "9"
+git checkout -qb impl/7-x; git -c user.name=t -c user.email=t@t commit -q --allow-empty -m c; assert_eq "no PR given: the current branch's" "$(f pr_get number)" "9"
 git config branch.impl/7-x.merge refs/pull/9/head; echo '[]' | serve "GET pulls"
 assert_eq "a fork's PR checked out by gh is found by its recorded ref" "$(f pr_get number)" "9"
+head_asked() { : > "$CALLS"; f pr_json >/dev/null 2>&1; grep -o 'head=[^ ]*' "$CALLS"; }
+git config branch.impl/7-x.merge refs/heads/impl/7-x; git config branch.impl/7-x.remote fork; git remote add fork git@github.com:forker/r.git
+assert_eq "a branch pushed to a fork is looked for under the fork's owner" "$(head_asked)" "head=forker:impl%2F7-x"
+git config branch.impl/7-x.remote https://github.com/other/r; assert_eq "also when its remote is a URL" "$(head_asked)" "head=other:impl%2F7-x"
+git config branch.impl/7-x.remote /srv/git/r.git; assert_eq "a local remote names no owner" "$(head_asked)" "head=o:impl%2F7-x"
+git config --remove-section branch.impl/7-x
+
+# --- another repository's URL -------------------------------------------------------
+: > "$CALLS"
+for op in "pr_get number" "pr_json" "comments pr" "issue_get body"; do
+  f $op https://github.com/x/y/pull/9 >/dev/null 2>"$WORK/err"; assert_eq "$op refuses another repository's URL" "$?" "1"
+done
+assert_match "naming it" "$(cat "$WORK/err")" "https://github.com/x/y/pull/9 is not in $W"
+echo b | f comment pr https://github.com/x/y/pull/9 - >/dev/null 2>&1; f issue_close https://github.com/x/y/issues/9 >/dev/null 2>&1
+assert_eq "and no write, nor any other read, is made" "$(grep -vc '^GET $' "$CALLS")" "0"
+assert_eq "this repository's URL is taken in any case" "$(f pr_get number https://GitHub.com/O/R/pull/9)" "9"
 OUT=$(f pr_json other 2>&1); assert_eq "a branch without a PR fails, saying so" "$?:$OUT" "1:forge: no pull request found for branch 'other'"
 
 # --- failed reads ------------------------------------------------------------------
@@ -149,8 +167,14 @@ assert_eq "comments: every page, whose they are and whom to trust" \
 broken "GET user" "502 Bad Gateway"; f comments issue 7 >/dev/null 2>&1; assert_eq "an account that cannot be read fails the read" "$?" "1"
 broken "GET user" "403 API rate limit exceeded"; f comments issue 7 >/dev/null 2>&1; assert_eq "so does a rate limit" "$?" "1"
 broken "GET user" "403 Resource not accessible by integration"
-assert_eq "a token that may not ask trusts by role alone" "$(f comments issue 7 | jq -c '[.[0].mine, .[0].trusted, .[1].trusted]')" "[null,false,true]"
-mended "GET user"
+echo '{"data": {"viewer": {"login": "ci"}}}' | serve "POST graphql"
+assert_eq "an app's token asks GraphQL, and is named as REST names it" "$(f viewer)" "ci[bot]"
+echo '{"data": {"viewer": {"login": "ci[bot]"}}}' | serve "POST graphql"
+assert_eq "so its own comments are found, and only its own" "$(f comments issue 7 | jq -c 'map(select(.mine) | .id)')" "[4]"
+OUT=$(FAKE_NO_GRAPHQL=1 f viewer 2>"$WORK/err"); assert_match "when neither tells, it fails with REST's reason" "$?:$OUT$(cat "$WORK/err")" "1:gh: Resource not accessible"
+mended "GET user"; rm "$API/POST graphql"
+assert_eq "a PR's author is named as the viewer is, so an app never approves its own" "$(pull 9 x '.user.login = "ci[bot]"'; f pr_get author 9)" "ci[bot]"; pull 9 x
+assert_eq "a field that is false is printed as such" "$(. "$FORGE"; _gh_field draft "a shape" '{"draft": false}'; echo "$?")" $'false\n0'
 
 echo '{"html_url": "u#1", "id": 1}' | tee "$API/POST issues.7.comments" "$API/PATCH issues.comments.4" "$API/PATCH issues.7" "$API/POST issues" \
   "$API/POST pulls" "$API/POST issues.7.assignees" "$API/DELETE issues.7.assignees" "$API/POST issues.3.sub_issues" "$API/PATCH pulls.9" > "$API/POST pulls.9.reviews"
@@ -291,7 +315,7 @@ for route in GraphQL session; do
   assert_eq "$route: a reply prints its ID" "$(echo hi | f thread_reply 5000000002 -)" "77"
 done
 rc 5000000009 null rev new | jq -s . | serve "GET pulls/9/comments.2"
-OUT=$(f threads 9 2>"$WORK/err") && fail "a thread GitHub gives no state for is an error, not open" || ok "a thread GitHub gives no state for is an error, not open"
+OUT=$(f threads 9 2>"$WORK/err"); assert_eq "a thread GitHub gives no state for is an error, and nothing is printed" "$?:$OUT" "1:"
 assert_match "and named" "$(cat "$WORK/err")" "5000000009"
 broken "GET pulls/9/ccr/review_threads" "404 Not Found"; OUT=$(f threads 9 2>"$WORK/err"); assert_eq "neither route: an error" "$?:$OUT" "1:"
 assert_match "that says so" "$(cat "$WORK/err")" "refuses GraphQL and has no session route"; mended "GET pulls/9/ccr/review_threads"
@@ -316,20 +340,25 @@ assert_match "submitted at once, on the head" "$(grep 'POST pulls/9/reviews' "$C
   '{"commit_id":"h9","event":"COMMENT","body":"This pass.","comments":[{"path":"a","line":1,"side":"RIGHT","body":"x"},{"path":"b","line":2,"side":"RIGHT","body":"y"}]}'
 
 # --- the preflight --------------------------------------------------------------------------------
-git remote add origin git@gitlab.example.com:o/r.git
-echo '{"full_name": "o/r", "default_branch": "main", "permissions": {"push": true}}' | serve "GET "
-jq -s . "$API/GET pulls.9" | serve "GET pulls"; : > "$CALLS"
+jq -s . "$API/GET pulls.9" | serve "GET pulls"; echo '[]' | serve "GET pulls/9/ccr/review_threads"; : > "$CALLS"
+newest() { jq -n --argjson n "$1" '{data: {repository: {pullRequests: {nodes: $n}}}}' | serve "POST graphql"; }
+newest '[{"reviewThreads": {"nodes": []}}]'
 assert_eq "check names the backend and the thread transport" "$(f check)" "forge: GitHub, o/r; review threads through GraphQL"
 assert_eq "without GraphQL, the session route it proved" "$(FAKE_NO_GRAPHQL=1 f check)" "forge: GitHub, o/r; review threads through the Claude Code session route"
 assert_eq "and writes nothing" "$(grep -vE '^GET|^POST graphql' "$CALLS")" ""
 blocked() { local out; out=$(f check 2>/dev/null); assert_match "check: $1" "$?:$out" "1:BLOCKED: $2"; }
-broken "GET user" "401 Bad credentials"; blocked "no login" "cannot read which account"; mended "GET user"
-broken "POST graphql" "502 Bad Gateway"; blocked "GraphQL failing" "cannot read whether a review thread is resolved"; mended "POST graphql"
-broken "GET pulls/9/ccr/review_threads" "404 Not Found"
-OUT=$(FAKE_NO_GRAPHQL=1 f check 2>/dev/null); assert_match "check: neither route" "$?:$OUT" "1:BLOCKED: cannot read whether a review thread is resolved"
-echo '{"full_name": "o/r", "permissions": {"push": false}}' | serve "GET "; blocked "a read-only account" "this gh account cannot write to o/r"
+newest null; blocked "a GraphQL answer without review threads" "cannot read whether a review thread is resolved"
+broken "GET user" "401 Bad credentials"; blocked "no login" "cannot read which account gh is logged in as: gh: Bad credentials"; mended "GET user"
+broken "POST graphql" "502 Bad Gateway"; blocked "GraphQL failing" "cannot read whether a review thread is resolved: gh: Bad Gateway"
+broken "POST graphql" "403 Resource not accessible"; broken "GET pulls/9/ccr/review_threads" "404 Not Found"
+blocked "neither route" "cannot read whether a review thread is resolved"; mended "GET pulls/9/ccr/review_threads"
+echo '{}' | serve "GET pulls/9/ccr/review_threads"; blocked "a session route that answers something else" "cannot read whether a review thread is resolved"
+echo '[]' | serve "GET pulls"; blocked "no PR to prove a route on" "cannot read whether a review thread is resolved"; mended "POST graphql"
+assert_match "unless the refusal itself names the session route" "$(FAKE_NO_GRAPHQL=1 f check)" "through the Claude Code session route"
+newest '[]'; assert_match "GraphQL proves itself without a PR" "$(f check)" "through GraphQL"
+repo false; blocked "a read-only account" "this gh account cannot write to o/r"
 printf '#!/bin/sh\necho "none of the git remotes configured for this repository point to a known GitHub host" >&2; exit 1\n' > "$WORK/bin/gh"
-blocked "another host, by name" "the remote is on gitlab.example.com, not a GitHub host"
+blocked "another host, in gh's words" "cannot read this repository through gh api: none of the git remotes configured for this repository point to a known GitHub host"
 
 # --- nothing else calls gh ----------------------------------------------------------------------------
 # Skills and scripts name an operation; only the GitHub backend calls gh, so
