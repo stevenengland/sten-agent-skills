@@ -762,6 +762,13 @@ _read_or_fail() {
   printf '%s' "$out"
 }
 
+# jq: the body of each PR comment a trusted author wrote: this account (a
+# loop's bot has association NONE), or an owner, member or collaborator.
+# Anyone else on a public repo could forge a marker.
+_TRUSTED_BODIES='.comments[]
+  | select(.viewerDidAuthor or (.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR")))
+  | .body'
+
 # Record a claim the reviewer could not prove because the environment lacks
 # something (references/review-proof.md). It is not a finding, so it gets no
 # thread: a plain PR comment ending in `<!-- stenswf-unverified: <fp> -->`,
@@ -798,15 +805,15 @@ clear_unverified() {
 <!-- stenswf-unverified-cleared: $fp -->"
 }
 
-# Print each LIVE claim as `<fp>\t<claim-line>`, the claim being the line
-# that starts `Unverified (environment):` before the marker. Live means
-# noted, not cleared since, and its comment still exists: a human dismisses
+# Print each LIVE claim in the trusted comments as `<fp>\t<claim-line>`, the
+# claim being the line that starts `Unverified (environment):` before the
+# marker. Live means noted, not cleared since, and its comment still exists: a human dismisses
 # a claim by deleting the comment. Comments are read in order, so a claim
 # noted again after clearing is live again. Non-zero when the read fails.
 #   list_unverified <pr>
 list_unverified() {
   local bodies
-  bodies=$(gh pr view "$1" --json comments -q '.comments[].body') || return 1
+  bodies=$(gh pr view "$1" --json comments -q "$_TRUSTED_BODIES") || return 1
   printf '%s\n' "$bodies" | awk '
     /^Unverified \(environment\):/ { claim = $0 }
     match($0, /<!-- stenswf-unverified: [0-9a-f]+ -->/) {
@@ -862,15 +869,12 @@ $needs" "$sha" >/dev/null || return 1
   fi
 }
 
-# The last line of each PR comment a trusted author wrote: this account (a
-# loop's bot has association NONE), or an owner, member or collaborator.
-# Anyone else on a public repo could forge a marker. Non-zero when the
-# comments cannot be read.
+# The last line of each trusted PR comment. Non-zero when the comments
+# cannot be read.
 #   _trusted_last_lines <pr>
 _trusted_last_lines() {
-  _read_or_fail gh pr view "$1" --json comments -q '.comments[]
-    | select(.viewerDidAuthor or (.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR")))
-    | .body | sub("\\s+$"; "") | split("\n") | last // ""'
+  _read_or_fail gh pr view "$1" --json comments \
+    -q "$_TRUSTED_BODIES"' | sub("\\s+$"; "") | split("\n") | last // ""'
 }
 
 # SHAs of the convergence markers on the PR: each trusted comment's last

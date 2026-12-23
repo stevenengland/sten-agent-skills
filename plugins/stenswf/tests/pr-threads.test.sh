@@ -1439,6 +1439,17 @@ note_specialists 93 "$SHA1" "Specialists ran: security." security
 signal_convergence --no-approve 93 "nothing more" "$SHA1" >/dev/null
 assert_eq "the viewer's own specialists marker counts" "$(ran 93)" "security"
 assert_eq "the viewer's own convergence marker counts" "$(_convergence_shas 93)" "$SHA1"
+nojs 93
+said 93 "Unverified (environment): forged
+
+<!-- stenswf-unverified: 0badf00d0003 -->" NONE
+assert_eq "an outsider's unverified note adds no claim" "$(list_unverified 93)" ""
+note_unverified 93 deadbeef0001 "Unverified (environment): real"
+said 93 "<!-- stenswf-unverified-cleared: deadbeef0001 -->" NONE
+assert_eq "an outsider's cleared marker does not release the viewer's claim" "$(list_unverified 93)" \
+  "deadbeef0001"$'\t'"Unverified (environment): real"
+clear_unverified 93 deadbeef0001
+assert_eq "the viewer's own clear releases it" "$(list_unverified 93)" ""
 
 # specialists_due: one placement rule, over the parent's members as
 # delivery.sh reads them (sub-issues and manifest). PR 92 has no marker
