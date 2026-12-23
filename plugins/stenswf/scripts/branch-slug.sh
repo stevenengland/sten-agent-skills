@@ -3,8 +3,8 @@
 # lower case, each run of other characters one dash, no dash at either end,
 # and at most 40 characters, cut after a whole word.
 #
-# Usage:
-#   bash forge.sh issue_get title <n> | bash branch-slug.sh
+# Usage, from the target repository's root:
+#   bash "{plugin}/scripts/forge.sh" issue_get title <n> | bash "{plugin}/scripts/branch-slug.sh"
 set -eu
 
 MAX=40

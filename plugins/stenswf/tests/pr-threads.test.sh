@@ -150,7 +150,7 @@ comments() { jq --argjson draft "$1" '[.[] | select(((.review // "") == "PENDING
 drafts() { [ -f "$WORK/reply-pending" ] || jq -e 'any(.[]; .review == "PENDING")' "$THREADS" >/dev/null; }
 
 case "$METHOD $P" in
-  "GET ") echo '{"default_branch": "main"}' ;;
+  "GET ") echo '{"default_branch": "main", "html_url": "https://github.com/octo-org/octo-repo"}' ;;
   "GET user") jq -Rn --arg l "$(cat "$ME")" '{login: $l}' ;;
 
   "GET pulls")
@@ -603,10 +603,11 @@ for mode in review-rejects review-null; do
   note_unverified 77 "0badf00d0001" "$REJ"
   touch "$WORK/$mode"
   : > "$Q"; queue_finding "$Q" "src/store.js" 12 "0badf00d0001" "lost write on failover"
-  OUT=$(post_findings 77 "$Q" 2>/dev/null); RC=$?
+  OUT=$(post_findings 77 "$Q" 2>"$WORK/err"); RC=$?
   rm -f "$WORK/$mode"
   assert_eq "$mode: post_findings fails" "$RC" "1"
   assert_eq "$mode: post_findings prints no fingerprint" "$OUT" ""
+  [ "$mode" = review-null ] || assert_match "$mode: publication is unconfirmed, never called rejected" "$(cat "$WORK/err")" "could not confirm that the review was published"
   clear_unverified 77 "0badf00d0001"
   assert_eq "$mode: a clear without a thread leaves the claim live" \
     "$(list_unverified 77 | cut -f1)" "0badf00d0001"

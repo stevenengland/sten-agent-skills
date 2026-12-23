@@ -81,7 +81,7 @@ the boundary ping at exit uses it.
 
 ```bash
 export STENSWF_SKILL=triage-issue STENSWF_ISSUE=$ARGUMENTS STENSWF_PHASE=preflight
-bash "{plugin}/scripts/forge.sh" viewer >/dev/null || {
+bash "{plugin}/scripts/forge.sh" default_branch >/dev/null || {
   bash "{plugin}/scripts/log-issue.sh" tool_failure "GitHub unreachable"
   echo "stenswf: GitHub not reachable — present formatted bodies for manual creation; write nothing." >&2
   exit 1
@@ -92,10 +92,10 @@ bash "{plugin}/scripts/forge.sh" viewer >/dev/null || {
 
 ```bash
 source "{plugin}/scripts/extractors.sh"
-bash "{plugin}/scripts/forge.sh" issue_json "$ARGUMENTS" > /tmp/triage-$ARGUMENTS.json
-get_comments "$ARGUMENTS" > /tmp/triage-$ARGUMENTS-comments.md
-bash "{plugin}/scripts/forge.sh" issue_get body "$ARGUMENTS" > /tmp/triage-$ARGUMENTS-body.md
-bash "{plugin}/scripts/forge.sh" issue_get title "$ARGUMENTS" > /tmp/triage-$ARGUMENTS-title.txt
+bash "{plugin}/scripts/forge.sh" issue_json "$ARGUMENTS" > /tmp/triage-$ARGUMENTS.json || exit 1
+get_comments "$ARGUMENTS" > /tmp/triage-$ARGUMENTS-comments.md || exit 1
+jq -r .body /tmp/triage-$ARGUMENTS.json > /tmp/triage-$ARGUMENTS-body.md
+jq -r .title /tmp/triage-$ARGUMENTS.json > /tmp/triage-$ARGUMENTS-title.txt
 wc -l /tmp/triage-$ARGUMENTS-body.md   # confirm fetch; do not cat
 ```
 
@@ -172,8 +172,10 @@ in the repo and is not a useful dedup signal.
 ```bash
 NOUNS="<the dedup nouns printed above, empty for none>"
 if [ -n "$NOUNS" ]; then
-  bash "{plugin}/scripts/forge.sh" issue_search "$NOUNS" 10 > /tmp/triage-$ARGUMENTS-found.json \
-    && jq 'map({number, title, state, state_reason})' /tmp/triage-$ARGUMENTS-found.json > /tmp/triage-$ARGUMENTS-dups.json
+  FOUND=$(bash "{plugin}/scripts/forge.sh" issue_search "$NOUNS" 10) || {
+    rm -f /tmp/triage-$ARGUMENTS-dups.json
+    echo "triage: the duplicate search failed; stop here" >&2; exit 1; }
+  jq 'map({number, title, state, state_reason})' <<<"$FOUND" > /tmp/triage-$ARGUMENTS-dups.json
 else
   echo "triage: title has no searchable nouns; skipping GitHub dedup"
   echo '[]' > /tmp/triage-$ARGUMENTS-dups.json

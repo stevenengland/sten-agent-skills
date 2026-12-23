@@ -339,6 +339,19 @@ assert_eq "findings go out as one review; its state and count come back" "$OUT" 
 assert_match "submitted at once, on the head" "$(grep 'POST pulls/9/reviews' "$CALLS")" \
   '{"commit_id":"h9","event":"COMMENT","body":"This pass.","comments":[{"path":"a","line":1,"side":"RIGHT","body":"x"},{"path":"b","line":2,"side":"RIGHT","body":"y"}]}'
 
+# --- the skills' own intake blocks, on failed reads -----------------------------------------------
+# block <skill> <pattern>: the skill's bash block that holds <pattern>.
+block() { awk -v p="$2" '/^```bash/ { b = ""; on = 1; next } /^```/ { if (on && index(b, p)) { printf "%s", b; exit } on = 0 } on { b = b $0 "\n" }' \
+  "$HERE/../skills/$1/SKILL.md" | sed "s#{plugin}#$HERE/..#g; s#/tmp/#$WORK/#g; s#<the dedup nouns[^>]*>#dark mode#"; }
+export ARGUMENTS=7; echo '[{"number": 1}]' > "$WORK/triage-7-dups.json"
+broken "GET search/issues" "502 Bad Gateway"; bash -c "$(block triage-issue issue_search)" >/dev/null 2>&1
+assert_eq "triage stops when its duplicate search fails, and leaves no stale result" "$?:$(ls "$WORK" | grep -c dups)" "1:0"
+broken "GET issues/7" "502 Bad Gateway"
+bash -c "$(block triage-issue issue_json)" >/dev/null 2>&1; assert_eq "and when the issue cannot be read" "$?" "1"
+bash -c "$(block prd-from-grill-me issue_)" >/dev/null 2>&1; assert_eq "so does the PRD's intake" "$?" "1"; mended "GET issues/7"
+echo '[]' | serve "GET issues/7/comments"; : > "$CALLS"; bash -c "$(block prd-from-grill-me issue_)" >/dev/null
+assert_eq "which reads the issue once" "$(head -1 "$WORK/req-7.md"):$(grep -c 'GET issues/7$' "$CALLS")" "# I7:1"
+
 # --- the preflight --------------------------------------------------------------------------------
 jq -s . "$API/GET pulls.9" | serve "GET pulls"; echo '[]' | serve "GET pulls/9/ccr/review_threads"; : > "$CALLS"
 newest() { jq -n --argjson n "$1" '{data: {repository: {pullRequests: {nodes: $n}}}}' | serve "POST graphql"; }

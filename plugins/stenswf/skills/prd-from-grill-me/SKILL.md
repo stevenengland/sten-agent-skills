@@ -46,9 +46,9 @@ This is the entry mode used when the user runs
 if printf '%s' "${ARGUMENTS:-}" | grep -Eq '^[0-9]+$'; then
   ORIG="$ARGUMENTS"
   source "{plugin}/scripts/extractors.sh"
-  { echo "# $(bash "{plugin}/scripts/forge.sh" issue_get title "$ORIG")"; echo
-    bash "{plugin}/scripts/forge.sh" issue_get body "$ORIG"; } > /tmp/req-$ORIG.md || exit 1
-  get_comments "$ORIG" >> /tmp/req-$ORIG.md
+  J=$(bash "{plugin}/scripts/forge.sh" issue_json "$ORIG") || exit 1
+  jq -r '"# \(.title)\n\n\(.body)"' <<<"$J" > /tmp/req-$ORIG.md
+  get_comments "$ORIG" >> /tmp/req-$ORIG.md || exit 1
 
   # Refuse retriage / replanning of an already-shaped issue.
   if head -10 /tmp/req-$ORIG.md | grep -q '^<!-- stenswf:v1'; then

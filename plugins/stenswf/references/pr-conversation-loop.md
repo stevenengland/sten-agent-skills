@@ -539,8 +539,9 @@ between them on identity; see
 
 - `submit_approval <pr> [body]` — preferred, needs an identity that is not
   the author;
-- `read_review_decision <pr>` — `APPROVED`, `CHANGES_REQUESTED` or nothing, by
-  the latest review of each owner, member or collaborator;
+- `read_review_decision <pr>` — a review summary, not GitHub's merge decision:
+  `APPROVED`, `CHANGES_REQUESTED` or nothing, by the latest review of each
+  owner, member or collaborator;
 - `assert_can_approve <pr>` — 0 when this account is not the PR's author.
 
 **Re-raise a thread** — `reraise_thread <thread-id> <fp> <body>`, the

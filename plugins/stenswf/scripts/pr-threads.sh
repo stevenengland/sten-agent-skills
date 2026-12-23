@@ -516,7 +516,7 @@ queue_finding() {
 # error, since it means the pass lost its findings.
 #
 # Prints each posted fingerprint once it reads back from the PR. Non-zero
-# when GitHub rejects the review, when it is not submitted with every
+# when posting the review or reading it back fails, when it is not submitted with every
 # thread, or when a fingerprint does not read back: a caller must never
 # treat a finding as posted when no visible thread carries it.
 #   post_findings <pr> <queue>
@@ -528,7 +528,7 @@ post_findings() {
   n=$(jq length <<<"$uniq")
   [ "$n" -gt 0 ] || return 0
   out=$(forge review_post "$pr" "review-loop: new findings on this pass." - <<<"$uniq") \
-    || { echo "post_findings: GitHub rejected the review; none of its $n threads were posted" >&2; return 1; }
+    || { echo "post_findings: could not confirm that the review was published with its $n threads" >&2; return 1; }
   read -r st count <<<"$out"
   [ "$st" = COMMENTED ] && [ "$count" = "$n" ] || {
     echo "post_findings: review not submitted (state ${st:-none}, ${count:-0} of $n threads); only its author may see it" >&2
@@ -557,7 +557,8 @@ submit_approval() {
   forge pr_approve "$1" "${2:-}"
 }
 
-# Report the PR's review decision: APPROVED, CHANGES_REQUESTED or empty.
+# The PR's review summary: APPROVED, CHANGES_REQUESTED or empty. It is not
+# GitHub's merge decision; convergence rests on the SHA marker.
 read_review_decision() {
   forge pr_review_decision "$1"
 }
