@@ -256,7 +256,7 @@ rm "$WORK/push-during-checks"
 pr "$H" lint:SUCCESS:req
 printf 'HTTP 200 but not JSON\n' > "$WORK/checks-raw"
 assert_eq "malformed check output with exit 0: blocked, never merge" "$(route_next 108 "$CONV" review-loop 2>/dev/null)" \
-  "HANDBACK blocked $PR — CI unknown at $H: forge: GitHub's answer for repos/o/r/commits/$H/check-runs?filter=latest is not the list expected"
+  "HANDBACK blocked $PR — CI unknown at $H: forge: GitHub's answer for commits/$H/check-runs?filter=latest is not the list expected"
 rm "$WORK/checks-raw"
 assert_eq "an unreadable PR: blocked, with the reason" \
   "$(route_next 108 "$(env_file "LOOP_CONVERGED https://github.com/o/r/pull/404 $H")" review-loop 2>/dev/null)" \
@@ -810,6 +810,10 @@ assert_eq "the report keeps the verdicts observed before it, and names the slice
 "#601 $PA at $HA: ready
 #602 $PB at $HB: ready
 #603 not inspected: the route stopped first"
+dropr 614; jq '.pulls["613"] += {closingIssuesReferences: [], body: "Part of #603"}' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+assert_eq "a PR on a slice's own branch that does not close it: blocked, never shipped again" "$(drive 600)" \
+  "HANDBACK blocked $U/603 — https://github.com/o/r/pull/613 is on #603's branch but does not close it: add \"Closes #603\" to its body"
+slicepr 614 603 "$HA"
 dropr 613; dropr 614
 # A shipper whose branch cannot be told is never dispatched.
 assert_eq "a ready shipper whose branch cannot be read: blocked, naming the branch lookup" \

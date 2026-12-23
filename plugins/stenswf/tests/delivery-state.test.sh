@@ -67,6 +67,10 @@ slicepr 112 11 "$H"
 assert_eq "several open PRs for one slice: none chosen, both named" "$(st 10 '.slices[0] | [.pr, .several_prs]')" \
   '[null,["https://github.com/o/r/pull/111","https://github.com/o/r/pull/112"]]'
 dropr 112
+jq '.pulls["111"].closingIssuesReferences = []' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+assert_eq "a PR on the slice's branch that does not close it: named, not its PR" "$(st 10 '.slices[0] | [.pr, .unlinked_pr]')" \
+  '[null,"https://github.com/o/r/pull/111"]'
+slicepr 111 11 "$H"
 # The PRD-scope PR: prd_target's, an impl/<PRD>-* PR into the default branch
 # that closes the PRD or one of its slices.
 jq '.pulls["150"] = {number: 150, url: "https://github.com/o/r/pull/150", state: "OPEN", headRefName: "impl/10-dark-mode",

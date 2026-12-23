@@ -78,7 +78,10 @@ closing the slice.
 An unreadable manifest fails too, never leaving only the sub-issues as
 members. A slice with several open PRs, or a parent with several open
 PRD-scope PRs, has none chosen: the PRs are named instead
-(`several_prs`, `several_prd_scope_prs`), and the route blocks on them.
+(`several_prs`, `several_prd_scope_prs`), and the route blocks on them. So
+does a PR on a slice's own branch (`impl/<slice>-*`) that does not close it
+(`unlinked_pr`): add `Closes #<slice>` to its body, or the slice would ship
+again.
 Dependencies still count a slice closed as completed as met;
 only completion claims (a bug brief's close) need `merged_by`.
 `capstone_due <parent>` says whether the parent gets the

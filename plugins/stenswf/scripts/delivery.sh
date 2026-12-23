@@ -172,7 +172,8 @@ delivery_state() {
          | . + {pr: (if ($mine | length) == 1 then ($mine[0] | pr) else null end),
                 merged_by: (.merged_by // null)}
          | .branch = (.recorded_branch // .pr.branch // .left_branch) | del(.recorded_branch, .left_branch)
-         + (if ($mine | length) > 1 then {several_prs: [$mine[].url]} else {} end)],
+         + (if ($mine | length) > 1 then {several_prs: [$mine[].url]} else {} end)
+         + (if $mine == [] then {unlinked_pr: ([$into[] | select(.headRefName | startswith("impl/\($s.number)-")) | .url] | first)} else {} end)],
        others: $others}'
 }
 
