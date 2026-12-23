@@ -127,6 +127,9 @@ assert_eq "a branch named in the call is taken as named" "$(: > "$CALLS"; f pr_j
 git remote set-url --push fork git@github.com:pusher/r.git; assert_eq "the owner is that of the push URL" "$(head_asked)" "head=pusher:feature"
 git update-ref refs/remotes/fork/impl/7-x HEAD; assert_eq "one pushed under its own name keeps it" "$(head_asked)" "head=pusher:impl%2F7-x"
 git update-ref -d refs/remotes/fork/impl/7-x
+git remote add mine git@github.com:mine/r.git; git config branch.impl/7-x.pushRemote mine; git update-ref refs/remotes/mine/impl/7-x HEAD
+assert_eq "so does one pushed to another remote than it tracks" "$(head_asked)" "head=mine:impl%2F7-x"
+git remote remove mine; git config --unset branch.impl/7-x.pushRemote || true
 track fork main; assert_eq "one cut from the default branch is not looked for there" "$(head_asked)" "head=pusher:impl%2F7-x"
 track fork feature; f pr_json >/dev/null 2>&1; assert_eq "no PR for a branch is exit 3" "$?" "3"
 broken "GET pulls" "502 Bad Gateway"; f pr_get number >/dev/null 2>&1; assert_eq "a failed lookup is not" "$?" "1"; mended "GET pulls"
@@ -186,6 +189,7 @@ assert_eq "so its own comments are found, and only its own" "$(f comments issue 
 OUT=$(FAKE_NO_GRAPHQL=1 f viewer 2>"$WORK/err"); assert_match "when neither tells, it fails with REST's reason" "$?:$OUT$(cat "$WORK/err")" "1:gh: Resource not accessible"
 mended "GET user"; rm "$API/POST graphql"
 assert_eq "a PR's author is named as the viewer is, so an app never approves its own" "$(pull 9 x '.user.login = "ci[bot]"'; f pr_get author 9)" "ci[bot]"; pull 9 x
+(. "$FORGE"; _gh_field draft "a shape" "") >/dev/null 2>&1 && fail "an empty answer is no missing field" || ok "an empty answer is no missing field"
 assert_eq "a field that is false is printed as such" "$(. "$FORGE"; _gh_field draft "a shape" '{"draft": false}'; echo "$?")" $'false\n0'
 
 echo '{"html_url": "u#1", "id": 1}' | tee "$API/POST issues.7.comments" "$API/PATCH issues.comments.4" "$API/PATCH issues.7" "$API/POST issues" \

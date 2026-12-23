@@ -81,7 +81,7 @@ _gh_pull_path() {
 _gh_remote_branch() {
   local own=$1 tracked=${2#refs/heads/} def
   if [ -n "$tracked" ] && [ "$tracked" != "$own" ] \
-    && ! git show-ref -q --verify "refs/remotes/$(git config "branch.$own.remote")/$own"; then
+    && ! git show-ref -q --verify "refs/remotes/$(git for-each-ref --format='%(push:remotename)' "refs/heads/$own")/$own"; then
     def=$(backend_default_branch) || return 1
     [ "$tracked" = "$def" ] || own=$tracked
   fi
@@ -130,7 +130,7 @@ def members_only: select(.author_association | IN("OWNER", "MEMBER", "COLLABORAT
 
 # One field of a shape, raw. <name> names the shape in the error.
 _gh_field() {
-  jq -r --arg f "$1" --arg what "$2" 'if has($f) then .[$f] | values else error("no field \($f) in \($what)") end' <<<"$3"
+  jq -rn --arg f "$1" --arg what "$2" 'input | if has($f) then .[$f] | values else error("no field \($f) in \($what)") end' <<<"$3"
 }
 
 # --- repository ----------------------------------------------------------------
@@ -166,8 +166,9 @@ backend_check() {
   echo "BLOCKED: $out${why:+: $why}"; return 1
 }
 
-# Reads what a run needs, the threads of the newest PR included. A repository
-# without a PR proves the session route by the refusal's text, which names it.
+# Reads the repository, the login and the threads of the newest PR, no more. A
+# repository without a PR proves the session route by the refusal's text, which
+# names it.
 _gh_preflight() {
   local j out n rc=0 how="GraphQL"
   j=$(_gh_api 'repos/{owner}/{repo}') || { echo "cannot read this repository through gh api"; return 1; }

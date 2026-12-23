@@ -342,7 +342,7 @@ workflow's `concurrency` to cancel.
 Wait for the checks, then read how each ended:
 
 ```bash
-bash "{plugin}/scripts/forge.sh" pr_checks_wait; WAITED=$?
+WAITED=0; bash "{plugin}/scripts/forge.sh" pr_checks_wait || WAITED=$?
 bash "{plugin}/scripts/forge.sh" pr_checks && exit "$WAITED"
 ```
 

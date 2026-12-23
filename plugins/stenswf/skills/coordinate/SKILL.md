@@ -204,9 +204,10 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
      PR's branch as above, then dispatch both loops; write `apply-loop`'s
      final output, then `review-loop`'s, to the envelope file.
    - `WAIT checks <pr-url>` — run `bash "{plugin}/scripts/forge.sh" pr_checks_wait <pr-url>`, then
-     route the same envelope again, also when the wait failed. Only its exit 3,
-     a required check that never reported, is a hand-back:
-     `HANDBACK blocked <pr-url>` with the reason it prints.
+     route the same envelope again, also when the wait failed. Hand back
+     `HANDBACK blocked <pr-url>` with the reason it prints after its exit 3, a
+     required check that never reported, or after three failed waits in a row.
+     Name each failed check too that `forge.sh pr_checks <pr-url>` shows.
    - `VERIFY <pr-url> <sha>` — no `final-only` verification is kept for that
      head: run it, with each deferred CI-only check named on a `tests:` line
      of the PR's slices, as `apply-loop` does; it waits for the checks, keeps

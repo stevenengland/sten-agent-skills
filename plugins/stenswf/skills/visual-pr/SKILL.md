@@ -29,7 +29,7 @@ Two modes:
 3. Gather only the context needed to explain the change:
    - Read the ticket and any relevant task artifacts. For a stenswf PR, the ticket is the issue in its `Closes #N` line, and `.stenswf/<N>/` holds its local artifacts.
    - Read the complete PR diff and enough surrounding code to understand behavior and ownership.
-   - Take the PR metadata from `bash "{plugin}/scripts/forge.sh" pr_json {number}`, and the changed files from the diff: `git diff --stat "origin/<base>...HEAD"`.
+   - Take the PR metadata from `bash "{plugin}/scripts/forge.sh" pr_json {number}`, and the changed files from the diff against its current base: `git fetch -q origin <base> && git diff --stat FETCH_HEAD...HEAD`.
    - Read `references/show-me.md` for the visual-outline conventions used in the PR body.
 
 4. Write the PR description using the template:
