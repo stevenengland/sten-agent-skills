@@ -80,6 +80,7 @@ review_post <pr> <text> <file>
 #                       reads review threads, or `BLOCKED: <what is missing>`
 #                       and exit 1. It does not certify that writes work.
 #   issue_get, pr_get   one field of the shape, raw; a missing value is empty
+#   pr_json, pr_get     exit 3 when the branch has no PR
 #   issue_search        issues whose title or body match the words or "phrase"
 #   issue_assign        to `viewer`; issue_unassign takes only `viewer` off
 #   sub_issues          the parent's sub-issues, a JSON array of issues

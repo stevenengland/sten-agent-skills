@@ -23,14 +23,11 @@ path in every brief ([paths](../../references/paths.md)).
 
 ## Preflight
 
-Before the first worker you dispatch, and before the driver's run record, run
-this once. A `BLOCKED:` line names what this host cannot do: stop and pass it
+Before the first worker you dispatch, run the `forge.sh check` command that
+opens the block in [Driver](#driver) step 1, once, also when you do not drive
+an issue. A `BLOCKED:` line names what this host cannot do: stop and pass it
 on. It only reads, so it does not certify writes. A call that asks for
 guidance alone needs none.
-
-```bash
-bash "{plugin}/scripts/forge.sh" check
-```
 
 ## Brief
 

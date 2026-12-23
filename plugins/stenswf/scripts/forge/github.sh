@@ -59,20 +59,33 @@ _gh_path() {
 }
 
 # The API path of a PR given as a number, its URL or a branch: a branch's open
-# PR, else its newest. Without one, the current branch's, or the PR `gh pr
-# checkout` recorded for it.
+# PR, else its newest. Without one, the PR `gh pr checkout` recorded for the
+# current branch, or that of its remote branch. Exit 3 when a branch has none.
 _gh_pull_path() {
-  local ref=${1:-} n
+  local ref=${1:-} n branch=${1:-}
   if [ -z "$ref" ]; then
     ref=$(git branch --show-current) && [ -n "$ref" ] \
       || { echo "forge: not on a branch; name the pull request" >&2; return 1; }
     n=$(git config "branch.$ref.merge") || n=""
     [[ ! $n =~ ^refs/pull/([0-9]+)/head$ ]] || { _gh_path pulls "${BASH_REMATCH[1]}"; return; }
+    branch=$(_gh_remote_branch "$ref" "$n") || return 1
   elif [[ $ref =~ ^#?[0-9]+$ || $ref =~ ^https?:// ]]; then _gh_path pulls "$ref"; return; fi
-  n=$(_gh_pulls all "$ref") || return 1
+  n=$(_gh_pulls all "$branch" "$ref") || return 1
   n=$(jq -r '(map(select(.state == "open")) + . | first | .number) // empty' <<<"$n")
-  [ -n "$n" ] || { echo "forge: no pull request found for branch '$ref'" >&2; return 1; }
+  [ -n "$n" ] || { echo "forge: no pull request found for branch '$branch'" >&2; return 3; }
   _gh_path pulls "$n"
+}
+
+# The name local <branch> has on its remote: the one it tracks (<merge ref>),
+# unless it was pushed under its own or only cut from the default branch.
+_gh_remote_branch() {
+  local own=$1 tracked=${2#refs/heads/} def
+  if [ -n "$tracked" ] && [ "$tracked" != "$own" ] \
+    && ! git show-ref -q --verify "refs/remotes/$(git config "branch.$own.remote")/$own"; then
+    def=$(backend_default_branch) || return 1
+    [ "$tracked" = "$def" ] || own=$tracked
+  fi
+  printf '%s\n' "$own"
 }
 
 # The conversation comments of an issue or PR live under issues/.
@@ -280,12 +293,13 @@ _gh_pull() {
   p=$(_gh_pull_path "${1:-}") && _gh_api "$p"
 }
 
-# The raw PRs, newest first: <open|closed|all> [<head branch>]. The head's
-# owner is that of the remote the local branch pushes to, a fork's maybe.
+# The raw PRs, newest first: <open|closed|all> [<head branch> [<local branch>]].
+# The head's owner is that of the remote the local branch, by default of the
+# same name, pushes to: a fork's maybe.
 _gh_pulls() {
   local q="state=$1" owner='{owner}' r
   if [ -n "${2:-}" ]; then
-    r=$(git for-each-ref --format='%(push:remotename)' "refs/heads/$2") && r=$(git remote get-url "$r" 2>/dev/null || echo "$r")
+    r=$(git for-each-ref --format='%(push:remotename)' "refs/heads/${3:-$2}") && r=$(git remote get-url --push "$r" 2>/dev/null || echo "$r")
     [[ ! $r =~ (://|@).*[:/]([^/:]+)/[^/]+$ ]] || owner=${BASH_REMATCH[2]}
     q+="&head=$owner:$(jq -rn --arg b "$2" '$b | @uri')"
   fi
@@ -415,14 +429,17 @@ backend_pr_checks() {
 # such as one a path filter skips, would hold it for ever: once only such are
 # left, STENSWF_CHECKS_EXPECTED seconds (600) are enough.
 backend_pr_checks_wait() {
-  local p checks left=pending since="" failed=0
+  local p checks left since="" failed=0
   p=$(_gh_pull_path "${1:-}") || return 1
   while :; do
-    if checks=$(backend_pr_checks "${p##*/}"); then
-      failed=0; left=$(jq -r --arg only "${2:-}" '.req + (if $only == "required" then [] else .all end)
-        | [.[] | select(.state | IN("PENDING", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED", "EXPECTED"))]
-        | if . == [] then "" elif all(.[]; .state == "EXPECTED") then "expected " + (map(.name) | join(", ")) else "pending" end' <<<"$checks") || return 1
-    else failed=$((failed + 1)); [ "$failed" -lt 3 ] || return 1; fi
+    until checks=$(backend_pr_checks "${p##*/}"); do
+      failed=$((failed + 1)); [ "$failed" -lt 3 ] || return 1
+      sleep "${STENSWF_CHECKS_INTERVAL:-15}"
+    done
+    failed=0
+    left=$(jq -r --arg only "${2:-}" '.req + (if $only == "required" then [] else .all end)
+      | [.[] | select(.state | IN("PENDING", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED", "EXPECTED"))]
+      | if . == [] then "" elif all(.[]; .state == "EXPECTED") then "expected " + (map(.name) | join(", ")) else "pending" end' <<<"$checks") || return 1
     case $left in
       '') return 0 ;;
       pending) since="" ;;

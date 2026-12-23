@@ -28,7 +28,8 @@ host cannot do what the run needs.
 - **GitHub only for now.** Text that offered `glab` or `tea` is gone: the
   scripts only ever called `gh`.
 - **REST everywhere**, not as a fallback: one behaviour, one thing to test.
-  The one exception is a review thread's resolved state, which REST lacks.
+  Two exceptions, for what REST does not tell: a review thread's resolved
+  state, and the login of an app's token.
 - **Closing issues come from the PR body.** An issue linked only in GitHub's
   sidebar no longer counts; stenswf always writes `Closes #n`.
 - **The preflight blocks** when a needed capability is missing. It only

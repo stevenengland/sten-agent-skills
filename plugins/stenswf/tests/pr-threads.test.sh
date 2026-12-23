@@ -608,6 +608,7 @@ for mode in review-rejects review-null; do
   assert_eq "$mode: post_findings fails" "$RC" "1"
   assert_eq "$mode: post_findings prints no fingerprint" "$OUT" ""
   [ "$mode" = review-null ] || assert_match "$mode: publication is unconfirmed, never called rejected" "$(cat "$WORK/err")" "could not confirm that the review was published"
+  [ "$mode" = review-rejects ] || assert_match "$mode: the state and the count are reported" "$(cat "$WORK/err")" "the review is incomplete: state null, 1 of 1 threads"
   clear_unverified 77 "0badf00d0001"
   assert_eq "$mode: a clear without a thread leaves the claim live" \
     "$(list_unverified 77 | cut -f1)" "0badf00d0001"

@@ -21,7 +21,7 @@ Two modes:
    `Read(references/pr_description_template.md)`
 
 2. Identify or create the pull request:
-   - Check the current branch for a PR with `bash "{plugin}/scripts/forge.sh" pr_json 2>/dev/null`.
+   - Look for the current branch's PR with `bash "{plugin}/scripts/forge.sh" pr_get number`. Use the number it prints as `{number}` below. Exit 3 means the branch has no PR; stop and report any other failure, since it does not say that there is none.
    - If no PR exists, inspect `git status --short --branch` and the commits on the current branch.
    - Commit task-related changes when needed, push the branch with an upstream, and create a PR for it. Follow the repository's git safety protocol.
    - Ask the user to select a PR only when the current branch has no relevant work and there is no safe current-branch PR to create; word the question per [owner-questions.md](../../references/owner-questions.md).
@@ -29,7 +29,7 @@ Two modes:
 3. Gather only the context needed to explain the change:
    - Read the ticket and any relevant task artifacts. For a stenswf PR, the ticket is the issue in its `Closes #N` line, and `.stenswf/<N>/` holds its local artifacts.
    - Read the complete PR diff and enough surrounding code to understand behavior and ownership.
-   - Take the PR metadata from `bash "{plugin}/scripts/forge.sh" pr_json`, and the changed files from the diff: `git diff --stat "origin/<base>...HEAD"`.
+   - Take the PR metadata from `bash "{plugin}/scripts/forge.sh" pr_json {number}`, and the changed files from the diff: `git diff --stat "origin/<base>...HEAD"`.
    - Read `references/show-me.md` for the visual-outline conventions used in the PR body.
 
 4. Write the PR description using the template:

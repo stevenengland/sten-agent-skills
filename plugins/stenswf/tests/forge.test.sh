@@ -120,6 +120,17 @@ git config branch.impl/7-x.merge refs/heads/impl/7-x; git config branch.impl/7-x
 assert_eq "a branch pushed to a fork is looked for under the fork's owner" "$(head_asked)" "head=forker:impl%2F7-x"
 git config branch.impl/7-x.remote https://github.com/other/r; assert_eq "also when its remote is a URL" "$(head_asked)" "head=other:impl%2F7-x"
 git config branch.impl/7-x.remote /srv/git/r.git; assert_eq "a local remote names no owner" "$(head_asked)" "head=o:impl%2F7-x"
+# A local branch may track a remote one of another name, unless it was only cut from it.
+track() { git config branch.impl/7-x.remote "$1"; git config branch.impl/7-x.merge "refs/heads/$2"; }
+track fork feature; assert_eq "a local branch that tracks another name is looked for under that" "$(head_asked)" "head=forker:feature"
+assert_eq "a branch named in the call is taken as named" "$(: > "$CALLS"; f pr_json impl/7-x >/dev/null 2>&1; grep -o 'head=[^ ]*' "$CALLS")" "head=forker:impl%2F7-x"
+git remote set-url --push fork git@github.com:pusher/r.git; assert_eq "the owner is that of the push URL" "$(head_asked)" "head=pusher:feature"
+git update-ref refs/remotes/fork/impl/7-x HEAD; assert_eq "one pushed under its own name keeps it" "$(head_asked)" "head=pusher:impl%2F7-x"
+git update-ref -d refs/remotes/fork/impl/7-x
+track fork main; assert_eq "one cut from the default branch is not looked for there" "$(head_asked)" "head=pusher:impl%2F7-x"
+track fork feature; f pr_json >/dev/null 2>&1; assert_eq "no PR for a branch is exit 3" "$?" "3"
+broken "GET pulls" "502 Bad Gateway"; f pr_get number >/dev/null 2>&1; assert_eq "a failed lookup is not" "$?" "1"; mended "GET pulls"
+git remote remove fork
 git config --remove-section branch.impl/7-x
 
 # --- another repository's URL -------------------------------------------------------
@@ -131,7 +142,7 @@ assert_match "naming it" "$(cat "$WORK/err")" "https://github.com/x/y/pull/9 is 
 echo b | f comment pr https://github.com/x/y/pull/9 - >/dev/null 2>&1; f issue_close https://github.com/x/y/issues/9 >/dev/null 2>&1
 assert_eq "and no write, nor any other read, is made" "$(grep -vc '^GET $' "$CALLS")" "0"
 assert_eq "this repository's URL is taken in any case" "$(f pr_get number https://GitHub.com/O/R/pull/9)" "9"
-OUT=$(f pr_json other 2>&1); assert_eq "a branch without a PR fails, saying so" "$?:$OUT" "1:forge: no pull request found for branch 'other'"
+OUT=$(f pr_json other 2>&1); assert_eq "a branch without a PR fails, saying so" "$?:$OUT" "3:forge: no pull request found for branch 'other'"
 
 # --- failed reads ------------------------------------------------------------------
 broken "GET pulls/9" "502 Bad Gateway"
@@ -271,6 +282,10 @@ rules unit never; OUT=$(STENSWF_CHECKS_EXPECTED=0 f pr_checks_wait 9 required 2>
 assert_eq "a required check that never reports ends the wait, named" "$?:$OUT" "3:forge: a required check has not reported: never"
 rules unit; echo "502 Bad Gateway" > "$API/GET commits.h9.check-runs.fail"; (sleep 0.3; mended "GET commits/h9/check-runs") & f pr_checks_wait 9 required 2>/dev/null; RC=$?; wait
 assert_eq "one failed poll does not end the wait" "$RC" "0"
+# The first read says never is missing, the second fails after the time for it is up.
+rules unit never; (sleep 0.5; broken "GET commits/h9/check-runs" "502 Bad Gateway") &
+OUT=$(STENSWF_CHECKS_INTERVAL=1.2 STENSWF_CHECKS_EXPECTED=1 f pr_checks_wait 9 required 2>&1); RC=$?; wait
+assert_eq "a failed poll is never the verdict that a check is missing" "$RC:$(grep -c 'has not reported' <<<"$OUT")" "1:0"; rules unit
 broken "GET commits/h9/check-runs" "502 Bad Gateway"; f pr_checks_wait 9 >/dev/null 2>&1; assert_eq "polls that keep failing do, as a failed read" "$?" "1"; mended "GET commits/h9/check-runs"
 { run unit failure 1; run gone failure 2; run lint success 3; } | runs; printf 'boom\n' | serve "GET actions/jobs/1/logs"
 OUT=$(f pr_failed_logs 9 2>"$WORK/err"); assert_eq "failed logs: each under its name; one unreadable fails" "$?:$OUT" $'1:== unit (l1)\nboom\n== gone (l2)'

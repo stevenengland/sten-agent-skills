@@ -528,7 +528,7 @@ post_findings() {
     || { echo "post_findings: could not confirm that the review was published with its $n threads" >&2; return 1; }
   read -r st count <<<"$out"
   [ "$st" = COMMENTED ] && [ "$count" = "$n" ] || {
-    echo "post_findings: review not submitted (state ${st:-none}, ${count:-0} of $n threads); only its author may see it" >&2
+    echo "post_findings: the review is incomplete: state ${st:-none}, ${count:-0} of $n threads" >&2
     return 1; }
   seen=$(list_fingerprints "$pr") || { echo "post_findings: posted, but could not read the threads back" >&2; return 1; }
   for fp in $(jq -r '.[].fp' <<<"$uniq"); do
