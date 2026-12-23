@@ -269,7 +269,7 @@ Archive the local plan tree by name, then sweep every other closed one, per
 [Archive](../../references/pr-ci-merge.md#archive). When the
 [merge wait](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only)
 was deferred, skip this block: a later sweep archives the tree after the
-merge, unless it holds `review/` ([Archive](../../references/pr-ci-merge.md#archive)).
+merge ([Archive](../../references/pr-ci-merge.md#archive)).
 
 ```bash
 bash "{plugin}/scripts/archive-closed.sh" "$ARGUMENTS"

@@ -1,6 +1,7 @@
 # Decision: own-tree archive by name (2026-12-22)
 
-Status: **adopted**.
+Status: **adopted**; the struck lines are superseded by
+[2026-12-22-reviewed-tree-sweep.md](2026-12-22-reviewed-tree-sweep.md).
 Source: issue #123; PR 144 review.
 Refs: `plugins/stenswf/scripts/archive-closed.sh`,
 `plugins/stenswf/references/pr-ci-merge.md`,
@@ -21,18 +22,17 @@ replay.
 issue state (the caller has just merged or closed it) and moves the tree,
 `review/` and all. One function owns the move for both modes, so neither
 nests or overwrites; a taken name keeps the source. Exit codes: the
-[script header](../../../plugins/stenswf/scripts/archive-closed.sh). The
-sweep is unchanged and still skips a tree holding `review/`. Callers relay
-the script's stderr on any failure, and the
-[known gap](../../../plugins/stenswf/references/pr-ci-merge.md#archive)
-(reviewed trees no run archives) is a follow-up.
+[script header](../../../plugins/stenswf/scripts/archive-closed.sh). ~~The
+sweep is unchanged and still skips a tree holding `review/`.~~ Callers relay
+the script's stderr on any failure. ~~The
+known gap (reviewed trees no run archives) is a follow-up.~~
 
 ## Owner rulings
 
 - `apply` moves only its own reviewed tree, and only after the PRD comment
   and close succeed.
 - When the destination exists, keep the source and report both paths.
-- The general sweep keeps skipping trees holding `review/`.
+- ~~The general sweep keeps skipping trees holding `review/`.~~
 - `ship` Phase 5 uses the same named mode, since its inline `mv` nested
   the same way (accepted in the owner's PR 150 review).
 
@@ -43,5 +43,5 @@ the script's stderr on any failure, and the
   it (owner ruling).
 - **An inline guard in `apply` only.** `ship` keeps the nesting `mv`, and
   the never-nest rule gets a second owner.
-- **Let the sweep take `review/` trees.** Archives a tree its review or
-  apply may still need.
+- ~~**Let the sweep take `review/` trees.** Archives a tree its review or
+  apply may still need.~~

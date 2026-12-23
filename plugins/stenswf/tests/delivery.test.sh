@@ -7,6 +7,9 @@
 # 2. scripts/archive-closed.sh, the archive sweep. The archive waited for a
 #    merge that only heavy ship watches, so in PRD scope with lite later
 #    slices no run archived anything (#86 K3).
+#    A sweep may archive a tree while its run waits for the merge (#123):
+#    apply writes its wrap-up before the wait, and the merge-wait block
+#    survives the missing tree.
 # 3. A replay of K3 against the final code: the plan trees stay live after
 #    the PRD's final merge until another shipper starts and sweeps.
 # 4. scripts/clean-tree-gate.sh, the delivery checkpoint's final gate (#104).
@@ -56,14 +59,33 @@ WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/bin"
 cat > "$WORK/bin/gh" <<'GH'
 #!/usr/bin/env bash
-# gh issue view <n> --json state -q .state, from "<n> <STATE>" lines in $GH_STATES.
-[ "$1 $2" = "issue view" ] || { echo "fake gh: unexpected $*" >&2; exit 64; }
-s=$(awk -v n="$3" '$1 == n { print $2 }' "$GH_STATES")
-[ -n "$s" ] || { echo "could not resolve issue $3" >&2; exit 1; }
-echo "$s"
+# gh issue view <n> --json state -q .state, from "<n> <STATE>" lines in $GH_STATES;
+# gh pr list --state merged --search <n>: every PR in $GH_MERGED (the caller
+# filters), failing for the <n> in $GH_MERGED_FAIL; gh repo view --json
+# defaultBranchRef: GitHub's default branch, named in $GH_DEFAULT, failing when
+# that file is missing. Calls go to $GH_LOG.
+echo "$*" >> "$GH_LOG"
+case "$1 $2" in
+  "issue view")
+    s=$(awk -v n="$3" '$1 == n { print $2 }' "$GH_STATES")
+    [ -n "$s" ] || { echo "could not resolve issue $3" >&2; exit 1; }
+    echo "$s" ;;
+  "pr list")
+    p=""; for a in "$@"; do [ "$p" != --search ] || q=$a; p=$a; done
+    [ "${q:-}" != "$(cat "$GH_MERGED_FAIL" 2>/dev/null)" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
+    cat "$GH_MERGED" 2>/dev/null || echo '[]' ;;
+  "pr view") echo MERGED ;;
+  "repo view")
+    [ -f "$GH_DEFAULT" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
+    p=""; q=.; for a in "$@"; do [ "$p" != -q ] || q=$a; p=$a; done
+    jq -nr --arg d "$(cat "$GH_DEFAULT")" "{defaultBranchRef: {name: \$d}} | $q" ;;
+  *) echo "fake gh: unexpected $*" >&2; exit 64 ;;
+esac
 GH
 chmod +x "$WORK/bin/gh"
-export GH_STATES="$WORK/states"
+export GH_STATES="$WORK/states" GH_MERGED="$WORK/merged.json" GH_MERGED_FAIL="$WORK/merged-fail" \
+  GH_DEFAULT="$WORK/default" GH_LOG="$WORK/gh.log"
+echo master > "$GH_DEFAULT"
 printf '1 CLOSED\n2 OPEN\n3 CLOSED\n4 CLOSED\n6 CLOSED\n' > "$GH_STATES"
 R="$WORK/repo"; git init -q "$R"; mkdir -p "$R/sub"
 for n in 1 2 3 4 5 6; do mkdir -p "$R/.stenswf/$n"; echo "$n" > "$R/.stenswf/$n/manifest.json"; done
@@ -75,7 +97,7 @@ assert_eq "the sweep succeeds when some issues cannot be read" "$RC" "0"
 assert_file "a closed issue's tree moves to the dated archive" "$R/.stenswf/.archive/1-$DATE/manifest.json"
 assert_match "and the move is reported" "$OUT" "archived #1 → .stenswf/.archive/1-$DATE"
 assert_file "an open issue's tree stays" "$R/.stenswf/2/manifest.json"
-assert_file "a closed issue under review stays (its review and apply own it)" "$R/.stenswf/3/manifest.json"
+assert_file "a closed issue under review stays while no merged PR closes it" "$R/.stenswf/3/manifest.json"
 assert_file "another closed issue moves too" "$R/.stenswf/.archive/4-$DATE/manifest.json"
 assert_file "an unreadable issue's tree stays" "$R/.stenswf/5/manifest.json"
 assert_match "and the sweep says why" "$(cat "$WORK/err")" "#5"
@@ -125,6 +147,96 @@ for f in skills/ship/SKILL.md skills/ship/post-dispatch.md skills/ship-light/SKI
 done
 assert_nomatch "no slice defers its archive to a slice that may never wait" \
   "$(cat "$HERE/../references/pr-ci-merge.md")" "the slice that waits"
+
+# Reviewed trees (#123): the sweep takes a tree holding review/ once its issue
+# is closed and a merged PR into the default branch closes it; on any doubt it
+# keeps the tree and says why on stderr.
+R="$WORK/rev"; git init -q "$R"
+git -C "$R" config user.email t@example.com; git -C "$R" config user.name t
+git -C "$R" commit -q --allow-empty -m init
+# A stale origin/HEAD: GitHub's default is master, this clone still says dev.
+git -C "$R" update-ref refs/remotes/origin/dev HEAD
+git -C "$R" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/dev
+MAT=2026-06-01T00:00:00Z   # when each PR merged; reviews are dated around it
+merged() {   # merged <pr> <issue> [<base>] [<merged-at>|null]: a merged PR that closes <issue>
+  jq --argjson n "$1" --argjson i "$2" --arg b "${3:-master}" --arg t "${4:-$MAT}" '. + [{number: $n,
+    url: "https://github.com/o/r/pull/\($n)", mergeCommit: {oid: "5e0000000000000000000000000000000000000e"},
+    baseRefName: $b, mergedAt: (if $t == "null" then null else $t end),
+    closingIssuesReferences: [{number: $i}]}]' "$GH_MERGED" > "$GH_MERGED.t" && mv "$GH_MERGED.t" "$GH_MERGED"
+}
+tree() { mkdir -p "$R/.stenswf/$1"; echo "$1" > "$R/.stenswf/$1/manifest.json"; }
+reviewed_at() {   # reviewed_at <n> <touch-time> [<file>]: a tree with a review written then
+  tree "$1"; mkdir -p "$R/.stenswf/$1/review"; touch -t "$2" "$R/.stenswf/$1/review/${3:-slice.md}"
+}
+apply_state() {   # apply_state <n> <touch-time> <status>: S1 applied, S2 <status>, written then
+  printf '{"entries":{"S1":{"status":"applied"},"S2":{"status":"%s"}}}\n' "$3" > "$R/.stenswf/$1/apply-state.json"
+  touch -t "$2" "$R/.stenswf/$1/apply-state.json"
+}
+BEFORE=202601010000 AFTER=202612010000 LATER=202612020000   # around $MAT
+echo '[]' > "$GH_MERGED"
+printf '%s CLOSED\n' 11 12 13 17 18 19 20 21 25 > "$GH_STATES"; echo '14 OPEN' >> "$GH_STATES"
+reviewed_at 11 $BEFORE; merged 101 11; apply_state 11 $AFTER pending
+reviewed_at 12 $BEFORE; merged 102 12 dev
+reviewed_at 13 $BEFORE; echo 13 > "$GH_MERGED_FAIL"
+reviewed_at 14 $BEFORE; merged 104 14
+reviewed_at 17 $AFTER; merged 107 17; apply_state 17 $LATER pending
+reviewed_at 18 $AFTER prd-review.xml; merged 108 18; apply_state 18 $LATER skipped
+reviewed_at 19 $AFTER; merged 109 19
+reviewed_at 20 $BEFORE; merged 110 20 master null
+reviewed_at 21 $BEFORE conventions.synth.md; merged 111 21
+reviewed_at 25 $LATER; merged 125 25; apply_state 25 $AFTER applied
+: > "$GH_LOG"
+OUT=$(cd "$R" && PATH="$WORK/bin:$PATH" bash "$SWEEP" 2>"$WORK/err"); RC=$?
+ERR=$(cat "$WORK/err")
+kept() {   # kept <n> <what> <why>
+  assert_file "$2: kept" "$R/.stenswf/$1/manifest.json"; assert_match "and the sweep says why" "$ERR" "kept #$1: $3"
+}
+assert_eq "the sweep over reviewed trees succeeds" "$RC" "0"
+assert_file "reviewed before its merge, apply unfinished: archived" "$R/.stenswf/.archive/11-$DATE/manifest.json"
+kept 12 "a PR merged into another branch, whatever origin/HEAD says" \
+  "holds review/ and no merged PR closes it; a later sweep takes it once its PR merges"
+kept 13 "a merged-PR lookup that fails" "holds review/ and its merged PR cannot be read; archive it with archive-closed.sh 13"
+assert_file "an open issue's reviewed tree stays" "$R/.stenswf/14/manifest.json"
+UNFINISHED="reviewed after its merge and its apply is unfinished; a later sweep takes it once apply finishes"
+kept 17 "reviewed after its merge, a suggestion pending" "$UNFINISHED"
+assert_file "reviewed after its merge, every finding applied or skipped: archived" "$R/.stenswf/.archive/18-$DATE/manifest.json"
+kept 19 "reviewed after its merge, not applied yet" "$UNFINISHED"
+kept 20 "a merge time that cannot be read" "cannot tell whether its review came after its merge; archive it with archive-closed.sh 20 only once"
+kept 21 "no review file to date" "cannot tell whether its review came after its merge"
+kept 25 "reviewed again after its apply finished" "$UNFINISHED"
+assert_eq "the default branch is read once per sweep" "$(grep -c '^repo view' "$GH_LOG")" "1"
+
+rm -f "$GH_DEFAULT" "$GH_MERGED_FAIL"; tree 22; echo '22 CLOSED' >> "$GH_STATES"; : > "$GH_LOG"
+ERR=$(cd "$R" && PATH="$WORK/bin:$PATH" bash "$SWEEP" 2>&1 >/dev/null); RC=$?
+assert_eq "an unreadable default branch fails no sweep and is read once" "$RC:$(grep -c '^repo view' "$GH_LOG")" "0:1"
+kept 17 "every closed reviewed tree" "holds review/ and the default branch cannot be read; archive it with archive-closed.sh 17"
+assert_file "and a tree without review/ is still archived" "$R/.stenswf/.archive/22-$DATE/manifest.json"
+echo master > "$GH_DEFAULT"
+
+rm -rf "$R/.stenswf"; tree 23; reviewed_at 24 $BEFORE; printf '23 CLOSED\n24 OPEN\n' > "$GH_STATES"; : > "$GH_LOG"
+(cd "$R" && PATH="$WORK/bin:$PATH" bash "$SWEEP" >/dev/null 2>&1)
+assert_eq "no closed reviewed tree: the default branch is not read" "$(grep -c '^repo view' "$GH_LOG")" "0"
+rm -f "$GH_MERGED"
+
+# A sweep may take the tree during the merge wait (#123), so apply writes its
+# wrap-up before it and reads nothing from the tree after it.
+APPLY="$HERE/../skills/apply/prd.md"
+assert_match "apply writes its wrap-up before the merge wait" \
+  "$(between '^- [*][*]Before the merge wait' "$APPLY" '^- [*][*]On merge')" '`/tmp/prd-<N>-wrapup.md`'
+assert_nomatch "and reads no apply-state.json after it" "$(between '^- [*][*]On merge' "$APPLY" '^## ')" "apply-state.json"
+
+# The merge-wait block runs as written once the PR merged; a sweep may have
+# archived the tree meanwhile.
+MW=$(fenced_bash '## Merge wait (`WAIT_FOR_MERGE=yes` only)' "$HERE/../references/pr-ci-merge.md")
+MW=$(given "$MW" RUN T)
+R="$WORK/wait"; git init -q "$R"
+mwait() { (cd "$R" && ARGUMENTS=31 PATH="$WORK/bin:$PATH" bash -c "${MW//\{plugin\}/\$1}" _ "$HERE/.." 2>&1); }
+mkdir -p "$R/.stenswf/31"; echo '{"pr":{"status":"open"}}' > "$R/.stenswf/31/manifest.json"
+OUT=$(mwait); RC=$?
+assert_eq "the merge wait marks a live tree's manifest merged" "$RC:$(jq -r .pr.status "$R/.stenswf/31/manifest.json")" "0:merged"
+rm -rf "$R/.stenswf/31"
+OUT=$(mwait); RC=$?
+assert_eq "the merge wait ends cleanly when a sweep archived the tree" "$RC:$OUT" "0:"
 
 # --- 3. K3 replay: a PRD's final merge with a light last slice -------------------
 # Deferred cleanup, against the final code: after the merge the plan trees stay

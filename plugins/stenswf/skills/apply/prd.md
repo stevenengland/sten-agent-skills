@@ -293,10 +293,15 @@ With these substitutions:
   order. If one fails, it stops and says how many it posted: name that in
   the closing message. A re-run posts every part again.
 
-- **On merge:** post a wrap-up comment listing themed commits and findings
-  addressed (written to `/tmp/prd-<N>-wrapup.md`), close the PRD, then
-  archive its tree [by name](../../references/pr-ci-merge.md#archive), each
-  only once the one before it succeeded. No labels.
+- **Before the merge wait**, once the CI loop is done, write the wrap-up
+  comment to `/tmp/prd-<N>-wrapup.md`: the themed commits and the findings
+  addressed, read from `apply-state.json`. A sweep may
+  [archive the tree](../../references/pr-ci-merge.md#archive) during the
+  wait. A coordinated run never waits: skip this and the next step.
+- **On merge:** post that file, close the PRD, then archive its tree
+  [by name](../../references/pr-ci-merge.md#archive), each only once the one
+  before it succeeded. No labels. The named archive exits 0 when a sweep
+  already took the tree.
 
   ```bash
   RUN=<run ID, empty when uncoordinated>

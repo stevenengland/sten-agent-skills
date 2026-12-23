@@ -105,7 +105,7 @@ slicepr() { jq --arg n "$1" --argjson s "$2" --arg h "$3" '.pulls[$n] = {number:
 # is closed as completed with it.
 mergedpr() { jq --arg n "$1" --argjson s "$2" --arg m "$3" '.pulls[$n] = {number: ($n | tonumber),
   url: ("https://github.com/o/r/pull/" + $n), state: "MERGED", headRefName: "impl/\($s)-x", baseRefName: "master",
-  headRefOid: $m, mergeCommit: {oid: $m}, closingIssuesReferences: [{number: $s}], comments: [], checks: []}
+  headRefOid: $m, mergeCommit: {oid: $m}, mergedAt: "2026-06-01T00:00:00Z", closingIssuesReferences: [{number: $s}], comments: [], checks: []}
   | .issues[$s | tostring] |= (.state = "closed" | .state_reason = "completed")' "$GH" > "$GH.t" && mv "$GH.t" "$GH"; }
 # marked <pr> <names>: the PR's one comment is a specialists marker listing
 # <names> (note_specialists' shape).

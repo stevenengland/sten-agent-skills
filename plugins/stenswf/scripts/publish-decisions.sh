@@ -12,6 +12,7 @@
 #   publish-decisions.sh trailer <issue>              # commit-message trailers
 #   publish-decisions.sh pr <issue> <pr>              # upsert into PR body
 #   publish-decisions.sh issue <issue>                # upsert the decisions comment
+#   publish-decisions.sh path <issue> <file>          # <file>, live else newest archived
 #
 # render            all active entries, regardless of category or Refs.
 # render --excerpt  the committed docs/ tier: active ∩ {arch, decision} ∩ has
@@ -27,6 +28,9 @@
 # is never gated, so the committed excerpt renders whatever the keys say.
 # idLabels=false strips D<n>/AC#<n>/T<n> labels from pr-body, pr and trailer
 # output; render and issue keep them.
+# path              .stenswf/<issue>/<file> when non-empty, else the newest
+#                   .stenswf/.archive/<issue>-*/<file>; exit 1, no output, when
+#                   neither exists. Never gated.
 # trailer           the repo-durable tier: `Decision:`/`Rationale:`/`Touches:`
 #                   lines for entries not yet recorded in this branch's
 #                   history. Contract: README.md#recording-in-git.
@@ -85,21 +89,25 @@ MARK_START='<!-- stenswf:decisions:start -->'
 MARK_END='<!-- stenswf:decisions:end -->'
 US=$(printf '\037')
 
-# Live anchor, else the newest archived one. Owner of the live-or-archived
-# fallback that review/prd.md and apply/decisions-excerpt.md both need.
-anchor_path() {
-  _p=".stenswf/$1/decisions.md"
+# <issue>'s <file>: the live one if non-empty, else the newest archived one.
+# Owner of the live-or-archived fallback that review/prd.md and
+# apply/decisions-excerpt.md need. Exit 1 with no output when neither.
+issue_path() {
+  _p=".stenswf/$1/$2"
   if [ -s "$_p" ]; then
     printf '%s\n' "$_p"
     return 0
   fi
-  _p=$(ls -1d .stenswf/.archive/"$1"-*/decisions.md 2>/dev/null | sort | tail -1)
+  _p=$(ls -1d .stenswf/.archive/"$1"-*/"$2" 2>/dev/null | sort | tail -1)
   if [ -n "$_p" ] && [ -s "$_p" ]; then
     printf '%s\n' "$_p"
     return 0
   fi
   return 1
 }
+
+# Live anchor, else the newest archived one.
+anchor_path() { issue_path "$1" decisions.md; }
 
 # Parse an anchor into one US-separated record per ACTIVE entry:
 #   id US header US category US source US rationale US refs US supersedes US parked
@@ -587,8 +595,11 @@ case "$CMD" in
   trailer) if publishing publishTrailers;     then trailer "$@"; fi ;;
   pr)      if publishing publishPrBody;       then upsert_pr "$@"; fi ;;
   issue)   if publishing publishIssueComment; then upsert_issue "$@"; fi ;;
+  path)
+    [ $# -eq 2 ] || { echo "usage: publish-decisions.sh path <issue> <file>" >&2; exit 2; }
+    issue_path "$@" ;;
   *)
-    echo "usage: publish-decisions.sh render [--excerpt] <issue> | pr-body <issue> | trailer <issue> | pr <issue> <pr> | issue <issue>" >&2
+    echo "usage: publish-decisions.sh render [--excerpt] <issue> | pr-body <issue> | trailer <issue> | pr <issue> <pr> | issue <issue> | path <issue> <file>" >&2
     exit 2
     ;;
 esac
