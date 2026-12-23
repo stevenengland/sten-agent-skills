@@ -50,9 +50,13 @@ findings otherwise run as written.
   `prd-review.xml`, which neither loop reads.
 - **Decisions.** Axis 1 reads the anchors of
   `jq -r '.slices[] | select(.status == "delivered" or .status == "proposed") | .number'`.
-- **Specialists.** The thermo and deepening passes and the review rubric
-  run only for the names in the loop's `DUE`: a PRD-scope PR gets all three
-  once, the cleanup PR none. The capstone's own rule below does not apply.
+- **Specialists.** The thermo, deepening and security passes and the review
+  rubric run only for the names in the loop's `DUE`: a PRD-scope PR gets all
+  four once, the cleanup PR security alone. The capstone's own rule below
+  does not apply.
+- **Security.** Run [slice.md's security trigger](slice.md#security-trigger-rule-based)
+  with the loop's `PR_RANGE`; when it sets `SECURE_HIT` and `DUE` lists
+  `security`, dispatch the pass per [Axis 5](#axis-5--ops-readiness).
 
 ## Step 0 — Strict gating
 
@@ -221,7 +225,19 @@ finding.
 
 ### Axis 5 — Ops readiness
 
-Logging, observability, rollback, config, failure modes.
+Logging, observability, rollback, config, failure modes. Security, zero-trust:
+input, callers and dependencies trusted without verifying, secrets, widened
+permissions. When the security pass below runs, one line in place of that
+check: `Security: see the security pass.`
+
+**Security subagent pass.** Only in [PR scope](#pr-scope-review-loop), per
+its **Security** rule; the capstone runs none. Dispatch a **read-only**
+security subagent per
+[../../references/security-subagent.md](../../references/security-subagent.md),
+with `DIFF_PATH=<the printed SECURE_PATCH>`, `<N>=$ARGUMENTS` and
+`<MODE>=prd`, starting at `strong/medium` per
+[subagent-tiers.md](../../references/subagent-tiers.md), and apply its merge
+rules.
 
 ### Review rubric
 

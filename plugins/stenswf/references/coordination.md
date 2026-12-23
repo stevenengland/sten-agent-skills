@@ -191,8 +191,8 @@ that links this file.
 ## SUBAGENT_REQUEST
 
 A skill running as a subagent cannot dispatch subagents. At each Explore,
-lens, thermo or deepening site it emits one request for all of the site's
-items and ends its turn; steps: [dispatch](coordination-dispatch.md).
+lens, thermo, deepening or security site it emits one request for all of the
+site's items and ends its turn; steps: [dispatch](coordination-dispatch.md).
 
 ```
 SUBAGENT_REQUEST
@@ -271,10 +271,10 @@ so a renamed default branch is followed, never a stale cached one. The git write
 (ship, ship-light) reads its own checkout and pins nothing; review and apply,
 loops included, read the PR head they fetch, not `base_ref`.
 
-The parent reads code under `$CODE_ROOT`, and every Explore, lens, thermo or
-deepening prompt starts: "Code root: `<CODE_ROOT>` (snapshot of
+The parent reads code under `$CODE_ROOT`, and every Explore, lens, thermo,
+deepening or security prompt starts: "Code root: `<CODE_ROOT>` (snapshot of
 `<READ_SHA>`); read code there, not in the working tree. Working directory
-(repo root): `<repo root>`." For a lens, thermo or deepening prompt,
+(repo root): `<repo root>`." For a lens, thermo, deepening or security prompt,
 [scripts/subagent-prompt.sh](../scripts/subagent-prompt.sh)'s
 `--code-root <CODE_ROOT> <READ_SHA>` writes that line. Issue, `.stenswf/` and dispatch paths stay put.
 `prd_base_sha` and triage's base are always `integration_base`

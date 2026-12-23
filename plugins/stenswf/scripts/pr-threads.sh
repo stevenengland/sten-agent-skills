@@ -762,6 +762,13 @@ _read_or_fail() {
   printf '%s' "$out"
 }
 
+# jq: the body of each PR comment a trusted author wrote: this account (a
+# loop's bot has association NONE), or an owner, member or collaborator.
+# Anyone else on a public repo could forge a marker.
+_TRUSTED_BODIES='.comments[]
+  | select(.viewerDidAuthor or (.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR")))
+  | .body'
+
 # Record a claim the reviewer could not prove because the environment lacks
 # something (references/review-proof.md). It is not a finding, so it gets no
 # thread: a plain PR comment ending in `<!-- stenswf-unverified: <fp> -->`,
@@ -798,15 +805,15 @@ clear_unverified() {
 <!-- stenswf-unverified-cleared: $fp -->"
 }
 
-# Print each LIVE claim as `<fp>\t<claim-line>`, the claim being the line
-# that starts `Unverified (environment):` before the marker. Live means
-# noted, not cleared since, and its comment still exists: a human dismisses
+# Print each LIVE claim in the trusted comments as `<fp>\t<claim-line>`, the
+# claim being the line that starts `Unverified (environment):` before the
+# marker. Live means noted, not cleared since, and its comment still exists: a human dismisses
 # a claim by deleting the comment. Comments are read in order, so a claim
 # noted again after clearing is live again. Non-zero when the read fails.
 #   list_unverified <pr>
 list_unverified() {
   local bodies
-  bodies=$(gh pr view "$1" --json comments -q '.comments[].body') || return 1
+  bodies=$(gh pr view "$1" --json comments -q "$_TRUSTED_BODIES") || return 1
   printf '%s\n' "$bodies" | awk '
     /^Unverified \(environment\):/ { claim = $0 }
     match($0, /<!-- stenswf-unverified: [0-9a-f]+ -->/) {
@@ -862,14 +869,22 @@ $needs" "$sha" >/dev/null || return 1
   fi
 }
 
-# SHAs of the convergence markers on the PR: each comment's last line,
-# exactly as signal_convergence writes it, so a quoted marker never counts.
+# The last line of each trusted PR comment. Non-zero when the comments
+# cannot be read.
+#   _trusted_last_lines <pr>
+_trusted_last_lines() {
+  _read_or_fail gh pr view "$1" --json comments \
+    -q "$_TRUSTED_BODIES"' | sub("\\s+$"; "") | split("\n") | last // ""'
+}
+
+# SHAs of the convergence markers on the PR: each trusted comment's last
+# line, exactly as signal_convergence writes it, so a quoted marker never
+# counts.
 #   _convergence_shas <pr>
 _convergence_shas() {
-  local bodies
-  bodies=$(_read_or_fail gh pr view "$1" --json comments \
-    -q '.comments[].body | sub("\\s+$"; "") | split("\n") | last // ""') || return 1
-  printf '%s\n' "$bodies" | sed -n 's/^<!-- stenswf-converged: \([0-9a-f]\{40\}\) -->$/\1/p'
+  local lines
+  lines=$(_trusted_last_lines "$1") || return 1
+  printf '%s\n' "$lines" | sed -n 's/^<!-- stenswf-converged: \([0-9a-f]\{40\}\) -->$/\1/p'
 }
 
 # Does the PR carry the convergence marker for <sha>? The marker rides on
@@ -917,13 +932,14 @@ read_convergence() {
   fi
 }
 
-# --- Review specialists: thermo, deepening and the review rubric -----------
+# --- Review specialists: thermo, deepening, security and the review rubric -
 # Each runs once per PR: recorded work is skipped, uncertain work (an
 # unreadable record, an interrupted publication) is retried (#130,
-# docs/stenswf/decisions/2026-12-20-review-specialists-once.md). The
+# docs/stenswf/decisions/2026-12-20-review-specialists-once.md,
+# 2026-12-22-security-specialist.md). The
 # PR is the record, like the convergence and unverified markers, so a later
 # pass, a fresh clone and a replacement worker all read it from there.
-_SPECIALISTS="deepening rubric thermo"
+_SPECIALISTS="deepening rubric security thermo"
 
 # The specialists marker, carrying the head SHA the pass reviewed and the
 # sorted names of the specialists that ran on it.
@@ -946,7 +962,7 @@ note_specialists() {
   printf '%s\n' "$sha" | grep -qxE '[0-9a-f]{40}' \
     || { printf 'SPECIALISTS: not a full head SHA: %s\n' "$sha" >&2; return 1; }
   for n in "$@"; do
-    printf '%s\n' "$n" | grep -qxE 'deepening|rubric|thermo' \
+    printf '%s\n' "$n" | grep -qxE 'deepening|rubric|security|thermo' \
       || { printf 'SPECIALISTS: unknown specialist %s; known: %s\n' "$n" "$_SPECIALISTS" >&2; return 1; }
   done
   names=$(printf '%s\n' "$@" | sort -u | paste -sd' ' -)
@@ -957,17 +973,16 @@ $(_specialists_marker "$sha" $names)"
 }
 
 # The specialists that already ran on the PR: the union of the names every
-# marker lists, sorted, one per line. Only each comment's last line counts,
+# marker lists, sorted, one per line. Only a trusted comment's last line counts,
 # exactly as note_specialists writes it, so a quoted, abbreviated or
 # unknown-name marker never counts. Non-zero when the comments cannot be
 # read: that is not "none ran", and the caller must say so.
 #   specialists_ran <pr>
 specialists_ran() {
   local lines
-  lines=$(_read_or_fail gh pr view "$1" --json comments \
-    -q '.comments[].body | sub("\\s+$"; "") | split("\n") | last // ""') || return 1
+  lines=$(_trusted_last_lines "$1") || return 1
   printf '%s\n' "$lines" \
-    | sed -nE 's/^<!-- stenswf-specialists: [0-9a-f]{40}(( deepening| rubric| thermo)+) -->$/\1/p' \
+    | sed -nE 's/^<!-- stenswf-specialists: [0-9a-f]{40}(( deepening| rubric| security| thermo)+) -->$/\1/p' \
     | tr ' ' '\n' | sed '/^$/d' | sort -u
 }
 
@@ -976,37 +991,40 @@ specialists_ran() {
 # placement rule; the parent is the PRD or bug brief, its members
 # delivery.sh's (sub-issues and manifest):
 #
-#   - A delta pass runs none: the specialists read a whole PR.
-#   - The cleanup PR runs none: in slice scope, a PR that closes the parent
-#     alone once its members are known and none is open. The capstone ran
-#     them. No known member (a manifest-only slice in a fresh clone) is no
-#     cleanup PR.
+#   - A delta pass runs only security, until a marker lists it: a fix-up
+#     commit can add the PR's first code. The others read a whole PR on a
+#     full pass.
+#   - The cleanup PR runs only security: in slice scope, a PR that closes
+#     the parent alone once its members are known and none is open. The
+#     capstone ran the others; apply's fixes there are new code. No known
+#     member (a manifest-only slice in a fresh clone) is no cleanup PR.
 #   - Thermo waits for the capstone when delivery.sh thermo_waits says so,
 #     the one rule a slice review reads too.
-#   - Deepening and the rubric are due on every other full pass.
+#   - Deepening, security and the rubric are due on every other full pass.
 #   - Whatever a marker on the PR lists already ran (specialists_ran).
 # Skip recorded work, retry uncertain work: an unreadable record or member
 # list keeps the names due and warns on stderr, returning 0.
 #   specialists_due <ctx> <scope>
 specialists_due() {
-  local ctx="$1" scope="$2" prscope due ran pr p closes all open waits dl
-  [ "$scope" = full ] || return 0
+  local ctx="$1" scope="$2" prscope due ran pr p closes all open waits dl cleanup=""
   prscope=$(stenswf_config prScope) || return 1
   dl="$(dirname -- "${BASH_SOURCE[0]}")/delivery.sh"
   p=$(jq -r '.parent // empty' <<<"$ctx") || return 1
   closes=$(jq -r '.parent as $p | if $p != null and any(.in_scope[]; . == $p) then "yes" else "no" end' <<<"$ctx") || return 1
   if [ "$prscope" = slice ] && [ "$(jq -c '[.parent] == .in_scope' <<<"$ctx")" = true ]; then
     if all=$(bash "$dl" delivery_members "$p") && open=$(bash "$dl" delivery_members "$p" open); then
-      [ -z "$all" ] || [ -n "$open" ] || return 0
+      [ -z "$all" ] || [ -n "$open" ] || cleanup=yes
     else
       printf 'specialists_due: could not read the slices of #%s; not treated as the cleanup PR\n' "$p" >&2
     fi
   fi
-  due="deepening rubric thermo"
-  if ! waits=$(bash "$dl" thermo_waits "$p" "$closes"); then
+  due="deepening rubric security thermo"
+  if [ "$scope" != full ] || [ -n "$cleanup" ]; then
+    due=security
+  elif ! waits=$(bash "$dl" thermo_waits "$p" "$closes"); then
     printf 'specialists_due: could not tell whether thermo waits for #%s; thermo stays due\n' "$p" >&2
   elif [ "$waits" = yes ]; then
-    due="deepening rubric"
+    due="deepening rubric security"
   fi
   pr=$(jq -r .pr <<<"$ctx")
   if ! ran=$(specialists_ran "$pr"); then
@@ -1017,7 +1035,7 @@ specialists_due() {
 }
 
 # Whether the end of a PRD or bug brief runs thermo: prints `thermo` or
-# nothing, never deepening or the rubric (they ran per slice). The caller
+# nothing, never deepening, security or the rubric (they ran per PR). The caller
 # passes the PR that delivered each slice (delivery.sh's `merged_by`), as a
 # number or URL; a PR given twice counts once. By evidence, never by count:
 # nothing unless every PR's markers list thermo. No PR given: thermo, since

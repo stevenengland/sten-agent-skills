@@ -13,7 +13,8 @@ The lens owns **module structure**: whether a module, adapter or pass-through
 earns its keep, what leaks through an interface, coupling between modules,
 and which module owns a piece of logic. Code-level quality — file size,
 branching growth, types, duplicated helpers — belongs to the thermo pass
-([thermo-subagent.md](thermo-subagent.md)). No correctness, security or
+([thermo-subagent.md](thermo-subagent.md)), security to the security pass
+([security-subagent.md](security-subagent.md)). No correctness, security or
 critical-severity scope. It never interviews the user: grilling a candidate belongs to `/stenswf:improve-codebase-architecture`.
 
 Each review dispatches it at most once. It starts at `strong/medium` per

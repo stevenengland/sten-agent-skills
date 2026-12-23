@@ -75,9 +75,9 @@ path. A task subagent that `ship` dispatches runs no script: the orchestrator
 computes the decision trailers and pastes them, because a failed call inside
 the subagent would still commit, with a bare `Refs:`, and nobody would notice.
 
-[subagent-prompt.sh](../scripts/subagent-prompt.sh) builds the lens, thermo and
-deepening prompts into `<dir>/<name>.prompt.md`. The dispatch message is only
-"Read `<path>` and follow it exactly." Uncoordinated, the subagent replies
+[subagent-prompt.sh](../scripts/subagent-prompt.sh) builds the lens, thermo,
+deepening and security prompts into `<dir>/<name>.prompt.md`. The dispatch
+message is only "Read `<path>` and follow it exactly." Uncoordinated, the subagent replies
 inline; coordinated, `--file-mode` has it write `<name>.out.md` instead
 ([coordination.md](coordination.md#subagent_request)).
 

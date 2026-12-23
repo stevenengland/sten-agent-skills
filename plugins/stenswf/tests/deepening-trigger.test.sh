@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Behavior tests for the deepening trigger in skills/review/slice.md.
+# Behavior tests for the deepening and security triggers in
+# skills/review/slice.md.
 #
 # The trigger is a bash block inside the skill, so this test extracts the
 # block and executes it against fixture changes in throwaway repos — staged,
@@ -9,7 +10,9 @@
 # when any changed file lies outside documentation and data files (*.md,
 # *.markdown, *.json, *.yaml, *.yml, *.toml, *.lock, *.txt) and test paths.
 # It deliberately does not look for declarations: uncertainty means the
-# subagent inspects, and the subagent decides what is a finding.
+# subagent inspects, and the subagent decides what is a finding. SECURE_HIT
+# reads the whole PR (PR_RANGE) and skips only docs and test paths: config,
+# manifests, lockfiles and requirements*.txt count (#152).
 #
 # Run: bash plugins/stenswf/tests/deepening-trigger.test.sh
 set -uo pipefail
@@ -122,7 +125,36 @@ assert_eq "the patch for a committed range carries the change" \
   "$(grep -c '^+  return 4$' "$PATCH" 2>/dev/null)" "1"
 rm -f "$PATCH"
 
-# --- 4. The Architect gate reads the same range (#86 K7) ---------------------
+# --- 4. The security trigger: code and config over the whole PR (#152) -------
+SECURE=$(awk '
+  $0 == "### Security trigger (rule-based)" { s = 1; next }
+  s && $0 == "```bash" { on = 1; next }
+  on && $0 == "```" { exit }
+  on { sub(/^PR_RANGE=<[^>]*>$/, "PR_RANGE=${PR_RANGE-}"); print }' "$SLICE")
+assert_eq "the security trigger computes SECURE_HIT" "$(printf '%s\n' "$SECURE" | grep -c '^SECURE_HIT=')" "1"
+secure() { (cd "$R" && ARGUMENTS="st-$$" PR_RANGE="${1:-}" bash -c "$SECURE") 2>/dev/null \
+  | sed -n 's/^Security trigger: \([a-z]*\).*/\1/p'; }
+sec_case() { # <label> <expected> <path> <content>
+  new_repo "sec-$RANDOM"; mkdir -p "$(dirname "$R/$3")"; printf '%s\n' "$4" >> "$R/$3"; stage
+  assert_eq "security: $1" "$(secure)" "$2"
+}
+sec_case "a code change turns it on" on src/core.ts 'export const x = 1'
+sec_case "a docs-only change keeps it off" off docs/guide.md '## More'
+sec_case "a lockfile change turns it on" on yarn.lock '# lock 2'
+sec_case "a workflow YAML change turns it on" on .github/workflows/ci.yml 'permissions: write-all'
+sec_case "a requirements file turns it on" on requirements-dev.txt 'requests==2.0'
+sec_case "other text keeps it off" off docs/notes.txt 'x'
+sec_case "a test-only change keeps it off" off tests/test_core.py 'def test_more(): pass'
+sec_case "an extension-less script turns it on" on bin/deploy '#!/bin/sh'
+new_repo sec-range
+printf 'export function existing() {\n  return 5\n}\n' > "$R/src/core.ts"
+commit_range
+assert_eq "security: a code change in PR_RANGE turns it on, with nothing staged" "$(secure "$RANGE")" "on"
+assert_eq "and the patch it writes for the subagent carries the change" \
+  "$(grep -c '^+  return 5$' "/tmp/review-st-$$-security.patch" 2>/dev/null)" "1"
+rm -f "/tmp/review-st-$$-security.patch"
+
+# --- 5. The Architect gate reads the same range (#86 K7) ---------------------
 # Under review-loop the index is empty, so a gate on the staged diff is always
 # off, however wide the reviewed range is.
 GATE=$(awk '

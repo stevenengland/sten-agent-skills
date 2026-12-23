@@ -38,17 +38,17 @@ No other writes; no `git add/commit/push/reset/rebase/merge`, no
 `gh issue comment`.
 
 **Coordinated:** follow [coordination](../../references/coordination.md); the digest is never posted.
-The due thermo and deepening passes via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request), in one request; none due, no request. Heartbeat as `reviewer` (waits: the thermo and deepening subagents).
+The due thermo, deepening and security passes via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request), in one request; none due, no request. Heartbeat as `reviewer` (waits: the thermo, deepening and security subagents).
 
-`review` MAY dispatch **read-only** maintainability subagents (thermo per
+`review` MAY dispatch **read-only** specialist subagents (thermo per
 [../../references/thermo-subagent.md](../../references/thermo-subagent.md),
-deepening per its sibling), each starting at `strong/medium` per
+deepening and security per their siblings), each starting at `strong/medium` per
 [subagent-tiers.md](../../references/subagent-tiers.md);
 this does not relax the plan-only invariant — the subagent makes no edits and
 the orchestrator's only writes remain those listed above. Thermo runs once
 per delivery unit, at its end, retried when its record is unread: a slice
 review leaves it to the capstone when `delivery.sh thermo_waits` says so; the
-capstone drops deepening and the rubric ([slice.md](slice.md), [prd.md](prd.md)).
+capstone drops deepening, security and the rubric ([slice.md](slice.md), [prd.md](prd.md)).
 
 **No proof, no finding.** Every finding follows
 [../../references/review-proof.md](../../references/review-proof.md).

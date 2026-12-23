@@ -94,8 +94,9 @@ Dev-only. Not packaged for end users.
   no finding" (#87) and the review severity floor (#49): the shared contract
   in `references/review-proof.md` (a runtime claim needs a run whatever its
   class), its wiring in slice, PRD, bug-brief and `review-loop` mode, Low for
-  docs only, thermo and deepening without `low`, the implementer never told
-  to run a reviewer's proof, and `review-loop` converging through
+  docs only, thermo and deepening without `low`, the security pass alone
+  with `critical`, a static security proof that never quotes a secret, the
+  implementer never told to run a reviewer's proof, and `review-loop` converging through
   `converge_or_hold` with clearable unverified claims. The slice and PRD
   schema checks, one non-blank proof per finding included, are extracted and
   executed on sample artifacts. A guard (#96) fails when a skill or reference documents a
@@ -173,13 +174,14 @@ Dev-only. Not packaged for end users.
   not the quality of planning judgment. A green run says the planning skills
   are told to ask the question, never that they answer it well.
 - [`deepening-trigger.test.sh`](deepening-trigger.test.sh) — extracts the
-  deepening trigger block (`DEEPEN_HIT`) from `skills/review/slice.md` and runs
-  it in throwaway repos, against staged changes and against a committed
-  `DIFF_RANGE` with an empty index and the checkout at the base, as
-  `review-loop` runs it: production code turns it on (indented methods and
-  removals included); docs, data files and test paths keep it off. It also
-  runs Step 1's patch command on a committed range and checks the patch
-  carries the change.
+  deepening and security trigger blocks (`DEEPEN_HIT`, `SECURE_HIT`) from
+  `skills/review/slice.md` and runs them in throwaway repos, against staged
+  changes and against a committed `DIFF_RANGE` with an empty index and the
+  checkout at the base, as `review-loop` runs it: production code turns it on (indented methods and
+  removals included); docs, data files and test paths keep it off. The
+  security trigger reads the whole PR (`PR_RANGE`) and also fires on config,
+  lockfiles and `requirements*.txt`. It also runs Step 1's patch command on a
+  committed range and checks the patch carries the change.
 - [`codebase-design.test.sh`](codebase-design.test.sh) — structural smoke
   check for the deepening lens: files and front-matter exist, relative links
   resolve, the review callers link the shared contracts, the output tokens
@@ -222,12 +224,12 @@ Dev-only. Not packaged for end users.
   **Not covered:** that an agent prints the line, or that its counts and
   named items are honest.
 - [`subagent-prompt.test.sh`](subagent-prompt.test.sh) — the prompt builder
-  (`scripts/subagent-prompt.sh`, #127): the thermo and deepening prompts are
+  (`scripts/subagent-prompt.sh`, #127): the thermo, deepening and security prompts are
   their reference's template block with every slot filled and nothing else,
   written to `<dir>/<name>.prompt.md` with the path printed; an unknown site,
   a bad argument or a missing input is refused with no file written;
   `--file-mode` adds the coordinated file-mode ending and `--code-root` the
-  code-root line; and the lens, thermo and deepening references dispatch with
+  code-root line; and the lens, thermo, deepening and security references dispatch with
   "Read `<path>` and follow it exactly", never by pasting.
 - [`subagent-tiers.test.sh`](subagent-tiers.test.sh) — structural smoke
   check for subagent tiers: the shared reference's rules and the tier link at

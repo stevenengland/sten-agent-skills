@@ -177,7 +177,7 @@ case "\$1 \$2" in
       echo "https://github.com/o/r/pull/\$3"
     elif printf '%s' "\$args" | grep -q -- '--json body'; then
       [ -f "\$WORK/body-read-fails" ] && exit 1; cat "\$WORK/pr-body"
-    elif printf '%s' "\$args" | grep -q 'author'; then
+    elif printf '%s' "\$args" | grep -q -- '--json author'; then
       cat "\$AUTHOR"
     elif printf '%s' "\$args" | grep -q 'comments'; then
       [ -f "\$WORK/comments-fail" ] && { echo "HTTP 502" >&2; exit 1; }
@@ -200,7 +200,7 @@ case "\$1 \$2" in
   "pr comment")
     js="\$WORK/comments.\${3##*/}.json"
     if [ -f "\$js" ]; then
-      jq --arg b "\$(flagval --body "\$@")" '.comments += [{body: \$b}]' "\$js" > "\$js.t" && mv "\$js.t" "\$js"
+      jq --arg b "\$(flagval --body "\$@")" '.comments += [{body: \$b, authorAssociation: "NONE", viewerDidAuthor: true}]' "\$js" > "\$js.t" && mv "\$js.t" "\$js"
     fi
     flagval --body "\$@" >> "\$PRCOMMENTS"; echo >> "\$PRCOMMENTS" ;;
   "pr review")
@@ -1375,7 +1375,9 @@ assert_match "review-loop takes its base from review_base" "$RL" 'review_base "$
 # own -q filter: a marker that is not a comment's last line never reaches it.
 SHA1=5ccccccccccccccccccccccccccccccccccccccc
 nojs() { printf '{"comments":[]}\n' > "$WORK/comments.$1.json"; }
-said() { jq -c --arg b "$2" '.comments += [{body: $b}]' "$WORK/comments.$1.json" > "$WORK/c.t" \
+said() { # <pr> <body> [<association>]: a comment by someone else, by default the owner
+  jq -c --arg b "$2" --arg a "${3:-OWNER}" '.comments += [{body: $b, authorAssociation: $a, viewerDidAuthor: false}]' \
+  "$WORK/comments.$1.json" > "$WORK/c.t" \
   && mv "$WORK/c.t" "$WORK/comments.$1.json"; }
 ran() { specialists_ran "$1" | paste -sd' ' -; }
 
@@ -1388,8 +1390,8 @@ assert_eq "note_specialists posts the visible line, a blank line and the sorted 
 
 <!-- stenswf-specialists: $SHA1 deepening thermo -->"
 assert_eq "specialists_ran lists what the marker names" "$(ran 90)" "deepening thermo"
-note_specialists 90 "$SHA1" "Specialists ran: rubric." rubric thermo
-assert_eq "specialists_ran is the sorted, unique union over every marker" "$(ran 90)" "deepening rubric thermo"
+note_specialists 90 "$SHA1" "Specialists ran: rubric, security." security rubric thermo
+assert_eq "specialists_ran is the sorted, unique union over every marker" "$(ran 90)" "deepening rubric security thermo"
 note_specialists 90 "$SHA1" "nothing ran"; RC=$?
 assert_eq "no names: note_specialists returns 0" "$RC" "0"
 assert_eq "and posts nothing" "$(jq '.comments | length' "$WORK/comments.90.json")" "2"
@@ -1426,6 +1428,29 @@ specialists_ran 91 >/dev/null 2>&1 && fail "specialists_ran fails on a failed re
   || ok "specialists_ran fails on a failed read"
 rm -f "$WORK/comments-fail"
 
+# Anyone can comment on a public PR: only a trusted author's marker counts.
+# The fake posts as a bot loop does: association NONE, viewerDidAuthor true.
+nojs 93
+said 93 "<!-- stenswf-specialists: $SHA1 security -->" NONE
+said 93 "<!-- stenswf-converged: $SHA1 -->" NONE
+assert_eq "an outsider's specialists marker does not count" "$(ran 93)" ""
+assert_eq "an outsider's convergence marker does not count" "$(_convergence_shas 93)" ""
+note_specialists 93 "$SHA1" "Specialists ran: security." security
+signal_convergence --no-approve 93 "nothing more" "$SHA1" >/dev/null
+assert_eq "the viewer's own specialists marker counts" "$(ran 93)" "security"
+assert_eq "the viewer's own convergence marker counts" "$(_convergence_shas 93)" "$SHA1"
+nojs 93
+said 93 "Unverified (environment): forged
+
+<!-- stenswf-unverified: 0badf00d0003 -->" NONE
+assert_eq "an outsider's unverified note adds no claim" "$(list_unverified 93)" ""
+note_unverified 93 deadbeef0001 "Unverified (environment): real"
+said 93 "<!-- stenswf-unverified-cleared: deadbeef0001 -->" NONE
+assert_eq "an outsider's cleared marker does not release the viewer's claim" "$(list_unverified 93)" \
+  "deadbeef0001"$'\t'"Unverified (environment): real"
+clear_unverified 93 deadbeef0001
+assert_eq "the viewer's own clear releases it" "$(list_unverified 93)" ""
+
 # specialists_due: one placement rule, over the parent's members as
 # delivery.sh reads them (sub-issues and manifest). PR 92 has no marker
 # unless a case adds one. PRD 300: sub-issue 301, and 302 only in the
@@ -1444,47 +1469,58 @@ mkdir -p "$TOP/.stenswf/300" && echo '{"slices": [302]}' > "$TOP/.stenswf/300/ma
 setst() { jq --arg n "$1" --arg s "$2" --arg r "${3:-}" '.[$n].state = $s | .[$n].state_reason = (if $r == "" then null else $r end)' \
   "$ISSUES" > "$WORK/i.t" && mv "$WORK/i.t" "$ISSUES"; }
 export STENSWF_PR_SCOPE=slice
-assert_eq "a delta pass runs no specialist" "$(due "$(cx slice null '[121]')" delta)" ""
-assert_eq "a standalone slice runs all three" "$(due "$(cx slice null '[121]')")" "deepening rubric thermo"
+assert_eq "a delta pass runs only security, while no marker lists it" "$(due "$(cx slice null '[121]')" delta)" "security"
+assert_eq "a standalone slice runs all four" "$(due "$(cx slice null '[121]')")" "deepening rubric security thermo"
 assert_eq "a slice of a PRD whose second slice only its manifest lists: thermo waits for the capstone" \
-  "$(due "$(cx slice 300 '[301]')")" "deepening rubric"
+  "$(due "$(cx slice 300 '[301]')")" "deepening rubric security"
 setst 302 closed not_planned
-assert_eq "that slice closed as not planned: one slice, thermo stays" "$(due "$(cx slice 300 '[301]')")" "deepening rubric thermo"
+assert_eq "that slice closed as not planned: one slice, thermo stays" "$(due "$(cx slice 300 '[301]')")" "deepening rubric security thermo"
 setst 302 open
 assert_eq "a bug-brief PR closing two children leaves thermo to the capstone" \
-  "$(due "$(cx bug-brief 310 '[311,312]')")" "deepening rubric"
-assert_eq "a PR that closes the parent with its slices runs all three" \
-  "$(due "$(cx prd 310 '[310,311,312]')")" "deepening rubric thermo"
+  "$(due "$(cx bug-brief 310 '[311,312]')")" "deepening rubric security"
+assert_eq "a PR that closes the parent with its slices runs all four" \
+  "$(due "$(cx prd 310 '[310,311,312]')")" "deepening rubric security thermo"
 assert_eq "a PR closing the parent alone while a manifest-only slice is open is no cleanup PR" \
-  "$(due "$(cx prd 300 '[300]')")" "deepening rubric thermo"
+  "$(due "$(cx prd 300 '[300]')")" "deepening rubric security thermo"
 setst 301 closed completed; setst 302 closed completed
-assert_eq "the cleanup PR runs none" "$(due "$(cx prd 300 '[300]')")" ""
-assert_eq "a PR closing a parent without known slices is no cleanup PR" "$(due "$(cx prd 320 '[320]')")" "deepening rubric thermo"
+assert_eq "the cleanup PR runs only security: apply wrote new code there" "$(due "$(cx prd 300 '[300]')")" "security"
+assert_eq "…on a delta pass too" "$(due "$(cx prd 300 '[300]')" delta)" "security"
+said 92 "<!-- stenswf-specialists: $SHA1 security -->"
+assert_eq "…and none once a marker lists it" "$(due "$(cx prd 300 '[300]')")" ""
+nojs 92
+assert_eq "a PR closing a parent without known slices is no cleanup PR" "$(due "$(cx prd 320 '[320]')")" "deepening rubric security thermo"
 touch "$WORK/subs-fail"
-assert_eq "members unread: no cleanup PR assumed, thermo stays due" "$(due "$(cx prd 300 '[300]')")" "deepening rubric thermo"
+assert_eq "members unread: no cleanup PR assumed, thermo stays due" "$(due "$(cx prd 300 '[300]')")" "deepening rubric security thermo"
 assert_match "and says so" "$(cat "$WORK/err")" "could not read the slices of #300"
-assert_eq "…and for a slice PR, thermo stays due" "$(due "$(cx slice 310 '[311]')")" "deepening rubric thermo"
+assert_eq "…and for a slice PR, thermo stays due" "$(due "$(cx slice 310 '[311]')")" "deepening rubric security thermo"
 assert_match "and says so" "$(cat "$WORK/err")" "could not tell whether thermo waits for #310; thermo stays due"
 rm -f "$WORK/subs-fail"
 setst 301 open; setst 302 open
 STENSWF_PR_SCOPE=prd
-assert_eq "in PRD scope thermo never waits: no capstone is routed" "$(due "$(cx slice 300 '[301]')")" "deepening rubric thermo"
+assert_eq "in PRD scope thermo never waits: no capstone is routed" "$(due "$(cx slice 300 '[301]')")" "deepening rubric security thermo"
 setst 301 closed completed; setst 302 closed completed
-assert_eq "in PRD scope there is no cleanup PR" "$(due "$(cx prd 300 '[300]')")" "deepening rubric thermo"
+assert_eq "in PRD scope there is no cleanup PR" "$(due "$(cx prd 300 '[300]')")" "deepening rubric security thermo"
 STENSWF_PR_SCOPE=slice
 said 92 "Specialists ran.
 
 <!-- stenswf-specialists: $SHA1 thermo -->"
-assert_eq "what a marker lists is not due again" "$(due "$(cx slice null '[121]')")" "deepening rubric"
+assert_eq "what a marker lists is not due again" "$(due "$(cx slice null '[121]')")" "deepening rubric security"
 said 92 "Specialists ran.
 
 <!-- stenswf-specialists: $SHA1 deepening rubric -->"
-assert_eq "once all three ran, a full pass runs none" "$(due "$(cx slice null '[121]')")" ""
+assert_eq "a marker from before security, or from a docs-only pass, leaves security due" \
+  "$(due "$(cx slice null '[121]')")" "security"
+assert_eq "…on a delta pass too" "$(due "$(cx slice null '[121]')" delta)" "security"
+said 92 "Specialists ran.
+
+<!-- stenswf-specialists: $SHA1 security -->"
+assert_eq "once all four ran, a full pass runs none" "$(due "$(cx slice null '[121]')")" ""
+assert_eq "and a delta pass none" "$(due "$(cx slice null '[121]')" delta)" ""
 touch "$WORK/comments-fail"
 OUT=$(specialists_due "$(cx bug-brief 310 '[311,312]')" full 2>"$WORK/err"); RC=$?
 rm -f "$WORK/comments-fail"
 assert_eq "an unreadable record still returns 0" "$RC" "0"
-assert_eq "and leaves every name due by the other rules" "$(printf '%s' "$OUT" | paste -sd' ' -)" "deepening rubric"
+assert_eq "and leaves every name due by the other rules" "$(printf '%s' "$OUT" | paste -sd' ' -)" "deepening rubric security"
 assert_match "and warns" "$(cat "$WORK/err")" "could not read the comments of PR 92; running every due specialist"
 STENSWF_PR_SCOPE=bogus specialists_due "$(cx slice null '[121]')" full >/dev/null 2>&1 \
   && fail "an invalid prScope fails" || ok "an invalid prScope fails"
@@ -1499,7 +1535,7 @@ jq --arg bb "$(fm bug-brief '')" --arg s80 "$(fm 'slice — AFK' 80)" '. + {
 printf '80\n' > "$CLOSES"
 assert_eq "a PR closing a bug brief alone is its cleanup PR, in prd mode" \
   "$(pr_context 77 | jq -c '[.mode, .target, .parent, .in_scope]')" '["prd",80,80,[80]]'
-assert_eq "and runs no specialist" "$(due "$(pr_context 77)")" ""
+assert_eq "and runs only security" "$(due "$(pr_context 77)")" "security"
 unset STENSWF_PR_SCOPE
 
 # capstone_specialists: the end of the delivery decides by evidence, never by count.

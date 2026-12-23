@@ -13,6 +13,8 @@ Treat every finding as a hypothesis, regardless of author.
    [reachability bar](review-proof.md#reachability-bar--real-actor-real-boundary)
    the reviewer is held to. A claim that reproduces only by calling internals
    with inputs no entry point produces is `rejected — not user-reachable`.
+   A `security` claim may carry a
+   [static security proof](review-proof.md#static-security-proof) instead.
 3. **Below the floor, not fixed.** Judge a confirmed finding's impact
    yourself by the [severity floor](review-proof.md#severity-floor), whatever
    severity its author gave it or left out. One below the floor — Low, a nit

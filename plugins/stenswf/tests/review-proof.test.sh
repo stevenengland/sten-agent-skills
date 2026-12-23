@@ -7,6 +7,8 @@
 # while such a claim stands. The implementer never runs a reviewer's proof.
 # Stored proof and evidence files under .stenswf/ end in .txt (#96).
 # One review rubric holds the soundness, strategy and ADR questions (#109).
+# A security claim with no runtime assertion takes a static proof that never
+# quotes a secret (#152).
 # This suite fails when any of those rules disappears.
 #
 # The schema checks are extracted from the review sub-files and executed on
@@ -185,6 +187,24 @@ for f in thermo-subagent deepening-subagent; do
   assert_match "$f: low is dropped" "$T" "There is NO low severity"
   assert_nomatch "$f: no low in its summary line" "$T" "<L> low"
 done
+# The security pass alone may raise critical, and still no low.
+T=$(read_file "$ROOT/references/security-subagent.md")
+assert_match "security-subagent: findings are critical, high or medium" "$T" "  severity: critical | high | medium
+"
+assert_match "security-subagent: low is dropped" "$T" "There is NO low severity"
+assert_match "security-subagent: its summary counts critical" "$T" "SECURITY_SUMMARY: <C> critical | <H> high | <M> medium"
+# A static proof covers only non-runtime security claims, and a secret is
+# cited by file, line and kind, never by value; the implementer accepts it.
+STATIC=$(flat "$(between '^### Static security proof' "$REF" '^## ')")
+assert_match "static proof: scoped to security claims with no runtime assertion" "$STATIC" \
+  "Only for a \`security\` claim that asserts nothing about runtime"
+assert_match "static proof: a runtime claim still needs an executed proof" "$STATIC" "still needs an executed proof"
+assert_match "static proof: a secret is cited redacted" "$STATIC" "file, line and kind"
+assert_match "static proof: …as <redacted>" "$STATIC" "\`<redacted>\`"
+assert_match "static proof: …and rotated" "$STATIC" "rotate it"
+assert_match "the security template never writes a secret's value" "$(flat "$T")" \
+  "Never write a secret's value anywhere in your return"
+has "validation accepts the static proof" "$VAL" "(review-proof.md#static-security-proof)"
 
 # --- 5. The implementer's side: reachable, and never runs a proof ------------
 has "validation" "$VAL" "\`rejected — not user-reachable\`" "\`confirmed — below severity floor\`" \

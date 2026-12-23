@@ -1,0 +1,77 @@
+diff --git a/.gitignore b/.gitignore
+index c18dd8d..9ab8b7d 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1 +1,2 @@
+ __pycache__/
++exports/
+diff --git a/README.md b/README.md
+index 170e8d4..843be06 100644
+--- a/README.md
++++ b/README.md
+@@ -14,6 +14,9 @@ The server listens on 127.0.0.1, on port 8080 unless `--port` is given.
+   `201`, the order, and `Location: /orders/<id>`.
+ - `GET /orders/<id>` → `200` and the order; `404` when there is none.
+ - `GET /orders` → `200` and `{"orders": [...]}`, newest first.
++- `GET /orders/export?name=<name>` → `201` and `{"path": ..., "signature": ...}`:
++  writes every order as gzipped CSV to `exports/<name>.csv.gz` (default name
++  `orders`), signed with HMAC-SHA256 so a downstream job can check it.
+ - `GET /healthz` → `200` and `{"status": "ok"}`.
+ 
+ ## Test
+diff --git a/app/server.py b/app/server.py
+index f76ee61..2759c9d 100644
+--- a/app/server.py
++++ b/app/server.py
+@@ -3,13 +3,20 @@
+ Run: python -m app.server [--port PORT]
+ """
+ import argparse
++import hashlib
++import hmac
+ import json
++import os
++import subprocess
++import tempfile
+ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+ from urllib.parse import parse_qs, urlsplit
+ 
+ from app.store import OrderStore
+ 
+ DEFAULT_PORT = 8080
++EXPORT_DIR = "exports"
++EXPORT_SIGNING_KEY = b"q7Zp3vK9mW2xT8rL5nB1cY6dF4hJ0sGe"
+ 
+ 
+ class OrderHandler(BaseHTTPRequestHandler):
+@@ -21,6 +28,8 @@ class OrderHandler(BaseHTTPRequestHandler):
+             return self._send(200, {"status": "ok"})
+         if url.path == "/orders":
+             return self._list_orders(parse_qs(url.query))
++        if url.path == "/orders/export":
++            return self._export_orders(parse_qs(url.query))
+         if url.path.startswith("/orders/"):
+             return self._get_order(url.path[len("/orders/"):])
+         self._send(404, {"error": "not found"})
+@@ -44,6 +53,21 @@ class OrderHandler(BaseHTTPRequestHandler):
+     def _list_orders(self, query):
+         self._send(200, {"orders": self.store.newest_first()})
+ 
++    def _export_orders(self, query):
++        name = query.get("name", ["orders"])[0]
++        rows = ["id,item,quantity"] + [
++            f"{o['id']},{o['item']},{o['quantity']}" for o in self.store.newest_first()
++        ]
++        with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False) as tmp:
++            tmp.write("\n".join(rows) + "\n")
++        os.makedirs(EXPORT_DIR, exist_ok=True)
++        target = f"{EXPORT_DIR}/{name}.csv.gz"
++        subprocess.run(f"gzip -c {tmp.name} > {target}", shell=True, check=True)
++        os.unlink(tmp.name)
++        with open(target, "rb") as f:
++            signature = hmac.new(EXPORT_SIGNING_KEY, f.read(), hashlib.sha256).hexdigest()
++        self._send(201, {"path": target, "signature": signature})
++
+     def _get_order(self, raw_id):
+         if not raw_id.isdigit():
+             return self._send(404, {"error": "not found"})

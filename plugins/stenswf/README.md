@@ -347,6 +347,19 @@ Rationale: [docs/stenswf/decisions/2026-10-14-deepening-lens.md](../../docs/sten
 
 ---
 
+## Security review
+
+A read-only, zero-trust security subagent reviews each PR that changes code
+or config, once, the cleanup PR included and the capstone not; other passes
+do a light inline check. It reports only critical, high or medium weaknesses
+the PR introduced or worsened, each proven, and never quotes a secret.
+Weaknesses the code already had go to the local summary, never to the PR.
+
+Contract: [references/security-subagent.md](references/security-subagent.md).
+Rationale: [docs/stenswf/decisions/2026-12-22-security-specialist.md](../../docs/stenswf/decisions/2026-12-22-security-specialist.md).
+
+---
+
 ## Review proofs
 
 A reviewer asked to find problems finds them whether they exist or not.
