@@ -1,33 +1,20 @@
 # Decision: one forge script with named operations (2026-12-23)
 
 Status: **adopted**. Source: issue #157; owner rulings of 2026-12-23.
-Refs: `plugins/stenswf/scripts/forge.sh`,
+Refs: `plugins/stenswf/scripts/forge.sh` (the contract),
 `plugins/stenswf/scripts/forge/github.sh`,
-`plugins/stenswf/scripts/pr-threads.sh`,
-`plugins/stenswf/skills/coordinate/SKILL.md`,
 `plugins/stenswf/tests/forge.test.sh`.
 
-## Decision
+## Why
 
 Skills and scripts called `gh` at about 70 places, mostly through
 subcommands that use GitHub's GraphQL API. A Claude Code cloud session
 refuses GraphQL, so a coordinated run stopped at its first worker's comment,
 half applied.
 
-Every skill and script now names an operation of `scripts/forge.sh`
-(`issue_get body 12`, `pr_checks`, `thread_resolve`). The operations, their
-arguments and the shapes they print are one contract, in that script's
-header. `scripts/forge/github.sh` implements them and is the only file that
-calls `gh`; a test fails when another one does.
-
-The backend uses GitHub's REST API everywhere. REST cannot say whether a
-review thread is resolved, nor resolve one. For those two alone the backend
-uses GraphQL, or, where the host refuses GraphQL, the session's own route.
-The host's answer decides, never an environment variable, and only a refusal
-does: a GraphQL request that merely failed is an error.
-
-`coordinate` runs `forge.sh check` before it starts a run or a worker. It
-prints `BLOCKED:` with the missing capability, and writes nothing.
+Every skill and script now names an operation of `scripts/forge.sh`, and one
+backend file alone calls `gh`. A run blocks before its first worker when the
+host cannot do what the run needs.
 
 ## Owner rulings
 
@@ -41,23 +28,11 @@ prints `BLOCKED:` with the missing capability, and writes nothing.
 - **GitHub only for now.** Text that offered `glab` or `tea` is gone: the
   scripts only ever called `gh`.
 - **REST everywhere**, not as a fallback: one behaviour, one thing to test.
-- **Closing issues come from the PR body**, by GitHub's documented keywords,
-  for a PR into the default branch. An issue linked only in GitHub's sidebar
-  no longer counts; stenswf always writes `Closes #n`.
-- **The preflight blocks** when a needed capability is missing.
-
-## What follows from it
-
-- A review thread's ID is its root comment's ID. A fix commit's
-  `Stenswf-Thread:` trailer from before names the old ID, so an applier
-  interrupted across the upgrade verifies that thread again.
-- A required check that has not reported is `EXPECTED`, and counts as
-  pending. Waiting for it ends after ten minutes with nothing else pending,
-  naming it.
-- Two workflows may have a job of the same name. Runs are told apart by their
-  workflow and event, so a passing one never hides a failing one.
-- Finding the merged PR that closed an issue uses GitHub's search, which
-  allows 30 requests a minute.
+  The one exception is a review thread's resolved state, which REST lacks.
+- **Closing issues come from the PR body.** An issue linked only in GitHub's
+  sidebar no longer counts; stenswf always writes `Closes #n`.
+- **The preflight blocks** when a needed capability is missing. It only
+  reads, so it does not certify writes.
 
 ## Rejected alternatives
 
