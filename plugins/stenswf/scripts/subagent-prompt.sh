@@ -234,7 +234,7 @@ block() {
 }
 
 # Print the prompt from $TEMPLATE. Template lines only: each <SLOT> named in the
-# arguments (SLOT=value) is replaced, and the names on a "SKILLS TO LOAD:" line
+# arguments (SLOT=value) is replaced, {plugin} by the plugin root, and the names on a "SKILLS TO LOAD:" line
 # become absolute SKILL.md paths under the plugin root. A line that is exactly
 # <ORIENTATION>, <QUESTIONS> or <PINNED> is replaced by that file's contents,
 # copied verbatim: a slot spelled inside a pasted file stays as written.
@@ -247,7 +247,7 @@ render() {
       }
       ARGC = 1
       file["<ORIENTATION>"] = ENVIRON["SP_O"]; file["<QUESTIONS>"] = ENVIRON["SP_Q"]
-      file["<PINNED>"] = ENVIRON["SP_P"]; plugin = ENVIRON["SP_PLUGIN"]
+      file["<PINNED>"] = ENVIRON["SP_P"]; plugin = slot["{plugin}"] = ENVIRON["SP_PLUGIN"]
     }
     ($0 in file) && file[$0] != "" {
       f = file[$0]
