@@ -75,7 +75,7 @@ assert_match "Design loads codebase-design and clean-code" "$DESIGN" "SKILLS TO 
 assert_match "Strategy loads architecture" "$STRATEGY" "SKILLS TO LOAD: architecture, brevity"
 assert_match "Strategy weighs options per decision-weighting" "$STRATEGY" "decision-weighting"
 assert_match "Precedent loads only brevity" "$PRECEDENT" "SKILLS TO LOAD: brevity"
-for src in "git log" "gh issue list --state all" "decisions.md" "docs/"; do
+for src in "git log" 'scripts/forge.sh" issue_search' "decisions.md" "docs/"; do
   assert_match "Precedent searches $src" "$PRECEDENT" "$src"
 done
 CONTEXT=$(between '^### Shared context block$' "$LENSES" '^###? ')

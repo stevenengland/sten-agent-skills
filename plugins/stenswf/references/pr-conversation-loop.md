@@ -7,16 +7,16 @@ shared orchestrator and no shared working tree (PRD #12). The one opt-in
 exception is a peer deliberation, which needs both loops in one checkout —
 see [When a thread cannot be settled](#when-a-thread-cannot-be-settled--deliberation).
 
-> **Canonical plumbing.** The reviewer-side functions that wrap the
-> GraphQL below live in
-> [`../scripts/pr-threads.sh`](../scripts/pr-threads.sh). Skills source
+> **Canonical plumbing.** The functions below live in
+> [`../scripts/pr-threads.sh`](../scripts/pr-threads.sh), over the forge's
+> operations ([`../scripts/forge.sh`](../scripts/forge.sh)). Skills source
 > that file — do not duplicate the function bodies here or in any skill.
 
 ## Prerequisite — reviewer identity
 
 **GitHub refuses an approval from the PR's own author.** Two harnesses run
-by one person share one `gh` credential, so in the ordinary single-user
-setup the reviewer *is* the author and `gh pr review --approve` fails with
+by one person share one GitHub credential, so in the ordinary single-user
+setup the reviewer *is* the author and an approval fails with
 a 422 every time.
 
 A separate reviewer account or bot identity is therefore the **preferred**
@@ -28,8 +28,8 @@ the reviewer's stop condition is unsatisfiable and both loops run to their
 cap on every single run.
 
 `read_convergence` prints **`approved`** (converged, with a formal
-GitHub approval), **`converged`** (marker only — `reviewDecision` is
-still `REVIEW_REQUIRED`, because the reviewer could not approve or
+GitHub approval), **`converged`** (marker only — the PR carries no
+approval, because the reviewer could not approve or
 [withheld approval](#needs-a-human)) or **`pending`**. The two positive states stay
 distinct on purpose: a marker satisfies *this protocol*, not branch
 protection, not merge automation, and not a human scanning the PR for a
@@ -94,7 +94,7 @@ The cache's schema:
   "cycle": 3,
   "last_reviewed_sha": "<sha>",
   "threads": {
-    "<node-id>": { "disposition": "resolved|left-open|disputed|none",
+    "<thread-id>": { "disposition": "resolved|left-open|disputed|none",
                    "fp": "<hash>", "sha": "<fixing sha>" }
   }
 }
@@ -249,15 +249,15 @@ any fix. A thread read that stops with `PENDING_REVIEW` stops it too.
 **Commits from the stopped run.** `sync_to_pr_head` keeps commits ahead of
 the PR head, and the end-of-pass push publishes them before any reply. Their
 threads still have disposition `none`, so the pass re-verifies them. Each
-fix commit carries a `Stenswf-Thread: <node-id>` trailer:
+fix commit carries a `Stenswf-Thread: <thread-id>` trailer:
 
 ```bash
-SHA=$(git log -1 --format=%H --grep="^Stenswf-Thread: <node-id>\$" HEAD)
+SHA=$(git log -1 --format=%H --grep="^Stenswf-Thread: <thread-id>\$" HEAD)
 echo "SHA=$SHA"
 ```
 
 A match is only a candidate: check the fix and its evidence at `$SHA^`
-and at HEAD as the verification step would, then note `<node-id> $SHA` as usual. With no
+and at HEAD as the verification step would, then note `<thread-id> $SHA` as usual. With no
 match, attribute the fix to a commit by its diff and evidence, or leave
 the thread unresolved and report it.
 
@@ -404,7 +404,7 @@ LOOP_CAPPED <pr-url> <head-sha>
 `signal_convergence`, or the implementer's `approved` / `converged`.
 `<head-sha>` is the head the convergence names. `LOOP_CAPPED` follows the
 cap summary comment once `loop_cycle_bump` fails; `<head-sha>` is the PR
-head at that moment. `<pr-url>` is `gh pr view "$PR" --json url -q .url`.
+head at that moment. `<pr-url>` is `bash "{plugin}/scripts/forge.sh" pr_get url "$PR"`.
 No `NEXT_STEP` follows either line: merging is a human's call. A
 [coordinated](coordination.md) loop runs `run_close "$RUN"` before either. An
 exit on `BLOCKED:` ends without a terminal line.
@@ -445,64 +445,40 @@ exit (Claude Code does), run it that way; otherwise it simply blocks.
 Either way the next pass starts by re-reading GitHub, so a `timeout`
 return is a valid cycle, not an error.
 
-## GraphQL / gh snippets
+## Functions
 
-The `gh` CLI is the seam (swap it for `glab`/`gitea` adapters).
-The snippets below are what `pr-threads.sh` wraps.
+What the functions of `pr-threads.sh` do and print.
 
 **List threads** — `list_threads <pr>` (all), `list_open_threads <pr>`
 (unresolved only), `list_unmarked_threads <pr>` (disposition `none`),
 `list_left_open_threads <pr>` (disposition `left-open`, with a
 fingerprint) and `list_fingerprints <pr>` (the dedup set) all read the
-same query. Callers use these filters instead of indexing the TSV columns.
+same list. Callers use these filters instead of indexing the TSV columns.
 
-```graphql
-query($owner:String!,$name:String!,$pr:Int!,$cursor:String){
-  repository(owner:$owner,name:$name){
-    pullRequest(number:$pr){
-      reviewThreads(first:50, after:$cursor){
-        pageInfo{ hasNextPage endCursor }
-        nodes{ id isResolved
-          root:   comments(first:1){ nodes{ author{login} body } }
-          recent: comments(last:100){ nodes{ body } } }
-      }
-    }
-  }
-}
-```
+Two things that list gets right, both of which a simpler one gets wrong:
 
-Two things this query gets right, both of which a simpler one gets
-wrong:
+- **It is complete.** Every thread, on every page: a truncated list would
+  have the loops report convergence over threads they never saw.
+- **It reads the whole of a thread.** The root comment carries the
+  fingerprint; the disposition markers land in the replies, and the latest
+  one counts however many replies follow it. See
+  ["Handled" definition](#handled-definition).
 
-- **It pages.** The caller loops on `endCursor` until `hasNextPage` is
-  false. A single unpaginated fetch silently truncates on a PR that has
-  accumulated more threads than the page size, and the loops then report
-  convergence over threads they never saw.
-- **It reads both ends of a thread.** `root` carries the fingerprint;
-  `recent` is where the disposition markers land, and the newest page
-  holds the latest marker whenever it holds any. See
-  ["Handled" definition](#handled-definition). `totalCount` says whether
-  `recent` covered the whole thread — when it did not and no marker was
-  found, that one thread's comments are re-fetched with their own
-  pagination, so a marker buried under a hundred later replies is still
-  seen. Only a thread that deep pays for the extra round trip.
+A thread's ID is its root comment's, the same on every host.
 
 Emitted as TSV:
 
 ```
-<node-id>\t<isResolved>\t<author>\t<disposition>\t<fingerprint>\t<first-comment-body>
+<thread-id>\t<resolved>\t<author>\t<disposition>\t<fingerprint>\t<first-comment-body>
 ```
 
-**Resolve the linked issue** — `resolve_issue <pr>`:
-
-```bash
-gh pr view "$pr" --json closingIssuesReferences -q '.closingIssuesReferences[].number'
-```
-
-GitHub has already resolved the link, so this handles every closing
-keyword and the qualified `owner/repo#123` form that a regex over the
-body would miss. Zero or several matches are **errors** — the function
-fails loudly rather than picking one and writing to the wrong issue.
+**Resolve the linked issue** — `resolve_issue <pr>` prints the one issue the
+PR closes: every closing keyword counts, before `#123`, the qualified
+`owner/repo#123` or the issue's URL, but only in the PR's body, never in code
+or a comment, and only for a PR into the default branch. An issue linked only
+in GitHub's sidebar does not count: add `Closes #<n>`. Zero or several matches
+are **errors** — the function fails loudly rather than picking one and writing
+to the wrong issue.
 
 ### PR context
 
@@ -552,35 +528,20 @@ appends one finding to a JSON-lines file, with the
 once, as one review ([thread schema](#thread-schema)) and prints the posted
 fingerprints. An empty queue posts nothing; a missing one is an error. It
 fails unless the review comes back `COMMENTED` with every thread and each
-fingerprint reads back from the PR:
-
-```graphql
-mutation($prId:ID!,$event:PullRequestReviewEvent!,$body:String!,
-         $threads:[DraftPullRequestReviewThread!]!){
-  addPullRequestReview(input:{
-    pullRequestId:$prId, event:$event, body:$body, threads:$threads
-  }){ pullRequestReview{ id state comments(first:1){ totalCount } } }
-}
-# variables: event COMMENT, threads [{path, line, side: RIGHT, body}]
-```
+fingerprint reads back from the PR.
 
 **Signal / read convergence** — `signal_convergence [--no-approve] <pr> [body] [reviewed-sha]` and
 `read_convergence <pr>` (`approved` | `converged` | `pending`, gated on
 the current head SHA; non-zero with no output when a read fails). `--no-approve` posts the marker alone
-([Needs a human](#needs-a-human)). These wrap the two primitives below and pick
+([Needs a human](#needs-a-human)). These wrap the primitives below and pick
 between them on identity; see
-[Prerequisite — reviewer identity](#prerequisite--reviewer-identity).
+[Prerequisite — reviewer identity](#prerequisite--reviewer-identity):
 
-```bash
-# submit_approval <pr> [body] — preferred, needs an identity that is not the author
-gh pr review "$pr" --approve ${body:+--body "$body"}
-
-# read_review_decision <pr>
-gh pr view "$pr" --json reviewDecision -q .reviewDecision
-# => APPROVED | CHANGES_REQUESTED | REVIEW_REQUIRED | (empty)
-
-# assert_can_approve <pr> — 0 when `gh`'s login differs from the PR author
-```
+- `submit_approval <pr> [body]` — preferred, needs an identity that is not
+  the author;
+- `read_review_decision <pr>` — `APPROVED`, `CHANGES_REQUESTED` or nothing, by
+  the latest review of each owner, member or collaborator;
+- `assert_can_approve <pr>` — 0 when this account is not the PR's author.
 
 **Re-raise a thread** — `reraise_thread <thread-id> <fp> <body>`, the
 reviewer's only reply: the body ends in `<!-- stenswf-reraise: <fp> -->`.
@@ -593,30 +554,13 @@ The next two are **implementer-side** (`apply-loop`) — the sole writer.
 The reviewer never calls them directly.
 
 **Reply to a thread** — `add_reply <thread-id> <body>` (keyed on the
-thread node id, so it survives a moving diff). The body references the
+thread ID, so it survives a moving diff). The body references the
 fixing commit SHA, carries a `<!-- stenswf-left-open: <reason> -->`
 marker when the finding is left open, or a `<!-- stenswf-delib: <id> -->`
-marker when a dispute is taken into a deliberation:
-
-```graphql
-mutation($threadId:ID!,$body:String!){
-  addPullRequestReviewThreadReply(input:{
-    pullRequestReviewThreadId:$threadId, body:$body
-  }){ comment{ id pullRequestReview{ state } } }
-}
-```
-
-Without a review id the reply should post at once. The schema describes
-that id as the pending review the reply belongs to, so a reply may land in
-an existing draft of this account instead; this is not yet observed live.
-`add_reply` fails when the reply comes back `PENDING`.
+marker when a dispute is taken into a deliberation. It posts nothing and
+fails while this account has an unsubmitted review on the PR: the reply could
+join that draft, unseen.
 
 **Resolve a thread** — `resolve_thread <thread-id>` (after the pass's
 fixes are committed and pushed **once**; the fixed threads are then
-resolved together). Prints the post-resolution `isResolved` flag:
-
-```graphql
-mutation($threadId:ID!){
-  resolveReviewThread(input:{threadId:$threadId}){ thread{ id isResolved } }
-}
-```
+resolved together). Prints `true`.

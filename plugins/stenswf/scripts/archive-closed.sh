@@ -22,6 +22,7 @@ fi
 
 HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd) || exit 1
 . "$HERE/repo-root.sh" && cd "$STENSWF_TOP" || exit 1
+. "$HERE/forge.sh"
 DATE=$(date +%Y-%m-%d)
 
 # archive <n>: move .stenswf/<n> to its dated archive; 3 when the name is taken.
@@ -42,7 +43,7 @@ fi
 reviewed() {
   local d=".stenswf/$1" review mb at late why
   review=$(ls -t "$d/review/slice.md" "$d/review/prd-review.xml" 2>/dev/null | head -1)
-  default_branch=${default_branch:-$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name 2>/dev/null || echo -)}
+  default_branch=${default_branch:-$(forge_default_branch 2>/dev/null || echo -)}
   if [ "$default_branch" = - ]; then
     why="holds review/ and the default branch cannot be read; archive it with archive-closed.sh $1"
   elif ! mb=$(bash "$HERE/delivery.sh" delivery_merged_by "$1" "$default_branch"); then
@@ -68,9 +69,9 @@ for dir in .stenswf/[0-9]*/; do
   [ -d "$dir" ] || continue
   n=$(basename "$dir")
   case "$n" in *[!0-9]*) continue ;; esac
-  state=$(gh issue view "$n" --json state -q .state 2>/dev/null) || {
+  state=$(forge_issue_get state "$n" 2>/dev/null) || {
     echo "archive-closed: kept #$n: its state could not be read" >&2; continue; }
-  [ "$state" = CLOSED ] || continue
+  [ "$state" = closed ] || continue
   [ ! -d "$dir/review" ] || reviewed "$n" || continue
   archive "$n" || [ $? -eq 3 ]
 done

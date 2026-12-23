@@ -62,7 +62,7 @@ on A's summary — it is what A did not read. Before your first move:
   no source settles: you may recommend it, not decide it.
 
 Report all of it in `## Read`, with identifiers. **If you could not reach a
-source — no `gh`, no network — say that in `## Read` too.**
+source — no GitHub access, no network — say that in `## Read` too.**
 
 ## Phase 2 — Argue until it ends
 

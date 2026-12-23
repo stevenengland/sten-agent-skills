@@ -7,12 +7,12 @@ cannot read the code tends to guess instead of saying so; this block tells it
 to stop.
 
 Fill the slots from the PR, and paste the block into the extra reviewer's
-prompt, above your own instructions. `gh pr view` gives every value:
+prompt, above your own instructions. GitHub gives every value:
 `<HOST>/<REPO>` is `url` without `https://` and `/pull/<PR>`. Pinning the
 base and head commits gives the reviewer a fixed diff even if the PR moves:
 
 ```bash
-gh pr view <PR number> --json url,headRefOid,baseRefOid
+gh api "repos/{owner}/{repo}/pulls/<PR number>" --jq '{url: .html_url, head: .head.sha, base: .base.sha}'
 ```
 
 Save the reviewer's report, as written, in

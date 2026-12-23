@@ -25,7 +25,7 @@ a `contract_violation`, so a block that calls them also exports the
 ## Fetch issue body into scratch
 
 ```bash
-gh issue view $ARGUMENTS --json body -q .body > /tmp/slice-$ARGUMENTS.md
+bash "{plugin}/scripts/forge.sh" issue_get body $ARGUMENTS > /tmp/slice-$ARGUMENTS.md
 wc -l /tmp/slice-$ARGUMENTS.md   # confirm; do not cat
 ```
 

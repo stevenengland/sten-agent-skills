@@ -45,13 +45,14 @@
 #
 # Every mode refuses a region that contains a marker line, and writes nothing.
 # Every mode refuses a region or evidence over its cap the same way, before
-# it writes anything or calls gh: a short body is the design, and GitHub's
+# it reads or writes anything: a short body is the design, and GitHub's
 # 65,536-character limit would otherwise fail late, after the push. These
 # caps are the only copy of the numbers; references/pr-ci-merge.md#pr-body-budget
 # states the rules that keep a section under them.
 set -eu
 
 . "$(dirname -- "${BASH_SOURCE[0]}")/../../../scripts/repo-root.sh" || exit 1
+. "$(dirname -- "${BASH_SOURCE[0]}")/../../../scripts/forge.sh"
 MARK_START='<!-- stenswf:visual-pr:start -->'
 MARK_END='<!-- stenswf:visual-pr:end -->'
 REGION_CAP=5000
@@ -283,8 +284,8 @@ refresh_pr() {
   _tmp=$(mktemp)
   trap 'rm -f "$_tmp" "$_tmp.raw" "$_tmp.body" "$_tmp.merged"' EXIT
 
-  gh pr view "$_pr" --json body > "$_tmp" \
-    && jq -j '.body // ""' "$_tmp" > "$_tmp.raw" || {
+  forge_pr_json "$_pr" > "$_tmp" \
+    && jq -j .body "$_tmp" > "$_tmp.raw" || {
     echo "pr-body: cannot read PR $_pr" >&2
     exit 1
   }
@@ -292,7 +293,7 @@ refresh_pr() {
   merge "$_tmp.body" "$_region" > "$_tmp.merged"
   mkdir -p "$(dirname -- "$_desc")"
   cp "$_tmp.merged" "$_desc"
-  gh pr edit "$_pr" --body-file "$_desc"
+  forge_pr_edit_body "$_pr" "$_desc"
 }
 
 CMD="${1:-}"

@@ -237,10 +237,11 @@ pr "$H" lint:SUCCESS:req
 set_pr '.mergeable = "MERGEABLE"'
 assert_eq "green checks on a mergeable PR: the merge hand-back" "$(route_next 108 "$CONV" review-loop)" "HANDBACK merge $PR"
 export STENSWF_MERGEABLE_WAIT=0
-echo 2 > "$WORK/mergeable-unknown"
+CI_READS=3   # reading the checks reads the PR three times before the merge check does
+echo $((CI_READS + 2)) > "$WORK/mergeable-unknown"
 assert_eq "mergeability not computed yet (UNKNOWN): read again, then the merge hand-back" "$(route_next 108 "$CONV" review-loop)" "HANDBACK merge $PR"
 assert_eq "the reads again used the UNKNOWN answers up" "$(cat "$WORK/mergeable-unknown")" "0"
-echo 3 > "$WORK/mergeable-unknown"
+echo $((CI_READS + 3)) > "$WORK/mergeable-unknown"
 assert_eq "mergeability still UNKNOWN after the last read: blocked, never merge" "$(route_next 108 "$CONV" review-loop)" \
   "HANDBACK blocked $PR — GitHub has not said whether the PR conflicts with its base (mergeable: UNKNOWN); re-run the driver"
 rm "$WORK/mergeable-unknown"; set_pr 'del(.mergeable, .baseRefName, .headRefName)'
@@ -255,11 +256,11 @@ rm "$WORK/push-during-checks"
 pr "$H" lint:SUCCESS:req
 printf 'HTTP 200 but not JSON\n' > "$WORK/checks-raw"
 assert_eq "malformed check output with exit 0: blocked, never merge" "$(route_next 108 "$CONV" review-loop 2>/dev/null)" \
-  "HANDBACK blocked $PR — CI unknown at $H: malformed check list"
+  "HANDBACK blocked $PR — CI unknown at $H: forge: GitHub's answer for repos/o/r/commits/$H/check-runs?filter=latest is not the list expected"
 rm "$WORK/checks-raw"
 assert_eq "an unreadable PR: blocked, with the reason" \
   "$(route_next 108 "$(env_file "LOOP_CONVERGED https://github.com/o/r/pull/404 $H")" review-loop 2>/dev/null)" \
-  "HANDBACK blocked https://github.com/o/r/pull/404 — CI unknown at $H: no pull requests found"
+  "HANDBACK blocked https://github.com/o/r/pull/404 — CI unknown at $H: gh: Not Found (HTTP 404)"
 # final-only: apply-loop, the writer, watched the deferred checks; its outcome
 # line comes before the reviewer's terminal line in the envelope.
 pr "$H" lint:SUCCESS:req
@@ -613,10 +614,10 @@ assert_eq "a request the interview turned into a PRD: that PRD's route, no secon
 raw 403; prd 410 bug-brief
 mkdir -p .stenswf/410 && echo '{"issue": 410, "kind": "bug-brief", "bug_ref": 403, "slices": []}' > .stenswf/410/manifest.json
 assert_eq "a bug triage fanned out, not yet sliced: slice its bug brief" "$(route_next 403)" "DISPATCH prd-to-issues 410"
-raw 408; echo 408 > "$WORK/fail-state"
+raw 408; echo 408 2 > "$WORK/fail-state"
 assert_eq "a raw request whose state cannot be read: blocked, never triaged" "$(route_next 408 2>/dev/null)" \
   "HANDBACK blocked $U/408 — cannot read #408"
-prd 409; echo 409 > "$WORK/fail-state"
+prd 409; echo 409 2 > "$WORK/fail-state"
 assert_eq "a PRD with no slices whose state cannot be read: blocked, never sliced" "$(route_next 409 2>/dev/null)" \
   "HANDBACK blocked $U/409 — cannot read #409"
 rm "$WORK/fail-state"
@@ -920,7 +921,7 @@ printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s"\nexec %s "$@"\n' "$WOR
 chmod +x "$WORK/count/gh"
 calls() { grep -c -- "$1" "$WORK/gh-calls"; }
 PATH="$WORK/count:$PATH" drive 600 >/dev/null
-assert_eq "one route call reads the open PRs once" "$(calls 'pr list --state open')" "1"
+assert_eq "one route call reads the open PRs once" "$(calls '/pulls?state=open')" "1"
 assert_eq "and the parent's sub-issues once" "$(calls '/sub_issues')" "1"
 : > "$WORK/sub-issues-fail-once"
 assert_eq "the slices cannot be read: blocked, naming it" "$(STENSWF_ROUTE_REPORT="$REPORT" drive 600)" \
@@ -1272,6 +1273,7 @@ SHIP="$WORK/ship"
 git init -q -b master "$SHIP" && git -C "$SHIP" commit -q --allow-empty -m init
 git clone -q --bare "$SHIP" "$WORK/origin.git" && git -C "$SHIP" remote add origin "$WORK/origin.git"
 BRANCH_BLOCK=$(item_bash "- Branch off default" "$SL")
+set_issue 108 '.title = "Route test"'
 assert_match "ship-light's branch block is found" "$BRANCH_BLOCK" 'git checkout -b "$BR"'
 : > "$WORK/default-branch"
 assert_eq "ship-light: an unresolved default branch ends BLOCKED" \
@@ -1284,7 +1286,7 @@ GATE_BLOCK=$(given "$(fenced_bash "## Phase 1 exit gate — HARD INVARIANT" "$SL
 replay() { printf '%s\n' "$3" > "$WORK/replay.txt"; route_next "$1" "$WORK/replay.txt" "$2"; }
 # The whole output of a block, run as run_block runs it.
 out_block() { local b=$1; shift
-  b=${b//\/tmp\//$WORK/}; b=${b//\{plugin\}\/scripts\//$ROOT/scripts/}
+  b=${b//\/tmp\//$WORK/}; b=${b//\{plugin\}\/scripts\//$ROOT/scripts/}; b=${b//@SPACED@/$WORK/plug in}
   (cd "$SHIP" && env "$@" bash -c "$b" 2>&1); }
 assert_eq "ship-light: a failed phase-1 gate, replayed, hands back blocked (its hint comes first)" \
   "$(replay 108 ship-light "$(out_block "$GATE_BLOCK" BR=impl/108-route-test DEFAULT=master)")" \
@@ -1299,14 +1301,14 @@ assert_eq "the shared push block, remote unavailable, replayed: blocked, not re-
 # The same with a plugin root that holds a space: the quoted path keeps it
 # one word, so the failure is still the push's own.
 ln -s "$ROOT" "$WORK/plug in"
-SPACED=${PUSH_BLOCK//\{plugin\}/$WORK/plug in}
+SPACED=${PUSH_BLOCK//\{plugin\}/@SPACED@}
 assert_eq "the shared push block, plugin root with a space, replayed: still the push's own failure" \
   "$(replay 108 ship-light "$(out_block "$SPACED" ARGUMENTS=108 PR_TITLE=t PR_BODY_FILE=/dev/null)")" \
   "HANDBACK blocked $U/108 — git push failed (network or branch protection rejected)"
 git -C "$SHIP" remote set-url origin "$WORK/origin.git"
 assert_eq "the shared push block, PR creation failing, replayed: blocked, not re-planned" \
   "$(replay 108 ship-light "$(out_block "$PUSH_BLOCK" ARGUMENTS=108 PR_TITLE=t PR_BODY_FILE=/dev/null)")" \
-  "HANDBACK blocked $U/108 — gh pr create failed"
+  "HANDBACK blocked $U/108 — creating the PR failed"
 for loop in review-loop apply-loop; do
   LOOP_BLOCK=$(fenced_bash "## Phase 0 — Resolve target + mode" "$ROOT/skills/$loop/SKILL.md")
   assert_eq "$loop without a PR, replayed: blocked, not re-planned" \
@@ -1335,7 +1337,7 @@ assert_match "plan-light: a failed artifact write ends BLOCKED" \
 WAIT_BLOCK=$(given "$(fenced_bash '## Merge wait (`WAIT_FOR_MERGE=yes` only)' "$ROOT/references/pr-ci-merge.md")" RUN T | grep -v '^source ')
 assert_match "the merge-wait block is found" "$WAIT_BLOCK" "no merge wait"
 # The PR reads as merged at once; the manifest write is not under test.
-mw() { (prd_waits() { return 0; }; gh() { echo MERGED; }; jq() { :; }; mv() { :; }
+mw() { (prd_waits() { return 0; }; bash() { echo MERGED; }; jq() { :; }; mv() { :; }
   ARGUMENTS=108 T='{"prd":107}' RUN=$1; eval "$WAIT_BLOCK"; echo waited); }
 assert_eq "coordinated ship skips the merge wait, also for the slice that closes the PRD" "$(mw ship-20261216T000000Z)" "no merge wait"
 assert_eq "standalone ship still waits for the slice that closes the PRD" "$(mw "")" waited

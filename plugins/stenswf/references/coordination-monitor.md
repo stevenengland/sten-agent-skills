@@ -31,7 +31,7 @@ Caps are the coordinator's policy. Guidance:
 | Phase boundary to the next one (interview, planning, one TDD step) | 30 min |
 | Explore, lens or task subagent | 20 min |
 | The suite | twice its usual run time |
-| `gh pr checks --watch` | CI's usual run time plus 15 min |
+| A wait for the checks | CI's usual run time plus 15 min |
 | A loop's wait for the other side's next pass | that loop's cadence plus 15 min |
 
 ## Overdue and dead workers

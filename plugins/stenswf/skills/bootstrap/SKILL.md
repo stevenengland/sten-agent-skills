@@ -4,6 +4,8 @@ description: One-shot repo setup for stenswf planning/shipping.
 disable-model-invocation: true
 ---
 
+**Paths:** `{plugin}` is the folder that holds this plugin's `skills/`; write its absolute path in every command, quoted if it has spaces. Run commands from the repo root, never from inside the plugin ([paths](../../references/paths.md)).
+
 ## Token Efficiency
 
 **Load and apply the `brevity` skill now, before the first response.**

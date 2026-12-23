@@ -42,7 +42,7 @@ Easy decisions are made in-line.
 
 **Coordinated:** follow [coordination](../../references/coordination.md). Work every task inline per [Inline execution](dispatch.md#inline-execution),
 with no per-task worker, so the run keeps one git writer; only read-only passes go via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request).
-Heartbeat as `shipper` (waits: a task subagent, the suite, `gh pr checks --watch`).
+Heartbeat as `shipper` (waits: a task subagent, the suite, the checks).
 Work the tasks in [batches](dispatch.md#batches).
 It never waits for the merge
 ([merge wait](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only)).
@@ -68,9 +68,6 @@ Once it opens or pushes a PR it runs
   [../../references/feedback-session.md](../../references/feedback-session.md).
   Apply context-hygiene per
   [../../references/context-hygiene.md](../../references/context-hygiene.md).
-
-- [ ] Detect the issue-tracker CLI (`gh`, `glab`, `tea`) and use it
-  for every issue/PR command below.
 
 - [ ] Archive the plan trees of issues closed since the last run, per
   [Archive](../../references/pr-ci-merge.md#archive):
@@ -103,7 +100,7 @@ Once it opens or pushes a PR it runs
   ```bash
   set -euo pipefail
   D=.stenswf/$ARGUMENTS
-  DEFAULT=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)
+  DEFAULT=$(bash "{plugin}/scripts/forge.sh" default_branch)
   [ -n "$DEFAULT" ] || { echo "ERROR: could not resolve default branch"; exit 1; }
 
   # Resume-safe: branch + base_sha persist in the manifest after the first run.
@@ -127,7 +124,7 @@ Once it opens or pushes a PR it runs
       esac
     else
       git fetch origin "$DEFAULT"
-      SLUG=$(gh issue view $ARGUMENTS --json title -q .title | bash "{plugin}/scripts/branch-slug.sh")
+      SLUG=$(bash "{plugin}/scripts/forge.sh" issue_get title $ARGUMENTS | bash "{plugin}/scripts/branch-slug.sh")
       BR="impl/$ARGUMENTS-$SLUG"
       git checkout -b "$BR" "origin/$DEFAULT" || {
         echo "ERROR: branch creation failed (stale $BR from a prior run? delete or check it out, then re-run)"
@@ -154,7 +151,7 @@ dispatched while HEAD is on the default branch:
 
 ```bash
 CUR=$(git branch --show-current)
-DEFAULT=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)
+DEFAULT=$(bash "{plugin}/scripts/forge.sh" default_branch)
 BR=$(jq -r '.branch // ""' .stenswf/$ARGUMENTS/manifest.json)
 [ -n "$BR" ] && [ "$CUR" = "$BR" ] && [ "$CUR" != "$DEFAULT" ] || {
   echo "ERROR: branch gate failed (on=$CUR expected=$BR default=$DEFAULT) — refusing to dispatch onto the default branch"

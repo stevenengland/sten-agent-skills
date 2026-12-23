@@ -5,8 +5,8 @@ template, the local-tree seed, and every tracker operation (create, wire,
 claim, frontier, resolve). Bodies here are **full prose** — `brevity` excludes
 issue/map/comment bodies.
 
-CLI examples use `gh`; substitute `glab` / `tea` on GitLab / Gitea as the rest
-of stenswf does. Front-matter is parsed with `get_fm` from
+The tracker is reached through [`../scripts/forge.sh`](../scripts/forge.sh);
+only GitHub is supported. Front-matter is parsed with `get_fm` from
 [`../scripts/extractors.sh`](../scripts/extractors.sh) (see
 [extractors.md](extractors.md)).
 
@@ -52,7 +52,7 @@ hand-written prose sections do not, which is why the lock is not optional.
 
 ## Map body template
 
-`type: wayfinder`. No label. `<N>` is assigned on `gh issue create` and written
+`type: wayfinder`. No label. `<N>` is assigned when the issue is created and written
 back into the front-matter after creation.
 
 ```markdown
@@ -144,9 +144,7 @@ The `.stenswf/` tree is excluded per-clone via `.git/info/exclude` (see
 ## Create a ticket
 
 ```bash
-gh issue create \
-  --title "<ticket title>" \
-  --body-file /tmp/ticket-body.md   # from the ticket template above
+bash "{plugin}/scripts/forge.sh" issue_create "<ticket title>" /tmp/ticket-body.md   # from the ticket template above; prints its URL
 ```
 
 The `Parent map: #<N>` body line and `map_ref:` front-matter are the ticket's
@@ -168,7 +166,7 @@ blocked_by: 43 44
 ```
 
 ```bash
-gh issue edit <ticket> --body-file /tmp/ticket-body-wired.md
+bash "{plugin}/scripts/forge.sh" issue_edit_body <ticket> /tmp/ticket-body-wired.md
 ```
 
 ## Claim a ticket
@@ -184,14 +182,14 @@ claim_ticket <ticket> || {   # prints the session ID; non-zero: someone else hol
 }
 ```
 
-`claim_ticket` assigns the ticket to `@me` (what a human sees) and then posts a
+`claim_ticket` assigns the ticket to you (what a human sees) and then posts a
 `<!-- stenswf-claim: <session-id> -->` comment; the **earliest claim comment
 wins** and the loser withdraws its own claim automatically.
 
 The comment is not ceremony — assignment alone cannot arbitrate. GitHub's
 assignee field is a set with no compare-and-set, so two sessions can both
 "succeed" at claiming; and when both are sessions of the *same* human they
-authenticate identically, which makes the second `--add-assignee @me` a silent
+authenticate identically, which makes the second assignment a silent
 no-op that reports success. The claim comment supplies the per-session token
 that assignment cannot, and comment ids give every session the same total order
 to break the tie with.
@@ -213,12 +211,10 @@ closed.
 source "{plugin}/scripts/extractors.sh"
 MAP=<map-number>
 
-# Open candidates by body reference. Raise --limit past your ticket count
-# (gh defaults to 30) or paginate — a truncated list can falsely read as an
-# empty frontier.
-gh issue list --state open --limit 200 \
-  --search "in:body \"Parent map: #$MAP\"" \
-  --json number,title,assignees,body > /tmp/candidates.json
+# Candidates by body reference. Keep the limit past your ticket count, closed
+# ones included — a truncated list can falsely read as an empty frontier.
+bash "{plugin}/scripts/forge.sh" issue_search "\"Parent map: #$MAP\"" 1000 > /tmp/found.json || exit 1
+jq 'map(select(.state == "open") | {number, title, assignees, body})' /tmp/found.json > /tmp/candidates.json
 ```
 
 The body search can false-positive (substring hits like `#12` inside `#123`,
@@ -230,14 +226,14 @@ trusting it:
    ```bash
    source "{plugin}/scripts/extractors.sh"
    MAP=<map number>
-   gh issue view <cand> --json body -q .body > /tmp/c.md
+   bash "{plugin}/scripts/forge.sh" issue_get body <cand> > /tmp/c.md
    [ "$(get_fm type /tmp/c.md)" = "wayfinder-ticket" ] || continue
    [ "$(get_fm map_ref /tmp/c.md)" = "$MAP" ] || continue
    ```
 2. **Unclaimed?** empty `assignees`.
 3. **Unblocked?** every id in `blocked_by:` (via `get_fm blocked_by /tmp/c.md`)
    resolves to a closed issue — check each with
-   `gh issue view <id> --json state -q .state` (`CLOSED` = satisfied).
+   `bash "{plugin}/scripts/forge.sh" issue_get state <id>` (`closed` = satisfied).
 
 A candidate passing all three is on the frontier.
 

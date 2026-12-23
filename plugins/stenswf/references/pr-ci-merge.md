@@ -21,13 +21,13 @@ is the type of its main change. In [PRD scope](#prd-scope) the PR is titled
 after the PRD, `<type>(<scope>): <subject> (#<PRD>)`, the subject made the
 same way from the PRD title with any leading `PRD:` dropped.
 
-`PR_BODY_FILE` is a **path**, not the body text — `gh pr create` below
-consumes it via `--body-file`, and the decision block is appended to it.
-Building the body inline (`--body "$(...)"`) breaks both: the append
+`PR_BODY_FILE` is a **path**, not the body text — the `pr_open` effect below
+consumes it, and the decision block is appended to it.
+Building the body inline breaks both: the append
 lands nowhere and the PR publishes silently without its decisions.
 
 Every caller appends the rendered decision block to `$PR_BODY_FILE`
-**before** `gh pr create` below, except in PRD scope, so the PR carries it
+**before** the PR is opened below, except in PRD scope, so the PR carries it
 from the first render instead of needing a follow-up edit:
 
 ```bash
@@ -57,7 +57,7 @@ characters, and a PRD-scope PR collects up to ten slices in one body.
 | A PARK write-up (a comment, not the body) | `scripts/park.sh` | 6,000 bytes |
 
 Over a cap, `compose`, `file`, `pr`, `prd_pr_close` and `park.sh post`
-refuse before they write anything or call `gh`: `pr-body: <section> is N
+refuse before they read or write anything on GitHub: `pr-body: <section> is N
 bytes; the cap is M — shorten it`. Shorten the file and run the step again.
 No body section spills into comments. A
 [PARK write-up](decision-escalation.md#park--heavy-decision-no-answer-obtainable)
@@ -92,7 +92,7 @@ that will actually ship:
    caller:
 
    ```bash
-   DEFAULT=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)
+   DEFAULT=$(bash "{plugin}/scripts/forge.sh" default_branch)
    git fetch origin "$DEFAULT"
    BASE_SHA=$(git merge-base HEAD "origin/$DEFAULT")
    echo "BASE_SHA=$BASE_SHA"
@@ -279,7 +279,7 @@ PR_TITLE=$(cat <<'END_TITLE'
 END_TITLE
 )
 set -euo pipefail
-DEFAULT=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)
+DEFAULT=$(bash "{plugin}/scripts/forge.sh" default_branch)
 BR=$(git branch --show-current)
 [ "$BR" != "$DEFAULT" ] || {
   echo "BLOCKED: refusing to push to default branch ($DEFAULT)"
@@ -290,12 +290,12 @@ bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" push "$BR" >/dev/nu
   exit 1
 }
 bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" pr_open "$BR" "$DEFAULT" "$PR_TITLE" "$PR_BODY_FILE" >/dev/null || {
-  echo "BLOCKED: gh pr create failed"
+  echo "BLOCKED: creating the PR failed"
   exit 1
 }
-# $PR_URL comes from the host CLI, never from create's output, which a
+# $PR_URL is read back from the host, never taken from create's output, which a
 # replayed or skipped pr_open does not print.
-PR_URL=$(gh pr view "$BR" --json url -q .url 2>/dev/null) && [ -n "$PR_URL" ] || {
+PR_URL=$(bash "{plugin}/scripts/forge.sh" pr_get url "$BR" 2>/dev/null) || {
   echo "BLOCKED: no PR resolves for $BR"
   exit 1
 }
@@ -328,7 +328,7 @@ required checks and each deferred CI-only check from a `tests:` line
 ([CI loop](#ci-loop)). Only `ci-green` is green: every one concluded success
 on that head. Otherwise report the outcome as is: `ci-failed <checks>` (the
 failure outcome, naming them), `ci-unconfirmed <check: state>` (pending,
-skipped, neutral or missing; nothing failed, nothing is confirmed),
+skipped, neutral, missing, or `expected`: required but never reported; nothing failed, nothing is confirmed),
 `ci-no-checks` (no required and no deferred check: nothing to confirm),
 `ci-discarded` when the head moved (drop the result), or `ci-unknown <reason>`
 when the checks cannot be read. With `skip`, stenswf never reports green:
@@ -339,7 +339,15 @@ workflow's `concurrency` to cancel.
 
 ## CI loop
 
-Monitor `gh pr checks --watch`. On green, confirm each deferred
+Wait for the checks, then read how each ended:
+
+```bash
+bash "{plugin}/scripts/forge.sh" pr_checks_wait && bash "{plugin}/scripts/forge.sh" pr_checks
+```
+
+`req` lists the required checks, `all` every one that reported. The wait
+fails, naming it, when a required check never reports. Both lists can still be
+empty right after a push: ask again before you take that for "no CI". On green, confirm each deferred
 CI-only check named on a `tests:` line: it counts only when that
 specific job ran green on the delivered commit. A generic green status
 or a skipped job is not proof, and the work stays incomplete until it
@@ -352,9 +360,12 @@ On red, run up to `$CI_MAX_CYCLES` cycles. Each cycle:
 
    ```bash
    N=<cycle number>
-   gh run view --log-failed > /tmp/ci-fail-$ARGUMENTS-cycle$N.log
+   bash "{plugin}/scripts/forge.sh" pr_failed_logs > /tmp/ci-fail-$ARGUMENTS-cycle$N.log
    wc -l /tmp/ci-fail-$ARGUMENTS-cycle$N.log
    ```
+
+   It holds the log of each failed check under its name. A log it could not
+   read is named on stderr: say so, with its link, never guess what it held.
 
 2. Diagnose via `tail`/`grep` extracts only:
 
@@ -423,7 +434,7 @@ if [ -n "${RUN:-}" ] || { [ -n "${T:-}" ] && ! prd_waits "$T"; }; then
   echo "no merge wait"; exit 0
 fi
 while true; do
-  state=$(gh pr view --json state -q .state)
+  state=$(bash "{plugin}/scripts/forge.sh" pr_get state)
   [ "$state" = "MERGED" ] && break
   [ "$state" = "CLOSED" ] && { echo "PR closed without merge"; exit 1; }
   sleep 30
@@ -524,5 +535,5 @@ watch ran on (`git rev-parse HEAD` after the last push), never a head read
 afterwards: the driver settles that PR at that SHA, so a later push gets the
 pair again ([settled](coordination-route.md#settled)).
 
-`<pr-url>` MUST be the `$PR_URL` validated above via `gh pr view`
-round-trip. Do not emit an envelope if `$PR_URL` is unset.
+`<pr-url>` MUST be the `$PR_URL` validated above by reading it
+back. Do not emit an envelope if `$PR_URL` is unset.

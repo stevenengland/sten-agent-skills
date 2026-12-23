@@ -45,7 +45,7 @@ related: 42 87 113
 
 ```bash
 # Extract top-3 nouns from the title (drop common stopwords).
-TITLE=$(gh issue view "$ARGUMENTS" --json title -q .title)
+TITLE=$(bash "{plugin}/scripts/forge.sh" issue_get title "$ARGUMENTS")
 NOUNS=$(printf '%s' "$TITLE" \
   | tr '[:upper:]' '[:lower:]' \
   | tr -c 'a-z0-9' ' ' \
@@ -56,8 +56,7 @@ NOUNS=$(printf '%s' "$TITLE" \
   | tr '\n' ' ')
 
 # Search open + closed, cap at 10 results.
-gh issue list --state all --search "$NOUNS is:issue" --limit 10 \
-  --json number,title,state,closedAt
+bash "{plugin}/scripts/forge.sh" issue_search "$NOUNS" 10 | jq 'map({number, title, state, state_reason})'
 ```
 
 ### Out-of-scope memory grep

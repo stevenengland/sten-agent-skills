@@ -35,7 +35,7 @@ on an old PRD whose children have since drifted back to open
 OPEN=$(bash "{plugin}/scripts/delivery.sh" delivery_members "$ARGUMENTS" open) || exit 1
 if [ -n "$OPEN" ]; then
   echo "PRD-apply blocked: slices still open: $(printf '#%s ' $OPEN)" >&2
-  echo "Ship them first or close abandoned ones with: gh issue close <N> --reason \"not planned\"" >&2
+  echo "Ship them first or close abandoned ones as not planned" >&2
   exit 1
 fi
 ```
@@ -147,7 +147,7 @@ approval is `Tier: human`.
 ## Phase 2 — Branch and implement
 
 ```bash
-DEFAULT=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)
+DEFAULT=$(bash "{plugin}/scripts/forge.sh" default_branch)
 git fetch origin "$DEFAULT"
 git checkout -b "prd/$ARGUMENTS-cleanup" "origin/$DEFAULT"
 ```
@@ -270,7 +270,7 @@ With these substitutions:
   excerpt `docs/stenswf/decisions/prd-$ARGUMENTS.md` (committed as
   `docs(stenswf): curated decisions for PRD #$ARGUMENTS`). Point
   `PR_BODY_FILE` at the output and append the rendered decision block
-  **before** `gh pr create`:
+  **before** the PR is created:
 
   ```bash
   PR_BODY_FILE=".stenswf/$ARGUMENTS/pr-description.md"
@@ -287,7 +287,7 @@ With these substitutions:
   `path:line`, disposition from `apply-state.json`) and a pointer to the
   local `prd-review.xml`, which stays the source of truth. Proofs stay
   local. Each field has a fixed budget, and the script checks the whole
-  comment against the comment cap in `pr-body.sh` before it calls `gh`.
+  comment against the comment cap in `pr-body.sh` before it posts.
   Over the cap it splits the rows into numbered comments, `(1/N)` to
   `(N/N)`, each under the cap; the first keeps the counts. It posts them in
   order. If one fails, it stops and says how many it posted: name that in

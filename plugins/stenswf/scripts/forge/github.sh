@@ -23,7 +23,8 @@ _gh_all() {
   local out sep='?'
   case $1 in *\?*) sep='&' ;; esac
   out=$(_gh_api --paginate "$1${sep}per_page=100") || return 1
-  jq -sc "map(${2:-.}) | add // []" <<<"$out"
+  jq -sc "map(${2:-.}) | add // []" <<<"$out" 2>/dev/null \
+    || { echo "forge: GitHub's answer for ${1##*\}/} is not the list expected" >&2; return 1; }
 }
 
 # The first <limit> items of a list that pass <keep>, page by page.
@@ -103,7 +104,7 @@ def pull: {number, url: .html_url, title, body: text,
   mergeable: (if .mergeable == true then "MERGEABLE" elif .mergeable == false then "CONFLICTING" else "UNKNOWN" end),
   closingIssuesReferences: [if .base.ref == .base.repo.default_branch then closing[] else empty end | {number: .}]};
 def issue: {number, url: .html_url, title, body: text, state, state_reason, author: login,
-  labels: [.labels[]?.name], parent: (((.parent_issue_url // "") | capture("/(?<n>[0-9]+)$").n | tonumber) // null)};
+  assignees: [.assignees[]?.login], labels: [.labels[]?.name], parent: (((.parent_issue_url // "") | capture("/(?<n>[0-9]+)$").n | tonumber) // null)};
 def members_only: select(.author_association | IN("OWNER", "MEMBER", "COLLABORATOR"));
 '
 
@@ -320,7 +321,7 @@ backend_pr_merged_closing() {
     [ -z "$j" ] || { printf '%s\n' "$j"; return 0; }
   done
   [ "$(jq length <<<"$hits")" -lt 100 ] \
-    || { echo "forge: cannot tell which merged PR closed #$1: the search found 100 or more" >&2; return 1; }
+    || { echo "forge: cannot tell which merged PR closed #$1: the search found 100 or more" >&2; return 3; }
   echo null
 }
 
@@ -364,7 +365,8 @@ _gh_required() {
   rm -f "$err"
   jq -c --argjson rules "$rules" '(.protection.required_status_checks // {}) as $p
     | [$p.contexts[]?, $p.checks[]?.context,
-       ($rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]?.context)] | unique' <<<"$prot"
+       ($rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]?.context)]
+    | reduce .[] as $n ([]; if index([$n]) then . else . + [$n] end)' <<<"$prot"
 }
 
 # The latest run of each check at <sha>, and its commit statuses:
@@ -382,7 +384,7 @@ _gh_reported() {
   jq -sc '. as [$runs, $st, $wf]
     | ($wf | map({key: (.check_suite_id | tostring), value: [.workflow_id, .event]}) | from_entries) as $of
     | ($runs | group_by([.name, .app.slug, $of[.check_suite.id // 0 | tostring]]) | map(max_by([.started_at, .id])
-       | {name, state: (if .status == "completed" then .conclusion else .status end | ascii_upcase), id, app: .app.slug, url: .html_url}))
+       | {name, state: (if .status == "completed" then .conclusion else .status end | ascii_upcase), id, app: .app.slug, url: .html_url}) | sort_by(.id))
       + ($st | map({name: .context, state: (.state | ascii_upcase), id: null, app: null, url: .target_url}))' <<<"$runs$st$wf"
 }
 
@@ -392,7 +394,7 @@ _GH_CHECKS_JQ='def checks($req): map({name, state}) as $all
 
 backend_pr_checks() {
   local p j req all
-  p=$(_gh_pull_path "$1") && j=$(_gh_api "$p") || return 1
+  p=$(_gh_pull_path "${1:-}") && j=$(_gh_api "$p") || return 1
   req=$(_gh_required "$p" "$(jq -r .base.ref <<<"$j")") || return 1
   all=$(_gh_reported "$p" "$(jq -r .head.sha <<<"$j")") || return 1
   jq -c --argjson req "$req" "$_GH_CHECKS_JQ checks(\$req)" <<<"$all"

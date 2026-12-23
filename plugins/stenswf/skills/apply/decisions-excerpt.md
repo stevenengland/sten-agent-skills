@@ -21,7 +21,7 @@ PR and issue.
 ```bash
 mkdir -p docs/stenswf/decisions
 EXCERPT="docs/stenswf/decisions/prd-$ARGUMENTS.md"
-TITLE=$(gh issue view $ARGUMENTS --json title -q .title)
+TITLE=$(bash "{plugin}/scripts/forge.sh" issue_get title $ARGUMENTS)
 DATE=$(date -u +%Y-%m-%d)
 
 # Closed slices of this PRD (its sub-issues and manifest slices)

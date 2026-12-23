@@ -180,7 +180,7 @@ _route_raw() {
   [ -z "$(_route_parks "$n")" ] || { _route_park_stop "$n" "$n"; return 0; }
   p=$(_route_triaged "$n") || { _route_handback blocked "$n" "cannot read the comments of #$n"; return 0; }
   if [ -n "$p" ]; then _route_entry "$p"; return 0; fi
-  st=$(gh api "repos/{owner}/{repo}/issues/$n" -q '.state // "open"') \
+  st=$(forge_issue_get state "$n") \
     || { _route_handback blocked "$n" "cannot read #$n"; return 0; }
   if [ "$st" = closed ]; then
     _route_handback stopped "$n" "#$n is closed and names no PRD or bug brief"
@@ -196,7 +196,7 @@ _route_raw() {
 # manifest names it as its `bug_ref`. Nothing when it has none.
 _route_triaged() {
   local c m
-  c=$(gh api --paginate "repos/{owner}/{repo}/issues/$1/comments" -q '.[].body') || return 1
+  c=$(forge_comments issue "$1") && c=$(jq -r '.[].body' <<<"$c") || return 1
   m=$(grep -oE 'Triaged → (PRD|bug-brief) #[0-9]+' <<<"$c" | tail -1)
   if [ -n "$m" ]; then printf '%s\n' "${m##*#}"; return 0; fi
   for m in "$STENSWF_TOP"/.stenswf/*/manifest.json; do
@@ -499,7 +499,7 @@ _route_slicing() {
 # head, else the pair.
 _route_on_pr() {
   local head
-  head=$(gh pr view "$1" --json headRefOid -q .headRefOid 2>/dev/null) \
+  head=$(forge_pr_get headRefOid "$1" 2>/dev/null) \
     || { printf "HANDBACK blocked %s — cannot read the PR's head\n" "$1"; return 0; }
   _route_act "$1" "$(_route_verdict "$1" "$head")"
 }
@@ -889,7 +889,7 @@ _route_parent() {
 _route_body() {
   local f
   f=$(mktemp) || return 1
-  gh api "repos/{owner}/{repo}/issues/$1" -q .body > "$f" 2>/dev/null || { rm -f "$f"; return 1; }
+  forge_issue_get body "$1" > "$f" 2>/dev/null || { rm -f "$f"; return 1; }
   printf '%s\n' "$f"
 }
 
@@ -964,8 +964,8 @@ _route_writer() {
 _route_merge() {
   local url=$1 sha=$2 why=${3:-} m head state base br i=1
   while :; do
-    m=$(gh pr view "$url" --json headRefOid,mergeable,baseRefName,headRefName \
-      -q '[.headRefOid, .mergeable, .baseRefName, .headRefName] | @tsv' 2>/dev/null) \
+    m=$(forge_pr_json "$url" 2>/dev/null) \
+      && m=$(jq -r '[.headRefOid, .mergeable, .baseRefName, .headRefName] | @tsv' <<<"$m") \
       || { echo "blocked — cannot read whether the PR can merge"; return 0; }
     IFS=$'\t' read -r head state base br <<<"$m"
     [ "$head" = "$sha" ] || { echo pair; return 0; }
@@ -1004,7 +1004,7 @@ _route_at() {
     ship|ship-light) b=$(delivery_recorded_branch "$n"); [ -n "$b" ] || { _route_load "$n" && b=$(_route_s --argjson n "$n" --arg sc "$(_route_scope)" \
       '(.slices[] | select(.number == $n) | .branch) // (if $sc == "prd" then .parent.prd_scope_pr.branch else null end) // .default_branch'); } ;;
     apply) _route_load "$n" && b=$(_route_s '.parent.cleanup_branch // .default_branch') ;;
-    review-loop+apply-loop) b=$(gh pr view "$n" --json headRefName -q .headRefName 2>/dev/null) ;;
+    review-loop+apply-loop) b=$(forge_pr_get headRefName "$n" 2>/dev/null) ;;
     *) return 0 ;;
   esac
   [ -n "${b:-}" ] && printf ' @%s' "$b"
@@ -1019,6 +1019,6 @@ _route_handback() {
 _route_url() {
   local url
   case $1 in https://*) printf '%s\n' "$1"; return 0 ;; esac
-  url=$(gh api "repos/{owner}/{repo}/issues/$1" -q .html_url 2>/dev/null) && [ -n "$url" ] || url="#$1"
+  url=$(forge_issue_get url "$1" 2>/dev/null) || url="#$1"
   printf '%s\n' "$url"
 }

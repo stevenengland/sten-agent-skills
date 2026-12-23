@@ -76,8 +76,7 @@ If any are listed, stop:
 [Coordinated](../../references/coordination.md), end
 `BLOCKED: PRD-review blocked: slices still open (#A, #B, …)` instead.
 
-Abandoned slices should be manually closed
-(`gh issue close <N> --reason "not planned"`).
+Abandoned slices should be closed by hand, as not planned.
 
 ## Step 1 — Resolve the PRD base
 

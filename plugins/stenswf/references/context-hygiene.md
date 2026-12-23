@@ -15,7 +15,7 @@ first BLOCKER / exit report; do not retry per turn.
 
 - `git diff` / patches: `wc -l` first. If > ~500 lines, read ranged
   slices (`sed -n 'A,Bp'`) or split by path.
-- `gh issue view`: already scoped via `--json body`. Do not `view` twice;
+- An issue body: fetch it once (`issue_get body`);
   persist to `/tmp/slice-$ARGUMENTS.md` and re-read.
 - File reads for context: prefer `head`/`tail`/ranged reads over full file.
 

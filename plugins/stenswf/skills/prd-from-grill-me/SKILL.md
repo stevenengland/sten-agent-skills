@@ -46,8 +46,8 @@ This is the entry mode used when the user runs
 if printf '%s' "${ARGUMENTS:-}" | grep -Eq '^[0-9]+$'; then
   ORIG="$ARGUMENTS"
   source "{plugin}/scripts/extractors.sh"
-  gh issue view "$ORIG" --json title,body,state \
-    -q '"# " + .title + "\n\n" + .body' > /tmp/req-$ORIG.md
+  { echo "# $(bash "{plugin}/scripts/forge.sh" issue_get title "$ORIG")"; echo
+    bash "{plugin}/scripts/forge.sh" issue_get body "$ORIG"; } > /tmp/req-$ORIG.md || exit 1
   get_comments "$ORIG" >> /tmp/req-$ORIG.md
 
   # Refuse retriage / replanning of an already-shaped issue.
@@ -298,7 +298,7 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
    ```bash
    N=<issue-number>
    mkdir -p ".stenswf/$N"
-   gh issue view "$N" --json body -q .body > ".stenswf/$N/concept.md"
+   bash "{plugin}/scripts/forge.sh" issue_get body "$N" > ".stenswf/$N/concept.md"
    CONCEPT_SHA=$(sha256sum ".stenswf/$N/concept.md" | cut -d' ' -f1)
    source "{plugin}/scripts/extractors.sh"
    PRD_BASE=$(get_fm prd_base_sha ".stenswf/$N/concept.md")   # embedded above

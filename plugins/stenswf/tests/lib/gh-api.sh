@@ -49,7 +49,29 @@ gh_api() {
   done
   [ -n "$METHOD" ] || { [ ${#PARAM[@]} -eq 0 ] && METHOD=GET || METHOD=POST; }
   case $P in *\?*)
-    while IFS= read -r kv; do _gh_set "${kv%%=*}" "${kv#*=}" typed; done < <(tr '&' '\n' <<<"${P#*\?}"); P=${P%%\?*} ;;
+    a=${P#*\?}; P=${P%%\?*}
+    while IFS= read -r kv; do _gh_set "${kv%%=*}" "${kv#*=}" typed; done <<<"${a//&/$'\n'}" ;;
   esac
   [[ ! $P =~ ^repos/[^/]+/[^/]+(/(.*))?$ ]] || P=${BASH_REMATCH[2]}
 }
+
+# jq: REST answers from the forge's own shapes (scripts/forge.sh), in which the
+# suites keep their state. A PR without a body closes what its
+# closingIssuesReferences say; one without a base is into <default>.
+#   rest_pull(<default>), rest_comment, rest_checks, rest_required
+REST_JQ='
+def rest_pull($default): {number, html_url: (.url // "https://github.com/o/r/pull/\(.number)"), title: (.title // "T"),
+  body: (.body // ([.closingIssuesReferences[]? | "Closes #\(.number)"] | join("\n"))),
+  state: (if .state == null or .state == "OPEN" then "open" else "closed" end),
+  merged_at: (if .state == "MERGED" then .mergedAt else null end), merge_commit_sha: .mergeCommit.oid,
+  user: {login: (.author // "dev")}, mergeable: ({MERGEABLE: true, CONFLICTING: false}[.mergeable // "MERGEABLE"]),
+  head: {ref: (.headRefName // "impl/\(.number)-x"), sha: .headRefOid},
+  base: {ref: (.baseRefName // $default), sha: (.baseRefOid // "5a"), repo: {default_branch: $default}}};
+def rest_comment: {id: (.id // 1), html_url: (.url // "u"), body, created_at: (.created_at // "t"),
+  user: {login: (.author // "owner")}, author_association: (.authorAssociation // "OWNER")};
+def rest_checks: {total_count: length, check_runs: [to_entries[] | .key as $i | .value | (.state | ascii_downcase) as $s
+  | {id: $i, name, app: {slug: "ci"}, check_suite: {id: 1}, started_at: "t", html_url: "u"}
+    + if .state | IN("PENDING", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED") then {status: $s, conclusion: null}
+      else {status: "completed", conclusion: $s} end]};
+def rest_required: {protection: {required_status_checks: {contexts: [.[] | select(.required) | .name]}}};
+'

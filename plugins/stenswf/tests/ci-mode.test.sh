@@ -16,26 +16,34 @@ source "$ROOT/scripts/pr-threads.sh"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
-# Fake gh: the watch may move the head (a push landing mid-watch); the JSON
-# query answers from a canned checks list, `required` marking required ones.
+# Fake GitHub: PR 7 at the head in $WORK/head, its checks from checks.json,
+# `required` marking the ones the base asks for. The <k>th read of the checks in
+# a run takes at-<k>.json instead when a test sets it (`at`), as a check moves on.
 cat > "$WORK/gh" <<GHEOF
 #!/usr/bin/env bash
-case "\$*" in
-  "pr checks 7 --required --watch"|"pr checks 7 --watch") echo "\$*" >> "$WORK/calls"
-    [ -f "$WORK/push-during-watch" ] && echo sha-new > "$WORK/head"; exit 0 ;;
-  "pr checks 7 --required --json "*)
-    [ -f "$WORK/read-err" ] && { cat "$WORK/read-err" >&2; exit 1; }
-    [ -f "$WORK/raw" ] && { cat "$WORK/raw"; exit 0; }
-    jq -c 'map(select(.required) | del(.required))' "$WORK/checks.json" ;;
-  "pr checks 7 --json "*) jq -c 'map(del(.required))' "$WORK/checks.json" ;;
-  "pr view 7 --json headRefOid -q .headRefOid") cat "$WORK/head" ;;
+. "$HERE/lib/gh-api.sh"
+gh_api "\$@"
+case "\$METHOD \$P" in
+  "GET pulls/7") jq -n --arg h "\$(cat "$WORK/head")" "\$REST_JQ"'{number: 7, headRefOid: \$h} | rest_pull("master")' ;;
+  "GET branches/master") jq "\$REST_JQ rest_required" "$WORK/checks.json" ;;
+  "GET rules/branches/master") echo '[]' ;;
+  "GET commits/"*/status) echo '{"statuses": []}' ;;
+  "GET commits/"*/check-runs)
+    [ ! -f "$WORK/push-during-watch" ] || echo sha-new > "$WORK/head"
+    [ ! -f "$WORK/read-err" ] || http 502 "Bad Gateway"
+    [ ! -f "$WORK/raw" ] || { cat "$WORK/raw"; exit 0; }
+    echo read >> "$WORK/reads"; c="$WORK/at-\$(grep -c . "$WORK/reads").json"; [ -f "\$c" ] || c="$WORK/checks.json"
+    jq "\$REST_JQ rest_checks" "\$c" ;;
   *) echo "fake gh: unhandled: \$*" >&2; exit 3 ;;
 esac
 GHEOF
 chmod +x "$WORK/gh"
 PATH="$WORK:$PATH"
+export STENSWF_CHECKS_INTERVAL=0
 
-run() { : > "$WORK/calls"; OUT=$(final_checks 7 sha-conv "$@"); RC=$?; }
+run() { : > "$WORK/reads"; OUT=$(final_checks 7 sha-conv "$@"); RC=$?; rm -f "$WORK"/at-*.json; }
+# at <k> <check>...: what the <k>th read of the next run finds
+at() { cp "$WORK/checks.json" "$WORK/saved"; checks "${@:2}"; mv "$WORK/checks.json" "$WORK/at-$1.json"; mv "$WORK/saved" "$WORK/checks.json"; }
 # checks <name>:<STATE>[:req] ...
 checks() { local c; for c in "$@"; do IFS=: read -r n st r <<<"$c"
   jq -nc --arg n "$n" --arg s "$st" --arg r "$r" '{name: $n, state: $s, required: ($r == "req")}'; done | jq -s . > "$WORK/checks.json"; }
@@ -44,7 +52,9 @@ echo sha-conv > "$WORK/head"
 checks lint:SUCCESS:req test:SUCCESS:req
 run
 assert_eq "green required checks on the converged head pass" "$RC:$OUT" "0:ci-green sha-conv"
-assert_eq "final-only watches the required checks" "$(cat "$WORK/calls")" "pr checks 7 --required --watch"
+at 1 lint:SUCCESS:req test:IN_PROGRESS:req; at 2 lint:QUEUED:req test:SUCCESS:req
+run
+assert_eq "final-only waits for the required checks" "$RC:$OUT" "0:ci-green sha-conv"
 
 checks lint:SUCCESS:req test:FAILURE:req e2e:CANCELLED:req
 run
@@ -55,14 +65,21 @@ run
 assert_eq "a skipped or neutral required check is unconfirmed, not green" "$RC:$OUT" \
   "4:ci-unconfirmed sha-conv test: skipped, e2e: neutral"
 
-checks lint:SUCCESS:req actionlint:PENDING
+checks lint:SUCCESS:req actionlint:SUCCESS
+at 3 lint:SUCCESS:req actionlint:PENDING   # started again once the wait was over
 run actionlint
 assert_eq "a pending deferred check is unconfirmed" "$RC:$OUT" "4:ci-unconfirmed sha-conv actionlint: pending"
-assert_eq "a deferred check is watched too" "$(tail -1 "$WORK/calls")" "pr checks 7 --watch"
+at 2 lint:SUCCESS:req actionlint:PENDING
+run actionlint
+assert_eq "a deferred check is waited for too" "$RC:$OUT" "0:ci-green sha-conv"
 
 checks lint:SUCCESS:req
 run actionlint
 assert_eq "a deferred check that never ran is unconfirmed" "$RC:$OUT" "4:ci-unconfirmed sha-conv actionlint: missing"
+jq '. + [{name: "never", state: "SUCCESS", required: true}]' "$WORK/checks.json" > "$WORK/c" && mv "$WORK/c" "$WORK/checks.json"
+for k in 1 2 3; do at $k lint:SUCCESS:req; done
+STENSWF_CHECKS_EXPECTED=0 run
+assert_eq "so is a required check that never reported" "$RC:$OUT" "4:ci-unconfirmed sha-conv never: expected"
 
 checks lint:SUCCESS:req actionlint:SUCCESS
 run actionlint
@@ -73,19 +90,18 @@ run
 assert_eq "a head that moves during the watch discards the result" "$RC:$OUT" "2:ci-discarded sha-conv head moved to sha-new"
 rm "$WORK/push-during-watch"; echo sha-conv > "$WORK/head"
 
-echo "HTTP 502: Bad Gateway" > "$WORK/read-err"
+touch "$WORK/read-err"
 run
-assert_eq "an unreadable check list is unknown, not a failure" "$RC:$OUT" "3:ci-unknown sha-conv HTTP 502: Bad Gateway"
+assert_eq "an unreadable check list is unknown, not a failure" "$RC:$OUT" "3:ci-unknown sha-conv gh: Bad Gateway (HTTP 502)"
 rm "$WORK/read-err"; echo "<html>502</html>" > "$WORK/raw"
 run
-assert_eq "malformed check output with exit 0 is unknown, never green" "$RC:$OUT" "3:ci-unknown sha-conv malformed check list"
+assert_match "malformed check output with exit 0 is unknown, never green" "$RC:$OUT" "3:ci-unknown sha-conv forge: GitHub's answer for commits/sha-conv/check-runs?filter=latest is not the list expected"
 rm "$WORK/raw"
-echo "no required checks reported on the 'impl/7-x' branch" > "$WORK/read-err"
+checks
 run
 assert_eq "no required and no deferred check is never green" "$RC:$OUT" "5:ci-no-checks sha-conv"
 checks lint:SUCCESS; run actionlint
 assert_eq "but not while a deferred check is unconfirmed" "$RC:$OUT" "4:ci-unconfirmed sha-conv actionlint: missing"
-rm "$WORK/read-err"
 
 # --- verification evidence (#126 review, finding 5) -----------------------------
 # A final-only verification that passed holds until the PR's head or ciMode

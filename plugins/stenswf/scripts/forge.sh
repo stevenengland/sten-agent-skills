@@ -19,8 +19,8 @@
 #
 # Shapes (JSON)
 #   issue    {number, url, title, body, state: open|closed, state_reason:
-#            completed|not_planned|reopened|null, author, labels: [name],
-#            parent: number|null}
+#            completed|not_planned|reopened|null, author, assignees: [login],
+#            labels: [name], parent: number|null}
 #   comment  {id, url, author, body, created_at, mine, trusted}; oldest first.
 #            mine: written by `viewer` (null when the host will not say who
 #            that is); trusted: mine, or by an owner, member or collaborator
@@ -65,7 +65,7 @@ pr_create <head> <base> <title> <file>
 pr_edit_body <pr> <file>
 pr_approve <pr> [<text>]
 pr_review_decision <pr>
-pr_checks <pr>
+pr_checks [<pr>]
 pr_checks_wait [<pr>] [required]
 pr_failed_logs [<pr>]
 threads <pr>
@@ -83,7 +83,8 @@ review_post <pr> <text> <file>
 #   sub_issues          the parent's sub-issues, a JSON array of issues
 #   pr_closes           the closing issues' numbers, one per line
 #   pr_merged_closing   the merged PR into <base-branch> that closes <issue>,
-#                       {number, url, merge_sha, merged_at}, or `null`
+#                       {number, url, merge_sha, merged_at}, or `null`; exit 3
+#                       when the host lists more candidates than it can search
 #   pr_review_decision  APPROVED or CHANGES_REQUESTED by the latest review of
 #                       each owner, member or collaborator, else nothing
 #   pr_checks_wait      returns once no check (with `required`: no required
@@ -109,8 +110,9 @@ _FORGE_HOME=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # run the backend's operation.
 _forge() {
   local op=$1 sig p min=0 max=0 i=0 names; shift
-  sig=$(grep -E "^$op( |\$)" <<<"$_FORGE_OPS") || {
+  [[ $op =~ ^[a-z_]+$ && $_FORGE_OPS =~ $'\n'("$op"( [^$'\n']*)?)$'\n' ]] || {
     printf 'forge: unknown operation %s; one of:%s' "$op" "$_FORGE_OPS" >&2; return 2; }
+  sig=${BASH_REMATCH[1]}
   read -ra names <<<"${sig#"$op"}"
   for p in ${names[@]+"${names[@]}"}; do
     case $p in '['*) ;; *) min=$((min + 1)) ;; esac

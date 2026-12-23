@@ -136,6 +136,7 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
 
    ```bash
    export STENSWF_SKILL=coordinate STENSWF_ISSUE=<issue>   # the route logs a slice's invalid HITL state
+   bash "{plugin}/scripts/forge.sh" check || exit 1   # BLOCKED: names what this host cannot do, before a run or a worker starts
    source "{plugin}/scripts/route.sh"
    SCOPE=$(bash "{plugin}/scripts/config.sh" prScope) || exit 1   # an invalid value stops here, naming it
    export STENSWF_PR_SCOPE=$SCOPE
@@ -194,8 +195,9 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
    - `DISPATCH review-loop+apply-loop <pr-url> @<branch>` — check out the
      PR's branch as above, then dispatch both loops; write `apply-loop`'s
      final output, then `review-loop`'s, to the envelope file.
-   - `WAIT checks <pr-url>` — run `gh pr checks <pr-url> --watch`, then route
-     the same envelope again.
+   - `WAIT checks <pr-url>` — run `bash "{plugin}/scripts/forge.sh" pr_checks_wait <pr-url>`, then
+     route the same envelope again. When it fails, hand back
+     `HANDBACK blocked <pr-url>` with the reason it prints.
    - `VERIFY <pr-url> <sha>` — no `final-only` verification is kept for that
      head: run it, with each deferred CI-only check named on a `tests:` line
      of the PR's slices, as `apply-loop` does; it waits for the checks, keeps

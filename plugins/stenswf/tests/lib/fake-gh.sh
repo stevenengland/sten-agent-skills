@@ -1,72 +1,72 @@
 # A fake `gh` on PATH for the driver's suites. It reads GitHub from one JSON
-# state file, $GH: {issues: {<n>: <REST issue>}, pulls: {<number>: <PR>}}, so
-# a test sets the state it needs and reads the answer back. Source it after
-# WORK is set (and assert.sh); it puts the fake first on PATH and defines the
-# state helpers below. A --search filter is ignored: a query's own -q filter
-# picks the PRs.
+# state file, $GH: {issues: {<n>: <REST issue>}, pulls: {<number>: <PR>}}, a PR
+# in the forge's own shape plus its comments and checks, so a test sets the
+# state it needs and reads the answer back. Source it after WORK and HERE are
+# set (and assert.sh); it puts the fake first on PATH and defines the state
+# helpers below.
 GH="$WORK/gh.json"
 # ------------------------------------------------------------------
-# Answers the forms route.sh and the pr-threads.sh functions it calls use:
-# issues, their comments and sub-issues through the REST API (with -q/--jq),
-# open and merged PRs, a PR by number or URL (mergeable unless it says
-# otherwise), its checks, and the default
-# branch and issue title that ship-light's branch block reads. A query runs
-# on the whole object, as --json would select it. Anything else fails loudly.
+# Answers the REST requests the forge makes for route.sh and the pr-threads.sh
+# functions it calls. A search returns every merged PR: the caller filters.
+# Anything else fails loudly. FAKE_NO_GRAPHQL refuses GraphQL (lib/gh-api.sh).
 mkdir "$WORK/bin"
 cat > "$WORK/bin/gh" <<GHEOF
 #!/usr/bin/env bash
-GH="$GH"
-q() { local p="" a; for a in "\$@"; do case "\$p" in -q|--jq) printf '%s' "\$a"; return;; esac; p="\$a"; done; echo .; }
-path() { local a; for a in "\$@"; do case "\$a" in repos/*) printf '%s' "\$a"; return;; esac; done; }
-flag() { local f=\$1 p="" a; shift; for a in "\$@"; do [ "\$p" = "\$f" ] && { printf '%s' "\$a"; return; }; p="\$a"; done; }
-case "\$1" in
-  api)
-    P=\$(path "\$@"); P=\${P#repos/\{owner\}/\{repo\}/issues/}; n=\${P%%/*}
-    jq -e --arg n "\$n" '.issues[\$n]' "\$GH" >/dev/null || { echo "HTTP 404: Not Found" >&2; exit 1; }
-    # A state read that fails, on demand: $WORK/fail-state names the issue.
-    [ "\$P" != "\$n" ] || [ "\$(cat "$WORK/fail-state" 2>/dev/null)" != "\$n" ] || case "\$(q "\$@")" in
-      *.state*) echo "HTTP 502: Bad Gateway" >&2; exit 1 ;; esac
-    case "\$P" in
-      */comments)   jq -r --arg n "\$n" "[.issues[\\\$n].comments // [] | .[]] | \$(q "\$@")" "\$GH" ;;
-      */sub_issues) # A transient failure: the next sub-issue lookup fails, once.
-                    [ ! -f "$WORK/sub-issues-fail-once" ] || { rm -f "$WORK/sub-issues-fail-once"; echo "HTTP 502: Bad Gateway" >&2; exit 1; }
-                    jq -r --arg n "\$n" ". as \\\$S | [.issues[\\\$n].sub_issues // [] | .[] | tostring | \\\$S.issues[.]] | \$(q "\$@")" "\$GH" ;;
-      *)            jq -r --arg n "\$n" ".issues[\\\$n] | \$(q "\$@")" "\$GH" ;;
-    esac ;;
-  pr)
-    case "\$2" in
-      list)
-        st=\$(flag --state "\$@"); hd=\$(flag --head "\$@")
-        jq -r --arg st "\$(tr a-z A-Z <<<"\$st")" --arg hd "\$hd" "[.pulls[] | select(.state == \\\$st and (\\\$hd == \"\" or .headRefName == \\\$hd))] | \$(q "\$@")" "\$GH" ;;
-      view)
-        u=\${3##*/}
-        jq -e --arg u "\$u" '.pulls[\$u]' "\$GH" >/dev/null || { echo "no pull requests found" >&2; exit 1; }
-        # A PR's comments that cannot be read, on demand: $WORK/comments-fail.
-        [ ! -f "$WORK/comments-fail" ] || case " \$* " in
-          *" --json comments "*) echo "HTTP 502: Bad Gateway" >&2; exit 1 ;; esac
-        # Mergeability GitHub has not computed yet: $WORK/mergeable-unknown
-        # holds how many more reads of it say UNKNOWN.
-        k=0; case "\$(q "\$@")" in *mergeable*) k=\$(cat "$WORK/mergeable-unknown" 2>/dev/null || echo 0) ;; esac
-        [ "\$k" -eq 0 ] || echo \$((k - 1)) > "$WORK/mergeable-unknown"
-        # A comment is the owner's unless it says otherwise.
-        jq -r --arg u "\$u" --argjson k "\$k" ".pulls[\\\$u] | .comments = [.comments // [] | .[] | {authorAssociation: \"OWNER\"} + .]
-          | .mergeable = (if \\\$k > 0 then \"UNKNOWN\" else .mergeable // \"MERGEABLE\" end)
-          | .baseRefName //= \"master\" | .headRefName //= \"impl/\(.number)-x\" | \$(q "\$@")" "\$GH" ;;
-      checks)
-        u=\${3##*/}
-        # A push lands while the checks are read: the head moves on.
-        [ ! -f "$WORK/push-during-checks" ] || jq --arg u "\$u" '.pulls[\$u].headRefOid = "5ccccccccccccccccccccccccccccccccccccccc"' \
-          "\$GH" > "\$GH.t" && mv "\$GH.t" "\$GH"
-        [ ! -f "$WORK/checks-raw" ] || { cat "$WORK/checks-raw"; exit 0; }
-        case "\$*" in *--required*) r=true; what="required checks" ;; *) r=false; what=checks ;; esac
-        c=\$(jq -c --arg u "\$u" --argjson r \$r '[.pulls[\$u].checks // [] | .[] | select((\$r | not) or .required) | {name, state}]' "\$GH")
-        [ "\$c" != "[]" ] || { echo "no \$what reported on the 'impl/108-x' branch" >&2; exit 1; }
-        printf '%s\n' "\$c" ;;
-      *) echo "fake gh: unhandled: \$*" >&2; exit 3 ;;
-    esac ;;
-  repo) jq -nr --arg d "\$(cat "$WORK/default-branch")" "{defaultBranchRef: {name: \\\$d}} | \$(q "\$@")" ;;
-  issue) echo "Route test" ;;
-  *) echo "fake gh: unhandled: \$*" >&2; exit 3 ;;
+WORK="$WORK"; GH="$GH"
+. "$HERE/lib/gh-api.sh"
+GHEOF
+cat >> "$WORK/bin/gh" <<'GHEOF'
+gh_api "$@"
+# The preflight's probe; without GraphQL it asks for the session route.
+[ "$METHOD $P" != "POST graphql" ] || { echo '{"data": {"viewer": {"login": "me"}}}'; exit 0; }
+case "$METHOD $P" in "POST issues/"*/comments) echo '{"html_url": "u"}'; exit 0 ;; esac
+[ "$METHOD" = GET ] || { echo "fake gh: unhandled: $*" >&2; exit 3; }
+n=${P#*/}; n=${n%%/*}
+# from <jq>: the answer, 404 when it is null (an issue or PR the state lacks).
+from() { jq -e --arg n "$n" --arg d "$(<"$WORK/default-branch")" "$REST_JQ $1" "$GH" || http 404 "Not Found"; }
+# The PR whose checks are asked for by SHA and base: the last one read.
+last_pull() { n=$(<"$WORK/last-pull"); }
+case $P in
+  '') from '{default_branch: $d}' ;;
+  user) echo '{"login": "me"}' ;;
+  search/issues) from '[.pulls[] | select(.state == "MERGED") | rest_pull($d)] | .[:100] | {total_count: length, items: .}' ;;
+  pulls)
+    st=$(param state); hd=$(param head); hd=${hd#o:}; hd=${hd//%2F//}
+    n=$hd; from "[.pulls[] | rest_pull(\$d) | select((\"$st\" == \"all\" or .state == \"$st\") and (\$n == \"\" or .head.ref == \$n))]" ;;
+  pulls/*/ccr/review_threads) echo '[]' ;;
+  pulls/*)
+    echo "$n" > "$WORK/last-pull"
+    # Mergeability GitHub has not computed yet: $WORK/mergeable-unknown
+    # holds how many more reads of a PR do not say.
+    k=0; [ ! -f "$WORK/mergeable-unknown" ] || k=$(<"$WORK/mergeable-unknown")
+    [ "$k" -eq 0 ] || echo $((k - 1)) > "$WORK/mergeable-unknown"
+    from ".pulls[\$n] | values | rest_pull(\$d) | if $k > 0 then .mergeable = null else . end" ;;
+  branches/*) last_pull; from '.pulls[$n].checks // [] | rest_required' ;;
+  rules/branches/*) echo '[]' ;;
+  commits/*/status) echo '{"statuses": []}' ;;
+  commits/*/check-runs)
+    last_pull
+    # A push lands while the checks are read: the head moves on.
+    [ ! -f "$WORK/push-during-checks" ] || { jq --arg u "$n" '.pulls[$u].headRefOid = "5ccccccccccccccccccccccccccccccccccccccc"' \
+      "$GH" > "$GH.t" && mv "$GH.t" "$GH"; }
+    [ ! -f "$WORK/checks-raw" ] || { cat "$WORK/checks-raw"; exit 0; }
+    from '.pulls[$n].checks // [] | rest_checks' ;;
+  issues/*/comments)
+    # A PR's comments that cannot be read, on demand: $WORK/comments-fail.
+    [ ! -f "$WORK/comments-fail" ] || ! jq -e --arg n "$n" '.pulls[$n]' "$GH" >/dev/null || http 502 "Bad Gateway"
+    from '.pulls[$n] // .issues[$n] | values | [.comments // [] | .[] | rest_comment]' ;;
+  issues/*/sub_issues)
+    # A transient failure: the next sub-issue lookup fails, once.
+    [ ! -f "$WORK/sub-issues-fail-once" ] || { rm -f "$WORK/sub-issues-fail-once"; http 502 "Bad Gateway"; }
+    from '. as $S | .issues[$n] | values | [.sub_issues // [] | .[] | tostring | $S.issues[.]]' ;;
+  issues/*)
+    # A read that fails, on demand: $WORK/fail-state holds `<issue> [<k>]`, its
+    # <k>th read (the first by default) from now on failing, once.
+    if read -r fn k 2>/dev/null < "$WORK/fail-state" && [ "$fn" = "$n" ]; then
+      echo "$n $((${k:-1} - 1))" > "$WORK/fail-state"; [ "${k:-1}" -ne 1 ] || http 502 "Bad Gateway"
+    fi
+    from '.issues[$n]' ;;
+  *) echo "fake gh: unhandled: $*" >&2; exit 3 ;;
 esac
 GHEOF
 chmod +x "$WORK/bin/gh"

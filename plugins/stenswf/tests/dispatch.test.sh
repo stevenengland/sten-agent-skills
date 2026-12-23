@@ -108,7 +108,7 @@ UPDATE=$(between '^## 1c[.]' "$SHIPDIR/dispatch.md" '^## ' | first_bash)
 for b in SIZE BRANCH STEP UPDATE; do [ -n "${!b}" ] && ok "ship's $b block is found" || fail "ship's $b block is found"; done
 
 mkdir "$WORK/bin"
-printf '#!/usr/bin/env bash\ncase "$1 $2" in "repo view") echo master ;; *) echo "fake gh: $*" >&2; exit 3 ;; esac\n' > "$WORK/bin/gh"
+printf '#!/usr/bin/env bash\ncase "$1 $2" in "api repos/{owner}/{repo}") echo "{\\"default_branch\\": \\"master\\"}" ;; *) echo "fake gh: $*" >&2; exit 3 ;; esac\n' > "$WORK/bin/gh"
 chmod +x "$WORK/bin/gh"
 R="$WORK/ship"
 git init -q -b master "$R" && git -C "$R" commit -q --allow-empty -m init

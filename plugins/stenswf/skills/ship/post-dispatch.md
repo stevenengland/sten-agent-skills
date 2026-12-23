@@ -112,7 +112,7 @@ export STENSWF_SKILL=ship STENSWF_ISSUE=$ARGUMENTS
 source "{plugin}/scripts/extractors.sh"
 RS=".stenswf/$ARGUMENTS/review-step.md"
 if [ ! -s "$RS" ]; then
-  gh issue view $ARGUMENTS --json body -q .body > /tmp/slice-$ARGUMENTS.md
+  bash "{plugin}/scripts/forge.sh" issue_get body $ARGUMENTS > /tmp/slice-$ARGUMENTS.md
   {
     echo "<!-- synthesized by ship (plan-light pivot) -->"
     echo "# Review Step (synthesized)"
@@ -216,7 +216,7 @@ visual-pr writes the one-sentence **Why the change**, **Special things to
 note** and the **Change outline** (the change actually delivered) inside
 its marker region and appends the evidence byte for byte. Point
 `PR_BODY_FILE` at the output and append the rendered decision block
-**before** `gh pr create`, so the PR carries it from its first render. In
+**before** the PR is created, so the PR carries it from its first render. In
 [PRD scope](../../references/pr-ci-merge.md#prd-scope) (`T` set) nothing is
 appended: a PRD-scope PR carries no decisions block.
 

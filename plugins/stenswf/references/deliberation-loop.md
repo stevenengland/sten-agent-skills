@@ -326,7 +326,7 @@ A shell, a checkout that **contains A's directory**, and the plugin.
 plugin, the resolved path of the installed skill file to read instead.
 
 **Transport is files; research is not.** `git log` and `git blame` work from any
-clone, but reading issues needs `gh` or a browser. Where B cannot reach a
+clone, but reading issues needs GitHub access. Where B cannot reach a
 source, it says so in `## Read` rather than skipping it, because A weighs B's
 argument by what it actually examined.
 

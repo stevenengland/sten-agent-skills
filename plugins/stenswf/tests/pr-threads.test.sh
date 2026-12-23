@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Behavior tests for the PR-thread plumbing.
 #
-# Exercises scripts/pr-threads.sh through the `gh` seam: a fake `gh` on
+# Exercises scripts/pr-threads.sh through the forge: a fake `gh` on
 # PATH records what each function sends and returns canned responses, so
 # the tests observe real behavior without a live GitHub PR. The fake
 # keeps its threads in a mutable JSON file, so a reply or a resolve is
@@ -57,20 +57,21 @@ printf 'reviewer-bot\n'  > "$ME"
 # still carries a fingerprint (the dedup set must not forget it), one
 # deep enough that its disposition is not in the newest page of replies,
 # and one whose body contains a literal `"` (an HTML tag) — the round-trip
-# regression from #17 that a TSV-wrapped `tojson` corrupted.
+# regression from #17 that a TSV-wrapped `tojson` corrupted. An ID is the root
+# comment's: 1100 open, 1200 human, 1300 done, 1400 deep, 1500 quote.
 cat > "$THREADS" <<'JSON'
 [
-  {"id":"RT_open","isResolved":false,"author":"reviewer-bot",
+  {"id":"1100","isResolved":false,"author":"reviewer-bot",
    "body":"null deref here\n\n<!-- stenswf-fp: deadbeef0001 -->","replies":[]},
-  {"id":"RT_human","isResolved":false,"author":"human-dev",
+  {"id":"1200","isResolved":false,"author":"human-dev",
    "body":"prefer a guard clause\n\n<!-- stenswf-fp: deadbeef0002 -->","replies":[]},
-  {"id":"RT_done","isResolved":true,"author":"human",
+  {"id":"1300","isResolved":true,"author":"human",
    "body":"already fixed\n\n<!-- stenswf-fp: deadbeef0003 -->","replies":[]},
-  {"id":"RT_deep","isResolved":false,"author":"reviewer-bot",
+  {"id":"1400","isResolved":false,"author":"reviewer-bot",
    "body":"chatty thread\n\n<!-- stenswf-fp: deadbeef0004 -->",
    "replies":["verified: out of scope\n\n<!-- stenswf-left-open: out-of-scope -->",
               "ack","and one more"]},
-  {"id":"RT_quote","isResolved":false,"author":"reviewer-bot",
+  {"id":"1500","isResolved":false,"author":"reviewer-bot",
    "body":"see <a href=\"#\">the tag</a>\n\n<!-- stenswf-fp: deadbeef0005 -->","replies":[]}
 ]
 JSON
@@ -121,173 +122,134 @@ chmod +x "$WORK/git"
 
 cat > "$WORK/gh" <<GHEOF
 #!/usr/bin/env bash
-# Minimal fake gh. Branches on the sub-command and flags the plumbing uses.
+. "$HERE/lib/gh-api.sh"
 STATE="$STATE"; REPLIED="$REPLIED"; RESOLVED="$RESOLVED"
 THREADS="$THREADS"; PAGE0="$PAGE0"; HEADOID="$HEADOID"; HEADREF="$HEADREF"
 CLOSES="$CLOSES"; WORK="$WORK"; AUTHOR="$AUTHOR"; ME="$ME"
 PRCOMMENTS="$PRCOMMENTS"; ISSUES="$ISSUES"
-args="\$*"
+GHEOF
+cat >> "$WORK/gh" <<'GHEOF'
+# GitHub's REST answers from the files above, and GraphQL's on whether a thread
+# is resolved. A list comes two items a page: any correct reader paginates.
+gh_api "$@"
+n=${P#*/}; n=${n%%/*}
+fails() { [ ! -f "$WORK/$1" ] || http 502 "Bad Gateway"; }
+pages() { jq -c '. as $a | range(0; ([length, 1] | max); 2) as $o | $a[$o:$o + 2]'; }
+edit() { jq "$@" "$THREADS" > "$THREADS.t" && mv "$THREADS.t" "$THREADS"; }
+# PR <n>: 90 has a body of its own; another one's closes the issues in $CLOSES.
+pull() {
+  b=$(sed 's/^/Closes #/' "$CLOSES"; printf x); [ "$1" != 90 ] || b=$(cat "$WORK/pr-body"; printf x)
+  jq -n --argjson n "$1" --arg b "${b%x}" --arg h "$(cat "$HEADOID")" --arg ref "$(cat "$HEADREF")" --arg a "$(cat "$AUTHOR")" "$REST_JQ"'
+    {number: $n, body: $b, headRefOid: $h, headRefName: $ref, author: $a, baseRefOid: ("5" + "a" * 39)} | rest_pull("main")'
+}
+# Threads as review comments: a thread's ID is its root's, reply k is ID + k.
+# One in this account's pending review shows only there, as on GitHub.
+comments() { jq --argjson draft "$1" '[.[] | select(((.review // "") == "PENDING") == $draft) | . as $t | (.id | tonumber) as $id
+  | {id: $id, in_reply_to_id: null, body, user: {login: .author}},
+    (.replies | to_entries[] | {id: ($id + 1 + .key), in_reply_to_id: $id, body: .value, user: {login: "dev"}})]' "$2"; }
+drafts() { [ -f "$WORK/reply-pending" ] || jq -e 'any(.[]; .review == "PENDING")' "$THREADS" >/dev/null; }
 
-# Pull a named parameter out of the gh invocation (-f k=v / -F k=v).
-param() { for a in "\$@"; do case "\$a" in \$1=*) printf '%s' "\${a#\$1=}"; return;; esac; done; }
-flagval() { local want="\$1" prev=""; shift; for a in "\$@"; do [ "\$prev" = "\$want" ] && { printf '%s' "\$a"; return; }; prev="\$a"; done; }
+case "$METHOD $P" in
+  "GET ") echo '{"default_branch": "main"}' ;;
+  "GET user") jq -Rn --arg l "$(cat "$ME")" '{login: $l}' ;;
 
-case "\$1 \$2" in
-  "repo view")
-    case "\$args" in *defaultBranchRef*) echo main ;; *) echo "octo-org octo-repo" ;; esac ;;
-  "api user")
-    cat "\$ME" ;;
-  "api repos/"*)                         # one issue's body, title or sub-issue parent
-    n=\${2##*/}; f=body; case "\$args" in *.title*) f=title ;; esac
-    case "\$args" in
-      *state_reason*) jq -r --arg n "\$n" '.[\$n] | .state + ":" + (.state_reason // "")' "\$ISSUES" ;;
-      *" -q .state") jq -r --arg n "\$n" '.[\$n].state' "\$ISSUES" ;;
-      *parent_issue_url*) jq -r --arg n "\$n" '.[\$n].parent // "" | tostring
-        | if . == "" then . else "https://api.github.com/repos/o/r/issues/" + . end' "\$ISSUES" ;;
-      *) [ -f "\$WORK/read-fails-\$n-\$f" ] && { echo "HTTP 502" >&2; exit 1; }
-         jq -r --arg n "\$n" --arg f "\$f" '.[\$n][\$f]' "\$ISSUES" ;;
+  "GET pulls")
+    h=$(param head); h=${h#o:}; h=${h//%2F//}
+    case $(param state) in
+      # The PR of the branch checked out.
+      all) if [ -f "$WORK/no-such-pr" ]; then echo '[]'; else pull 77 | jq '[.]'; fi ;;
+      closed) fails prlist-fail
+        if grep -qxF -- "$h" "$WORK/merged-heads"; then jq -n "$REST_JQ"'[{number: 80, state: "MERGED", mergedAt: "t"} | rest_pull("main")]'; else echo '[]'; fi ;;
+      *) fails prlist-fail; jq "$REST_JQ"'map(rest_pull("main"))' "$WORK/open-prs.json" | pages ;;
     esac ;;
-  "pr list")                    # open PRs as JSON; merged PRs of one head, counted
-    [ -f "\$WORK/prlist-fail" ] && { echo "HTTP 502" >&2; exit 1; }
-    case "\$args" in
-      *"--state merged"*) grep -cxF -- "\$(flagval --head "\$@")" "\$WORK/merged-heads" || : ;;
-      *) cat "\$WORK/open-prs.json" ;;
-    esac ;;
-  "api --paginate")                                    # a parent's sub-issues
-    [ -f "\$WORK/subs-fail" ] && exit 1; n=\${3%/sub_issues}; n=\${n##*/}
-    jq -c --arg n "\$n" '. as \$all | (.[\$n].subs // []) | map({number: ., state: \$all[tostring].state,
-      state_reason: \$all[tostring].state_reason})' "\$ISSUES" | jq -rc "\$(flagval --jq "\$@")" ;;
-  "pr view")
-    if printf '%s' "\$args" | grep -q 'reviewDecision'; then
-      cat "\$STATE"
-    elif printf '%s' "\$args" | grep -q 'baseRefOid'; then
-      [ -f "\$WORK/head-read-fails" ] && { echo "HTTP 502" >&2; exit 1; }
-      printf '5aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa %s\n' "\$(cat "\$HEADOID")"
-    elif printf '%s' "\$args" | grep -q 'headRefName,headRefOid\|headRefOid,headRefName'; then
-      printf '%s %s\n' "\$(cat "\$HEADREF")" "\$(cat "\$HEADOID")"
-    elif printf '%s' "\$args" | grep -q 'headRefOid'; then
-      [ -f "\$WORK/head-read-fails" ] && { echo "HTTP 502" >&2; exit 1; }
-      cat "\$HEADOID"
-    elif printf '%s' "\$args" | grep -q 'headRefName'; then
-      cat "\$HEADREF"
-    elif printf '%s' "\$args" | grep -q 'closingIssuesReferences'; then
-      [ -f "\$WORK/closes-fail" ] && { echo "HTTP 502" >&2; exit 1; }
-      cat "\$CLOSES"
-    elif printf '%s' "\$args" | grep -q -- '--json url'; then
-      echo "https://github.com/o/r/pull/\$3"
-    elif printf '%s' "\$args" | grep -q -- '--json body'; then
-      [ -f "\$WORK/body-read-fails" ] && exit 1; cat "\$WORK/pr-body"
-    elif printf '%s' "\$args" | grep -q -- '--json author'; then
-      cat "\$AUTHOR"
-    elif printf '%s' "\$args" | grep -q 'comments'; then
-      [ -f "\$WORK/comments-fail" ] && { echo "HTTP 502" >&2; exit 1; }
-      # A PR with a comments.<n>.json gets the caller's -q filter applied, as
-      # gh does, so a reader that looks only at each comment's last line is
-      # tested on what it really receives.
-      js="\$WORK/comments.\${3##*/}.json"
-      if [ -f "\$js" ]; then jq -r "\$(flagval -q "\$@")" "\$js"; else cat "\$PRCOMMENTS"; fi
-    elif printf '%s' "\$args" | grep -q '\.id'; then
-      echo "PR_node_abc"                               # pull request node id
-    else
-      # \`gh\` resolves a number, a URL or a branch — and fails on a
-      # reference that names no PR.
-      [ -f "$WORK/no-such-pr" ] && { echo "no pull requests found" >&2; exit 1; }
-      echo "77"                                        # current-branch PR number
-    fi ;;
-  "pr edit")
-    touch "\$WORK/edited"; cp "\$(flagval --body-file "\$@")" "\$WORK/pr-body"
-    echo "https://github.com/o/r/pull/\$3" ;;          # gh prints the URL to stdout
-  "pr comment")
-    js="\$WORK/comments.\${3##*/}.json"
-    if [ -f "\$js" ]; then
-      jq --arg b "\$(flagval --body "\$@")" '.comments += [{body: \$b, authorAssociation: "NONE", viewerDidAuthor: true}]' "\$js" > "\$js.t" && mv "\$js.t" "\$js"
+  "GET pulls/comments/"*) jq -n '{pull_request_url: "https://api.github.com/repos/o/r/pulls/77"}' ;;
+  "GET pulls/"*/comments|"GET pulls/"*/reviews/*/comments)
+    case $P in */reviews/900/comments) comments true "$THREADS"; exit ;; */reviews/*) cat "$WORK/last-review"; exit ;; esac
+    fails threads-fail
+    echo $(($(cat "$PAGE0") + 1)) > "$PAGE0"
+    # After the first full sweep, optionally grow the thread list — this
+    # is how a "the PR changed while you waited" event is simulated.
+    if [ -f "$WORK/mutate-on-next-sweep" ] && [ "$(cat "$PAGE0")" -gt 1 ]; then
+      edit '. + [{"id":"1600","isResolved":false,"author":"reviewer-bot","body":"late finding\n\n<!-- stenswf-fp: deadbeef0009 -->","replies":[]}]'
     fi
-    flagval --body "\$@" >> "\$PRCOMMENTS"; echo >> "\$PRCOMMENTS" ;;
-  "pr review")
-    printf '%s\n' "\$args" >> "\$WORK/review-calls"
-    # GitHub refuses an approval from the PR's own author.
-    [ "\$(cat "\$ME")" = "\$(cat "\$AUTHOR")" ] && {
-      echo "GraphQL: Can not approve your own pull request" >&2; exit 1; }
-    printf 'APPROVED' > "\$STATE" ;;                   # submit_approval
-  "api graphql")
-    if [ "\$3" = "--input" ]; then
-      # A whole review in one request body: addPullRequestReview. Its threads
-      # land on the review it creates, which is submitted only when the
-      # request names an event; without one GitHub leaves it PENDING.
-      in=\$4; [ "\$in" = "-" ] && in="\$WORK/review-input" && cat > "\$in"
-      jq -c . "\$in" >> "\$WORK/review-requests"
-      if [ -f "\$WORK/review-rejects" ]; then
-        echo '{"data":{"addPullRequestReview":null},"errors":[{"message":"Line could not be resolved"}]}'
-        echo "GraphQL: Line could not be resolved" >&2; exit 1
-      elif [ -f "\$WORK/review-null" ]; then
-        echo '{"data":{"addPullRequestReview":null}}'; exit 0
-      fi
-      n=\$(jq '[.[] | select(.id | startswith("RT_rev"))] | length' "\$THREADS")
-      st=\$(jq -r 'if .variables.event == "COMMENT" then "COMMENTED" else "PENDING" end' "\$in")
-      [ -f "\$WORK/review-pending" ] && st=PENDING
-      jq --slurpfile r "\$in" --argjson n "\$n" --arg st "\$st" '. + [\$r[0].variables.threads
-           | to_entries[] | {id: "RT_rev\(\$n + .key + 1)", isResolved: false, author: "reviewer-bot",
-                             body: .value.body, replies: [], review: \$st}]' \\
-        "\$THREADS" > "\$THREADS.t" && mv "\$THREADS.t" "\$THREADS"
-      jq -c --arg st "\$st" '{data: {addPullRequestReview: {pullRequestReview: {id: "PRR_new", state: \$st,
-           comments: {totalCount: (.variables.threads | length)}}}}}' "\$in"
-    elif printf '%s' "\$args" | grep -q 'addPullRequestReviewThreadReply'; then
-      tid=\$(param threadId "\$@"); body=\$(param body "\$@")
-      printf '%s' "\$body" > "\$REPLIED"
-      jq --arg id "\$tid" --arg b "\$body" \\
-         'map(if .id == \$id then .replies += [\$b] else . end)' \\
-         "\$THREADS" > "\$THREADS.t" && mv "\$THREADS.t" "\$THREADS"
-      # A reply joins the viewer's pending review when one exists.
-      rst=COMMENTED; [ -f "\$WORK/reply-pending" ] && rst=PENDING
-      echo '{"data":{"addPullRequestReviewThreadReply":{"comment":{"id":"RC_new","pullRequestReview":{"state":"'"\$rst"'"}}}}}'
-    elif printf '%s' "\$args" | grep -q 'resolveReviewThread'; then
-      tid=\$(param threadId "\$@")
-      printf 'RESOLVED' > "\$RESOLVED"
-      jq --arg id "\$tid" 'map(if .id == \$id then .isResolved = true else . end)' \\
-         "\$THREADS" > "\$THREADS.t" && mv "\$THREADS.t" "\$THREADS"
-      echo '{"data":{"resolveReviewThread":{"thread":{"id":"'"\$tid"'","isResolved":true}}}}'
-    elif printf '%s' "\$args" | grep -q 'node(id:'; then
-      # One thread's full comment list, two per page. Reached only for a
-      # thread whose newest page does not cover all of its replies.
-      [ -f "\$WORK/deep-fetch-fails" ] && { echo "fake gh: comment query failed" >&2; exit 1; }
-      tid=\$(param id "\$@"); cur=\$(param cursor "\$@")
-      case "\$cur" in ''|null) off=0 ;; *) off=\$cur ;; esac
-      jq -c --arg id "\$tid" --argjson off "\$off" --argjson size 2 '
-        (map(select(.id == \$id)) | first | .replies) as \$r
-        | { data: { node: { comments: {
-              pageInfo: { hasNextPage: ((\$off + \$size) < (\$r | length)),
-                          endCursor:   ((\$off + \$size) | tostring) },
-              nodes: (\$r[\$off:\$off+\$size] | map({ body: . })) } } } }' "\$THREADS"
-    else
-      # Thread listing, two per page, so any correct reader must paginate.
-      [ -f "\$WORK/threads-fail" ] && { echo "HTTP 502" >&2; exit 1; }
-      cur=\$(param cursor "\$@")
-      case "\$cur" in ''|null) off=0; echo \$((\$(cat "\$PAGE0") + 1)) > "\$PAGE0" ;;
-                      *) off=\$cur ;; esac
-      src="\$THREADS"
-      # After the first full sweep, optionally grow the thread list — this
-      # is how a "the PR changed while you waited" event is simulated.
-      if [ -f "\$WORK/mutate-on-next-sweep" ] && [ "\$(cat "\$PAGE0")" -gt 1 ]; then
-        jq '. + [{"id":"RT_late","isResolved":false,"author":"reviewer-bot","body":"late finding\\n\\n<!-- stenswf-fp: deadbeef0009 -->","replies":[]}]' \\
-          "\$THREADS" > "\$WORK/grown.json"
-        src="\$WORK/grown.json"
-      fi
-      jq -c --argjson off "\$off" --argjson size 2 '{
-        data: { repository: { pullRequest: { reviewThreads: {
-          pageInfo: { hasNextPage: ((\$off + \$size) < length),
-                      endCursor:   ((\$off + \$size) | tostring) },
-          nodes: (.[\$off:\$off+\$size] | map({
-            id, isResolved,
-            root:   { nodes: [ { author: { login: .author }, body: .body,
-                                 pullRequestReview: { state: (.review // "COMMENTED") } } ] },
-            # A capped newest-comments window, standing in for the
-            # last:100 of the real query — totalCount reports the truth.
-            recent: { totalCount: (.replies | length),
-                      nodes: (.replies[-2:] | map({ body: . })) }
-          }))
-        }}}}}' "\$src"
-    fi ;;
-  *) echo "fake gh: unhandled: \$args" >&2; exit 3 ;;
+    comments false "$THREADS" | pages ;;
+  "GET pulls/"*/reviews)
+    { [ "$(cat "$STATE")" != APPROVED ] || echo '{"id": 800, "state": "APPROVED", "user": {"login": "r"}, "author_association": "MEMBER"}'
+      ! drafts || echo '{"id": 900, "state": "PENDING", "user": {"login": "me"}, "author_association": "MEMBER"}'; } | jq -s . ;;
+  "POST pulls/"*/reviews)
+    if [ "$(param event)" = APPROVE ]; then
+      echo "approve $n" >> "$WORK/review-calls"
+      # GitHub refuses an approval from the PR's own author.
+      [ "$(cat "$ME")" != "$(cat "$AUTHOR")" ] || http 422 "Unprocessable Entity: Can not approve your own pull request"
+      printf 'APPROVED' > "$STATE"; echo '{"id": 801, "state": "APPROVED"}'; exit
+    fi
+    # A whole review in one request. Its threads land on the review it
+    # creates, submitted only when the request names an event; without one
+    # GitHub leaves it PENDING.
+    jq -c . <<<"$INPUT" >> "$WORK/review-requests"
+    [ ! -f "$WORK/review-rejects" ] || http 422 "Unprocessable Entity: Line could not be resolved"
+    [ ! -f "$WORK/review-null" ] || { echo '{}'; exit; }
+    st=$(jq -r 'if .event == "COMMENT" then "COMMENTED" else "PENDING" end' <<<"$INPUT")
+    [ ! -f "$WORK/review-pending" ] || st=PENDING
+    k=$(jq '[.[] | select(.review)] | length' "$THREADS")
+    edit --argjson r "$INPUT" --argjson k "$k" --arg st "$st" '. + [$r.comments | to_entries[]
+      | {id: (2000 + 100 * ($k + .key) | tostring), isResolved: false, author: "reviewer-bot", body: .value.body, replies: [], review: $st}]'
+    jq '.comments' <<<"$INPUT" > "$WORK/last-review"
+    jq -n --arg st "$st" '{id: 901, state: $st}' ;;
+  "POST pulls/"*/comments/*/replies)
+    id=${P%/replies}; id=${id##*/}; param body > "$REPLIED"
+    edit --arg id "$id" --arg b "$(param body)" 'map(if .id == $id then .replies += [$b] else . end)'
+    echo '{"id": 1999}' ;;
+
+  # Whether a thread is resolved: GraphQL, or the session's route without it.
+  "POST graphql")
+    fails resolved-fails
+    case $(param query) in
+      mutation*) printf 'RESOLVED' > "$RESOLVED"; id=$(param id)
+        edit --arg id "${id#PRRT_}" 'map(if .id == $id then .isResolved = true else . end)'
+        echo '{"data": {"resolveReviewThread": {"thread": {"isResolved": true}}}}' ;;
+      *) jq 'map({id: "PRRT_\(.id)", isResolved, comments: {nodes: [{url: "https://github.com/o/r/pull/77#discussion_r\(.id)"}]}})' "$THREADS" | pages \
+           | jq -c '{data: {repository: {pullRequest: {reviewThreads: {pageInfo: {}, nodes: .}}}}}' ;;
+    esac ;;
+  "GET pulls/"*/ccr/review_threads)
+    fails resolved-fails
+    jq 'map((.id | tonumber) as $id | {resolved: .isResolved, comment_ids: [range($id; $id + 1 + (.replies | length))]})' "$THREADS" ;;
+  "POST pulls/"*/ccr/comments/*/resolve)
+    printf 'RESOLVED' > "$RESOLVED"; id=${P%/resolve}
+    edit --arg id "${id##*/}" 'map(if .id == $id then .isResolved = true else . end)'; echo '{}' ;;
+
+  "GET pulls/"*)
+    # `gh` fails on a reference that names no PR.
+    [ ! -f "$WORK/no-such-pr" ] || http 404 "Not Found"
+    fails head-read-fails; [ "$n" != 90 ] || fails body-read-fails; fails closes-fail
+    pull "$n" ;;
+  "PATCH pulls/"*)
+    touch "$WORK/edited"; param body > "$WORK/pr-body"
+    jq -n --arg n "$n" '{html_url: "https://github.com/o/r/pull/\($n)"}' ;;
+
+  "GET issues/"*/sub_issues)
+    fails subs-fail
+    jq -c --arg n "$n" '. as $all | (.[$n].subs // []) | map({number: ., html_url: "u", body: "", state: $all[tostring].state,
+      state_reason: $all[tostring].state_reason})' "$ISSUES" | pages ;;
+  # A PR's comments: comments.<n>.json, else $PRCOMMENTS as posted, where a
+  # line that starts with a marker ends a comment.
+  "GET issues/"*/comments)
+    fails comments-fail; js="$WORK/comments.$n.json"
+    if [ -f "$js" ]; then jq .comments "$js"
+    else jq -Rs 'reduce split("\n")[] as $l ([""]; if $l | startswith("<!-- stenswf-") then .[-1] += $l | . + [""] else .[-1] += $l + "\n" end)
+      | map(select(test("\\S")) | {body: ., authorAssociation: "OWNER"})' "$PRCOMMENTS"; fi \
+      | jq --arg me "$(cat "$ME")" "$REST_JQ"'map(.author = (if .viewerDidAuthor then $me else "someone" end) | rest_comment)' | pages ;;
+  "POST issues/"*/comments)
+    js="$WORK/comments.$n.json"
+    if [ -f "$js" ]; then
+      jq --arg b "$(param body)" '.comments += [{body: $b, authorAssociation: "NONE", viewerDidAuthor: true}]' "$js" > "$js.t" && mv "$js.t" "$js"
+    fi
+    { param body; printf '\n\n'; } >> "$PRCOMMENTS"; echo '{"html_url": "u"}' ;;
+  "GET issues/"*)
+    fails "read-fails-$n"
+    jq --arg n "$n" '.[$n] | {number: ($n | tonumber), html_url: "https://github.com/o/r/issues/\($n)", title, body, state, state_reason,
+      parent_issue_url: (if .parent then "https://api.github.com/repos/o/r/issues/\(.parent)" else null end)}' "$ISSUES" ;;
+  *) echo "fake gh: unhandled: $*" >&2; exit 3 ;;
 esac
 GHEOF
 chmod +x "$WORK/gh"
@@ -327,11 +289,11 @@ OUT=$(post_findings 77 "$Q"); RC=$?
 assert_eq "post_findings succeeds" "$RC" "0"
 assert_eq "a pass with two findings sends one review" "$(wc -l < "$WORK/review-requests" | tr -d ' ')" "1"
 REQ=$(cat "$WORK/review-requests")
-assert_eq "the review is submitted as a comment" "$(jq -r .variables.event <<<"$REQ")" "COMMENT"
-assert_eq "a fingerprint queued twice is posted once" "$(jq -r '.variables.threads | map(.path + ":" + (.line | tostring)) | join(" ")' <<<"$REQ")" "src/foo.js:10 src/bar.js:4"
-assert_match "each thread body carries its stenswf-fp marker" "$(jq -r '.variables.threads[0].body' <<<"$REQ")" "<!-- stenswf-fp: $fp -->"
-assert_match "each thread body keeps the finding text" "$(jq -r '.variables.threads[1].body' <<<"$REQ")" "missing await"
-assert_nomatch "no thread is created outside the review" "$(jq -r .query <<<"$REQ")" "addPullRequestReviewThread("
+assert_eq "the review is submitted as a comment" "$(jq -r .event <<<"$REQ")" "COMMENT"
+assert_eq "a fingerprint queued twice is posted once" "$(jq -r '.comments | map(.path + ":" + (.line | tostring)) | join(" ")' <<<"$REQ")" "src/foo.js:10 src/bar.js:4"
+assert_match "each thread body carries its stenswf-fp marker" "$(jq -r '.comments[0].body' <<<"$REQ")" "<!-- stenswf-fp: $fp -->"
+assert_match "each thread body keeps the finding text" "$(jq -r '.comments[1].body' <<<"$REQ")" "missing await"
+assert_eq "and is on the reviewed head" "$(jq -r .commit_id <<<"$REQ")" "$(cat "$HEADOID")"
 assert_eq "every thread the pass posts is on a submitted review" \
   "$(jq -r '[.[] | select(.review) | .review] | join(",")' "$THREADS")" "COMMENTED,COMMENTED"
 assert_eq "post_findings prints each verified fingerprint once, so each claim clears once" "$OUT" "$fp
@@ -366,47 +328,47 @@ converge_or_hold 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" >/dev/null 2>&1; 
 assert_eq "the reviewer does not converge over the draft" "$RC" "1"
 cp "$WORK/threads.before-review" "$THREADS"; : > "$WORK/review-requests"; : > "$PRCOMMENTS"; : > "$WORK/review-calls"
 
-# --- pr-threads.sh never opens a pending review ---------------------------
-# A lone thread mutation, or a review without an event, leaves a draft that
-# only the posting account sees, and blocks that account's next review.
-PT=$(cat "$SCRIPTS/pr-threads.sh")
-assert_nomatch "no lone addPullRequestReviewThread mutation" "$PT" "addPullRequestReviewThread("
-assert_eq "every addPullRequestReview names an event" \
-  "$(grep -o 'addPullRequestReview([^)]*)' "$SCRIPTS/pr-threads.sh" | grep -vc 'event:')" "0"
+# --- nothing opens a pending review ---------------------------------------
+# A lone thread, or a review without an event, leaves a draft that only the
+# posting account sees, and blocks that account's next review.
+GHB=$(cat "$SCRIPTS/forge/github.sh")
+assert_eq "every review the forge posts names an event" \
+  "$(grep -cE '"[$]p/reviews" (-f event=APPROVE|--input)' <<<"$GHB"):$(grep -c 'X POST "[$]p/reviews"' <<<"$GHB"):$(grep -c 'event: "COMMENT"' <<<"$GHB")" "2:2:1"
+assert_nomatch "and no thread is created on its own" "$GHB" 'X POST "$p/comments"$'
 
 # --- pagination: every thread is returned, not just the first page --------
-# The fake serves two threads per page. A reader that ignores pageInfo
-# sees only two of three and reports false convergence over the rest.
+# The fake serves two comments per page. A reader that stops at one
+# sees only the first ones and reports false convergence over the rest.
 listing=$(list_threads 77)
 assert_eq "list_threads pages past the first page" "$(printf '%s\n' "$listing" | grep -c .)" "5"
-assert_match "list_threads reaches a thread on the second page" "$listing" "RT_done"
+assert_match "list_threads reaches a thread on the second page" "$listing" "1300"
 
 # --- list_open_threads returns node-id + author + body --------------------
 listing=$(list_open_threads 77)
-assert_match "list_open_threads returns the open thread node-id" "$listing" "RT_open"
+assert_match "list_open_threads returns the open thread node-id" "$listing" "1100"
 assert_match "list_open_threads returns the thread author"       "$listing" "reviewer-bot"
 assert_match "list_open_threads surfaces the fingerprint body"   "$listing" "stenswf-fp: deadbeef0001"
-assert_nomatch "list_open_threads excludes resolved threads"     "$listing" "RT_done"
+assert_nomatch "list_open_threads excludes resolved threads"     "$listing" "1300"
 
 # --- named thread filters -------------------------------------------------
 ids_of() { cut -f1 | sort | tr '\n' ' '; }
 assert_eq "list_unmarked_threads lists threads with no disposition" \
-  "$(list_unmarked_threads 77 | ids_of)" "RT_human RT_open RT_quote "
+  "$(list_unmarked_threads 77 | ids_of)" "1100 1200 1500 "
 assert_eq "list_left_open_threads lists left-open threads with a fingerprint" \
-  "$(list_left_open_threads 77 | ids_of)" "RT_deep "
+  "$(list_left_open_threads 77 | ids_of)" "1400 "
 cp "$THREADS" "$WORK/threads.saved"
-jq '. + [{"id":"RT_nofp","isResolved":false,"author":"human-dev","body":"no marker",
+jq '. + [{"id":"1800","isResolved":false,"author":"human-dev","body":"no marker",
   "replies":["verified: intended\n\n<!-- stenswf-left-open: intended -->"]}]' \
   "$WORK/threads.saved" > "$THREADS"
 assert_nomatch "list_left_open_threads skips a thread without a fingerprint" \
-  "$(list_left_open_threads 77)" "RT_nofp"
+  "$(list_left_open_threads 77)" "1800"
 cp "$WORK/threads.saved" "$THREADS"
 
 # --- a body with a literal quote does not corrupt the listing (#17) --------
 # `tojson | @tsv` double-escaped a `"` in the body, so a single HTML-quoting
 # thread made every list_* call fail its downstream jq parse. The listing
 # must survive it and still surface the thread whole.
-assert_match "list_open_threads survives a quote in a thread body" "$listing" "RT_quote"
+assert_match "list_open_threads survives a quote in a thread body" "$listing" "1500"
 assert_match "a quoted body's fingerprint is still surfaced"       "$listing" "stenswf-fp: deadbeef0005"
 assert_match "a quoted body round-trips intact"                    "$listing" 'href='
 
@@ -424,30 +386,28 @@ assert_match "list_fingerprints includes a RESOLVED thread's fingerprint"  "$fps
 
 # --- disposition: an untouched open thread is not handled -----------------
 disp_of() { list_threads 77 | awk -F'\t' -v id="$1" '$1==id{print $4}'; }
-assert_eq "an untouched open thread has no disposition" "$(disp_of RT_human)" "none"
+assert_eq "an untouched open thread has no disposition" "$(disp_of 1200)" "none"
 
 # --- a disposition older than the newest comment page is still found ------
-# RT_deep's left-open reply sits behind newer chatter, outside the window
-# the thread listing fetches. `totalCount` reveals that, and only such a
-# thread pays for the extra paginated fetch.
-assert_eq "a left-open marker behind a full comment page is still seen" "$(disp_of RT_deep)" "left-open"
+# 1400's left-open reply sits behind newer chatter, on a later page.
+assert_eq "a left-open marker behind a full comment page is still seen" "$(disp_of 1400)" "left-open"
 
-# That second fetch must fail LOUDLY. Swallowed, it turns a handled thread
-# into disposition `none` — the implementer would re-verify and re-reply to
+# Whether a thread is resolved is a second read, and it must fail LOUDLY.
+# Swallowed, it turns a handled thread into disposition `none` — the implementer would re-verify and re-reply to
 # a thread it had already answered, and the reviewer would never converge.
-: > "$WORK/deep-fetch-fails"
+: > "$WORK/resolved-fails"
 list_threads 77 >/dev/null 2>&1 \
-  && fail "a failed comment query aborts the listing" \
-  || ok "a failed comment query aborts the listing"
+  && fail "a failed read of the resolved flags aborts the listing" \
+  || ok "a failed read of the resolved flags aborts the listing"
 for f in list_unmarked_threads list_left_open_threads; do
   "$f" 77 >/dev/null 2>&1 && fail "$f fails when the read fails" || ok "$f fails when the read fails"
 done
-rm -f "$WORK/deep-fetch-fails"
+rm -f "$WORK/resolved-fails"
 
 # --- submit_approval / read_review_decision -------------------------------
-assert_eq "review decision starts un-approved" "$(read_review_decision 77)" "REVIEW_REQUIRED"
+assert_eq "review decision starts un-approved" "$(read_review_decision 77)" ""
 submit_approval 77 "nothing more to say"
-assert_eq "submit_approval flips reviewDecision to APPROVED" "$(read_review_decision 77)" "APPROVED"
+assert_eq "submit_approval flips the review decision to APPROVED" "$(read_review_decision 77)" "APPROVED"
 
 # --- convergence when reviewer and author are ONE identity ----------------
 # GitHub refuses an approval from the PR's own author, which is the normal
@@ -458,7 +418,7 @@ printf 'REVIEW_REQUIRED' > "$STATE"; : > "$PRCOMMENTS"
 printf 'pr-author\n' > "$ME"          # reviewer IS the author
 assert_can_approve 77 && fail "assert_can_approve refuses the PR author" || ok "assert_can_approve refuses the PR author"
 signal_convergence 77 "reviewer loop: nothing more to say"
-assert_eq "a formal approval is not attempted" "$(read_review_decision 77)" "REVIEW_REQUIRED"
+assert_eq "a formal approval is not attempted" "$(read_review_decision 77)" ""
 assert_match "convergence falls back to a marker comment" "$(cat "$PRCOMMENTS")" "<!-- stenswf-converged: 5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->"
 # A marker is not an approval. Reporting it as one would tell the user the
 # PR is reviewed while branch protection and every human still see it isn't.
@@ -540,7 +500,7 @@ signal_convergence --no-approve 77 "reviewer loop: nothing more to say, but not 
 ## Needs a human
 - Unverified (environment): stale read under failover — needs a replica set" "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 assert_eq "--no-approve submits no approval, even for an identity that may approve" \
-  "$(read_review_decision 77)" "REVIEW_REQUIRED"
+  "$(read_review_decision 77)" ""
 assert_match "--no-approve still posts the marker for the reviewed head" \
   "$(cat "$PRCOMMENTS")" "<!-- stenswf-converged: 5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->"
 assert_match "the marker comment lists the claims under Needs a human" \
@@ -560,7 +520,7 @@ assert_eq "clear_unverified keeps a claim no thread on the PR carries" \
 : > "$PRCOMMENTS"
 # From here on the PR carries the (already resolved) finding thread that
 # proved abc123def456, so clearing that claim is allowed.
-jq '. + [{"id":"RT_proved","isResolved":true,"author":"reviewer-bot",
+jq '. + [{"id":"1700","isResolved":true,"author":"reviewer-bot",
           "body":"proven stale read\n\n<!-- stenswf-fp: abc123def456 -->","replies":[]}]' \
   "$THREADS" > "$THREADS.t" && mv "$THREADS.t" "$THREADS"
 note_unverified 77 "abc123def456" "$CLAIM"
@@ -607,16 +567,16 @@ OUT=$(converge_or_hold 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" 2>"$WORK/er
 rm -f "$WORK/comments-fail"
 assert_eq "a failed comments read returns non-zero" "$RC" "1"
 assert_match "and says the read failed" "$(cat "$WORK/err")" "could not read the unverified claims"
-assert_nomatch "a failed comments read submits no approval" "$(cat "$WORK/review-calls")" "--approve"
+assert_nomatch "a failed comments read submits no approval" "$(cat "$WORK/review-calls")" "approve"
 assert_nomatch "a failed comments read posts no convergence marker" \
   "$(cat "$PRCOMMENTS")" "stenswf-converged"
-assert_eq "the PR stays un-approved" "$(read_review_decision 77)" "REVIEW_REQUIRED"
+assert_eq "the PR stays un-approved" "$(read_review_decision 77)" ""
 
 reset_converge
 OUT=$(converge_or_hold 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"); RC=$?
 assert_eq "with no claims it converges" "$RC" "0"
 assert_eq "with no claims it takes the approval route" "$OUT" "approved-route"
-assert_match "with no claims a distinct identity approves" "$(cat "$WORK/review-calls")" "--approve"
+assert_match "with no claims a distinct identity approves" "$(cat "$WORK/review-calls")" "approve"
 assert_match "and pins the marker to the reviewed head" "$(cat "$PRCOMMENTS")" "<!-- stenswf-converged: 5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->"
 
 reset_converge
@@ -624,7 +584,7 @@ note_unverified 77 "abc123def456" "$CLAIM"
 OUT=$(converge_or_hold 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"); RC=$?
 assert_eq "with a live claim it still converges" "$RC" "0"
 assert_eq "with a live claim it reports the hold" "$OUT" "needs-human 1"
-assert_nomatch "with a live claim it submits no approval" "$(cat "$WORK/review-calls")" "--approve"
+assert_nomatch "with a live claim it submits no approval" "$(cat "$WORK/review-calls")" "approve"
 assert_match "the marker lists the claim under Needs a human" "$(cat "$PRCOMMENTS")" "## Needs a human
 - $CLAIM"
 assert_match "the --no-approve marker names the reviewed head" "$(cat "$PRCOMMENTS")" "<!-- stenswf-converged: 5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->"
@@ -632,7 +592,7 @@ assert_match "the --no-approve marker names the reviewed head" "$(cat "$PRCOMMEN
 clear_unverified 77 "abc123def456"; : > "$WORK/review-calls"
 OUT=$(converge_or_hold 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"); RC=$?
 assert_eq "once the only claim is cleared it approves" "$OUT/$RC" "approved-route/0"
-assert_match "the approval is submitted" "$(cat "$WORK/review-calls")" "--approve"
+assert_match "the approval is submitted" "$(cat "$WORK/review-calls")" "approve"
 
 # A thread GitHub rejects must not clear the claim it was meant to prove.
 # Zero open threads, one live claim, distinct identities: the documented
@@ -652,7 +612,7 @@ for mode in review-rejects review-null; do
     "$(list_unverified 77 | cut -f1)" "0badf00d0001"
   OUT=$(converge_or_hold 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"); RC=$?
   assert_eq "$mode: the next zero-finding pass holds for a human" "$OUT/$RC" "needs-human 1/0"
-  assert_nomatch "$mode: and submits no approval" "$(cat "$WORK/review-calls")" "--approve"
+  assert_nomatch "$mode: and submits no approval" "$(cat "$WORK/review-calls")" "approve"
 done
 
 # Posted, but the clear was lost (a crash, a failed read): the next pass finds
@@ -759,12 +719,12 @@ assert_eq "resolve_pr passes an explicit PR number through" "$(resolve_pr 55)" "
 assert_eq "resolve_pr defaults to the current branch's PR" "$(resolve_pr "")" "77"
 
 # A URL is advertised by both skill contracts, so it has to survive into the
-# places the value is actually USED: a GraphQL `Int!`, and a path component
+# place the value is actually USED: a path component
 # of `refs/pull/<n>/head`. Passed through verbatim it would build the ref
 # `refs/pull/https://github.com/octo-org/octo-repo/pull/77/head`.
 assert_eq "resolve_pr normalises a PR URL to its number" \
   "$(resolve_pr https://github.com/octo-org/octo-repo/pull/77)" "77"
-assert_eq "a normalised URL is usable where an Int is required" \
+assert_eq "a normalised URL is usable where a number is required" \
   "$(fetch_pr_head "$(resolve_pr https://github.com/octo-org/octo-repo/pull/77)")" "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
 : > "$WORK/no-such-pr"
@@ -935,13 +895,13 @@ rm "$WORK/subs-fail"
 # A failed issue read is an error, not "no prd_ref" or an empty branch slug,
 # also without pipefail: the skills run this script without it.
 for o in -o +o; do
-  touch "$WORK/read-fails-54-body"
+  touch "$WORK/read-fails-54"
   out=$(set "$o" pipefail; tgt 54); rc=$?
   assert_eq "prd_target fails when the slice cannot be read (set $o pipefail)" "$rc:$out" "1:"
-  rm "$WORK/read-fails-54-body"; touch "$WORK/read-fails-53-title"
+  rm "$WORK/read-fails-54"; touch "$WORK/read-fails-53"
   out=$(set "$o" pipefail; tgt 54); rc=$?
   assert_eq "prd_target fails when the PRD's title cannot be read (set $o pipefail)" "$rc:$out" "1:"
-  rm "$WORK/read-fails-53-title"
+  rm "$WORK/read-fails-53"
 done
 printf 'feature-branch\n' > "$BRANCH"; printf '121\n' > "$CLOSES"
 EV="$WORK/evidence.md"; printf 'ran it\n' > "$EV"
@@ -1019,7 +979,7 @@ assert_eq "a blocker closed as completed is met; open or not-planned ones are no
 assert_eq "no blockers, nothing unmet" "$(blockers_unmet 55)" ""
 openpr 90 impl/53-one-pr-per-prd main 54
 assert_eq "in slice scope an open blocker on the PRD's PR is still unmet" "$(blockers_unmet 55 54)" "54"
-printf '54\n' > "$CLOSES"
+printf 'Why.\n\nCloses #54\n' > "$WORK/pr-body"
 assert_eq "with prScope=prd a blocker the PRD's open PR closes is met" \
   "$(STENSWF_PR_SCOPE=prd blockers_unmet 55 54 58 | paste -sd' ' -)" "58"
 touch "$WORK/prlist-fail"
@@ -1057,35 +1017,35 @@ printf '121\n' > "$CLOSES"
 # left outside the PR (#86 K4). Unknown membership is never "none left".
 # PRD 53: slices 54, 55, 58 open; 56 delivered; 57 abandoned.
 lsh() { last_slice_hint "$@" 2>"$WORK/lsh.err"; }
-REC="PRD #53 has no slice left to ship. Once https://github.com/o/r/pull/90 is merged, run /stenswf:review 53."
+REC="PRD #53 has no slice left to ship. Once https://github.com/o/r/pull/91 is merged, run /stenswf:review 53."
 printf '54\n55\n' > "$CLOSES"
-assert_eq "a remaining open sibling: no recommendation" "$(lsh 53 55 90; echo "rc=$?")" "rc=0"
+assert_eq "a remaining open sibling: no recommendation" "$(lsh 53 55 91; echo "rc=$?")" "rc=0"
 assert_eq "and no diagnostic" "$(cat "$WORK/lsh.err")" ""
 printf '54\n55\n58\n' > "$CLOSES"
 assert_eq "every open sibling in the PR (closed ones, delivered or abandoned, aside): the recommendation" \
-  "$(lsh 53 58 90)" "$REC"
+  "$(lsh 53 58 91)" "$REC"
 printf '54\n55\n58\n53\n' > "$CLOSES"
-assert_eq "a PR that also closes the PRD delivers it: no recommendation" "$(lsh 53 58 90; echo "rc=$?")" "rc=0"
+assert_eq "a PR that also closes the PRD delivers it: no recommendation" "$(lsh 53 58 91; echo "rc=$?")" "rc=0"
 assert_eq "and no diagnostic" "$(cat "$WORK/lsh.err")" ""
 touch "$WORK/subs-fail"
-assert_eq "a PR that closes the PRD needs no sub-issue lookup" "$(lsh 53 58 90; echo "rc=$?"; cat "$WORK/lsh.err")" "rc=0"
+assert_eq "a PR that closes the PRD needs no sub-issue lookup" "$(lsh 53 58 91; echo "rc=$?"; cat "$WORK/lsh.err")" "rc=0"
 rm "$WORK/subs-fail"
 touch "$WORK/subs-fail"; printf '54\n55\n58\n' > "$CLOSES"
-assert_eq "a failed sub-issue lookup: no recommendation, status 1" "$(lsh 53 58 90; echo "rc=$?")" "rc=1"
+assert_eq "a failed sub-issue lookup: no recommendation, status 1" "$(lsh 53 58 91; echo "rc=$?")" "rc=1"
 assert_match "and a diagnostic instead" "$(cat "$WORK/lsh.err")" \
   "PRD #53: cannot tell whether a slice is left (its sub-issues could not be read); not prompting its review"
 rm "$WORK/subs-fail"
 touch "$WORK/closes-fail"
-assert_eq "a failed closing-reference lookup: no recommendation, status 1" "$(lsh 53 58 90; echo "rc=$?")" "rc=1"
+assert_eq "a failed closing-reference lookup: no recommendation, status 1" "$(lsh 53 58 91; echo "rc=$?")" "rc=1"
 assert_match "and a diagnostic" "$(cat "$WORK/lsh.err")" "the PR's closing references could not be read"
 rm "$WORK/closes-fail"
 printf '64\n' > "$CLOSES"
-assert_eq "a PRD without sub-issues: no recommendation, status 1" "$(lsh 63 64 90; echo "rc=$?")" "rc=1"
+assert_eq "a PRD without sub-issues: no recommendation, status 1" "$(lsh 63 64 91; echo "rc=$?")" "rc=1"
 assert_match "since its slices are unknown" "$(cat "$WORK/lsh.err")" "PRD #63: cannot tell whether a slice is left (it has no sub-issues)"
 printf '54\n55\n58\n121\n' > "$CLOSES"
-assert_eq "a slice missing from the PRD's sub-issues: no recommendation, status 1" "$(lsh 53 121 90; echo "rc=$?")" "rc=1"
+assert_eq "a slice missing from the PRD's sub-issues: no recommendation, status 1" "$(lsh 53 121 91; echo "rc=$?")" "rc=1"
 assert_match "since the list is incomplete" "$(cat "$WORK/lsh.err")" "slice #121 is not among its sub-issues"
-assert_eq "no PRD: nothing to check" "$(lsh '' 121 90; lsh null 121 90; echo "rc=$?")" "rc=0"
+assert_eq "no PRD: nothing to check" "$(lsh '' 121 91; lsh null 121 91; echo "rc=$?")" "rc=0"
 printf '121\n' > "$CLOSES"
 
 # prd_checkout, with real git: fast-forward a branch on origin, reuse a local
@@ -1200,60 +1160,61 @@ assert_eq "wait_for_implementer reports an advanced HEAD" \
 : > "$PRCOMMENTS"
 
 # --- add_reply posts a reply body (e.g. the fixing commit SHA) ------------
-add_reply RT_open "fixed in abc1234" >/dev/null
+add_reply 1100 "fixed in abc1234" >/dev/null
 assert_match "add_reply posts the given reply body" "$(cat "$REPLIED")" "fixed in abc1234"
 
 # A reply joins the account's pending review when one exists, and then only
 # that account sees it (#43). It must not count as posted.
 cp "$THREADS" "$WORK/threads.before-reply"
 touch "$WORK/reply-pending"
-OUT=$(add_reply RT_open "fixed in def5678" 2>"$WORK/err"); RC=$?
+OUT=$(add_reply 1100 "fixed in def5678" 2>"$WORK/err"); RC=$?
 rm -f "$WORK/reply-pending"
-assert_eq "a reply that lands in a pending review is not reported as posted" "$RC/$OUT" "1/"
-assert_match "and says so" "$(cat "$WORK/err")" "pending review"
+assert_eq "a reply that would land in a pending review is not reported as posted" "$RC/$OUT" "1/"
+assert_nomatch "nor sent" "$(cat "$REPLIED")" "def5678"
+assert_match "and says so" "$(cat "$WORK/err")" "unsubmitted review"
 cp "$WORK/threads.before-reply" "$THREADS"
 
 # --- a left-open reply must be OBSERVABLE, not merely sent ----------------
 # The disposition arrives as a LATER reply, so a reader that fetches only
 # a thread's root comment cannot tell a disputed-but-handled thread from
 # an ignored one — and the loops never converge.
-add_reply RT_human "verified: intended behavior
+add_reply 1200 "verified: intended behavior
 
 <!-- stenswf-left-open: intended-behavior -->" >/dev/null
 assert_match "add_reply carries a left-open marker" "$(cat "$REPLIED")" "<!-- stenswf-left-open: intended-behavior -->"
-assert_eq "a left-open reply is visible to a later list" "$(disp_of RT_human)" "left-open"
-assert_nomatch "a plain reply does not mark a thread handled" "$(disp_of RT_open)" "left-open"
+assert_eq "a left-open reply is visible to a later list" "$(disp_of 1200)" "left-open"
+assert_nomatch "a plain reply does not mark a thread handled" "$(disp_of 1100)" "left-open"
 
 # --- a dispute is an explicit marker, and the LATEST marker decides ---------
 # Any comment after a left-open used to read as the reviewer re-raising it,
 # so a "thanks" opened a peer deliberation.
-add_reply RT_human "thanks, makes sense" >/dev/null
-assert_eq "a plain follow-up leaves a left-open thread left-open" "$(disp_of RT_human)" "left-open"
-assert_nomatch "a plain follow-up is not a re-raise" "$(list_reraised 77)" "RT_human"
-assert_nomatch "chatter after a deep left-open is not a re-raise" "$(list_reraised 77)" "RT_deep"
+add_reply 1200 "thanks, makes sense" >/dev/null
+assert_eq "a plain follow-up leaves a left-open thread left-open" "$(disp_of 1200)" "left-open"
+assert_nomatch "a plain follow-up is not a re-raise" "$(list_reraised 77)" "1200"
+assert_nomatch "chatter after a deep left-open is not a re-raise" "$(list_reraised 77)" "1400"
 
-reraise_thread RT_human deadbeef0002 "the guard is still missing at src/a.ts:42" >/dev/null
+reraise_thread 1200 deadbeef0002 "the guard is still missing at src/a.ts:42" >/dev/null
 assert_match "reraise_thread carries the re-raise marker" "$(cat "$REPLIED")" "<!-- stenswf-reraise: deadbeef0002 -->"
-assert_eq "a re-raised thread is disputed, not handled" "$(disp_of RT_human)" "disputed"
-assert_match "list_reraised reports it" "$(list_reraised 77)" "RT_human"
-assert_nomatch "a disputed thread leaves the unmarked work list" "$(list_unmarked_threads 77)" "RT_human"
+assert_eq "a re-raised thread is disputed, not handled" "$(disp_of 1200)" "disputed"
+assert_match "list_reraised reports it" "$(list_reraised 77)" "1200"
+assert_nomatch "a disputed thread leaves the unmarked work list" "$(list_unmarked_threads 77)" "1200"
 
-add_reply RT_human "Opened peer deliberation 7f3a1c.
+add_reply 1200 "Opened peer deliberation 7f3a1c.
 
 <!-- stenswf-delib: 7f3a1c -->" >/dev/null
-assert_eq "a thread in deliberation stays disputed" "$(disp_of RT_human)" "disputed"
-assert_nomatch "a thread already in deliberation is not re-listed" "$(list_reraised 77)" "RT_human"
+assert_eq "a thread in deliberation stays disputed" "$(disp_of 1200)" "disputed"
+assert_nomatch "a thread already in deliberation is not re-listed" "$(list_reraised 77)" "1200"
 
-add_reply RT_human "Deliberated: intended behavior.
+add_reply 1200 "Deliberated: intended behavior.
 
 <!-- stenswf-left-open: delib#121-7f3a1c intended-behavior -->" >/dev/null
-assert_eq "a new left-open settles the dispute" "$(disp_of RT_human)" "left-open"
+assert_eq "a new left-open settles the dispute" "$(disp_of 1200)" "left-open"
 
 # The latest marker can sit behind a full page of chatter, too.
-reraise_thread RT_deep deadbeef0004 "out of scope is wrong: the caller is in this PR" >/dev/null
-add_reply RT_deep "ack" >/dev/null; add_reply RT_deep "and one more" >/dev/null
-assert_eq "a re-raise behind a full comment page is still the latest marker" "$(disp_of RT_deep)" "disputed"
-assert_match "and the deep re-raise is listed" "$(list_reraised 77)" "RT_deep"
+reraise_thread 1400 deadbeef0004 "out of scope is wrong: the caller is in this PR" >/dev/null
+add_reply 1400 "ack" >/dev/null; add_reply 1400 "and one more" >/dev/null
+assert_eq "a re-raise behind a full comment page is still the latest marker" "$(disp_of 1400)" "disputed"
+assert_match "and the deep re-raise is listed" "$(list_reraised 77)" "1400"
 
 # --- wiring: the reviewer will not converge over a dispute ----------------
 RL=$(cat "$HERE/../skills/review-loop/SKILL.md")
@@ -1271,10 +1232,10 @@ assert_match "clear_unverified checks for a thread carrying the fingerprint" \
 assert_match "review-loop re-raises through the plumbing" "$RL" "reraise_thread"
 
 # --- resolve_thread marks the thread resolved -----------------------------
-assert_eq "resolve_thread reports the thread resolved" "$(resolve_thread RT_open)" "true"
-[ -f "$RESOLVED" ] && ok "resolve_thread invoked resolveReviewThread" || fail "resolve_thread invoked resolveReviewThread"
-assert_eq "a resolved thread is visible to a later list" "$(disp_of RT_open)" "resolved"
-assert_nomatch "list_open_threads drops the newly resolved thread" "$(list_open_threads 77)" "RT_open"
+assert_eq "resolve_thread reports the thread resolved" "$(resolve_thread 1100)" "true"
+[ -f "$RESOLVED" ] && ok "resolve_thread resolved it on GitHub" || fail "resolve_thread resolved it on GitHub"
+assert_eq "a resolved thread is visible to a later list" "$(disp_of 1100)" "resolved"
+assert_nomatch "list_open_threads drops the newly resolved thread" "$(list_open_threads 77)" "1100"
 assert_match "its fingerprint survives in the dedup set" "$(list_fingerprints 77)" "deadbeef0001"
 
 # --- pr_merge_base: the first pass starts where the PR branched ----------
@@ -1371,8 +1332,7 @@ assert_eq "a base merged in after the marker makes a full pass" "$(rbl 'base mer
 assert_match "review-loop takes its base from review_base" "$RL" 'review_base "$PR"'
 
 # --- Review specialists: once per PR (#130) --------------------------------
-# PRs 90-93 keep their comments as JSON, so the fake gh applies the reader's
-# own -q filter: a marker that is not a comment's last line never reaches it.
+# PRs 90-93 keep their comments as JSON, each with its author's role.
 SHA1=5ccccccccccccccccccccccccccccccccccccccc
 nojs() { printf '{"comments":[]}\n' > "$WORK/comments.$1.json"; }
 said() { # <pr> <body> [<association>]: a comment by someone else, by default the owner

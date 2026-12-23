@@ -21,7 +21,8 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
 printf '[user]\n\tname = t\n\temail = t@t\n[init]\n\tdefaultBranch = master\n' > "$GIT_CONFIG_GLOBAL"
-. "$HERE/lib/fake-gh.sh"   # gh repo view: master; gh issue view: the title "Route test"
+. "$HERE/lib/fake-gh.sh"   # the default branch is master
+for n in 11 12; do raw "$n"; set_issue "$n" '.title = "Route test"'; done
 
 # The first ```bash block (indented or not) after the first line matching
 # the regex $1 in file $2, without its fences and indent.

@@ -20,14 +20,14 @@ takes `Run ID:` from its prompt and [recovers](coordination-recovery.md)
 first. At each phase boundary: `run_phase <run> <phase> [<issue>]`, where
 `<phase>` is the same token the [heartbeat](#heartbeat) carries (`phase4`,
 `step-3`). Each external effect (a push, a PR, a PR body edit, an issue, and
-every `gh issue comment` or `gh issue close` a skill names) runs at its phase
+every issue comment or close a skill names) runs at its phase
 as `run_effect <run> <type> <key> <arg>...`, which records it and runs its
 [registered handler](coordination-recovery.md#replay-policy) (none: it is
 refused), so a replacement replays it by handler rather than by inspection.
 It prints what the handler prints, such as a new issue's URL, and reports
 `acted: <id>` (`present: <id>` when the effect already exists) on stderr.
 A site that also runs attended passes `"${RUN:--}"`: with `-` the handler
-runs unrecorded, the same `gh` call an attended run makes.
+runs unrecorded, the same call an attended run makes.
 Before its final line a finished skill runs `run_close <run>`, after its
 last effect, the digest comment included. `run_close` records phase `done`
 and fails, naming them, while any checkpoint is not applied; a turn that
@@ -224,7 +224,7 @@ SUBAGENT_REQUEST
 
 A skill beats at every phase boundary and before every long wait: a
 subagent request, a requested [plan review](plan-review.md), the suite,
-`gh pr checks --watch` or the other loop's next move. It passes the pid
+the checks or the other loop's next move. It passes the pid
 (`$!`) of a backgrounded command it waits on. An empty or `-` run writes
 nothing. Beats go to an issue, so they start once the issue exists: a skill
 started from an inline brief with no issue number (`prd-from-grill-me`)

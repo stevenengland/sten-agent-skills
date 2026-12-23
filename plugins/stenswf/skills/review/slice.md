@@ -19,7 +19,7 @@ plan artifacts. Permitted writes are limited to `.stenswf/$ARGUMENTS/review/`
 `/tmp/`, the `.stenswf/_feedback/` log, and the drift-continue append
 to `.stenswf/$ARGUMENTS/decisions.md` documented in the parent
 [SKILL.md](SKILL.md). No `git add`, no `git commit`, no
-`gh issue comment`, no edits to source/test files, no edits to plan
+comment on an issue or PR, no edits to source/test files, no edits to plan
 fragments outside `review/`. Undocumented decisions surface as
 findings.
 
@@ -54,7 +54,7 @@ else
 
     # 2) If PRD_REF is set and resolves, append current PRD `## Conventions`.
     if [ -n "$PRD_REF" ]; then
-      gh issue view "$PRD_REF" --json body -q .body > /tmp/prd-$PRD_REF.md 2>/dev/null \
+      bash "{plugin}/scripts/forge.sh" issue_get body "$PRD_REF" > /tmp/prd-$PRD_REF.md 2>/dev/null \
         && extract_section 'Conventions' /tmp/prd-$PRD_REF.md
     fi
   } > "$SYNTH"

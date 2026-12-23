@@ -136,12 +136,12 @@ echo '{"slices": [13]}' > .stenswf/10/manifest.json
 echo 90 > "$WORK/fail-state"
 assert_eq "a blocker's state cannot be read: fails" "$(fails 10)" "delivery: cannot read #90 rc=1"
 rm "$WORK/fail-state"
-printf '#!/usr/bin/env bash\ncase "$1 $2" in "pr list") echo "HTTP 502" >&2; exit 1 ;; esac\nexec %s "$@"\n' "$WORK/bin/gh" > "$WORK/gh-prfail"
+printf '#!/usr/bin/env bash\ncase "$1 $2" in "api --paginate") case "$3" in */pulls?*) echo "HTTP 502" >&2; exit 1 ;; esac ;; esac\nexec %s "$@"\n' "$WORK/bin/gh" > "$WORK/gh-prfail"
 mkdir -p "$WORK/prfail" && cp "$WORK/gh-prfail" "$WORK/prfail/gh" && chmod +x "$WORK/prfail/gh"
 assert_eq "the open PRs cannot be read: fails" "$(PATH="$WORK/prfail:$PATH" fails 10)" "delivery: cannot read the open PRs rc=1"
 assert_eq "an issue that cannot be read: fails" "$(fails 998)" "delivery: cannot read #998 rc=1"
 # The merged-PR lookup fails on its own, after the open PRs were read.
-printf '#!/usr/bin/env bash\ncase "$*" in "pr list --state merged"*) echo "HTTP 502" >&2; exit 1 ;; esac\nexec %s "$@"\n' "$WORK/bin/gh" > "$WORK/prfail/gh"
+printf '#!/usr/bin/env bash\ncase "$*" in *search/issues*) echo "HTTP 502" >&2; exit 1 ;; esac\nexec %s "$@"\n' "$WORK/bin/gh" > "$WORK/prfail/gh"
 assert_eq "the merged PRs of a closed slice cannot be read: fails, naming it" "$(PATH="$WORK/prfail:$PATH" fails 10)" \
   "delivery: cannot read the merged PRs of #11 rc=1"
 # A list that may be cut short is never read as complete.
@@ -149,8 +149,9 @@ cp "$GH" "$WORK/gh.saved"
 jq '.pulls += ([range(1000; 1200)] | map({key: tostring, value: {number: ., url: "https://github.com/o/r/pull/\(.)", state: "OPEN",
   headRefName: "x/\(.)", baseRefName: "master", headRefOid: "5b", closingIssuesReferences: []}}) | from_entries)' \
   "$WORK/gh.saved" > "$GH"
-assert_eq "200 open PRs, the most read at once: fails, never a partial view" "$(fails 10)" \
-  "delivery: cannot read every open PR: there are 200 or more rc=1"
+jq '.pulls["1199"].closingIssuesReferences = [{number: 12}]' "$GH" > "$GH.t" && mv "$GH.t" "$GH"
+assert_eq "more than 200 open PRs are read whole: the last one still counts" \
+  "$(st 10 '.slices[] | select(.number == 12) | (.pr.number // .several_prs)' | grep -c 1199)" "1"
 jq '.pulls += ([range(1000; 1100)] | map({key: tostring, value: {number: ., url: "https://github.com/o/r/pull/\(.)", state: "MERGED",
   headRefName: "x/\(.)", baseRefName: "master", headRefOid: "5b", mergeCommit: {oid: "5b"}, closingIssuesReferences: [{number: 5}]}}) | from_entries)
   | del(.pulls["211"])' "$WORK/gh.saved" > "$GH"

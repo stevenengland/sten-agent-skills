@@ -21,7 +21,7 @@ cadence, and the sole-writer rule — lives in
 [../../references/pr-conversation-loop.md](../../references/pr-conversation-loop.md).
 Read it before proceeding.
 
-**Coordinated:** follow [coordination](../../references/coordination.md). Heartbeat as `applier` (waits: the suite, `gh pr checks --watch`, the reviewer's next pass).
+**Coordinated:** follow [coordination](../../references/coordination.md). Heartbeat as `applier` (waits: the suite, the checks, the reviewer's next pass).
 
 Read and follow the shared finding-validation contract in
 [../../references/review-finding-validation.md](../../references/review-finding-validation.md).
@@ -32,8 +32,8 @@ The implementer is the **sole git writer** (D4): `apply-loop` is the
 only party that commits, pushes, and resolves threads; the reviewer
 (`review-loop`) never does. Everything this skill writes to the PR goes
 through [../../scripts/pr-threads.sh](../../scripts/pr-threads.sh)
-(`add_reply`, `resolve_thread`) plus one `gh pr edit --body-file` refresh
-of the decision block at end of session (see below), ordinary
+(`add_reply`, `resolve_thread`) plus one PR body edit to refresh
+the decision block at end of session (see below), ordinary
 `git commit`/`push` on the PR branch, and the disposable
 `.stenswf/<issue>/pr-<pr>/loop-state.implementer.json` cache, and — when a thread
 escalates to a peer deliberation (Phase 1) — A's moves in it. The body
@@ -60,7 +60,7 @@ invariant especially:
 - *Freshness guard removed.* The diff moves by design. Overrules
   apply/slice Step 0's stale-diff refusal — re-fetch HEAD and re-verify
   each thread against current code every pass instead of refusing.
-- *State keys.* Key handled/verify state on the **PR thread node-id** in
+- *State keys.* Key handled/verify state on the **PR thread ID** in
   `.stenswf/<issue>/pr-<pr>/loop-state.implementer.json`, not apply's `entries.S<n>` in
   `apply-state.json`. That file is a cache; the PR is the record (see the
   reference's *Where the state lives*).
@@ -81,8 +81,8 @@ MODE=$(jq -r .mode <<<"$CTX")
 STATE=".stenswf/$ISSUE/pr-$PR/loop-state.implementer.json"   # per PR and role: see reference
 echo "PR=$PR ISSUE=$ISSUE MODE=$MODE STATE=$STATE"
 echo "CTX=$CTX"   # one line of JSON; later steps read .parent, .in_scope and .slices from it
-gh issue view "$ISSUE" --json body -q .body > /tmp/al-$ISSUE.md
-[ "$MODE" != prd ] || gh issue view "$(jq -r .parent <<<"$CTX")" --json body -q .body > /tmp/al-prd-$PR.md
+bash "{plugin}/scripts/forge.sh" issue_get body "$ISSUE" > /tmp/al-$ISSUE.md
+[ "$MODE" != prd ] || bash "{plugin}/scripts/forge.sh" issue_get body "$(jq -r .parent <<<"$CTX")" > /tmp/al-prd-$PR.md
 get_comments "$ISSUE"
 leftover_changes || exit 1             # git status; empty when clean
 ```
@@ -156,7 +156,7 @@ For each remaining thread — **regardless of author** (the paired reviewer
    cited run or pinning test.
 
 2. **Confirmed, safe, non-rollback remedy.** Fix it autonomously →
-   conventional commit → note `<node-id> <sha>` for *End of pass* below.
+   conventional commit → note `<thread-id> <sha>` for *End of pass* below.
    Do not push, reply or resolve yet.
 
    Commit with the decision trailers, so a decision reached mid-loop lands
@@ -171,7 +171,7 @@ For each remaining thread — **regardless of author** (the paired reviewer
    DEC=$(bash "{plugin}/scripts/publish-decisions.sh" trailer "$ISSUE")
    git add -- <fix paths that exist>
    git commit -m "<type>(<scope>): <imperative summary>" \
-              -m "$(printf 'Refs: #%s\nStenswf-Thread: %s\n%s' "$ISSUE" "<node-id>" "$DEC")" \
+              -m "$(printf 'Refs: #%s\nStenswf-Thread: %s\n%s' "$ISSUE" "<thread-id>" "$DEC")" \
               -- <fix paths>
    ```
 
@@ -179,7 +179,7 @@ For each remaining thread — **regardless of author** (the paired reviewer
    long loop's commits is safe — that is exactly the case it is built for.
 
 3. **Rejected, inconclusive or below the severity floor after verification (D8).** Leave the thread
-   **open**: note `<node-id>` with the verification result and its
+   **open**: note `<thread-id>` with the verification result and its
    `<!-- stenswf-left-open: <reason> -->` marker for *End of pass*. Do
    **not** resolve. Collect it for the end-of-session summary. A claim
    that reproduces only through internals is left open with the reason
@@ -198,7 +198,7 @@ left-open reply — and `list_threads` reports that as its `disposition`, so
 the question is answered by reading the PR, never by trusting local memory.
 A `disputed` thread (the reviewer re-raised it) is not handled; the next
 section is how it gets settled.
-Cache each node-id's disposition in `$STATE` to save re-verification
+Cache each thread's disposition in `$STATE` to save re-verification
 work; correctness must not depend on it.
 
 ### Escalate when another cycle cannot help
@@ -230,14 +230,14 @@ delib_pr_peer_ready "$ISSUE" "$PR" || <the existing ASK / PARK — no deliberati
 ```
 
 When it passes, run [../deliberate/SKILL.md](../deliberate/SKILL.md) as agent
-**A**, with `apply-loop` as the tension's host skill and the thread's node id in
+**A**, with `apply-loop` as the tension's host skill and the thread's ID in
 `## Evidence`. Right after `delib_new`, wake the reviewer — it waits on the PR,
 which is quiet while you argue:
 
 ```bash
 source "{plugin}/scripts/pr-threads.sh"
 DIR=<deliberation directory>
-add_reply <node-id> "Taken into peer deliberation $(basename "$DIR"): <one line>.
+add_reply <thread-id> "Taken into peer deliberation $(basename "$DIR"): <one line>.
 
 <!-- stenswf-delib: $(basename "$DIR") -->"
 ```
@@ -254,7 +254,7 @@ delib_wait "$DIR" A "${DELIB_HANDSHAKE_TIMEOUT:-600}"
 Apply the outcome to the thread, citing `delib#$ISSUE-<id>`:
 
 - **`agreed`** (or an ASK answered) — implement the decision as in steps 2–3
-  above: fix and commit, noting `<node-id> <sha>` for *End of pass*; or note
+  above: fix and commit, noting `<thread-id> <sha>` for *End of pass*; or note
   a left-open reply with a `<!-- stenswf-left-open: delib#<issue>-<id> <reason> -->` marker.
 - **`parked`** — leave the thread `disputed`. It blocks convergence, as an
   unsettled dispute should, and the end-of-session summary lists it.
@@ -278,9 +278,9 @@ DEC=$(bash "{plugin}/scripts/publish-decisions.sh" trailer "$ISSUE")
 git push || exit 1      # every pass, even with no new commit: a stopped run's commits go out here
 ```
 
-then, for each noted fix, `add_reply <node-id> "<what changed>, fixed
-in <sha>"` → `resolve_thread <node-id>`, and for each noted left-open
-thread, `add_reply <node-id>` with its verification result and marker.
+then, for each noted fix, `add_reply <thread-id> "<what changed>, fixed
+in <sha>"` → `resolve_thread <thread-id>`, and for each noted left-open
+thread, `add_reply <thread-id>` with its verification result and marker.
 A push per fix costs a CI run each time and wakes the reviewer on a
 half-fixed head; replying before the push would cite a SHA the reviewer
 cannot see, and a reply mid-pass wakes the reviewer on a head that has not
@@ -366,7 +366,7 @@ block and leaves the rest of the body, including a human's edits,
 untouched), so running it every session is safe.
 
 Then, whether the loop converged or hit the cap, print every thread
-**deliberately left open**, each with its node-id, author, and
+**deliberately left open**, each with its ID, author, and
 `<!-- stenswf-left-open: <reason> -->` reason, and every thread still
 **disputed**, with its deliberation's outcome, so the user can adjudicate
 the disputes. A converged run with nothing left open says so

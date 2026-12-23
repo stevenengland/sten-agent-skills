@@ -73,8 +73,8 @@ blockers, plans, `lite_eligible`, HITL, its PR, `merged_by`), plus the state
 of each blocker outside the parent. From a slice it covers the slice's
 parent and every member. A read that fails fails the whole call: the route
 hands back `blocked`, naming what could not be read, and never routes a
-partial view. So does a list that may be cut short: 200 or more open PRs,
-or a full page of merged-PR search hits that holds no PR closing the slice.
+partial view. So does a full page of merged-PR search hits that holds no PR
+closing the slice.
 An unreadable manifest fails too, never leaving only the sub-issues as
 members. A slice with several open PRs, or a parent with several open
 PRD-scope PRs, has none chosen: the PRs are named instead
@@ -399,7 +399,7 @@ After `LOOP_CONVERGED <pr-url> <sha>`, by
 ## Merge check
 
 Before any `HANDBACK merge`, also with `skip`, the route reads the PR's
-`mergeable` and head once (`gh pr view --json headRefOid,mergeable,...`).
+`mergeable` and head once.
 GitHub runs no `pull_request` CI on a PR that conflicts with its base and
 cannot merge it, so no checks and green checks prove nothing there.
 

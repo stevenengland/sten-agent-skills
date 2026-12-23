@@ -37,8 +37,8 @@ Step 8 runs the boundary ping.
 skip fetch — note the issue number and continue.
 
 Otherwise, ask the user for the PRD or bug-brief issue number. Fetch
-body + comments (`get_comments`) via `gh issue view` (or `glab`/`tea`).
-If no CLI, ask the user for content.
+its body (step 6's `issue_get body`) and comments (`get_comments`).
+If GitHub cannot be read, ask the user for content.
 
 Read `class:` from front-matter (per
 [../../references/extractors.md](../../references/extractors.md)). If
@@ -222,7 +222,7 @@ Extract the PRD's `## Conventions` section via
 
 ```bash
 source "{plugin}/scripts/extractors.sh"
-gh issue view <prd-number> --json body -q .body > /tmp/prd-<prd-number>.md
+bash "{plugin}/scripts/forge.sh" issue_get body <prd-number> > /tmp/prd-<prd-number>.md
 extract_section 'Conventions' /tmp/prd-<prd-number>.md \
   > /tmp/prd-<prd-number>-conventions.md
 wc -l /tmp/prd-<prd-number>-conventions.md
@@ -250,8 +250,7 @@ be referenced in `blocked_by` front-matter.
 `<ordinal>` is the slice's 1-based position in the approved Step-5 list.
 
 **Sub-issue linkage (default).** By default each slice is created as a
-**sub-issue of the PRD**. `gh` has no native sub-issue command, so use the
-REST sub-issues endpoint — two lines after the create. The create is an
+**sub-issue of the PRD**, right after the create. The create is an
 [effect](../../references/coordination.md#intake), and its output is the
 new slice's URL:
 
@@ -263,16 +262,12 @@ SLICE_URL=$(bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_c
   "prd-$PRD-slice-$ORD" "$PRD/$ORD: <slice title>" /tmp/slice-body.md)
 SLICE_NUM=$(basename "$SLICE_URL")
 
-# Link as a sub-issue. sub_issue_id is the child's DB id, NOT its number.
-CHILD_ID=$(gh api "repos/{owner}/{repo}/issues/$SLICE_NUM" --jq '.id')
-gh api --method POST "repos/{owner}/{repo}/issues/$PRD/sub_issues" \
-  -F sub_issue_id="$CHILD_ID" \
-  || echo "note: sub-issue link skipped (tracker lacks sub-issue support); parent recorded in body"
+bash "{plugin}/scripts/forge.sh" sub_issue_add "$PRD" "$SLICE_NUM" \
+  || echo "note: sub-issue link skipped (the repository may lack sub-issues); parent recorded in body"
 ```
 
-`{owner}/{repo}` is auto-filled by `gh`. The `||` fallback keeps `glab`/`tea`
-runs working — they skip the link and rely on the `## Parent PRD` body line,
-which the template already emits.
+Without the link, the `## Parent PRD` body line, which the template already
+emits, still names the parent.
 
 No labels. No modifications to the parent PRD issue body (the sub-issue link
 is GitHub's native parent/child relation, not a body edit).

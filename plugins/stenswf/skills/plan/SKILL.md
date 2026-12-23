@@ -66,7 +66,7 @@ Fetch the issue and read front-matter via
 
 ```bash
 source "{plugin}/scripts/extractors.sh"
-gh issue view $ARGUMENTS --json body -q .body > /tmp/slice-$ARGUMENTS.md
+bash "{plugin}/scripts/forge.sh" issue_get body $ARGUMENTS > /tmp/slice-$ARGUMENTS.md
 wc -l /tmp/slice-$ARGUMENTS.md   # confirm; do not cat
 get_comments $ARGUMENTS
 
@@ -89,7 +89,7 @@ Record:
       ```bash
       source "{plugin}/scripts/extractors.sh"
       PRD_REF=$(get_fm prd_ref /tmp/slice-$ARGUMENTS.md)
-      gh issue view $PRD_REF --json body -q .body > /tmp/prd-$PRD_REF.md
+      bash "{plugin}/scripts/forge.sh" issue_get body $PRD_REF > /tmp/prd-$PRD_REF.md
       get_comments $PRD_REF
       PARENT_CLASS=$(get_fm class /tmp/prd-$PRD_REF.md)
       case "$PARENT_CLASS" in
@@ -144,7 +144,7 @@ Record:
   the user. Re-validate each parsed tag against the classifier in
   [../../references/behavior-change-signal.md](../../references/behavior-change-signal.md#heuristic-ladder);
   on disagreement with the issue body, **rewrite the issue body via
-  `gh issue edit` so it remains the canonical source** (a comment
+  `bash "{plugin}/scripts/forge.sh" issue_edit_body <issue> <file>` so it remains the canonical source** (a comment
   alone is NOT sufficient — the body must reflect the corrected
   tags), then log `behavior_change_override` with `<ac> <old>→<new>
   <reason>` as evidence and proceed.
@@ -380,7 +380,7 @@ reader most wants — exist only in this working copy. Whoever runs `ship`
 next may not be on this machine. The subcommand upserts one comment per
 issue, so `ship` refreshing it later updates rather than duplicates.
 
-An issue **comment**, never `gh issue edit`: the body is hashed whole
+An issue **comment**, never an edit of its body: the body is hashed whole
 into `concept_sha256`, so writing there would make this skill's own
 `--resume` raise a drift prompt against the plan it just wrote.
 
