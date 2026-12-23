@@ -140,13 +140,12 @@ without a proof is dropped. Still blocked by the environment after the
 → an `<unverified>` element, never a finding.
 
 **Exception — decision anchors.** Axis 1 aggregates active entries
-from all slice anchors (live or archived):
+from all slice anchors (live, else the newest archived):
 
 ```bash
 for S in $(bash "{plugin}/scripts/delivery.sh" delivery_members "$ARGUMENTS" closed); do
-  ANCHOR=".stenswf/$S/decisions.md"
-  [ ! -s "$ANCHOR" ] && ANCHOR=$(ls -1 .stenswf/.archive/$S-*/decisions.md 2>/dev/null | head -1)
-  [ -n "$ANCHOR" ] && [ -s "$ANCHOR" ] && grep -hE '^### D[0-9]+ ' "$ANCHOR"
+  ANCHOR=$(bash "{plugin}/scripts/publish-decisions.sh" path "$S" decisions.md) \
+    && grep -hE '^### D[0-9]+ ' "$ANCHOR"
 done
 ```
 

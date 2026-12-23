@@ -216,6 +216,32 @@ assert_match "an unresolvable stub degrades to an issue reference" \
 assert_nomatch "an unresolvable stub still publishes no local pointer" \
   "$OUT903" "#906/D1"
 
+# --- 2a. Live, else the newest archive --------------------------------------
+# One owner of the fallback: `path <issue> <file>`. review/prd.md picked the
+# oldest archive (`head -1`) while anchor_path picked the newest (#123).
+mkdir -p "$WORK/.stenswf/.archive/920-2026-01-01" "$WORK/.stenswf/.archive/920-2026-03-01"
+echo old > "$WORK/.stenswf/.archive/920-2026-01-01/decisions.md"
+echo new > "$WORK/.stenswf/.archive/920-2026-03-01/decisions.md"
+echo state > "$WORK/.stenswf/.archive/920-2026-03-01/apply-state.json"
+lpath() { ( cd "$WORK" && bash "$SCRIPT" path "$@" ); }
+assert_eq "path picks the newest of two archives" \
+  "$(lpath 920 decisions.md)" ".stenswf/.archive/920-2026-03-01/decisions.md"
+assert_eq "path resolves any file, not only decisions.md" \
+  "$(lpath 920 apply-state.json)" ".stenswf/.archive/920-2026-03-01/apply-state.json"
+mkdir -p "$WORK/.stenswf/920"; echo live > "$WORK/.stenswf/920/decisions.md"
+assert_eq "the live file beats every archive" "$(lpath 920 decisions.md)" ".stenswf/920/decisions.md"
+: > "$WORK/.stenswf/920/decisions.md"
+assert_eq "an empty live file falls back to the archive" \
+  "$(lpath 920 decisions.md)" ".stenswf/.archive/920-2026-03-01/decisions.md"
+PO=$(lpath 921 decisions.md 2>&1); RC=$?
+assert_eq "no file live or archived: exit 1, no output" "$RC:$PO" "1:"
+lpath 920 >/dev/null 2>&1; assert_eq "path without a file is a usage error" "$?" "2"
+rm -rf "$WORK/.stenswf/920" "$WORK/.stenswf/.archive/920-"*
+assert_match "the capstone review reads anchors through path" \
+  "$(cat "$HERE/../skills/review/prd.md")" 'ANCHOR=$(bash "{plugin}/scripts/publish-decisions.sh" path "$S" decisions.md)'
+assert_nomatch "and no longer picks an archive itself" \
+  "$(cat "$HERE/../skills/review/prd.md")" 'decisions.md 2>/dev/null | head -1'
+
 # --- 2b. Wrapped field values ----------------------------------------------
 # A regression the equivalence test cannot see: it compares selected ids, not
 # byte layout, so a truncated rationale still "matches".
