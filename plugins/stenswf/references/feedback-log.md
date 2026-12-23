@@ -97,7 +97,7 @@ STENSWF_SKILL=coordinate STENSWF_ISSUE=<issue> STENSWF_TRACE="${RUN:-}" \
 - Front-matter missing or unparseable → `contract_violation`.
 - Untagged AC on a slice / bug-brief body → `contract_violation`.
 - Expected plan artifact absent → `missing_artifact`.
-- `gh`/`git`/`jq` exits non-zero and blocks progress → `tool_failure`.
+- `forge.sh`/`git`/`jq` exits non-zero and blocks progress → `tool_failure`.
 - User took the `(c)ontinue` branch on drift → `user_override`.
 - Skill aborted with `ROUTE_HEAVY` → `ambiguous_instruction`.
 - Re-detection re-tagged an AC against the manifest →

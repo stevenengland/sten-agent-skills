@@ -14,7 +14,7 @@
 # <key> is the parked anchor's ID, `<issue>/D<n>`.
 #
 # post   refuses a write-up over its cap (`pr-body.sh check park`) before any
-#        gh call. Then it upserts our comment carrying
+#        request. Then it upserts our comment carrying
 #        `<!-- stenswf:park:<key> -->` on <n>, issue or PR, editing it in place
 #        on a rerun. On a PR it also upserts <key>'s line in the body's
 #        `## Parked` block: `- ⚠ <decision> — [write-up](<url>)`, <decision>
@@ -29,6 +29,7 @@ set -eu
 
 HOME_DIR=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 PR_BODY="$HOME_DIR/../skills/visual-pr/scripts/pr-body.sh"
+. "$HOME_DIR/forge.sh"
 START='<!-- stenswf:parks:start -->'
 END='<!-- stenswf:parks:end -->'
 
@@ -51,29 +52,23 @@ headline() {
     NR == 1 { d = $0 } END { if (NR > 1) d = d " (+" NR - 1 " more)"; print d }'
 }
 
-# comment <n> <key> <write-up>: upsert our marked comment on <n>; print its URL.
+# comment <issue|pr> <n> <key> <write-up>: upsert our marked comment; print its URL.
 # It runs in a command substitution, where errexit does not reach: every
 # failure returns explicitly.
 comment() {
-  local n=$1 m me filter list last
-  m=$(marker "$2")
+  local kind=$1 n=$2 m list last
+  m=$(marker "$3")
   # Only our own comment: a human quoting the marker is never overwritten.
-  # Without the login no author can be confirmed, so nothing is posted.
-  me=$(gh api user --jq .login) && [ -n "$me" ] \
-    || { echo "park: cannot read the gh login; nothing posted" >&2; return 1; }
-  filter='.[] | select(.body | contains("'"$m"'")) | select(.user.login == "'"$me"'")'
-  filter="$filter"' | "\(.id) \(.html_url)"'
-  list=$(gh api "repos/{owner}/{repo}/issues/$n/comments" --paginate --jq "$filter") \
+  list=$(forge comments "$kind" "$n") \
     || { echo "park: cannot list the comments on #$n; nothing posted" >&2; return 1; }
-  { cat "$3"; printf '\n%s\n' "$m"; } > "$TMP/comment.md"
-  last=$(printf '%s\n' "$list" | grep . | tail -n 1 || true)
+  last=$(jq -er --arg m "$m" 'map(select(.mine and (.body | contains($m))))
+    | last | if . == null then "" else .id end' <<<"$list") || return 1
+  { cat "$4"; printf '\n%s\n' "$m"; } > "$TMP/comment.md"
   if [ -z "$last" ]; then
-    gh issue comment "$n" --body-file "$TMP/comment.md"
+    forge comment "$kind" "$n" "$TMP/comment.md"
   else
-    gh api --method PATCH "repos/{owner}/{repo}/issues/comments/${last%% *}" \
-      -F body=@"$TMP/comment.md" >/dev/null \
-      || { echo "park: cannot edit comment ${last%% *} on #$n" >&2; return 1; }
-    printf '%s\n' "${last#* }"
+    forge comment_edit "$kind" "$n" "$last" "$TMP/comment.md" \
+      || { echo "park: cannot edit comment $last on #$n" >&2; return 1; }
   fi
 }
 
@@ -83,7 +78,7 @@ body_line() {
   local pr=$1
   # Only a body that decodes to a string is rebuilt: a missing body or a
   # broken read would leave the parks block alone to replace the PR's text.
-  gh pr view "$pr" --json body > "$TMP/pr.json" \
+  forge pr_json "$pr" > "$TMP/pr.json" \
     && jq -j 'if (.body | type) == "string" then .body else error("no body") end' \
          "$TMP/pr.json" > "$TMP/raw" 2>/dev/null \
     || { echo "park: cannot read PR $pr; its body is left alone" >&2; exit 1; }
@@ -112,7 +107,7 @@ body_line() {
       if (bs) for (i = be + 1; i <= NR; i++) print line[i]
     }' "$TMP/body" > "$TMP/new" || exit 1
   # The read body may lack a final newline; only a change in content counts.
-  [ "$(cat "$TMP/body")" = "$(cat "$TMP/new")" ] || gh pr edit "$pr" --body-file "$TMP/new" >/dev/null
+  [ "$(cat "$TMP/body")" = "$(cat "$TMP/new")" ] || forge pr_edit_body "$pr" "$TMP/new" >/dev/null
 }
 
 post() {
@@ -121,7 +116,7 @@ post() {
   case $kind in issue|pr) ;; *) usage ;; esac
   number "$n"; key "$k"
   bash "$PR_BODY" check park "$f" || exit 1
-  url=$(comment "$n" "$k" "$f")
+  url=$(comment "$kind" "$n" "$k" "$f")
   [ -n "$url" ] || { echo "park: no comment URL for #$n" >&2; exit 1; }
   [ "$kind" = issue ] || body_line "$n" "$k" "- ⚠ $(headline "$f") — [write-up]($url) $(marker "$k")"
   printf '%s\n' "$url"

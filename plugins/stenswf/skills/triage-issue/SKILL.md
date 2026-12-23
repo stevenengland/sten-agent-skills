@@ -81,9 +81,9 @@ the boundary ping at exit uses it.
 
 ```bash
 export STENSWF_SKILL=triage-issue STENSWF_ISSUE=$ARGUMENTS STENSWF_PHASE=preflight
-command -v gh >/dev/null 2>&1 || {
-  bash "{plugin}/scripts/log-issue.sh" tool_failure "gh CLI missing"
-  echo "stenswf: gh CLI not available — present formatted bodies for manual creation; write nothing." >&2
+bash "{plugin}/scripts/forge.sh" default_branch >/dev/null || {
+  bash "{plugin}/scripts/log-issue.sh" tool_failure "GitHub unreachable"
+  echo "stenswf: GitHub not reachable — present formatted bodies for manual creation; write nothing." >&2
   exit 1
 }
 ```
@@ -92,11 +92,10 @@ command -v gh >/dev/null 2>&1 || {
 
 ```bash
 source "{plugin}/scripts/extractors.sh"
-gh issue view "$ARGUMENTS" --json number,title,body,state,author \
-  > /tmp/triage-$ARGUMENTS.json
-get_comments "$ARGUMENTS" > /tmp/triage-$ARGUMENTS-comments.md
-gh issue view "$ARGUMENTS" --json body -q .body > /tmp/triage-$ARGUMENTS-body.md
-gh issue view "$ARGUMENTS" --json title -q .title > /tmp/triage-$ARGUMENTS-title.txt
+bash "{plugin}/scripts/forge.sh" issue_json "$ARGUMENTS" > /tmp/triage-$ARGUMENTS.json || exit 1
+get_comments "$ARGUMENTS" > /tmp/triage-$ARGUMENTS-comments.md || exit 1
+jq -r .body /tmp/triage-$ARGUMENTS.json > /tmp/triage-$ARGUMENTS-body.md
+jq -r .title /tmp/triage-$ARGUMENTS.json > /tmp/triage-$ARGUMENTS-title.txt
 wc -l /tmp/triage-$ARGUMENTS-body.md   # confirm fetch; do not cat
 ```
 
@@ -173,8 +172,10 @@ in the repo and is not a useful dedup signal.
 ```bash
 NOUNS="<the dedup nouns printed above, empty for none>"
 if [ -n "$NOUNS" ]; then
-  gh issue list --state all --search "$NOUNS is:issue" --limit 10 \
-    --json number,title,state,closedAt > /tmp/triage-$ARGUMENTS-dups.json
+  FOUND=$(bash "{plugin}/scripts/forge.sh" issue_search "$NOUNS" 10) || {
+    rm -f /tmp/triage-$ARGUMENTS-dups.json
+    echo "triage: the duplicate search failed; stop here" >&2; exit 1; }
+  jq 'map({number, title, state, state_reason})' <<<"$FOUND" > /tmp/triage-$ARGUMENTS-dups.json
 else
   echo "triage: title has no searchable nouns; skipping GitHub dedup"
   echo '[]' > /tmp/triage-$ARGUMENTS-dups.json
@@ -510,7 +511,7 @@ BB_NUM=$(basename "$BB_URL")
 echo "triage: bug-brief = #$BB_NUM"
 ```
 
-If `gh` cannot create issues (auth, network), abort *before* writing
+If the issue cannot be created (auth, network), abort *before* writing
 any local state. Print the body for manual creation.
 
 ### 5.5 Seed local state for the bug-brief
@@ -520,7 +521,7 @@ Mirrors `prd-from-grill-me` step 5 verbatim, with `kind: "bug-brief"`.
 ```bash
 BB_NUM=<bug-brief number>
 mkdir -p ".stenswf/$BB_NUM"
-gh issue view "$BB_NUM" --json body -q .body > ".stenswf/$BB_NUM/concept.md"
+bash "{plugin}/scripts/forge.sh" issue_get body "$BB_NUM" > ".stenswf/$BB_NUM/concept.md"
 CONCEPT_SHA=$(sha256sum ".stenswf/$BB_NUM/concept.md" | cut -d' ' -f1)
 source "{plugin}/scripts/extractors.sh"
 PRD_BASE=$(get_fm prd_base_sha ".stenswf/$BB_NUM/concept.md")   # 5.1's, in the front-matter
@@ -789,7 +790,7 @@ Categories used by this skill:
 - `contract_violation` — already-triaged issue retriaged (Phase 0.3).
 - `missing_artifact` — bug body lacks expected/actual/repro (surfaces
   in Phase 4's needs-info comment).
-- `tool_failure` — gh CLI absent, base-SHA unresolvable, issue create
+- `tool_failure` — GitHub unreachable, base-SHA unresolvable, issue create
   failed.
 - `user_override` — forced CONVERT despite `repro_status:
   cannot-locate`; class disagreement at Phase 0.4.

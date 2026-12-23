@@ -270,7 +270,7 @@ built. Search these sources and cite what you find:
   reference files;
 - git history: `git log --grep='^Decision:'`, `git log -S '<symbol>'`,
   `git log --follow -- <path>`, `git blame -L <range> <path>`;
-- issues: `gh issue list --state all --search '<nouns> in:title,body'` for
+- issues: `bash "{plugin}/scripts/forge.sh" issue_search '<nouns>'` (open and closed) for
   open work and earlier rejections;
 - codebase analogs, callers, and the public contracts an option would touch.
 

@@ -21,8 +21,7 @@
 # branch that closes the PRD or a slice of it. The cleanup PR is the open
 # prd/<N>-cleanup PR that closes the parent. A slice's merged_by is the
 # merged PR into the default branch that closes it, found by searching
-# merged PRs for its number and keeping those whose closing references name
-# it; a slice closed as completed by hand has none.
+# merged PRs for its number and keeping those that close it; a slice closed as completed by hand has none.
 #
 # A read that fails fails the whole call, naming it on stderr: callers hand
 # back `blocked`, never act on a partial view. Nothing is stored.
@@ -41,7 +40,7 @@ delivery_members() {
   all=$({ awk '{ print $1 }' <<<"$subs"; printf '%s\n' "$ms"; } | awk NF | sort -nu)
   for n in $all; do
     if [ -n "$want" ]; then
-      st=$(gh api "repos/{owner}/{repo}/issues/$n" -q .state 2>/dev/null) \
+      st=$(forge issue_get state "$n" 2>/dev/null) \
         || { echo "delivery: cannot read slice #$n" >&2; return 1; }
       [ "$st" = "$want" ] || continue
     fi
@@ -49,11 +48,8 @@ delivery_members() {
   done
 }
 
-# One issue as {number, body, state, state_reason, html_url}.
-_dl_issue() {
-  gh api "repos/{owner}/{repo}/issues/$1" \
-    -q '{number, body, state: .state, state_reason: .state_reason, html_url}' 2>/dev/null
-}
+# One issue, in the forge's shape. The caller names a failure.
+_dl_issue() { forge issue_json "$1" 2>/dev/null; }
 
 # The plans a slice has on disk: none, lite, heavy or both.
 _dl_plans() {
@@ -91,7 +87,7 @@ _dl_slice() {
   jq -c --argjson member "$member" --arg bb "$(get_fm blocked_by "$f")" --arg lite "$(get_fm lite_eligible "$f")" \
     --arg plans "$(_dl_plans "$n")" --arg hitl "$hitl" --arg rec "$rec" --arg left "$left" \
     'def opt: if . == "" then null else . end;
-     {number, state, state_reason, html_url, member: $member,
+     {number, state, state_reason, html_url: .url, member: $member,
       blocked_by: ($bb | gsub("[^0-9 ]"; "") | split(" ") | map(select(. != "") | tonumber)),
       lite_eligible: ($lite == "true"), plans: $plans, hitl: ($hitl | opt),
       recorded_branch: ($rec | opt), left_branch: ($left | opt)}' <<<"$j"
@@ -102,15 +98,13 @@ _dl_slice() {
 # merge_sha, merged_at}, or null. Fails when the PRs cannot be read, or when a
 # full page of search hits holds none: the PR may lie past it.
 delivery_merged_by() {
-  local l
-  l=$(gh pr list --state merged --search "$1" --limit 100 \
-    --json number,url,mergeCommit,mergedAt,baseRefName,closingIssuesReferences 2>/dev/null) \
-    || { echo "delivery: cannot read the merged PRs of #$1" >&2; return 1; }
-  jq -c --argjson s "$1" --arg d "$2" '. as $all
-    | [.[] | select(.baseRefName == $d and any(.closingIssuesReferences[]; .number == $s))]
-    | if . == [] and ($all | length) >= 100 then error("full") else . end
-    | sort_by(.number) | last | if . == null then null else {number, url, merge_sha: .mergeCommit.oid, merged_at: .mergedAt} end' <<<"$l" 2>/dev/null \
-    || { echo "delivery: cannot tell which merged PR closed #$1: the search found 100 or more" >&2; return 1; }
+  local rc=0
+  forge pr_merged_closing "$1" "$2" 2>/dev/null || rc=$?
+  case $rc in
+    0) ;;
+    3) echo "delivery: cannot tell which merged PR closed #$1: the search found 100 or more" >&2; return 1 ;;
+    *) echo "delivery: cannot read the merged PRs of #$1" >&2; return 1 ;;
+  esac
 }
 
 # One observation of GitHub and .stenswf/ as JSON: {parent, slices, others,
@@ -136,13 +130,9 @@ delivery_state() {
     members=$(delivery_members "$p") || return 1
     list=$members
   fi
-  def=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name 2>/dev/null) && [ -n "$def" ] \
+  def=$(forge default_branch 2>/dev/null) \
     || { echo "delivery: cannot resolve the default branch" >&2; return 1; }
-  prs=$(gh pr list --state open --limit 200 \
-    --json number,url,headRefName,headRefOid,baseRefName,closingIssuesReferences 2>/dev/null) \
-    || { echo "delivery: cannot read the open PRs" >&2; return 1; }
-  [ "$(jq length <<<"$prs")" -lt 200 ] \
-    || { echo "delivery: cannot read every open PR: there are 200 or more" >&2; return 1; }
+  prs=$(forge pr_list open 2>/dev/null) || { echo "delivery: cannot read the open PRs" >&2; return 1; }
   for s in $list; do
     if [ "$s" = "$n" ]; then sj=$j
     else sj=$(_dl_issue "$s") || { echo "delivery: cannot read slice #$s" >&2; return 1; }; fi
@@ -154,20 +144,20 @@ delivery_state() {
   done
   for b in $(jq -r '.blocked_by[]' <<<"$slices" | sort -nu); do
     grep -qxF -- "$b" <<<"$list" && continue
-    sj=$(gh api "repos/{owner}/{repo}/issues/$b" -q '{number, state: .state, state_reason: .state_reason}' 2>/dev/null) \
+    sj=$(_dl_issue "$b") && sj=$(jq -c '{number, state, state_reason}' <<<"$sj") \
       || { echo "delivery: cannot read #$b" >&2; return 1; }
     others+="$sj"$'\n'
   done
-  jq -n --argjson pj "$pj" --argjson prs "$prs" --arg default_branch "$def" --arg cl "$(_dl_left "prd/$p-cleanup")" \
+  jq -n --argjson pj "$pj" --slurpfile open <(printf '%s' "$prs") --arg default_branch "$def" --arg cl "$(_dl_left "prd/$p-cleanup")" \
     --slurpfile slices <(printf '%s' "$slices") --slurpfile others <(printf '%s' "$others") '
     def pr: {number, url, branch: .headRefName, head: .headRefOid, base: .baseRefName,
              closes: [.closingIssuesReferences[].number]};
     def closes($n): any(.closingIssuesReferences[]; .number == $n);
-    ($prs | map(select(.baseRefName == $default_branch))) as $into
+    ($open[0] | map(select(.baseRefName == $default_branch))) as $into
     | ([$slices[] | select(.member) | .number]) as $own
     | {default_branch: $default_branch,
        parent: (if $pj == null then null else ($pj.number) as $p | {
-         number: $p, html_url: $pj.html_url, state: $pj.state, state_reason: $pj.state_reason,
+         number: $p, html_url: $pj.url, state: $pj.state, state_reason: $pj.state_reason,
          prd_base_sha: (($pj.body // "") | capture("(?m)^prd_base_sha: *(?<s>[0-9a-f]+)").s // null),
          type: (($pj.body // "") | capture("(?m)^type: *(?<t>.*)$").t // "" | gsub(" +$"; "")
                 | if . == "PRD" then "prd" elif . == "bug-brief" then "bug-brief" else . end),
@@ -182,7 +172,8 @@ delivery_state() {
          | . + {pr: (if ($mine | length) == 1 then ($mine[0] | pr) else null end),
                 merged_by: (.merged_by // null)}
          | .branch = (.recorded_branch // .pr.branch // .left_branch) | del(.recorded_branch, .left_branch)
-         + (if ($mine | length) > 1 then {several_prs: [$mine[].url]} else {} end)],
+         + (if ($mine | length) > 1 then {several_prs: [$mine[].url]} else {} end)
+         + (if $mine == [] then {unlinked_pr: ([$into[] | select(.headRefName | startswith("impl/\($s.number)-")) | .url] | first)} else {} end)],
        others: $others}'
 }
 
@@ -224,12 +215,10 @@ delivery_eligible() {
   if [ -z "$st" ]; then
     members=$(delivery_members "$p") || return 1
     for s in $members; do
-      r=$(gh api "repos/{owner}/{repo}/issues/$s" -q '.state + ":" + (.state_reason // "")' 2>/dev/null) \
-        || { echo "delivery: cannot read slice #$s" >&2; return 1; }
-      all+="$s:$r"$'\n'
+      r=$(_dl_issue "$s") || { echo "delivery: cannot read slice #$s" >&2; return 1; }
+      all+=$r$'\n'
     done
-    st=$(jq -Rsc '{slices: [split("\n")[] | select(. != "") | split(":")
-      | {number: (.[0] | tonumber), state: .[1], state_reason: (.[2] | if . == "" then null else . end), member: true}]}' <<<"$all") || return 1
+    st=$(jq -sc '{slices: map({number, state, state_reason, member: true})}' <<<"$all") || return 1
   fi
   jq -r ".slices[] | select(.member) | select($_DL_COUNTS) | \"\\(.number) \\(.state)\"" <<<"$st"
 }

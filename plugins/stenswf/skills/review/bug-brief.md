@@ -19,8 +19,7 @@ If any are listed, stop:
 slices its manifest lists — see
 [../../references/bug-brief-class.md](../../references/bug-brief-class.md).)
 
-Abandoned slices should be manually closed
-(`gh issue close <N> --reason "not planned"`).
+Abandoned slices should be closed by hand, as not planned.
 
 Then decide the mode, once the gate passed:
 

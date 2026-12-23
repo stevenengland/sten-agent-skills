@@ -21,7 +21,7 @@ DRIFT RULE (heavy path only).
 Both checks read it:
 
 ```bash
-gh issue view $ARGUMENTS --json body -q .body > /tmp/slice-$ARGUMENTS-now.md
+bash "{plugin}/scripts/forge.sh" issue_get body $ARGUMENTS > /tmp/slice-$ARGUMENTS-now.md
 ```
 
 ## Check (heavy path)

@@ -35,7 +35,7 @@ The only writes this skill performs are:
   `.stenswf/<issue>/heartbeat/` (coordinated runs only).
 
 No other writes; no `git add/commit/push/reset/rebase/merge`, no
-`gh issue comment`.
+comment on an issue or PR.
 
 **Coordinated:** follow [coordination](../../references/coordination.md); the digest is never posted.
 The due thermo, deepening and security passes via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request), in one request; none due, no request. Heartbeat as `reviewer` (waits: the thermo, deepening and security subagents).
@@ -57,7 +57,7 @@ capstone drops deepening, security and the rubric ([slice.md](slice.md), [prd.md
 files (`slice.md`, `prd.md`) are long; the no-source-edits invariant
 must survive that read. Restate before proceeding: **plan-only — no
 edits to source/test files, no state-modifying git, no
-`gh issue comment`. Permitted writes: `.stenswf/<issue>/review/`
+comment on an issue or PR. Permitted writes: `.stenswf/<issue>/review/`
 (proofs included), the disposable proof copy, the drift-continue append to
 `.stenswf/<issue>/decisions.md`, `.stenswf/_feedback/`, and `/tmp/`.**
 

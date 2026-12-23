@@ -578,6 +578,8 @@ Skill-to-skill references inside a SKILL.md body use bare names too (e.g. `` `br
 
 When a skill runs a script, write the call as `bash "{plugin}/scripts/<name>.sh"` or `source "{plugin}/scripts/<name>.sh"` (a skill's own script: `"{plugin}/skills/<skill>/scripts/<name>.sh"`), and open the SKILL.md with the Paths header; [references/paths.md](references/paths.md) says how the agent resolves `{plugin}`. Commands run from the repo root, never from the skill directory. Links to a companion reference file stay relative (for example `../../references/extractors.md`). Do not hardcode `plugins/stenswf/...` or depend on a platform's plugin-root variable, which only one harness substitutes; installed plugins are relocated out of the repository layout.
 
+A skill or script reaches GitHub only through [scripts/forge.sh](scripts/forge.sh), by the operation's name: `bash "{plugin}/scripts/forge.sh" issue_get body 12`. Its header lists the operations and what each prints. Only its backend, [scripts/forge/github.sh](scripts/forge/github.sh), calls `gh`, through GitHub's REST API, so a host that refuses GraphQL (a Claude Code cloud session) works too. `forge.sh check` says what a host lacks. Only GitHub is supported; another host would be another backend file.
+
 ---
 
 ## Install — GitHub Copilot CLI
@@ -1142,8 +1144,8 @@ machine — invisible to CI, to a second clone, and to everyone else.
 |---|---|---|
 | `plan` | decisions comment | Phase 2, after the tree is written |
 | `plan-light` | decisions comment | Phase 4, before the final line |
-| `ship` | PR body (none in PRD scope) + decisions comment | Phase 4 (before `gh pr create`), Phase 5 |
-| `ship-light` | PR body (none in PRD scope) + decisions comment | Phase 4 (before `gh pr create`), Phase 6 |
+| `ship` | PR body (none in PRD scope) + decisions comment | Phase 4 (before the PR is created), Phase 5 |
+| `ship-light` | PR body (none in PRD scope) + decisions comment | Phase 4 (before the PR is created), Phase 6 |
 | `apply` slice-mode | both, refreshed | Phase 3, after supersessions land |
 | `apply-loop` | both, refreshed | End-of-session, both converged and cap paths |
 | `apply` PRD-mode | committed excerpt (`--excerpt`) | Phase 3 |
@@ -1178,7 +1180,7 @@ Rules:
   lose exactly the decisions that are hardest to reconstruct — the
   Phase-1 interview calls. No PR exists yet at plan time, hence the
   comment.
-- **Append `pr-body` to `$PR_BODY_FILE` before `gh pr create`**, so the PR
+- **Append `pr-body` to `$PR_BODY_FILE` before the PR is created**, so the PR
   carries the block from its first render rather than needing a second
   API call.
 - **The upsert is idempotent.** It replaces its own

@@ -65,8 +65,8 @@ source "{plugin}/scripts/deliberation.sh"
 assert_can_approve "$PR" \
   || echo "note: this identity authored the PR — convergence will be signalled by comment"
 
-gh issue view "$ISSUE" --json body -q .body > /tmp/slice-$ISSUE.md   # the engine's issue-body path
-[ "$MODE" != prd ] || gh issue view "$(jq -r .parent <<<"$CTX")" --json body -q .body > /tmp/rl-prd-$PR.md
+bash "{plugin}/scripts/forge.sh" issue_get body "$ISSUE" > /tmp/slice-$ISSUE.md   # the engine's issue-body path
+[ "$MODE" != prd ] || bash "{plugin}/scripts/forge.sh" issue_get body "$(jq -r .parent <<<"$CTX")" > /tmp/rl-prd-$PR.md
 get_comments "$ISSUE"
 ```
 
@@ -366,7 +366,7 @@ If the finding still holds, say why the reason fails, with evidence:
 
 ```bash
 source "{plugin}/scripts/pr-threads.sh"
-reraise_thread <node-id> <fingerprint> "<the evidence the reason misses>"
+reraise_thread <thread-id> <fingerprint> "<the evidence the reason misses>"
 ```
 
 Do not re-raise a reason that cites a deliberation (`delib#…`) or a human

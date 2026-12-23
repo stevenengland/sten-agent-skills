@@ -4,9 +4,9 @@
 # Sourced, not executed. From a skill:
 #   source "{plugin}/scripts/pr-threads.sh"
 #
-# Contract, thread schema, fingerprint scheme, and the GraphQL these
-# functions wrap live in ../references/pr-conversation-loop.md. Function
-# bodies below are the single source of truth — do not duplicate them.
+# Contract, thread schema and fingerprint scheme live in
+# ../references/pr-conversation-loop.md. Function bodies below are the single
+# source of truth — do not duplicate them.
 #
 # The file hosts both sides, but the sole-writer rule still binds by
 # caller (PRD #12, D4): the reviewer-side functions (fetch, read, post
@@ -14,8 +14,8 @@
 # implementer (`apply-loop`) calls the implementer-side functions (reply,
 # resolve).
 #
-# All GitHub access goes through the `gh` CLI so the host is swappable
-# and the functions are testable by injecting a fake `gh` on PATH.
+# All forge access goes through forge.sh, which extractors.sh sources: the
+# host is swappable, and its shapes are the ones read here.
 
 . "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" || return 1
 . "$(dirname -- "${BASH_SOURCE[0]}")/extractors.sh" || return 1
@@ -43,43 +43,26 @@ cross_anchor() {
   printf '%s\t%s\t%s\n' "${first%%:*}" "$(cut -d: -f2 <<<"$first")" "$anchor"
 }
 
-# Resolve the target PR to a NUMBER. An explicit arg (number or URL);
+# Resolve the target PR to a NUMBER. An explicit arg (number, URL or branch);
 # empty falls back to the current branch's PR.
 #
-# Always a number, never whatever the caller typed. Downstream the value
-# is a GraphQL `Int!` and a path component of `refs/pull/<n>/head`, so a
-# URL passed through verbatim would produce an invalid integer and the
-# nonsense ref `refs/pull/https://github.com/o/r/pull/77/head`. A URL is
-# advertised in both skill contracts, so it has to actually work.
-#
-# A numeric arg is taken as given — the common path costs no round trip.
-# Anything else is handed to the host to resolve, rather than being
-# pattern-matched here: `gh` already knows every form it accepts, and a
-# reference it cannot resolve is an error worth failing on before the
-# loop starts writing to a PR that may not be the intended one.
+# Always a number, never whatever the caller typed: downstream the value is a
+# path component of `refs/pull/<n>/head`. A numeric arg is taken as given — the
+# common path costs no round trip. Anything else is the forge's to resolve, and
+# a reference it cannot resolve is an error worth failing on before the loop
+# starts writing to a PR that may not be the intended one.
 resolve_pr() {
-  local arg="${1:-}" num
-  if [ -z "$arg" ]; then
-    gh pr view --json number -q .number
-    return
-  fi
-  case "$arg" in
-    *[!0-9]*) num=$(gh pr view "$arg" --json number -q .number) || return 1 ;;
-    *)        num="$arg" ;;
-  esac
-  [ -n "$num" ] || { printf 'PR: could not resolve %s to a PR number\n' "$arg" >&2; return 1; }
+  local num="${1:-}"
+  [[ $num =~ ^[0-9]+$ ]] || num=$(forge pr_get number "$num") \
+    || { printf 'PR: could not resolve %s to a PR number\n' "${1:-the current branch}" >&2; return 1; }
   printf '%s\n' "$num"
 }
 
-# The issues a PR closes, one per line, via GitHub's own link resolution
-# rather than a regex over the body: `closingIssuesReferences` already
-# understands every closing keyword and the qualified `owner/repo#123` form.
-# None, or a failed lookup, fails loudly. Internal helper.
+# The issues a PR closes, one per line. None, or a failed lookup, fails
+# loudly. Internal helper.
 _closing_issues() {
   local pr="$1" nums
-  nums=$(gh pr view "$pr" --json closingIssuesReferences \
-    -q '.closingIssuesReferences[].number') || return 1
-  nums=$(grep '^[0-9][0-9]*$' <<<"$nums")
+  nums=$(forge pr_closes "$pr") || return 1
   [ -n "$nums" ] || {
     printf 'BLOCKED: PR #%s closes no issue — add "Closes #<n>" to its body\n' "$pr" >&2
     return 1
@@ -105,14 +88,13 @@ resolve_issue() {
 # (`-` when it has none). A slice whose GitHub sub-issue parent and
 # `prd_ref` name different parents is refused. Internal helper.
 _issue_mode_parent() {
-  local n="$1" body TYPE MODE SLICE_TYPE parent sub
-  body=$(gh api "repos/{owner}/{repo}/issues/$n" -q .body) || return 1
+  local n="$1" j body TYPE MODE SLICE_TYPE parent sub
+  j=$(forge issue_json "$n") && body=$(jq -r .body <<<"$j") || return 1
   TYPE=$(get_fm type /dev/stdin <<<"$body")
   parse_type || return 1
   case "$MODE" in
     slice) parent=$(get_fm prd_ref /dev/stdin <<<"$body")
-           sub=$(gh api "repos/{owner}/{repo}/issues/$n" -q '.parent_issue_url // ""') || return 1
-           sub=${sub##*/}
+           sub=$(jq -r '.parent // empty' <<<"$j")
            if [ -n "$parent" ] && [ -n "$sub" ] && [ "$sub" != "$parent" ]; then
              printf 'BLOCKED: issue #%s is a sub-issue of #%s, but its prd_ref names #%s\n' \
                "$n" "$sub" "$parent" >&2
@@ -146,8 +128,8 @@ _shared_parent() {
 # slices}, per ../references/pr-conversation-loop.md#pr-context.
 #   pr_context <pr>
 pr_context() {
-  local pr="$1" nums count base head target mode parent mp slices="[]"
-  nums=$(_closing_issues "$pr") || return 1
+  local pr="$1" nums count base head target mode parent mp refs slices="[]"
+  nums=$(_closing_issues "$pr") && refs=$(_pr_refs "$pr") || return 1
   count=$(grep -c . <<<"$nums")
   parent=$(_shared_parent "$pr" $nums) || return 1
   target=$parent; [ "$count" -gt 1 ] || target=$nums
@@ -167,15 +149,13 @@ pr_context() {
     fi
     target=$STENSWF_LOOP_TARGET
   fi
-  read -r base head < <(gh pr view "$pr" --json baseRefOid,headRefOid \
-    -q '.baseRefOid + " " + .headRefOid')
+  read -r base head <<<"$refs"
   if [ -n "$parent" ]; then
-    slices=$(gh api --paginate "repos/{owner}/{repo}/issues/$parent/sub_issues" \
-      --jq '.[] | {number, state, reason: .state_reason}') || return 1
-    slices=$(jq -sc --argjson scope "$(printf '%s\n' $nums | jq -sc .)" '
+    slices=$(forge sub_issues "$parent") || return 1
+    slices=$(jq -c --argjson scope "$(printf '%s\n' $nums | jq -sc .)" '
           if . == [] then null else map({number, status: (
             if .state == "closed" then
-              (if .reason == "not_planned" then "abandoned" else "delivered" end)
+              (if .state_reason == "not_planned" then "abandoned" else "delivered" end)
             elif (.number as $n | $scope | index($n)) then "proposed"
             else "not-in-pr" end)}) end' <<<"$slices") || return 1
   fi
@@ -194,7 +174,7 @@ pr_context() {
 #   prd_target <slice>
 prd_target() {
   local n="$1" body title prd cur base def prs cands pr="" head="" have="" subs left br="" k=2 closes rc
-  body=$(gh api "repos/{owner}/{repo}/issues/$n" -q .body) || return 1
+  body=$(forge issue_get body "$n") || return 1
   prd=$(get_fm prd_ref /dev/stdin <<<"$body")
   [ -n "$prd" ] || return 0
   _issue_mode_parent "$n" >/dev/null || return 1
@@ -204,12 +184,11 @@ prd_target() {
       "$n" "$prd" "$cur" "${BASH_REMATCH[1]}" >&2
     return 1
   fi
-  title=$(gh api "repos/{owner}/{repo}/issues/$prd" -q .title) || return 1
+  title=$(forge issue_get title "$prd") || return 1
   base="impl/$prd-$(bash "$(dirname -- "${BASH_SOURCE[0]}")/branch-slug.sh" <<<"$title")" || return 1
   subs=$(_sub_issues "$prd") || return 1
-  def=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name) || return 1
-  prs=$(gh pr list --state open --limit 200 \
-    --json number,headRefName,baseRefName,closingIssuesReferences) || return 1
+  def=$(forge default_branch) || return 1
+  prs=$(forge pr_list open) || return 1
   # A candidate is an impl/<PRD>-* PR into the default branch that closes the
   # PRD or one of its slices.
   cands=$(jq -r --arg p "impl/$prd-" --arg default_branch "$def" \
@@ -259,8 +238,8 @@ prd_target() {
 # A parent's sub-issues, every page, one "<number> <state>" per line.
 # Internal helper.
 _sub_issues() {
-  gh api --paginate "repos/{owner}/{repo}/issues/$1/sub_issues" \
-    --jq '.[] | "\(.number) \(.state)"'
+  local j
+  j=$(forge sub_issues "$1") && jq -r '.[] | "\(.number) \(.state)"' <<<"$j"
 }
 
 # last_slice_hint <prd> <slice> [<pr>]: print the capstone-review prompt when
@@ -274,7 +253,7 @@ _sub_issues() {
 last_slice_hint() {
   local prd=$1 slice=$2 pr=${3:-} subs in left url
   case $prd in ''|null) return 0 ;; esac
-  in=$(gh pr view ${pr:+"$pr"} --json closingIssuesReferences -q '.closingIssuesReferences[].number') \
+  in=$(forge pr_closes "$pr") \
     || { _slices_unknown "$prd" "the PR's closing references could not be read"; return 1; }
   ! grep -qxF -- "$prd" <<<"$in" || return 0
   subs=$(_sub_issues "$prd") || { _slices_unknown "$prd" "its sub-issues could not be read"; return 1; }
@@ -283,7 +262,7 @@ last_slice_hint() {
     || { _slices_unknown "$prd" "slice #$slice is not among its sub-issues"; return 1; }
   left=$(awk '$2 == "open" { print $1 }' <<<"$subs" | grep -vxF -f <(printf '%s\n' $in))
   [ -z "$left" ] || return 0
-  url=$(gh pr view ${pr:+"$pr"} --json url -q .url) || url="the PR"
+  url=$(forge pr_get url "$pr") || url="the PR"
   printf 'PRD #%s has no slice left to ship. Once %s is merged, run /stenswf:review %s.\n' "$prd" "$url" "$prd"
 }
 
@@ -295,8 +274,8 @@ _slices_unknown() {
 # Whether a merged PR has <branch> as its head: 0 yes, 1 no, 2 lookup failed.
 _head_merged() {
   local c
-  c=$(gh pr list --state merged --head "$1" --json number -q length) || return 2
-  [ "${c:-0}" -gt 0 ]
+  c=$(forge pr_list merged "$1") || return 2
+  [ "$c" != '[]' ]
 }
 
 # Upsert a slice's `## Evidence — #<slice>` section (when <evidence> is
@@ -314,7 +293,7 @@ prd_pr_close() {
   if [ -s "$ev" ]; then
     bash "$(dirname -- "${BASH_SOURCE[0]}")/../skills/visual-pr/scripts/pr-body.sh" check evidence "$ev" || return 1
   fi
-  body=$(gh pr view "$pr" --json body -q .body) || return 1
+  body=$(forge pr_get body "$pr") || return 1
   [ -n "$body" ] || { printf 'BLOCKED: PR #%s body read empty; not editing it\n' "$pr" >&2; return 1; }
   new=$body
   if [ -s "$ev" ]; then
@@ -332,7 +311,7 @@ prd_pr_close() {
   [ "$new" != "$body" ] || return 0
   f=$(mktemp)
   printf '%s\n' "$new" > "$f"
-  gh pr edit "$pr" --body-file "$f"; local rc=$?
+  forge pr_edit_body "$pr" "$f"; local rc=$?
   rm -f "$f"; return $rc
 }
 
@@ -351,14 +330,14 @@ prd_scope() {
 # blocker is met when closed as completed or, with prScope=prd, closed by the
 # open PR of the slice's PRD (prd_scope already checks it shares the parent).
 blockers_unmet() {
-  local n=$1 t pr in="" b st; shift
+  local n=$1 t pr in="" b j; shift
   [ $# -gt 0 ] || return 0
   t=$(prd_scope "$n") || return 1
   pr=$(jq -r '.pr // empty' <<<"${t:-null}") || return 1
   [ -z "$pr" ] || in=$(_closing_issues "$pr") || return 1
   for b; do
-    st=$(gh api "repos/{owner}/{repo}/issues/$b" -q '.state + ":" + (.state_reason // "")') || return 1
-    [ "$st" = closed:completed ] || grep -qx -- "$b" <<<"$in" || printf '%s\n' "$b"
+    j=$(forge issue_json "$b") || return 1
+    jq -e '.state == "closed" and .state_reason == "completed"' <<<"$j" >/dev/null || grep -qx -- "$b" <<<"$in" || printf '%s\n' "$b"
   done
 }
 
@@ -379,7 +358,7 @@ prd_checkout() {
 # prd_push <target> <slice> <evidence-file> [<run>]: with an open PR, push the
 # branch, add the slice's evidence and closing lines (prd_pr_close), both as
 # the run's effects (run-record.sh run_effect), and print the PR's URL, and
-# only it: git and gh output goes to stderr. Without one, print nothing: the
+# only it: git and forge output goes to stderr. Without one, print nothing: the
 # caller opens the PR.
 prd_push() {
   local pr eff
@@ -389,7 +368,7 @@ prd_push() {
   bash "$eff" run_effect "${4:--}" push "$(git branch --show-current)" >&2 || return 1
   # shellcheck disable=SC2046  # one argument per closing issue
   bash "$eff" run_effect "${4:--}" prd_pr_close "$pr" "$2" "$3" $(jq -r '.closes[]' <<<"$1") >&2 || return 1
-  gh pr view "$pr" --json url -q .url
+  forge pr_get url "$pr"
 }
 
 # prd_waits <target>: 0 when the current branch's PR waits for merge, because
@@ -397,7 +376,7 @@ prd_push() {
 prd_waits() {
   local prd n
   prd=$(jq -r .prd <<<"$1") || return 1
-  n=$(gh pr view --json closingIssuesReferences -q '.closingIssuesReferences[].number') || return 1
+  n=$(forge pr_closes) || return 1
   [ "$(grep -c . <<<"$n")" -ge 10 ] || grep -qx -- "$prd" <<<"$n"
 }
 
@@ -406,7 +385,7 @@ prd_waits() {
 # session fails here instead of committing fixes to the wrong branch.
 assert_pr_branch() {
   local pr="$1" want have
-  want=$(gh pr view "$pr" --json headRefName -q .headRefName)
+  want=$(forge pr_get headRefName "$pr")
   have=$(git rev-parse --abbrev-ref HEAD)
   if [ -n "$want" ] && [ "$want" = "$have" ]; then
     return 0
@@ -422,25 +401,6 @@ assert_pr_branch() {
 # nothing on a clean tree and fails when git cannot read it.
 #   leftover_changes
 leftover_changes() { git status --porcelain=v1 --untracked-files=all; }
-
-# Repository owner and name, space-separated. Internal helper.
-_owner_repo() {
-  gh repo view --json owner,name -q '.owner.login + " " + .name'
-}
-
-# The pull request's GraphQL node id. Internal helper.
-_pr_node_id() {
-  gh pr view "$1" --json id -q .id
-}
-
-# The review-thread query. Two aliased comment connections, because the
-# two markers live at opposite ends of a thread: the fingerprint is on the
-# root comment, while the `stenswf-left-open` disposition arrives as a
-# later reply. Fetching only the root (as this query once did) makes a
-# left-open thread indistinguishable from an unhandled one, and the loops
-# then cannot converge from PR state alone. Each comment's review state
-# shows a pending draft, which only the calling account can see.
-_THREADS_QUERY='query($owner:String!,$name:String!,$pr:Int!,$cursor:String){repository(owner:$owner,name:$name){pullRequest(number:$pr){reviewThreads(first:50,after:$cursor){pageInfo{hasNextPage endCursor}nodes{id isResolved root:comments(first:1){nodes{author{login} body pullRequestReview{state}}} recent:comments(last:100){totalCount nodes{body pullRequestReview{state}}}}}}}}'
 
 # The three disposition markers a thread can carry in its replies; the
 # LATEST one decides the disposition. `left-open` is the implementer's
@@ -458,114 +418,31 @@ _DISPOSITION_JQ='def disposition: .disposition = (
     else "none" end);
 '
 
-# Every comment on ONE thread, paginated. Only reached for a thread
-# deeper than a single comment page — see `_threads_json`.
-_THREAD_COMMENTS_QUERY='query($id:ID!,$cursor:String){node(id:$id){... on PullRequestReviewThread{comments(first:100,after:$cursor){pageInfo{hasNextPage endCursor}nodes{body}}}}}'
-
-_thread_reply_bodies() {
-  local tid="$1" cursor="" page has_next
-  while :; do
-    if [ -z "$cursor" ]; then
-      page=$(gh api graphql -f query="$_THREAD_COMMENTS_QUERY" \
-        -f id="$tid" -F cursor=null) || return 1
-    else
-      page=$(gh api graphql -f query="$_THREAD_COMMENTS_QUERY" \
-        -f id="$tid" -f cursor="$cursor") || return 1
-    fi
-    printf '%s' "$page" | jq -r '.data.node.comments.nodes[].body'
-    has_next=$(printf '%s' "$page" | jq -r '.data.node.comments.pageInfo.hasNextPage')
-    [ "$has_next" = "true" ] || break
-    cursor=$(printf '%s' "$page" | jq -r '.data.node.comments.pageInfo.endCursor')
-  done
-}
-
 # Every review thread on a PR as one compact JSON object per line:
-#   {id, resolved, author, fp, marker, disposition, replies, total, body}
+#   {id, resolved, author, fp, marker, disposition, replies, body}
 # `marker` is the kind of the thread's LATEST stenswf marker (`left-open`,
-# `reraise`, `delib`, or empty), and `disposition` follows from it:
-# resolved | left-open | disputed | none — the "handled" test from the
-# contract, computed once here so no caller re-derives it.
+# `reraise`, `delib`, or empty) in its replies, however many came after it, and
+# `disposition` follows from it: resolved | left-open | disputed | none — the
+# "handled" test from the contract, computed once here so no caller re-derives
+# it. The fingerprint and body are the root comment's.
 #
-# Pages until `hasNextPage` is false: a PR that accumulates more than one
-# page of threads must not silently truncate, or the loops report false
-# convergence over the threads they never saw.
+# Fails, with PENDING_REVIEW on stderr, over this account's unsubmitted
+# review: used for dedup, clearing or convergence, a draft would pass for a
+# posted finding (#43).
 _threads_json() {
-  local pr="$1" owner name cursor="" page has_next rows bodies deep tid obj
-  read -r owner name < <(_owner_repo)
-  while :; do
-    if [ -z "$cursor" ]; then
-      page=$(gh api graphql -f query="$_THREADS_QUERY" \
-        -F owner="$owner" -F name="$name" -F pr="$pr" -F cursor=null) || return 1
-    else
-      page=$(gh api graphql -f query="$_THREADS_QUERY" \
-        -F owner="$owner" -F name="$name" -F pr="$pr" -f cursor="$cursor") || return 1
-    fi
-    # One compact JSON object per line (NDJSON), not a TSV row wrapping the
-    # object in a JSON *string*. `tojson | @tsv` double-escaped a body's
-    # backslashes (a literal `"` became `\\"`), so any thread quoting HTML
-    # or code corrupted the whole listing (#17). The consumers all re-parse
-    # each line as JSON, so NDJSON needs no unwrapping.
-    rows=$(printf '%s' "$page" | jq -c --arg re "$_MARKER_RE" "$_DISPOSITION_JQ"'
-      .data.repository.pullRequest.reviewThreads.nodes[]
-      | (.root.nodes[0].body // "")            as $root
-      | ([$root | scan("<!-- stenswf-fp: ([0-9a-f]+) -->")] | flatten | first // "") as $fp
-      | ([.recent.nodes[]? | (.body // "") | scan($re) | .[0]] | last // "") as $marker
-      | {
-          id,
-          resolved: .isResolved,
-          author: (.root.nodes[0].author.login // "unknown"),
-          fp: $fp,
-          marker: $marker,
-          replies: (.recent.nodes | length),
-          total: (.recent.totalCount // 0),
-          pending: ([.root.nodes[]?, .recent.nodes[]?] | any(.pullRequestReview.state? == "PENDING")),
-          body: $root
-        } | disposition') || return 1
-
-    # A comment in a pending review is a draft only this account sees. Used
-    # for dedup, clearing or convergence, it would pass for a posted finding
-    # (#43). Stop; submitting or discarding the draft is the owner's call.
-    tid=$(printf '%s\n' "$rows" | jq -r 'select(.pending) | .id' | head -n 1)
-    [ -z "$tid" ] || {
-      printf 'PENDING_REVIEW: PR %s has an unsubmitted review of this account (thread %s); only this account can see it. Submit or discard that review on the PR, then rerun.\n' "$pr" "$tid" >&2
-      return 1; }
-
-    # Read from a here-doc, not a pipe: a `while` fed by a pipeline runs in
-    # a subshell, and a failure to page a thread's comments could not then
-    # abort the listing — it would surface as a thread whose disposition
-    # silently reads `none`, which is to say a handled thread reported as
-    # unhandled. Same reason the marker test consumes the whole result
-    # first instead of `grep -q`, whose early exit closes the pipe under
-    # the writer and makes `gh` spray broken-pipe errors.
-    #
-    # `deep` is derived from the row itself — the object already carries
-    # `total` and `replies`. The newest page holds the latest marker
-    # whenever it holds any, so only a thread deeper than one page with no
-    # marker in it may be hiding one, and only such a thread should pay
-    # for a second round trip.
-    while IFS= read -r obj; do
-      [ -n "$obj" ] || continue
-      deep=$(printf '%s' "$obj" \
-        | jq -r 'if .marker == "" and .total > .replies then "1" else "0" end')
-      if [ "$deep" = "1" ]; then
-        tid=$(printf '%s' "$obj" | jq -r '.id')
-        bodies=$(_thread_reply_bodies "$tid") || {
-          printf 'THREAD_COMMENTS: could not page comments for %s\n' "$tid" >&2
-          return 1
-        }
-        obj=$(printf '%s' "$obj" | jq -c --arg b "$bodies" --arg re "$_MARKER_RE" \
-          "$_DISPOSITION_JQ"'.marker = ([$b | scan($re) | .[0]] | last // "") | disposition')
-      fi
-      printf '%s\n' "$obj"
-    done <<EOF
-$rows
-EOF
-    has_next=$(printf '%s' "$page" \
-      | jq -r '.data.repository.pullRequest.reviewThreads.pageInfo.hasNextPage')
-    [ "$has_next" = "true" ] || break
-    cursor=$(printf '%s' "$page" \
-      | jq -r '.data.repository.pullRequest.reviewThreads.pageInfo.endCursor')
-  done
+  local t
+  t=$(forge threads "$1") || return 1
+  # One compact JSON object per line (NDJSON), not a TSV row wrapping the
+  # object in a JSON *string*: `tojson | @tsv` double-escapes a body's
+  # backslashes (#17).
+  jq -c --arg re "$_MARKER_RE" "$_DISPOSITION_JQ"'
+    .comments as $c | {
+      id, resolved, author: $c[0].author,
+      fp: ([$c[0].body | scan("<!-- stenswf-fp: ([0-9a-f]+) -->")] | flatten | first // ""),
+      marker: ([$c[1:][].body | scan($re) | .[0]] | last // ""),
+      replies: ($c[1:] | length),
+      body: $c[0].body
+    } | disposition' <<<"$t"
 }
 
 # The threads that pass the jq condition <cond>, as thread TSV rows.
@@ -579,7 +456,7 @@ _thread_rows() {
 }
 
 # Every review thread — resolved ones included — as TSV:
-#   <node-id>\t<isResolved>\t<author>\t<disposition>\t<fingerprint>\t<first-comment-body>
+#   <thread-id>\t<resolved>\t<author>\t<disposition>\t<fingerprint>\t<first-comment-body>
 list_threads() { _thread_rows "$1" true; }
 
 # The same TSV restricted to open (unresolved) threads.
@@ -596,13 +473,13 @@ list_left_open_threads() { _thread_rows "$1" '.disposition == "left-open" and .f
 # Every fingerprint present on the PR, one per line, **including resolved
 # threads**. This is the reviewer's dedup set: a finding the implementer
 # already fixed and resolved must still suppress a repost, so this
-# deliberately does not filter on `isResolved`.
+# deliberately does not filter on `resolved`.
 list_fingerprints() {
   local j; j=$(_threads_json "$1") || return 1
   printf '%s\n' "$j" | jq -r 'select(.fp != "") | .fp'
 }
 
-# Node ids of open threads whose latest marker is the reviewer's
+# IDs of open threads whose latest marker is the reviewer's
 # `stenswf-reraise` — a left-open disposition the reviewer explicitly
 # disputed and no deliberation has taken up yet. One of the two triggers
 # for a peer deliberation (../references/deliberation-loop.md).
@@ -636,29 +513,22 @@ queue_finding() {
 # error, since it means the pass lost its findings.
 #
 # Prints each posted fingerprint once it reads back from the PR. Non-zero
-# when GitHub rejects the review, when it is not submitted with every
-# thread, or when a fingerprint does not read back: a caller must never
-# treat a finding as posted when no visible thread carries it.
+# when posting or reading back fails, or the review is not submitted with
+# every thread: a caller must never treat a finding as posted when no visible
+# thread carries it.
 #   post_findings <pr> <queue>
 post_findings() {
-  local pr="$1" queue="$2" uniq n pr_id out st count seen fp
+  local pr="$1" queue="$2" uniq n out st count seen fp
   [ -f "$queue" ] || { echo "post_findings: no findings queue at $queue" >&2; return 1; }
   uniq=$(jq -sc 'reduce .[] as $f ([]; if any(.[]; .fp == $f.fp) then . else . + [$f] end)' "$queue") \
     || { echo "post_findings: unreadable findings queue $queue" >&2; return 1; }
   n=$(jq length <<<"$uniq")
   [ "$n" -gt 0 ] || return 0
-  pr_id=$(_pr_node_id "$pr") && [ -n "$pr_id" ] \
-    || { echo "post_findings: no node id for PR $pr" >&2; return 1; }
-  out=$(jq -c --arg prId "$pr_id" '{
-      query: "mutation($prId:ID!,$event:PullRequestReviewEvent!,$body:String!,$threads:[DraftPullRequestReviewThread!]!){addPullRequestReview(input:{pullRequestId:$prId,event:$event,body:$body,threads:$threads}){pullRequestReview{id state comments(first:1){totalCount}}}}",
-      variables: {prId: $prId, event: "COMMENT", body: "review-loop: new findings on this pass.",
-                  threads: map({path, line, side: "RIGHT", body})}}' <<<"$uniq" \
-    | gh api graphql --input -) \
-    || { echo "post_findings: GitHub rejected the review; none of its $n threads were posted" >&2; return 1; }
-  st=$(printf '%s' "$out" | jq -r '.data.addPullRequestReview.pullRequestReview.state // empty' 2>/dev/null)
-  count=$(printf '%s' "$out" | jq -r '.data.addPullRequestReview.pullRequestReview.comments.totalCount // 0' 2>/dev/null)
+  out=$(forge review_post "$pr" "review-loop: new findings on this pass." - <<<"$uniq") \
+    || { echo "post_findings: could not confirm that the review was published with its $n threads" >&2; return 1; }
+  read -r st count <<<"$out"
   [ "$st" = COMMENTED ] && [ "$count" = "$n" ] || {
-    echo "post_findings: review not submitted (state ${st:-none}, $count of $n threads); only its author may see it" >&2
+    echo "post_findings: the review is incomplete: state ${st:-none}, ${count:-0} of $n threads" >&2
     return 1; }
   seen=$(list_fingerprints "$pr") || { echo "post_findings: posted, but could not read the threads back" >&2; return 1; }
   for fp in $(jq -r '.[].fp' <<<"$uniq"); do
@@ -681,28 +551,23 @@ reraise_thread() {
 # Submit a PR approval — the cross-harness "nothing more to say" signal
 # (PRD #12, D5). Optional review body.
 submit_approval() {
-  local pr="$1" body="${2:-}"
-  if [ -n "$body" ]; then
-    gh pr review "$pr" --approve --body "$body"
-  else
-    gh pr review "$pr" --approve
-  fi
+  forge pr_approve "$1" "${2:-}"
 }
 
-# Report the PR's review decision (APPROVED | CHANGES_REQUESTED |
-# REVIEW_REQUIRED | empty).
+# The PR's review summary: APPROVED, CHANGES_REQUESTED or empty. It is not
+# GitHub's merge decision; convergence rests on the SHA marker.
 read_review_decision() {
-  gh pr view "$1" --json reviewDecision -q .reviewDecision
+  forge pr_review_decision "$1"
 }
 
-# Can the current `gh` identity formally approve this PR? GitHub refuses
-# an approval from the PR's own author (422), and two harnesses run by
+# Can the current identity formally approve this PR? GitHub refuses an
+# approval from the PR's own author (422), and two harnesses run by
 # one person share one credential — so for the ordinary single-user setup
 # the answer is no. Returns 0 when approval is possible.
 assert_can_approve() {
   local pr="$1" me author
-  me=$(gh api user -q .login 2>/dev/null)
-  author=$(gh pr view "$pr" --json author -q .author.login)
+  me=$(forge viewer 2>/dev/null)
+  author=$(forge pr_get author "$pr")
   [ -n "$me" ] && [ -n "$author" ] && [ "$me" != "$author" ]
 }
 
@@ -740,15 +605,18 @@ signal_convergence() {
   local approve=1
   [ "${1:-}" = "--no-approve" ] && { approve=0; shift; }
   local pr="$1" body="${2:-reviewer loop: nothing more to say}" sha="${3:-}"
-  [ -n "$sha" ] || sha=$(gh pr view "$pr" --json headRefOid -q .headRefOid) || return 1
+  [ -n "$sha" ] || sha=$(forge pr_get headRefOid "$pr") || return 1
   [ -n "$sha" ] || { echo "CONVERGE: no head SHA for PR $pr" >&2; return 1; }
   if [ "$approve" = 1 ] && assert_can_approve "$pr"; then
     submit_approval "$pr" "$body" || return 1
   fi
-  gh pr comment "$pr" --body "$body
+  _pr_say "$pr" "$body
 
 $(_converged_marker "$sha")"
 }
+
+# Post <text> as a comment on the PR.
+_pr_say() { printf '%s' "$2" | forge comment pr "$1" -; }
 
 # A read that gates a write. Runs <cmd...> and prints its output, retrying
 # once; on a second failure it prints nothing and returns non-zero. A caller
@@ -762,12 +630,13 @@ _read_or_fail() {
   printf '%s' "$out"
 }
 
-# jq: the body of each PR comment a trusted author wrote: this account (a
-# loop's bot has association NONE), or an owner, member or collaborator.
+# The PR's comments a trusted author wrote, as a JSON array of bodies: this
+# account (a loop's bot has no role), or an owner, member or collaborator.
 # Anyone else on a public repo could forge a marker.
-_TRUSTED_BODIES='.comments[]
-  | select(.viewerDidAuthor or (.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR")))
-  | .body'
+_trusted_bodies() {
+  local j
+  j=$(forge comments pr "$1") && jq -c 'map(select(.trusted) | .body)' <<<"$j"
+}
 
 # Record a claim the reviewer could not prove because the environment lacks
 # something (references/review-proof.md). It is not a finding, so it gets no
@@ -780,7 +649,7 @@ note_unverified() {
   local pr="$1" fp="$2" claim="$3" live
   live=$(_read_or_fail list_unverified "$pr") || return 1
   printf '%s\n' "$live" | cut -f1 | grep -xF "$fp" >/dev/null && return 0
-  gh pr comment "$pr" --body "$claim
+  _pr_say "$pr" "$claim
 
 <!-- stenswf-unverified: $fp -->"
 }
@@ -800,7 +669,7 @@ clear_unverified() {
   # Only a thread that exists on the PR may release the hold on approval.
   fps=$(_read_or_fail list_fingerprints "$pr") || return 1
   printf '%s\n' "$fps" | grep -xF "$fp" >/dev/null || return 0
-  gh pr comment "$pr" --body "Proven on a later pass; now a finding thread.
+  _pr_say "$pr" "Proven on a later pass; now a finding thread.
 
 <!-- stenswf-unverified-cleared: $fp -->"
 }
@@ -813,8 +682,8 @@ clear_unverified() {
 #   list_unverified <pr>
 list_unverified() {
   local bodies
-  bodies=$(gh pr view "$1" --json comments -q "$_TRUSTED_BODIES") || return 1
-  printf '%s\n' "$bodies" | awk '
+  bodies=$(_trusted_bodies "$1") || return 1
+  jq -r '.[]' <<<"$bodies" | awk '
     /^Unverified \(environment\):/ { claim = $0 }
     match($0, /<!-- stenswf-unverified: [0-9a-f]+ -->/) {
       fp = substr($0, RSTART + 25, RLENGTH - 29)
@@ -873,8 +742,9 @@ $needs" "$sha" >/dev/null || return 1
 # cannot be read.
 #   _trusted_last_lines <pr>
 _trusted_last_lines() {
-  _read_or_fail gh pr view "$1" --json comments \
-    -q "$_TRUSTED_BODIES"' | sub("\\s+$"; "") | split("\n") | last // ""'
+  local bodies
+  bodies=$(_read_or_fail _trusted_bodies "$1") || return 1
+  jq -r '.[] | sub("\\s+$"; "") | split("\n") | last // ""' <<<"$bodies"
 }
 
 # SHAs of the convergence markers on the PR: each trusted comment's last
@@ -902,7 +772,7 @@ _converged_on() {
 # Prints one of:
 #
 #   approved   — converged, and GitHub carries a formal approval
-#   converged  — converged by marker only; `reviewDecision` is unchanged
+#   converged  — converged by marker only; the review decision is unchanged
 #   pending    — no convergence signal for this head
 #
 # Prints nothing and returns 1, naming the read on stderr, when the PR's
@@ -918,7 +788,7 @@ _converged_on() {
 # was made about.
 read_convergence() {
   local pr="$1" sha rc=0
-  sha=$(gh pr view "$pr" --json headRefOid -q .headRefOid) \
+  sha=$(forge pr_get headRefOid "$pr") \
     || { echo "read_convergence: could not read the head of PR $pr" >&2; return 1; }
   _converged_on "$pr" "$sha" || rc=$?
   case $rc in
@@ -967,7 +837,7 @@ note_specialists() {
   done
   names=$(printf '%s\n' "$@" | sort -u | paste -sd' ' -)
   # shellcheck disable=SC2086 # $names is a list of names
-  gh pr comment "$pr" --body "$line
+  _pr_say "$pr" "$line
 
 $(_specialists_marker "$sha" $names)"
 }
@@ -1055,6 +925,12 @@ capstone_specialists() {
   done
 }
 
+# A PR's base and head SHAs, from one read. Internal helper.
+_pr_refs() {
+  local j
+  j=$(forge pr_json "$1") && jq -r '.baseRefOid + " " + .headRefOid' <<<"$j"
+}
+
 # Fetch the PR's head from the remote and print its SHA.
 #
 # The loops wake on the REMOTE head moving, so a pass that then reads the
@@ -1078,7 +954,7 @@ capstone_specialists() {
 #   fetch_pr_head <pr> [--with-base]
 fetch_pr_head() {
   local pr="$1" refs base oid got
-  refs=$(gh pr view "$pr" --json baseRefOid,headRefOid -q '.baseRefOid + " " + .headRefOid') || return 1
+  refs=$(_pr_refs "$pr") || return 1
   read -r base oid <<<"$refs"
   [ -n "$oid" ] || { printf 'PR_HEAD: PR %s reports no head\n' "$pr" >&2; return 1; }
   git fetch --quiet origin "refs/pull/$pr/head" || return 1
@@ -1196,7 +1072,7 @@ _wait_for_pr() {
   deadline=$(( $(date +%s) + timeout ))
   base=$(_thread_digest "$pr")
   while :; do
-    if head=$(gh pr view "$pr" --json headRefOid -q .headRefOid) && [ -n "$head" ]; then
+    if head=$(forge pr_get headRefOid "$pr") && [ -n "$head" ]; then
       if [ "$head" != "$since" ]; then
         printf 'head-advanced %s\n' "$head"
         return 0
@@ -1229,28 +1105,22 @@ CI_JQ_DEFS='
 # both name <sha>, so checks from a newer head never count for <sha>. Never
 # watches. Prints `{"req": [...], "all": [...]}`, each a list of {name, state}
 # (0), or the outcome line `ci-discarded <sha> head moved to <new>` (2) or
-# `ci-unknown <sha> <reason>` (3): a failed read or a malformed check list.
+# `ci-unknown <sha> <reason>` (3): a failed read.
 #   ci_snapshot <pr> <sha>
 ci_snapshot() {
-  local pr="$1" sha="$2" err cur req="" all="" why=""
+  local pr="$1" sha="$2" err cur all="" why=""
   err=$(mktemp) || { printf 'ci-unknown %s cannot create a temporary file\n' "$sha"; return 3; }
-  cur=$(gh pr view "$pr" --json headRefOid -q .headRefOid 2>"$err") || why=$(head -n1 "$err")
+  cur=$(forge pr_get headRefOid "$pr" 2>"$err") || why=$(head -n1 "$err")
   if [ -z "$why" ] && [ "$cur" = "$sha" ]; then
-    req=$(gh pr checks "$pr" --required --json name,state 2>"$err") \
-      || { grep -q 'no required checks' "$err" && req="[]"; } || why=$(head -n1 "$err")
-    [ -n "$why" ] || all=$(gh pr checks "$pr" --json name,state 2>"$err") \
-      || { grep -q 'no checks' "$err" && all="[]"; } || why=$(head -n1 "$err")
-    cur=$(gh pr view "$pr" --json headRefOid -q .headRefOid 2>"$err") || why=${why:-$(head -n1 "$err")}
+    all=$(forge pr_checks "$pr" 2>"$err") || why=$(head -n1 "$err")
+    cur=$(forge pr_get headRefOid "$pr" 2>"$err") || why=${why:-$(head -n1 "$err")}
   fi
   rm -f "$err"
   if [ -n "$cur" ] && [ "$cur" != "$sha" ]; then
     printf 'ci-discarded %s head moved to %s\n' "$sha" "$cur"; return 2
   fi
   [ -z "$why" ] || { printf 'ci-unknown %s %s\n' "$sha" "$why"; return 3; }
-  jq -nce --argjson req "$req" --argjson all "$all" '
-    def checks: type == "array" and all(.[]; type == "object" and (.name | type) == "string" and (.state | type) == "string");
-    if ($req | checks) and ($all | checks) then {req: $req, all: $all} else null end' 2>/dev/null \
-    || { printf 'ci-unknown %s malformed check list\n' "$sha"; return 3; }
+  printf '%s\n' "$all"
 }
 
 # Watch the converged head's required checks plus each deferred CI-only check
@@ -1266,8 +1136,7 @@ ci_snapshot() {
 #   final_checks <pr> <sha> [<deferred-check>...]
 final_checks() {
   local pr="$1" sha="$2" snap rc out; shift 2
-  gh pr checks "$pr" --required --watch >/dev/null 2>&1
-  [ $# -eq 0 ] || gh pr checks "$pr" --watch >/dev/null 2>&1
+  if [ $# -gt 0 ]; then forge pr_checks_wait "$pr"; else forge pr_checks_wait "$pr" required; fi >/dev/null 2>&1
   snap=$(ci_snapshot "$pr" "$sha"); rc=$?
   [ "$rc" -eq 0 ] || { printf '%s\n' "$snap"; return "$rc"; }
   out=$(jq -rn --argjson s "$snap" "$CI_JQ_DEFS"'
@@ -1376,7 +1245,7 @@ loop_cycle_bump() {
 # calls the two functions below. The reviewer never resolves, and replies
 # only through `reraise_thread`.
 
-# Post a reply to an existing review thread, keyed on its node id. The
+# Post a reply to an existing review thread, keyed on its ID. The
 # body may reference the fixing commit SHA (a verified-valid finding that
 # was fixed), carry a `<!-- stenswf-left-open: <reason> -->` marker (a
 # finding left open after verification), or a `<!-- stenswf-delib: <id> -->`
@@ -1384,25 +1253,12 @@ loop_cycle_bump() {
 # comment's id.
 #   add_reply <thread-id> <body>
 add_reply() {
-  local thread_id="$1" body="$2" out
-  out=$(gh api graphql \
-    -f query='mutation($threadId:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$threadId,body:$body}){comment{id pullRequestReview{state}}}}' \
-    -f threadId="$thread_id" -f body="$body") || return 1
-  # With no review id the reply should post at once; the schema suggests it
-  # may instead join this account's pending review, unseen (#43).
-  [ "$(printf '%s' "$out" | jq -r '.data.addPullRequestReviewThreadReply.comment.pullRequestReview.state // empty')" != PENDING ] || {
-    echo "add_reply: the reply on $thread_id joined this account's pending review; submit or discard that review on the PR" >&2
-    return 1; }
-  printf '%s' "$out" | jq -r '.data.addPullRequestReviewThreadReply.comment.id'
+  printf '%s' "$2" | forge thread_reply "$1" -
 }
 
 # Mark a review thread resolved, once its finding is fixed and pushed.
-# Prints the thread's post-resolution isResolved flag (`true`).
+# Prints `true`.
 #   resolve_thread <thread-id>
 resolve_thread() {
-  local thread_id="$1"
-  gh api graphql \
-    -f query='mutation($threadId:ID!){resolveReviewThread(input:{threadId:$threadId}){thread{id isResolved}}}' \
-    -f threadId="$thread_id" \
-    | jq -r '.data.resolveReviewThread.thread.isResolved'
+  forge thread_resolve "$1"
 }

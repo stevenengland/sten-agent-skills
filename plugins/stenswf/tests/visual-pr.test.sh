@@ -35,30 +35,20 @@ after_end()       { n=$(grep -nxF "$END" "$1" | cut -d: -f1); tail -n +$((n + 2)
 
 # --- Fake gh ---------------------------------------------------------------
 # The PR body round-trips through a file, so a second run reads back the
-# first's write. Like the real CLI, `pr view --json body` returns JSON and
-# `-q .body` appends a newline — a fake that just cat'ed the file would hide
-# exactly the transport drift that breaks idempotence. Every `pr edit` logs
-# the --body-file it was given, so "wrote nothing" and "published the saved
-# file" are both observable.
+# first's write, byte for byte. Every edit logs the body file it was given, so
+# "wrote nothing" and "published the saved file" are both observable.
 BODY="$WORK/pr-body"
 EDITS="$WORK/pr-edits"
 cat > "$WORK/gh" <<GHEOF
 #!/usr/bin/env bash
 BODY="$BODY"; EDITS="$EDITS"
 echo "\$*" >> "$WORK/gh-calls"
-flagval() { local want="\$1" prev=""; shift; for a in "\$@"; do [ "\$prev" = "\$want" ] && { printf '%s' "\$a"; return; }; prev="\$a"; done; }
-case "\$*" in   # publish-decisions' scope check: the body's own Closes lines
-  *closingIssuesReferences*) sed -n 's/^Closes #\([0-9][0-9]*\)\$/\1/p' "\$BODY"; exit ;;
-esac
-case "\$1 \$2" in
-  "pr view")   # like the real CLI: JSON for --json, and -q/--jq appends a newline
-    if printf '%s\n' "\$@" | grep -qxE -- '-q|--jq'; then cat "\$BODY"; echo
-    else jq -Rs '{body: .}' < "\$BODY"; fi ;;
-  "pr edit")
-    f=\$(flagval --body-file "\$@")
-    [ -n "\$f" ] || { echo "fake gh: pr edit without --body-file" >&2; exit 3; }
-    echo "\$f" >> "\$EDITS"
-    cp "\$f" "\$BODY" ;;
+for a in "\$@"; do case "\$a" in body=@*) f=\${a#body=@} ;; esac; done
+. "$HERE/lib/gh-api.sh"
+gh_api "\$@"
+case "\$METHOD \$P" in
+  "GET pulls/"*) jq -n --rawfile b "\$BODY" "\$REST_JQ"'{number: 77, body: \$b} | rest_pull("master")' ;;
+  "PATCH pulls/"*) echo "\$f" >> "\$EDITS"; param body > "\$BODY"; echo '{"html_url": "u"}' ;;
   *) echo "fake gh: unhandled: \$*" >&2; exit 3 ;;
 esac
 GHEOF
@@ -451,9 +441,8 @@ for INPUT in '**issue context**' '**base ref**' '**evidence**' '**closing line**
   assert_match "body-only mode names the input $INPUT" "$BODY_ONLY" "$INPUT"
 done
 assert_match "body-only mode composes through pr-body.sh" "$BODY_ONLY" "bash \"{plugin}/skills/visual-pr/scripts/pr-body.sh\" compose"
-assert_match "body-only mode forbids gh calls" "$BODY_ONLY" "make no \`gh\` calls"
-assert_nomatch "body-only mode runs no gh pr command" "$BODY_ONLY" "gh pr "
-assert_nomatch "body-only mode runs no gh issue command" "$BODY_ONLY" "gh issue "
+assert_match "body-only mode forbids GitHub calls" "$BODY_ONLY" "read and write nothing on GitHub"
+assert_nomatch "body-only mode runs no forge operation" "$BODY_ONLY" "forge.sh"
 assert_match "show-me opens HTML through the shared opener" "$(cat "$SHOWME")" "bash \"{plugin}/scripts/open-html.sh\""
 assert_match "show-me ensures local state first" "$(cat "$SHOWME")" "bash \"{plugin}/scripts/ensure-stenswf-dir.sh\""
 assert_match "visual-pr's show-me copy keeps HTML a local aside" "$(cat "$VPR_REFS/show-me.md" 2>/dev/null)" "bash \"{plugin}/scripts/open-html.sh\""

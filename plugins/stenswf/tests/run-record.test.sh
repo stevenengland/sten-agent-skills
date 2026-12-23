@@ -187,32 +187,36 @@ mkdir "$WORK/bin" "$WORK/gh"; printf 'Why.\n' > "$WORK/pr-body"; printf 'Suite g
 printf 'Ship it.\n' > "$WORK/body.md"
 cat > "$WORK/bin/gh" <<GHEOF
 #!/usr/bin/env bash
-echo "\$*" >> "$WORK/gh/calls"
-case "\$*" in
-  "pr view 7 --json body -q .body") cat "$WORK/pr-body" ;;
-  "pr view 7 --json body") jq -n --rawfile b "$WORK/pr-body" '{body: \$b}' ;;
-  "pr edit 7 --body-file "*) cp "\$5" "$WORK/pr-body" ;;
-  "pr list --head "*) [ ! -f "$WORK/gh/list-fails" ] || exit 1
-                      cat "$WORK/gh/pr-\${4//\//_}" 2>/dev/null; true ;;
-  "pr create "*) h=\$(sed -n 's/.*--head \([^ ]*\).*/\1/p' <<<"\$*")
-                 echo "https://github.com/o/r/pull/9" | tee "$WORK/gh/pr-\${h//\//_}"
-                 [ ! -f "$WORK/gh/die" ] || { rm "$WORK/gh/die"; kill -9 \$PPID; } ;;
-  "issue list "*) k=\$(sed -n 's/.*stenswf:action:\([^ ]*\) -->.*/\1/p' <<<"\$*")
-                  ! grep -qF "stenswf:action:\$k -->" "$WORK/gh/issues" 2>/dev/null || echo 41 ;;
-  "issue create "*) cat "\$6" >> "$WORK/gh/issues"; echo "https://github.com/o/r/issues/41" ;;
-  "issue comment 12 --body-file "*) [ ! -f "$WORK/gh/comment-fails" ] || exit 1; cat "\$5" >> "$WORK/gh/comments-12"; echo "https://github.com/o/r/issues/12#issuecomment-1" ;;
-  "issue view 12 --json comments "*) [ -f "$WORK/gh/comments-12" ] || exit 0
-    k=\$(sed -n 's/.*stenswf:action:\([^ ]*\) -->.*/\1/p' <<<"\$*")
-    ! grep -qF "stenswf:action:\$k -->" "$WORK/gh/comments-12" || echo "https://github.com/o/r/issues/12#issuecomment-1" ;;
-  "issue close 12 --reason "*) echo "\${*:5}" > "$WORK/gh/closed-12" ;;
-  "issue view 12 --json state -q .state") [ -f "$WORK/gh/closed-12" ] && echo CLOSED || echo OPEN ;;
-  "issue view 12 --json state,url "*) [ ! -f "$WORK/gh/closed-12" ] || echo "https://github.com/o/r/issues/12" ;;
-  *) exit 3 ;;
+. "$HERE/lib/gh-api.sh"
+gh_api "\$@"
+D="$WORK/gh"; I=https://github.com/o/r/issues; url() { jq -n --arg u "\$1" '{html_url: \$u}'; }
+echo "\$METHOD \$P\${PARAM[state]:+ \${PARAM[state]}}" >> "\$D/calls"
+case "\$METHOD \$P" in
+  "GET user") echo '{"login": "me"}' ;;
+  "GET ") echo '{"default_branch": "master"}' ;;
+  "GET pulls/7") jq -n --rawfile b "$WORK/pr-body" "\$REST_JQ"'{number: 7, body: \$b} | rest_pull("master")' ;;
+  "PATCH pulls/7") param body > "$WORK/pr-body"; url u ;;
+  "GET pulls") [ ! -f "\$D/list-fails" ] || http 502 "Bad Gateway"
+    h=\$(param head); h="\$D/pr-\${h//[:\/%]/_}"; [ -f "\$h" ] || { echo '[]'; exit; }
+    jq -n --arg u "\$(cat "\$h")" "\$REST_JQ"'[{number: 9, url: \$u} | rest_pull("master")]' ;;
+  "POST pulls") h=o_\$(param head); h=\${h//\//_2F}
+    echo "https://github.com/o/r/pull/9" > "\$D/pr-\$h"
+    # The worker dies with the PR open: gh's caller, and every shell above it in $WORK/repo.
+    [ ! -f "\$D/die" ] || { rm "\$D/die"; kill -9 "\$(cat "\$D/worker")" \$PPID; }
+    url "https://github.com/o/r/pull/9" ;;
+  "GET issues") jq -n --rawfile b <(cat "\$D/issues" 2>/dev/null) '[{number: 41, html_url: "'\$I/41'", body: \$b, state: "open"}]' ;;
+  "POST issues") param body >> "\$D/issues"; url "\$I/41" ;;
+  "GET issues/12/comments") jq -n --rawfile b <(cat "\$D/comments-12" 2>/dev/null) '[{id: 1, html_url: "'\$I/12#issuecomment-1'", body: \$b, user: {login: "me"}}]' ;;
+  "POST issues/12/comments") [ ! -f "\$D/comment-fails" ] || http 502 "Bad Gateway"
+    param body >> "\$D/comments-12"; url "\$I/12#issuecomment-1" ;;
+  "PATCH issues/12") param state_reason > "\$D/closed-12"; url "\$I/12" ;;
+  "GET issues/12") jq -n --arg s "\$([ -f "\$D/closed-12" ] && echo closed || echo open)" '{number: 12, html_url: "'\$I/12'", body: "b", state: \$s}' ;;
+  *) echo "fake gh: unhandled: \$*" >&2; exit 3 ;;
 esac
 GHEOF
 chmod +x "$WORK/bin/gh"
-worker() { ( cd "$WORK/repo" && PATH="$WORK/bin:$PATH" bash -c ". '$SCRIPT'; $1" ); }
-creates() { grep -c '^pr create ' "$WORK/gh/calls" 2>/dev/null; }
+worker() { ( cd "$WORK/repo" && PATH="$WORK/bin:$PATH" bash -c "echo \$\$ > '$WORK/gh/worker'; . '$SCRIPT'; $1" ); }
+creates() { grep -c '^POST pulls' "$WORK/gh/calls" 2>/dev/null; }
 state() { cat "$WORK/repo/.stenswf/_runs/$1/state.md"; }
 
 # Crash before the action: worker A records the answer and its PR-open action,
@@ -295,13 +299,13 @@ assert_eq "and the description on disk is that body, each evidence block once" \
   "$(cmp -s "$WORK/desc.md" "$WORK/pr-body" && grep -c 'ran #' "$WORK/desc.md")" "2"
 
 # The same for an issue: the replay finds the issue by the key it carries.
-NI=$(grep -c '^issue create ' "$WORK/gh/calls")
+NI=$(grep -c '^POST issues$' "$WORK/gh/calls")
 RUN9=$(worker 'R=$(run_start prd-to-issues); C=$(checkpoint_open "$R" "Create the slice?")
   checkpoint_answer "$C" yes "" issue_create "$R/C1" "Slice A" "'"$WORK/body.md"'" >/dev/null && echo "$R"')
 REC9="$WORK/repo/.stenswf/_runs/$RUN9/state.md"
 mkdir "$REC9.tmp"; worker "checkpoint_act '$RUN9/C1'" >/dev/null 2>&1; rmdir "$REC9.tmp"
 worker "checkpoint_replay '$RUN9'" >/dev/null 2>&1
-assert_eq "a crash after creating an issue: the replay creates no duplicate" "$(grep -c '^issue create ' "$WORK/gh/calls")" "$((NI + 1))"
+assert_eq "a crash after creating an issue: the replay creates no duplicate" "$(grep -c '^POST issues$' "$WORK/gh/calls")" "$((NI + 1))"
 
 # Issue comments and closes are registered effects too (#86 K13): a comment
 # carries its key, so the replay after a lost ack posts no second one; a
@@ -311,46 +315,46 @@ RUN11=$(worker 'R=$(run_start plan); C=$(checkpoint_open "$R" "Post the digest?"
 REC11="$WORK/repo/.stenswf/_runs/$RUN11/state.md"
 mkdir "$REC11.tmp"; worker "checkpoint_act '$RUN11/C1'" >/dev/null 2>&1; rmdir "$REC11.tmp"
 OUT=$(worker "checkpoint_replay '$RUN11'" 2>&1)
-assert_eq "a commented issue: the replay posts no second comment" "$(grep -c '^issue comment 12 ' "$WORK/gh/calls")" "1"
+assert_eq "a commented issue: the replay posts no second comment" "$(grep -c '^POST issues/12/comments' "$WORK/gh/calls")" "1"
 assert_match "and finds the comment by its key" "$OUT" "present: $RUN11/C1"
 assert_match "the comment carries its key" "$(cat "$WORK/gh/comments-12")" "<!-- stenswf:action:$RUN11/digest -->"
 OUT=$(worker "R=\$(run_start plan); run_effect \"\$R\" issue_close 12 completed; run_effect \"\$R\" issue_close 12 completed" 2>&1)
-assert_eq "an issue closes once" "$(grep -c '^issue close 12 ' "$WORK/gh/calls")" "1"
+assert_eq "an issue closes once" "$(grep -c '^PATCH issues/12 closed' "$WORK/gh/calls")" "1"
 assert_match "and a second close finds it closed" "$OUT" "present: plan-"
 
 # An issue_comment key is scoped to its run (PR #88 review 2): a retry in the
 # run finds its comment, a later run's decision posts its own reason, and a
 # failed comment stops the close that the skills chain after it.
-NC=$(grep -c '^issue comment 12 ' "$WORK/gh/calls")
+NC=$(grep -c '^POST issues/12/comments' "$WORK/gh/calls")
 printf 'Needs info.\n' > "$WORK/info.md"; printf 'Duplicate of #5.\n' > "$WORK/dup.md"
 RUN12=$(worker 'R=$(run_start triage-issue); run_effect "$R" issue_comment triage-12-R-info 12 "'"$WORK/info.md"'" >/dev/null 2>&1
   run_effect "$R" issue_comment triage-12-R-info 12 "'"$WORK/info.md"'" >/dev/null 2>&1; echo "$R"')
-assert_eq "a retried comment in one run posts once" "$(grep -c '^issue comment 12 ' "$WORK/gh/calls")" "$((NC + 1))"
+assert_eq "a retried comment in one run posts once" "$(grep -c '^POST issues/12/comments' "$WORK/gh/calls")" "$((NC + 1))"
 assert_match "its key is scoped to the run" "$(cat "$WORK/gh/comments-12")" "<!-- stenswf:action:$RUN12/triage-12-R-info -->"
 sleep 1
 RUN13=$(worker 'R=$(run_start triage-issue); run_effect "$R" issue_comment triage-12-R-info 12 "'"$WORK/dup.md"'" >/dev/null 2>&1; echo "$R"')
 assert_eq "a later run's decision posts its own comment, same key or not" \
-  "$(grep -c '^issue comment 12 ' "$WORK/gh/calls")" "$((NC + 2))"
+  "$(grep -c '^POST issues/12/comments' "$WORK/gh/calls")" "$((NC + 2))"
 assert_match "carrying its own reason" "$(cat "$WORK/gh/comments-12")" "Duplicate of #5."
-NX=$(grep -c '^issue close 12 ' "$WORK/gh/calls")
+NX=$(grep -c '^PATCH issues/12 closed' "$WORK/gh/calls")
 touch "$WORK/gh/comment-fails"
 worker 'R=$(run_start triage-issue); run_effect "$R" issue_comment triage-12-R-dup 12 "'"$WORK/dup.md"'" >/dev/null 2>&1 \
   && run_effect "$R" issue_close 12 "not planned" >/dev/null 2>&1'; RC=$?
 rm -f "$WORK/gh/comment-fails"
 assert_eq "a failed comment fails the effect and blocks the close" \
-  "$([ "$RC" -ne 0 ] && echo failed):$(grep -c '^issue close 12 ' "$WORK/gh/calls")" "failed:$NX"
+  "$([ "$RC" -ne 0 ] && echo failed):$(grep -c '^PATCH issues/12 closed' "$WORK/gh/calls")" "failed:$NX"
 
 # The rationale is recorded with the answer, so a replacement worker finalizes
 # the anchor and the digest along with the effect (PR #88 review 2).
 DEC79="$WORK/repo/.stenswf/79/decisions.md"; printf 'Outcome.\n' > "$WORK/outcome.md"
 digest79() { grep -c "^- $1 " "$DEC79"; }
-NC=$(grep -c '^issue comment 12 ' "$WORK/gh/calls")
+NC=$(grep -c '^POST issues/12/comments' "$WORK/gh/calls")
 # Replacement before the effect lands.
 RUN14=$(worker 'R=$(run_start triage-issue); C=$(checkpoint_open "$R" "Close as a duplicate?" 79)
   checkpoint_answer "$C" R-dup "Coordinator: same stack trace as #5." issue_comment dup 12 "'"$WORK/outcome.md"'" >/dev/null \
   && echo "$R" && kill -9 $$')
 worker "checkpoint_replay '$RUN14'" >/dev/null 2>&1
-assert_eq "replacement before the effect: it posts once" "$(grep -c '^issue comment 12 ' "$WORK/gh/calls")" "$((NC + 1))"
+assert_eq "replacement before the effect: it posts once" "$(grep -c '^POST issues/12/comments' "$WORK/gh/calls")" "$((NC + 1))"
 assert_match "and finalizes the anchor with the recorded rationale" "$(cat "$DEC79")" "- **Rationale:** Coordinator: same stack trace as #5."
 assert_nomatch "leaving no open note" "$(cat "$DEC79")" "Open checkpoint $RUN14/C1"
 assert_eq "and lists one digest line" "$(digest79 "$RUN14/C1")" "1"
@@ -361,7 +365,7 @@ RUN15=$(worker 'R=$(run_start triage-issue); C=$(checkpoint_open "$R" "Close as 
 REC15="$WORK/repo/.stenswf/_runs/$RUN15/state.md"
 mkdir "$REC15.tmp"; worker "checkpoint_act '$RUN15/C1'" >/dev/null 2>&1; rmdir "$REC15.tmp"
 worker "checkpoint_replay '$RUN15'" >/dev/null 2>&1
-assert_eq "replacement after the effect: it posts no second comment" "$(grep -c '^issue comment 12 ' "$WORK/gh/calls")" "$((NC + 2))"
+assert_eq "replacement after the effect: it posts no second comment" "$(grep -c '^POST issues/12/comments' "$WORK/gh/calls")" "$((NC + 2))"
 assert_match "and finalizes the anchor" "$(cat "$DEC79")" "- **Rationale:** Coordinator: rejected in #3."
 assert_nomatch "leaving no open note" "$(cat "$DEC79")" "Open checkpoint $RUN15/C1"
 assert_eq "and lists one digest line" "$(digest79 "$RUN15/C1")" "1"
@@ -390,7 +394,7 @@ triage42() {  # <outcome>: run the block for it against a fresh issue #12
 for o in R-dup R-oos; do
   triage42 "$o"
   assert_eq "triage $o comments, then closes as not planned" \
-    "$(grep -c "Outcome $o." "$WORK/gh/comments-12" 2>/dev/null):$(cat "$WORK/gh/closed-12" 2>/dev/null)" "1:not planned"
+    "$(grep -c "Outcome $o." "$WORK/gh/comments-12" 2>/dev/null):$(cat "$WORK/gh/closed-12" 2>/dev/null)" "1:not_planned"
 done
 triage42 R-info
 assert_eq "triage R-info comments and leaves the issue open" \
@@ -418,9 +422,9 @@ assert_eq "the closed issue's tree is archived with its decision unfinished" \
   "$([ -d "$WORK/repo/.stenswf/12" ] || echo moved):$(grep -c "Open checkpoint $RUN17/C1" "$ARC17/decisions.md" 2>/dev/null)" "moved:1"
 ERR=$(rr run_close "$RUN17" 2>&1)
 assert_match "before the replay the run refuses to close" "$ERR" "open: $RUN17/C1"
-NX=$(grep -c '^issue close 12 ' "$WORK/gh/calls")
+NX=$(grep -c '^PATCH issues/12 closed' "$WORK/gh/calls")
 worker "checkpoint_replay '$RUN17'" >/dev/null 2>&1; RC=$?
-assert_eq "the replay finds the close and closes nothing again" "$RC:$(grep -c '^issue close 12 ' "$WORK/gh/calls")" "0:$NX"
+assert_eq "the replay finds the close and closes nothing again" "$RC:$(grep -c '^PATCH issues/12 closed' "$WORK/gh/calls")" "0:$NX"
 assert_match "and finalizes the archived anchor with the rationale" "$(cat "$ARC17/decisions.md")" "- **Rationale:** Coordinator: every slice merged."
 assert_nomatch "leaving no open note" "$(cat "$ARC17/decisions.md")" "Open checkpoint $RUN17/C1"
 assert_nomatch "and no parked status" "$(cat "$ARC17/decisions.md")" "Status:** parked"

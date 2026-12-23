@@ -76,7 +76,7 @@ Write no code here; planning is the caller's job once the hatch returns.
 ## Commit — one atomic edit
 
 Only after every entry is resolved. All of the following go up in a **single**
-`gh issue edit --body-file` call, so the issue is never half-written:
+`bash "{plugin}/scripts/forge.sh" issue_edit_body <issue> <file>` call, so the issue is never half-written:
 
 1. **Replace** `## Open judgment calls` with `## Resolved judgment calls` —
    the open section does not survive; the issue always states exactly one of

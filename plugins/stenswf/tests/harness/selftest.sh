@@ -141,9 +141,10 @@ rc 2 "auth token refused" gh auth token
 rc 2 "repo clone refused" gh repo clone test-owner/stenswf-it
 rc 2 "search refused" gh search issues stenswf
 rc 2 "run list refused" gh run list
-rc 2 "graphql other query refused" gh api graphql -f query='query{viewer{login}}'
+rc 2 "graphql other query refused" gh api graphql -f query='query{rateLimit{cost}}'
 rc 2 "unknown flag refused" gh issue view 1 --web
-rc 2 "api other top-level path refused" gh api search/issues -f q=x
+rc 2 "api other top-level path refused" gh api search/code -f q=x
+rc 2 "a search outside this repository refused" gh api -X GET search/issues -f q=x
 rc 1 "unknown --json field" gh issue view 1 --json nope
 eq "every refusal logged" "$(jq -s '[.[] | select(.exit == 2)] | length >= 20' "$GH_FAKE_LOG")" true
 
@@ -337,7 +338,7 @@ eq "final_checks no checks" "$out/$r" "ci-no-checks $H/5"
 setst '.checks_default = [{name: "test", required: true, state: "SUCCESS", workflow: "ci"}]'
 eq "pr checks --required --json" "$(gh pr checks $PR --required --json name,state -q '.[0].name + "=" + .[0].state')" "test=SUCCESS"
 eq "REST check-runs" "$(gh api "repos/{owner}/{repo}/commits/$H/check-runs" -q '.check_runs[0].conclusion')" success
-eq "REST combined status" "$(gh api "repos/{owner}/{repo}/commits/$H/status" -q .state)" success
+eq "REST combined status holds no Actions run" "$(gh api "repos/{owner}/{repo}/commits/$H/status" -q .total_count)" 0
 out=$(final_checks $PR 0000000); r=$?
 eq "final_checks discarded on moved head" "$r" 2
 
@@ -364,14 +365,14 @@ rc 1 "run view unknown id" gh run view 12345 --log-failed
 rc 2 "run view without a log flag refused" gh run view "$RID"
 setst '.checks_by_sha = {}'
 
-echo "== review threads (graphql)"
+echo "== review threads (the forge over REST, resolved flags through GraphQL)"
 eq "no threads yet" "$(list_threads $PR | wc -l)" 0
 FP=$(fingerprint plugins/stenswf/scripts/config.sh stenswf_config "origin helper missing")
 Q="$T/findings.jsonl"; : > "$Q"
 queue_finding "$Q" plugins/stenswf/scripts/config.sh 10 "$FP" "Add the origin helper."
 eq "post_findings prints the posted fingerprint" "$(post_findings $PR "$Q")" "$FP"
 TID=$(list_threads $PR | cut -f1)
-has "post_findings thread id" "$TID" "PRRT_fake"
+eq "the thread's id is its root comment's" "$(gh api "repos/{owner}/{repo}/pulls/5/comments" -q '.[0].id')" "$TID"
 eq "post_findings submits one COMMENT review" "$(gh api "repos/{owner}/{repo}/pulls/5/reviews" -q 'map(.state) | join(",")')" COMMENTED
 : > "$Q"; queue_finding "$Q" plugins/stenswf/scripts/config.sh 12 deadbeef0002 "valid"
 queue_finding "$Q" no/such/file 1 deadbeef0001 "x"
@@ -383,7 +384,7 @@ eq "list_open_threads disposition none" "$(list_open_threads $PR | cut -f4)" non
 RID2=$(add_reply "$TID" "Left open: out of scope.
 
 <!-- stenswf-left-open: out of scope -->")
-has "add_reply id" "$RID2" "PRRC_fake"
+eq "add_reply id" "$(gh api "repos/{owner}/{repo}/pulls/5/comments" -q '.[1].id')" "$RID2"
 eq "disposition left-open" "$(list_threads $PR | cut -f4)" left-open
 reraise_thread "$TID" "$FP" "It is in scope: AC1." >/dev/null
 eq "list_reraised" "$(list_reraised $PR)" "$TID"
@@ -396,8 +397,16 @@ eq "REST pull review comments" "$(gh api "repos/{owner}/{repo}/pulls/5/comments"
 post_findings $PR "$Q" >/dev/null
 TID2=$(list_threads $PR | awk -F'\t' '$5 == "deadbeef0000" { print $1 }')
 add_reply "$TID2" "marker <!-- stenswf-left-open: deep -->" >/dev/null
-setst --arg id "$TID2" '.pulls["5"].threads |= map(if .id == $id then .comments += [range(0; 120) | {id: (5000 + .), author: "x", body: "noise", created_at: "2026-01-01T00:00:00Z"}] else . end)'
+setst --arg id "$TID2" '.pulls["5"].threads |= map(if .comments[0].id == ($id | tonumber) then .comments += [range(0; 120) | {id: (5000 + .), author: "x", body: "noise", created_at: "2026-01-01T00:00:00Z"}] else . end)'
 eq "deep thread marker found via pagination" "$(list_threads $PR | awk -F'\t' '$5 == "deadbeef0000" { print $4 }')" left-open
+export GH_FAKE_NO_GRAPHQL=1
+eq "without GraphQL, the same threads through the session route" "$(list_threads $PR | cut -f2,4 | sort | paste -sd' ' -)" "false	left-open true	resolved"
+eq "and a thread resolves there" "$(resolve_thread "$TID2")/$(list_open_threads $PR | wc -l)" "true/0"
+rc 1 "gh's own subcommands are refused, as in a cloud session" gh pr view $PR
+eq "the preflight names the route" "$(bash $P/forge.sh check)" "forge: GitHub, test-owner/stenswf-it; review threads through the Claude Code session route"
+rc 1 "GraphQL is refused wherever the endpoint stands" gh api --method POST graphql -f 'query={viewer{login}}'
+unset GH_FAKE_NO_GRAPHQL
+has "with GraphQL, the preflight reads the newest PR's threads" "$(bash $P/forge.sh check)" "review threads through GraphQL"
 eq "digest stable" "$(_thread_digest $PR)" "$(_thread_digest $PR)"
 
 echo "== reviews and convergence"
@@ -406,7 +415,7 @@ out=$(gh pr review $PR --approve 2>&1); r=$?
 eq "self-approval refused" "$r" 1; has "self-approval message" "$out" "Can not approve your own pull request"
 rc 0 "signal_convergence (comment route)" signal_convergence $PR "nothing more" "$H"
 eq "read_convergence converged" "$(read_convergence $PR)" converged
-eq "reviewDecision REVIEW_REQUIRED" "$(read_review_decision $PR)" REVIEW_REQUIRED
+eq "no review decision without an approval" "$(read_review_decision $PR)" ""
 rc 0 "approve as another identity" env GH_FAKE_USER=reviewer-bot gh pr review $PR --approve --body ok
 eq "reviewDecision APPROVED" "$(read_review_decision $PR)" APPROVED
 eq "read_convergence approved" "$(read_convergence $PR)" approved

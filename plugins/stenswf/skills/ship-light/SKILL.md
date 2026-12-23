@@ -19,7 +19,7 @@ ASK the user when available, PARK when run unattended
 (`STENSWF_UNATTENDED`); **easy** decisions resolve in-line.
 
 **Coordinated:** follow [coordination](../../references/coordination.md); a heavy decision is a
-`DECISION_NEEDED` with the tier table's tier instead of ASK or PARK. Heartbeat as `shipper` (waits: the suite, `gh pr checks --watch`).
+`DECISION_NEEDED` with the tier table's tier instead of ASK or PARK. Heartbeat as `shipper` (waits: the suite, the checks).
 
 ## Phase 0 — Preflight gate
 
@@ -49,7 +49,7 @@ otherwise end with
 ```bash
 export STENSWF_SKILL=ship-light STENSWF_ISSUE=$ARGUMENTS
 source "{plugin}/scripts/extractors.sh"
-gh issue view $ARGUMENTS --json body -q .body > /tmp/slice-$ARGUMENTS.md
+bash "{plugin}/scripts/forge.sh" issue_get body $ARGUMENTS > /tmp/slice-$ARGUMENTS.md
 get_comments $ARGUMENTS
 TYPE=$(get_fm type /tmp/slice-$ARGUMENTS.md)
 LITE=$(get_fm lite_eligible /tmp/slice-$ARGUMENTS.md)
@@ -219,10 +219,10 @@ fires `behavior_change_override`.
   ```bash
   set -euo pipefail
   ORIG_HEAD=$(git rev-parse HEAD)              # pre-checkout HEAD (informational)
-  DEFAULT=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)
+  DEFAULT=$(bash "{plugin}/scripts/forge.sh" default_branch)
   [ -n "$DEFAULT" ] || { echo "BLOCKED: could not resolve default branch"; exit 1; }
   git fetch origin "$DEFAULT"
-  SLUG=$(gh issue view $ARGUMENTS --json title -q .title | bash "{plugin}/scripts/branch-slug.sh")
+  SLUG=$(bash "{plugin}/scripts/forge.sh" issue_get title $ARGUMENTS | bash "{plugin}/scripts/branch-slug.sh")
   BR="impl/$ARGUMENTS-$SLUG"
   git checkout -b "$BR" "origin/$DEFAULT" || {
     echo "BLOCKED: branch creation failed (likely stale $BR from prior run; delete it or check it out manually, then re-run)"
@@ -488,7 +488,7 @@ GitHub.
 
 **Publish the decision anchor.** `.stenswf/` is gitignored, so the
 anchor does not survive this working copy. Point `PR_BODY_FILE` at the
-visual-pr output and append the rendered block **before** `gh pr create`,
+visual-pr output and append the rendered block **before** the PR is created,
 so the PR carries the decisions from its first render
 (`scripts/publish-decisions.sh`). In
 [PRD scope](../../references/pr-ci-merge.md#prd-scope) (`T` set) nothing is
@@ -512,8 +512,8 @@ Then run the shared PR+CI procedure with `CI_MAX_CYCLES=2` and
 
 ## Phase 5 — CI (via shared procedure)
 
-Per [CI mode](../../references/pr-ci-merge.md#ci-mode); with `watch`:
-`gh pr checks --watch`. Green, with each deferred CI-only check
+Per [CI mode](../../references/pr-ci-merge.md#ci-mode); with `watch`,
+wait for the checks (`pr_checks_wait`). Green, with each deferred CI-only check
 confirmed per the [CI loop](../../references/pr-ci-merge.md#ci-loop) →
 done. Red → up to 2 fix cycles there. On cap reached,
 post `CI_BLOCKER (ship-light cap reached)` and log `tool_failure`.
@@ -583,7 +583,7 @@ in `decisions.md` (per
 `PR_OPENED` (not `MERGED`) — `ship-light` runs with `WAIT_FOR_MERGE=no`,
 so "merged" would be a lie. `<pr-url>` is the canonical `$PR_URL`
 captured and validated by [pr-ci-merge.md](../../references/pr-ci-merge.md);
-never improvise a URL from `git`/`gh` stderr.
+never improvise a URL from a tool's stderr.
 
 ---
 

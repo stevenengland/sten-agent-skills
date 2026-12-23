@@ -26,6 +26,14 @@ and, through `ci_snapshot`, `gh pr checks <url> [--required] --json name,state`;
 the state (`MERGEABLE`, `CONFLICTING` or `UNKNOWN`), `MERGEABLE` when unset.
 `selftest.sh` runs them (section "route.sh").
 
+Changed since: skills and scripts name the forge's operations (#157), and only
+`scripts/forge/github.sh` calls `gh`, always as `gh api` on REST paths, plus
+GraphQL for a review thread's resolved flag. The fake answers those requests;
+`GH_FAKE_NO_GRAPHQL=1` refuses GraphQL and every `gh` subcommand built on it, as
+a cloud session does, and serves the session route instead. The forms below are
+what the call sites used at that SHA; the subcommands stay for a worker or a
+person who types them.
+
 ## Gaps found and fixed
 
 | Call site | Form | Before | After |

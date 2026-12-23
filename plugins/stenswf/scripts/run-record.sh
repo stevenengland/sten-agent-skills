@@ -487,17 +487,20 @@ _rr_kind() {
 _rr_present() {
   local out
   case $1 in
-    pr_open) out=$(gh pr list --head "$2" --state all --json url -q '.[0].url // empty') || return 2 ;;
+    pr_open) out=$(_rr_forge pr_list all "$2") && out=$(jq -r '.[0].url // empty' <<<"$out") || return 2 ;;
     issue_create)
-      out=$(gh issue list --state all --limit 200 --json url,body \
-        -q ".[] | select(.body | contains(\"<!-- stenswf:action:$2 -->\")) | .url") || return 2 ;;
+      out=$(_rr_forge issue_list all 200) && out=$(_rr_marked_url "$2" "$out") || return 2 ;;
     issue_comment)
-      out=$(gh issue view "$3" --json comments \
-        -q ".comments[] | select(.body | contains(\"<!-- stenswf:action:$2 -->\")) | .url") || return 2 ;;
-    issue_close) out=$(gh issue view "$2" --json state,url -q 'select(.state == "CLOSED") | .url') || return 2 ;;
+      out=$(_rr_forge comments issue "$3") && out=$(_rr_marked_url "$2" "$out") || return 2 ;;
+    issue_close) out=$(_rr_forge issue_json "$2") && out=$(jq -r 'select(.state == "closed") | .url' <<<"$out") || return 2 ;;
   esac
   [ -n "$out" ] && printf '%s\n' "$out"
 }
+
+_rr_forge() { bash "$RR_HOME/forge.sh" "$@"; }
+
+# The URLs in <json-list> whose body carries <key>'s hidden marker.
+_rr_marked_url() { jq -r --arg m "<!-- stenswf:action:$1 -->" '.[] | select(.body | contains($m)) | .url' <<<"$2"; }
 
 # _rr_do <type> <key> <arg>...: perform the action.
 _rr_do() {
@@ -508,10 +511,10 @@ _rr_do() {
     prd_pr_close) ( . "$RR_HOME/pr-threads.sh" && prd_pr_close "$k" "$@" ) ;;
     publish_pr) bash "$RR_HOME/publish-decisions.sh" pr "$k" "$1" ;;
     publish_issue) bash "$RR_HOME/publish-decisions.sh" issue "$k" ;;
-    pr_open) gh pr create --head "$k" --base "$1" --title "$2" --body-file "$3" ;;
-    issue_create) _rr_marked "$k" "$2" gh issue create --title "$1" --body-file ;;
-    issue_comment) _rr_marked "$k" "$2" gh issue comment "$1" --body-file ;;
-    issue_close) gh issue close "$k" --reason "$1" ;;
+    pr_open) _rr_forge pr_create "$k" "$1" "$2" "$3" ;;
+    issue_create) _rr_marked "$k" "$2" _rr_forge issue_create "$1" ;;
+    issue_comment) _rr_marked "$k" "$2" _rr_forge comment issue "$1" ;;
+    issue_close) _rr_forge issue_close "$k" "$1" ;;
   esac
 }
 

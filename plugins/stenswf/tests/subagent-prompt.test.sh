@@ -130,7 +130,7 @@ for fm in "" --file-mode; do
     bad=""; IFS=, read -ra list <<<"$skills"
     for k in "${list[@]}"; do k=${k# }; case $k in "$PROOT"/skills/*/SKILL.md) [ -f "$k" ] || bad="$bad $k" ;; *) bad="$bad $k" ;; esac; done
     assert_eq "$m $site: loads each skill by an existing absolute SKILL.md path" "${#list[@]}:$bad" "${#list[@]}:"
-    for slot in "<N>" "<DIFF_PATH>" "<MODE>" "<ORIENTATION>" "<QUESTIONS>" "<PINNED>"; do
+    for slot in "<N>" "<DIFF_PATH>" "<MODE>" "<ORIENTATION>" "<QUESTIONS>" "<PINNED>" "{plugin}"; do
       assert_nomatch "$m $site: leaves no $slot slot" "$(grep -v 'stays$' <<<"$G")" "$slot"
     done
     case $site in thermo|deepening|security) ;; *)

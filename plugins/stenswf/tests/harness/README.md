@@ -101,17 +101,20 @@ while one is there.
 `pr view|list|create|edit|checks|comment|review`, `repo view`,
 `run view <run-id> --log-failed|--log`, `api` (`user`, `repos/{o}/{r}`,
 `issues[/n]`, `issues/n/comments`, `issues/comments/<id>` GET/PATCH/DELETE,
-`issues/n/sub_issues` GET/POST, `issues/n/parent`, `pulls[/n]`,
-`pulls/n/reviews`, `pulls/n/comments`, `commits/<sha>/check-runs|status|statuses`),
-and `api graphql` for exactly the review-thread calls `scripts/pr-threads.sh`
-makes. Flags: `--json`, `-q/--jq`, `--body/--body-file` (`-` = stdin),
-`-f/-F` (`@file`, typed), `--input` (GraphQL only), `-X/--method`, `--paginate`, `-R/--repo` (this repo
+`issues/n/sub_issues` GET/POST, `issues/n/assignees`, `issues/n/parent`, `pulls[/n]`,
+`pulls/n/reviews`, `pulls/n/comments` and their replies, `commits/<sha>/check-runs|status|statuses`,
+`branches/<b>`, `rules/branches/<b>`, `actions/jobs/<id>/logs`, `search/issues`),
+and `api graphql` for exactly the review-thread calls `scripts/forge/github.sh`
+makes. With `GH_FAKE_NO_GRAPHQL=1` (or `no_graphql` in the state) it refuses
+GraphQL and every subcommand but `api` and `run`, as a Claude Code cloud
+session does, and serves the session's review-thread route. Flags: `--json`, `-q/--jq`, `--body/--body-file` (`-` = stdin),
+`-f/-F` (`@file`, typed), `--input` (a JSON body), `-X/--method`, `--paginate`, `-R/--repo` (this repo
 only). [GAP-CHECK.md](GAP-CHECK.md) maps each skill call to this surface.
 
 Refused with exit 2, logged:
 
 - `fake-gh: unsupported: <argv>`: anything else, including `auth`,
-  `repo clone`, `pr merge`, `search`, `run list` and unknown flags.
+  `repo clone`, `pr merge`, `gh search`, `run list` and unknown flags.
 - `fake-gh: foreign repo: <repo>`: any repository other than
   `test-owner/stenswf-it`, by `-R`, `GH_REPO`, a URL, `repo view <repo>`, an
   `api repos/<owner>/<repo>/...` path or GraphQL `owner`/`name`.

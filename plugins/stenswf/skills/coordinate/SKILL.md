@@ -21,6 +21,14 @@ The skill loader's base directory for this skill names the live plugin copy,
 Never use a cached or repo-local copy. Write `{plugin}` out as that absolute
 path in every brief ([paths](../../references/paths.md)).
 
+## Preflight
+
+Before the first worker you dispatch, run the `forge.sh check` command that
+opens the block in [Driver](#driver) step 1, once, also when you do not drive
+an issue. A `BLOCKED:` line names what this host cannot do: stop and pass it
+on. It only reads, so it does not certify writes. A call that asks for
+guidance alone needs none.
+
 ## Brief
 
 ```
@@ -136,6 +144,7 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
 
    ```bash
    export STENSWF_SKILL=coordinate STENSWF_ISSUE=<issue>   # the route logs a slice's invalid HITL state
+   bash "{plugin}/scripts/forge.sh" check || exit 1   # [Preflight](#preflight)
    source "{plugin}/scripts/route.sh"
    SCOPE=$(bash "{plugin}/scripts/config.sh" prScope) || exit 1   # an invalid value stops here, naming it
    export STENSWF_PR_SCOPE=$SCOPE
@@ -194,8 +203,11 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
    - `DISPATCH review-loop+apply-loop <pr-url> @<branch>` — check out the
      PR's branch as above, then dispatch both loops; write `apply-loop`'s
      final output, then `review-loop`'s, to the envelope file.
-   - `WAIT checks <pr-url>` — run `gh pr checks <pr-url> --watch`, then route
-     the same envelope again.
+   - `WAIT checks <pr-url>` — run `bash "{plugin}/scripts/forge.sh" pr_checks_wait <pr-url>`, then
+     route the same envelope again, also when the wait failed. Hand back
+     `HANDBACK blocked <pr-url>` with the reason it prints after its exit 3, a
+     required check that never reported, or after three failed waits in a row.
+     Name each failed check too that `forge.sh pr_checks <pr-url>` shows.
    - `VERIFY <pr-url> <sha>` — no `final-only` verification is kept for that
      head: run it, with each deferred CI-only check named on a `tests:` line
      of the PR's slices, as `apply-loop` does; it waits for the checks, keeps

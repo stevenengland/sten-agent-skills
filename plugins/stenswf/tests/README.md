@@ -2,8 +2,15 @@
 
 Dev-only. Not packaged for end users.
 
+- [`forge.test.sh`](forge.test.sh) — the forge's operations
+  (`scripts/forge.sh`) over canned REST answers: closing keywords, checks,
+  review decision, pages, failed reads, both routes to a review thread's
+  resolved flag, the preflight; and the guard that nothing else calls `gh`.
 - [`pr-threads.test.sh`](pr-threads.test.sh) — behavior tests for the PR
   conversation loop's plumbing (`scripts/pr-threads.sh`).
+- [`pr-threads-no-graphql.test.sh`](pr-threads-no-graphql.test.sh) — that suite
+  again on a host that refuses GraphQL (`FAKE_NO_GRAPHQL`), as a Claude Code
+  cloud session does.
 - [`apply-loop-restart.test.sh`](apply-loop-restart.test.sh) — restart
   scenarios for `apply-loop` with real git and a local remote, running the
   skill's own commit and push blocks: a run stopped before its push gets its
@@ -310,7 +317,9 @@ Dev-only. Not packaged for end users.
   re-run instructions.
 
 ```bash
+bash plugins/stenswf/tests/forge.test.sh
 bash plugins/stenswf/tests/pr-threads.test.sh
+bash plugins/stenswf/tests/pr-threads-no-graphql.test.sh
 bash plugins/stenswf/tests/apply-loop-restart.test.sh
 bash plugins/stenswf/tests/wayfinder.test.sh
 bash plugins/stenswf/tests/inherit-decisions.test.sh

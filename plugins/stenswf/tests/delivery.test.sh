@@ -57,28 +57,34 @@ done
 SWEEP="$HERE/../scripts/archive-closed.sh"
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/bin"
-cat > "$WORK/bin/gh" <<'GH'
+cat > "$WORK/bin/gh" <<GH
 #!/usr/bin/env bash
-# gh issue view <n> --json state -q .state, from "<n> <STATE>" lines in $GH_STATES;
-# gh pr list --state merged --search <n>: every PR in $GH_MERGED (the caller
-# filters), failing for the <n> in $GH_MERGED_FAIL; gh repo view --json
-# defaultBranchRef: GitHub's default branch, named in $GH_DEFAULT, failing when
+. "$HERE/lib/gh-api.sh"
+GH
+cat >> "$WORK/bin/gh" <<'GH'
+# Issue states from "<n> <STATE>" lines in $GH_STATES; a merged-PR search finds
+# every PR in $GH_MERGED (the caller filters), failing for the <n> in
+# $GH_MERGED_FAIL; GitHub's default branch is named in $GH_DEFAULT, failing when
 # that file is missing. Calls go to $GH_LOG.
-echo "$*" >> "$GH_LOG"
-case "$1 $2" in
-  "issue view")
-    s=$(awk -v n="$3" '$1 == n { print $2 }' "$GH_STATES")
-    [ -n "$s" ] || { echo "could not resolve issue $3" >&2; exit 1; }
-    echo "$s" ;;
-  "pr list")
-    p=""; for a in "$@"; do [ "$p" != --search ] || q=$a; p=$a; done
-    [ "${q:-}" != "$(cat "$GH_MERGED_FAIL" 2>/dev/null)" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
-    cat "$GH_MERGED" 2>/dev/null || echo '[]' ;;
-  "pr view") echo MERGED ;;
-  "repo view")
-    [ -f "$GH_DEFAULT" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
-    p=""; q=.; for a in "$@"; do [ "$p" != -q ] || q=$a; p=$a; done
-    jq -nr --arg d "$(cat "$GH_DEFAULT")" "{defaultBranchRef: {name: \$d}} | $q" ;;
+gh_api "$@"
+echo "$METHOD $P" >> "$GH_LOG"
+merged() { jq "$REST_JQ map(rest_pull(\"master\"))" "$GH_MERGED" 2>/dev/null || echo '[]'; }
+case "$METHOD $P" in
+  "GET ")
+    [ -f "$GH_DEFAULT" ] || http 502 "Bad Gateway"
+    jq -n --arg d "$(cat "$GH_DEFAULT")" '{default_branch: $d}' ;;
+  "GET search/issues")
+    q=$(param q); [ "${q##* }" != "$(cat "$GH_MERGED_FAIL" 2>/dev/null)" ] || http 502 "Bad Gateway"
+    merged | jq '{total_count: length, items: .}' ;;
+  # The merge wait's own PR, merged.
+  "GET pulls"|"GET pulls/31")
+    pr=$(jq -n "$REST_JQ"'{number: 31, state: "MERGED", mergedAt: "t"} | rest_pull("master")')
+    if [ "$P" = pulls ]; then echo "[$pr]"; else echo "$pr"; fi ;;
+  "GET pulls/"*) merged | jq --arg n "${P#pulls/}" 'first(.[] | select(.number == ($n | tonumber)))' ;;
+  "GET issues/"*)
+    s=$(awk -v n="${P#issues/}" '$1 == n { print tolower($2) }' "$GH_STATES")
+    [ -n "$s" ] || http 404 "Not Found"
+    jq -n --arg s "$s" --argjson n "${P#issues/}" '{number: $n, html_url: "u", body: "", state: $s}' ;;
   *) echo "fake gh: unexpected $*" >&2; exit 64 ;;
 esac
 GH
@@ -161,7 +167,7 @@ MAT=2026-06-01T00:00:00Z   # when each PR merged; reviews are dated around it
 merged() {   # merged <pr> <issue> [<base>] [<merged-at>|null]: a merged PR that closes <issue>
   jq --argjson n "$1" --argjson i "$2" --arg b "${3:-master}" --arg t "${4:-$MAT}" '. + [{number: $n,
     url: "https://github.com/o/r/pull/\($n)", mergeCommit: {oid: "5e0000000000000000000000000000000000000e"},
-    baseRefName: $b, mergedAt: (if $t == "null" then null else $t end),
+    state: "MERGED", baseRefName: $b, mergedAt: (if $t == "null" then null else $t end),
     closingIssuesReferences: [{number: $i}]}]' "$GH_MERGED" > "$GH_MERGED.t" && mv "$GH_MERGED.t" "$GH_MERGED"
 }
 tree() { mkdir -p "$R/.stenswf/$1"; echo "$1" > "$R/.stenswf/$1/manifest.json"; }
@@ -204,18 +210,18 @@ kept 19 "reviewed after its merge, not applied yet" "$UNFINISHED"
 kept 20 "a merge time that cannot be read" "cannot tell whether its review came after its merge; archive it with archive-closed.sh 20 only once"
 kept 21 "no review file to date" "cannot tell whether its review came after its merge"
 kept 25 "reviewed again after its apply finished" "$UNFINISHED"
-assert_eq "the default branch is read once per sweep" "$(grep -c '^repo view' "$GH_LOG")" "1"
+assert_eq "the default branch is read once per sweep" "$(grep -c '^GET $' "$GH_LOG")" "1"
 
 rm -f "$GH_DEFAULT" "$GH_MERGED_FAIL"; tree 22; echo '22 CLOSED' >> "$GH_STATES"; : > "$GH_LOG"
 ERR=$(cd "$R" && PATH="$WORK/bin:$PATH" bash "$SWEEP" 2>&1 >/dev/null); RC=$?
-assert_eq "an unreadable default branch fails no sweep and is read once" "$RC:$(grep -c '^repo view' "$GH_LOG")" "0:1"
+assert_eq "an unreadable default branch fails no sweep and is read once" "$RC:$(grep -c '^GET $' "$GH_LOG")" "0:1"
 kept 17 "every closed reviewed tree" "holds review/ and the default branch cannot be read; archive it with archive-closed.sh 17"
 assert_file "and a tree without review/ is still archived" "$R/.stenswf/.archive/22-$DATE/manifest.json"
 echo master > "$GH_DEFAULT"
 
 rm -rf "$R/.stenswf"; tree 23; reviewed_at 24 $BEFORE; printf '23 CLOSED\n24 OPEN\n' > "$GH_STATES"; : > "$GH_LOG"
 (cd "$R" && PATH="$WORK/bin:$PATH" bash "$SWEEP" >/dev/null 2>&1)
-assert_eq "no closed reviewed tree: the default branch is not read" "$(grep -c '^repo view' "$GH_LOG")" "0"
+assert_eq "no closed reviewed tree: the default branch is not read" "$(grep -c '^GET $' "$GH_LOG")" "0"
 rm -f "$GH_MERGED"
 
 # A sweep may take the tree during the merge wait (#123), so apply writes its

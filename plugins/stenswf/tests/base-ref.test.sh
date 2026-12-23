@@ -161,7 +161,7 @@ assert_eq "sourcing defines base_ref" "$( cd "$C" && . "$SCRIPT" && STENSWF_BASE
 # falls back to the cache (#131 review).
 SHIM="$WORK/shim"; mkdir -p "$SHIM"; REAL_GIT=$(command -v git)
 printf '#!/bin/sh\n[ "$1" = ls-remote ] && exit 0\nexec "%s" "$@"\n' "$REAL_GIT" > "$SHIM/git"
-printf '#!/bin/sh\n[ -n "$FAKE_DEFAULT" ] || exit 1\necho "$FAKE_DEFAULT"\n' > "$SHIM/gh"
+printf '#!/bin/sh\n[ -n "$FAKE_DEFAULT" ] || exit 1\necho "{\\"default_branch\\": \\"$FAKE_DEFAULT\\"}"\n' > "$SHIM/gh"
 chmod +x "$SHIM/git" "$SHIM/gh"
 git -C "$C" remote set-head origin impl/53-prd >/dev/null
 assert_eq "fetch_default takes GitHub's default over a stale origin/HEAD" \
