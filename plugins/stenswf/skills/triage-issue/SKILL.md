@@ -128,12 +128,18 @@ Per
 >
 > Name the class first; only then decide whether to continue triage.
 
+Before a class confirmation, explain in plain language what the reporter
+did, expected and experienced, what evidence supports the proposed class
+and where confirmation routes the report. Apply
+[owner-questions.md](../../references/owner-questions.md) using only
+evidence available at this stage.
+
 Action by class:
 
 | Class | Action |
 |---|---|
 | `bug` | Continue to Phase 1. |
-| `feature/refactor request` | Print: *"This looks like a feature/refactor request, not a bug. Recommended: `/stenswf:prd-from-grill-me $ARGUMENTS`."* Ask user to confirm class. If confirmed, exit; coordinated, run the [triage exit](../../references/coordination-triage.md#triage-handoff), which ends `NEXT_STEP: /stenswf:prd-from-grill-me $ARGUMENTS`. Its handoff needs one Explore pass (a `SUBAGENT_REQUEST`) when none ran yet; say so in the confirm's `Side effects:` line. If user disputes, continue as bug. |
+| `feature/refactor request` | Recommend `/stenswf:prd-from-grill-me $ARGUMENTS` and ask the user to confirm class. If confirmed, exit; coordinated, run the [triage exit](../../references/coordination-triage.md#triage-handoff), which ends `NEXT_STEP: /stenswf:prd-from-grill-me $ARGUMENTS`. Its handoff needs one Explore pass (a `SUBAGENT_REQUEST`) when none ran yet; say so in the confirm's `Side effects:` line. If user disputes, continue as bug. |
 | `support/question` | Suggest the user answer the reporter directly. Ask user to confirm. If confirmed, exit (no derived artifacts, no close — leaves the question to humans). |
 | `noise` | Treat as a candidate REJECT (out-of-scope or duplicate); proceed to Phase 1 to verify. |
 
@@ -346,8 +352,19 @@ look per [live-check.md](../../references/live-check.md).
 
 First run the
 [pre-finalize reflection](#pre-finalize-reflection-before-phase-4-user-prompt)
-and print its `Reflection triage:` line, outside the fence below. Then
-render the panel verbatim (substitute fields from prior phases):
+and print its `Reflection triage:` line, outside the fence below.
+
+Before the panel, give the owner a plain-language question per
+[owner-questions.md](../../references/owner-questions.md). Recount the
+reported steps, expected and actual results. Explain how the evidence
+and remaining uncertainty support the recommended outcome and what each
+available action does to the report (comment, closure or ticket changes).
+For conversion, `C-1` creates a bug brief and one implementation ticket,
+cross-links them and closes the original report. `C-N` creates the brief
+now and defers ticket creation and closure to slicing. Include the
+explanation in any standalone dialog.
+
+Then render the panel verbatim (substitute fields from prior phases):
 
 ```
 Triage panel — issue #<N>: <title>
@@ -665,15 +682,16 @@ jq --argjson s "$SLICE_NUM" \
 Do **not** create slices directly. Instead:
 
 1. Update the bug-brief manifest as ready for slicing.
-2. Print:
+2. Briefly explain what the new bug brief covers and why the proposed
+   parts can be tested independently. Ask in the same message:
 
-   > Bug-brief #<BB_NUM> created. This bug warrants fan-out (chain of
-   > root causes, independently testable).
+   > Bug-brief #<BB_NUM> is ready. Start splitting it into tickets now?
    >
-   > Continue directly into slicing now? Saves ~5K tokens vs a fresh
-   > run.
-   >   [y]es → /stenswf:prd-to-issues <BB_NUM>  (bug-brief mode)
-   >   [N]o, I'll review first
+   > - [N]o, review first (Recommended). You can check the split before
+   >   ticket creation. The original report stays open.
+   > - [y]es, start `/stenswf:prd-to-issues <BB_NUM>` now. We can reuse
+   >   this investigation. You'll approve the split before ticket creation.
+   >   The workflow then links the tickets and closes the original report.
    >
    > Default: N
 
@@ -723,12 +741,13 @@ bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_comment "tria
 For `C-1` only (fan-out path handed off in Phase 5.6 already):
 
 ```
-Bug-brief #<BB_NUM> created. Slice #<SLICE_NUM> created. Original #<ARGUMENTS> closed.
+I closed report #<ARGUMENTS> about <reported problem> and created
+bug brief #<BB_NUM> and implementation ticket #<SLICE_NUM> for <proposed fix>.
 
-Continue directly into planning now? Saves ~5K tokens vs a fresh run.
-  [y]es → /stenswf:plan-light <SLICE_NUM>
-          (or /stenswf:plan if lite_eligible: false)
-  [N]o, I'll review first
+Start planning the fix now?
+  [N]o, review first (Recommended). Check the scope before planning starts.
+  [y]es, reuse this investigation to plan the tasks and tests. The code
+        stays unchanged.
 
 Default: N
 ```

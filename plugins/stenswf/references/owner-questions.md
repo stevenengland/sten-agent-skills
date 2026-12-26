@@ -1,26 +1,37 @@
 # Owner questions — ask so the owner can answer
 
-Use this guide for every question to the owner. For heavy decisions, also
-follow the [ASK contract](decision-escalation.md#the-ask-contract). Why:
+Use this guide for every owner question or approval, including new decisions
+during PR review. Ask those separately from the PR description.
+For heavy decisions, also follow the [ASK contract](decision-escalation.md#the-ask-contract). Why:
 [2026-12-15-owner-questions.md](../../../docs/stenswf/decisions/2026-12-15-owner-questions.md).
 
 ---
 
 ## The four-part rule
 
-From the question alone (no earlier turns, documents or code), the owner can
-tell:
+Assume the owner knows the business but has seen none of the investigation,
+thread, code or earlier conversation. Check available evidence first. Ask
+only for the judgment or information the owner still needs to supply.
 
-1. **What this is about**, in their words: something they do or see.
+On opening, switching or resuming a topic, set the scene. On a follow-up,
+restate only the facts and earlier answers the new decision depends on.
+From the question alone the owner can tell:
+
+1. **What this is about**, in their words: what they want to do, what
+   happens today and where the gap or uncertainty lies. Distinguish what
+   someone reported, what you verified and what remains unknown.
 2. **Why it matters**: the fact that makes one answer better. Often that is
    what goes wrong if nothing changes, but it may be a deadline, a cost, what
-   cannot be undone, who is affected, or what it blocks. Give the deciding
-   fact; add a second only if it also decides.
+   cannot be undone, who is affected, or what it blocks. Connect the relevant
+   finding or earlier decision to the choice now.
 3. **What each answer changes for them**: each option as "you would …", with
    one concrete example. The recommended option comes first, marked
    "(Recommended)".
 4. **Why you recommend it.** When citing a precedent, name who uses it, what
    they do in plain words, and why it fits this decision.
+
+For approvals say what the owner authorizes, what happens next and any
+consequential side effects, such as closing a report or creating tickets.
 
 Then ask the question itself. The problem comes before the options. Merge
 parts when one sentence carries both; never drop a part's content. A
@@ -34,11 +45,18 @@ explains them in plain words; otherwise say what the owner does or sees.
 not fewer facts. There is no length cap: ask one decision per question, and
 split rather than squeeze.
 
+## Before sending
+
+Silently check only the text the owner will see, including visible options.
+Could they explain what is happening, why it matters, what they must decide
+and what their answer changes without opening a link or reading prior turns?
+Supply missing facts. Say when a necessary fact is unknown. Use links for
+verification. No fixed headings, length or repeated project summary needed.
+
 ## Short form
 
-The question decides, not the site. When the owner supplies a fact, approves
-something shown in full with the question, or picks from a list whose items
-explain themselves, one line is enough: "Which issue number holds the PRD?"
+For a simple factual request, self-explanatory confirmation or fully
+described list, one line can be enough. "Which issue number holds the PRD?"
 
 - A confirmation names what it sets in motion: "Create 4 issues, one per
   slice of the PRD?"
@@ -53,13 +71,16 @@ explain themselves, one line is enough: "Which issue number holds the PRD?"
   few options, a short label each and little of the earlier conversation. Put
   the context in the question text and keep the labels short; each option's
   "you would …" goes in its description, where the facility has one.
+  Otherwise include consequences in the question itself.
 - A parked decision is read later, on the issue or PR, with only that page:
   write it per
   [PARK step 1](decision-escalation.md#park--heavy-decision-no-answer-obtainable),
   and say how to answer and what happens once the owner does.
+  When reopening it, check what changed and include the still-relevant
+  background in the new question, even if the original comment is linked.
 - A relayed decision is reworded from what the worker sent, never forwarded
-  in its wire format. Never invent a fact: when the deciding fact is missing,
-  get it from the worker.
+  in its wire format. Retrieve any missing background or evidence from the
+  worker before asking or parking. Never invent facts.
 
 ## Example
 

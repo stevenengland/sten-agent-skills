@@ -27,11 +27,9 @@ No exceptions for "just this once".
 - Security warnings, destructive-action confirmations
 - Final user-facing explanations when the user explicitly asks "explain" / "why"
 
-**Questions to the owner** keep the Rules below but are never compressed.
-From the question alone, the owner must be able to tell what it is about in
-their words, which fact decides it, and what each answer changes for them.
-For decisions, explain the problem first, then list the recommended option
-first and say why. Short form, dialogs and examples:
+**Owner questions and approvals.** Comprehension takes priority over
+brevity. Keep the Rules below where they help. Before sending, apply
+the check and short forms in
 [owner-questions.md](../../references/owner-questions.md).
 
 ## Rules

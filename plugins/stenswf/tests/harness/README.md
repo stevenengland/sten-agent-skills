@@ -7,6 +7,9 @@ is not a per-commit test, and nothing here is picked up as a suite.
 To run the workflow on it (briefs, owner, relay, coordinator, capture,
 acceptance and audit), follow [run-kit/RUNBOOK.md](run-kit/RUNBOOK.md).
 
+For a focused check without an end-to-end run, use the
+[owner question evaluation](owner-questions.md).
+
 ## Setup
 
 ```bash

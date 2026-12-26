@@ -271,6 +271,10 @@ silently. A *heavy* fork escalates per
 When only the live system holds the deciding fact, ask the owner to look per
 [live-check.md](../../references/live-check.md).
 
+When asking or parking a fork, explain how the evidence you found affects
+the business choice and the resulting plan per
+[owner-questions.md](../../references/owner-questions.md).
+
 Walk each AC. For every ambiguity:
 
 1. Covered by `## Conventions (from PRD)`, or by a call already pinned

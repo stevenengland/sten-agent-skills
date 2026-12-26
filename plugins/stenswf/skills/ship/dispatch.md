@@ -200,8 +200,8 @@ NOT decide. Stop before committing the affected change and emit:
   TASK_REPORT T<id> DECISION_NEEDED
   ─────────────────────────────────────────────
   Decision:       <one sentence>
-  Context:        <in plain words, for someone who hasn't seen the code: what
-                  this is about and the fact that decides it>
+  Context:        <in plain words: goal, current behavior, relevant evidence
+                  or earlier decision, what remains unknown and why it matters>
   Reversible:     yes | no
   Alternatives:
     A) <option> — <one-line trade-off>
@@ -334,14 +334,14 @@ It prints one of:
 - [ ] On `BLOCKED`, or with no `TASK_SHA`: post `TASK_BLOCKER` (template
   below) and stop. Log `tool_failure`.
 - [ ] On `DECISION_NEEDED`: the subagent hit a heavy fork (no commit
-  expected). Route per
+  expected). Before asking or parking, get missing background or evidence
+  from the worker. Resume it if possible, else re-dispatch for that
+  information. Route per
   [../../references/decision-escalation.md](../../references/decision-escalation.md):
   **available** → ASK the user with the reported alternatives + recommendation,
   worded from `Context:` per
   [../../references/owner-questions.md](../../references/owner-questions.md).
-  A missing deciding fact comes from the worker first: resume it if the
-  harness allows, else re-dispatch the task asking only for that fact. Then
-  re-dispatch the task with the chosen alternative appended to the tail
+  Then re-dispatch the task with the chosen alternative appended to the tail
   (or resume inline when no worker is eligible, per
   [Inline execution](#inline-execution)),
   and record the choice as a `decision` anchor (source `ship`). **unattended**
