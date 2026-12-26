@@ -267,6 +267,7 @@ parent session invokes them — no separate routing.
 | `/stenswf:lint-escape` | Tiered protocol for unresolvable lint/type errors |
 | `/stenswf:architecture` | Architectural decision guidance |
 | `/stenswf:codebase-design` | Deep-module vocabulary (module, interface, depth, seam, adapter, leverage, locality), deletion test, design-it-twice |
+| [`/stenswf:review-10x`](skills/review-10x/SKILL.md) | Take on a senior colleague's 10× challenge and plan how to match or beat their result |
 | `/stenswf:show-me` | Views (trees, pseudocode, Mermaid, focused HTML asides) where they clarify a decision |
 | `/stenswf:visual-pr` | PR description: why, special things to note, change outline |
 | `/stenswf:deliberate` | Work a blocking tension out with a peer agent (agent A) |
@@ -279,6 +280,25 @@ Conventional Commits formatting follows the canonical spec at
 [references/conventional-commits.md](references/conventional-commits.md).
 `plan`, `ship`, `ship-light`, and `apply` reference the spec inline
 at their commit steps — no separate skill load needed.
+
+### The 10× challenge
+
+> “I got your code running ten times faster. Same input, same output,
+> same machine. I'm keeping the diff to myself. Can you beat my time?”
+
+Give `review-10x` a function, module or user journey and the outcome you care about.
+
+```text
+/stenswf:review-10x speed up statement export for 500 transactions
+/stenswf:review-10x make the payment worker 10× more reliable
+/stenswf:review-10x cut peak memory and cost per job in src/import
+```
+
+With just a target, the reviewer checks speed and reliability separately.
+It reports how close you can get to 10× and which change is worth
+adopting. If a simple 2× gain is the best option, you still get an
+experiment and a full plan in chat. You can run it without an issue,
+PR or staged changes. It leaves the repository untouched.
 
 ---
 
@@ -533,6 +553,7 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   ├── plan-light/
 │       │   ├── ship-light/
 │       │   ├── review/
+│       │   ├── review-10x/
 │       │   ├── apply/
 │       │   ├── deliberate/
 │       │   ├── deliberate-peer/
