@@ -172,6 +172,9 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
    listed under `Decided without asking`, not asked. With an inline brief,
    cover only what it leaves open.
 
+   - In questions and sketch approvals, explain how the relevant Explore
+     finding affects the business choice or proposed design. Apply
+     [owner-questions.md](../../references/owner-questions.md).
    - Provide a recommended answer and reasoning for each question.
    - Ask only the part of a question the user owns. Split a heavy question
      that bundles technical detail (a name, a file layout, a helper's
@@ -358,12 +361,13 @@ status updates will appear on the PRD and its slices." > "/tmp/intake-$ORIG.md"
 
    **After creating the issue, display this prompt and STOP.**
 
-   > PRD created as issue #N.
+   > I created requirements issue #N for <goal and agreed scope>.
+   > Start splitting this work into implementation tickets now?
    >
-   > Continue directly into slicing now? Saves ~5–10K tokens vs. a fresh
-   > run. (For more $ savings, run `prd-to-issues` separately on a smaller
-   > model — see README routing table.)
-   >   [y]es  /  [N]o, I'll review first
+   > - [N]o, review first (Recommended). Check the requirements before
+   >   we draft tickets. You can run `prd-to-issues` later.
+   > - [y]es, reuse our discussion to propose a split now. You'll
+   >   approve the split before I create the tickets.
    >
    > Default: N
 

@@ -47,3 +47,7 @@ with alternatives + recommendation, PARK when unattended, per
 [decision-escalation.md](decision-escalation.md). YOLO and autonomous loops do
 not supply that approval, and a parked PR thread stays unresolved and
 unhandled.
+
+For rollback approval or any new decision during PR review, ask separately
+from the PR description per [owner-questions.md](owner-questions.md).
+Explain how the finding affects the behavior or earlier choice under review.
