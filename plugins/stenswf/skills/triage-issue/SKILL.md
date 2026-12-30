@@ -687,11 +687,10 @@ Do **not** create slices directly. Instead:
 
    > Bug-brief #<BB_NUM> is ready. Start splitting it into tickets now?
    >
-   > - [N]o, review first (Recommended). You can check the split before
-   >   ticket creation. The original report stays open.
-   > - [y]es, start `/stenswf:prd-to-issues <BB_NUM>` now. We can reuse
-   >   this investigation. You'll approve the split before ticket creation.
-   >   The workflow then links the tickets and closes the original report.
+   > - [N]o, review the bug brief first (Recommended). The report stays
+   >   open.
+   > - [y]es, draft the split now with `/stenswf:prd-to-issues <BB_NUM>`.
+   >   Once you approve it, I'll create the tickets and close the report.
    >
    > Default: N
 
@@ -699,8 +698,8 @@ Do **not** create slices directly. Instead:
    **Step 3 (HITL triage)**, with bug-brief-mode active (the parent's
    `class: bug-brief` triggers default-1-slice behavior, see
    [../../skills/prd-to-issues/SKILL.md](../prd-to-issues/SKILL.md)).
-   Any other message → exit; original issue stays untouched (the user
-   will close it after slicing).
+   Any other message → exit; original issue stays untouched and open (a
+   later `prd-to-issues` run closes it after creating the tickets).
 
    **[Coordinated](../../references/coordination.md):** skip the prompt, run `run_close "$RUN"` and end with `NEXT_STEP: /stenswf:prd-to-issues <BB_NUM>`.
 
@@ -747,7 +746,7 @@ bug brief #<BB_NUM> and implementation ticket #<SLICE_NUM> for <proposed fix>.
 Start planning the fix now?
   [N]o, review first (Recommended). Check the scope before planning starts.
   [y]es, reuse this investigation to plan the tasks and tests. The code
-        stays unchanged.
+        stays unchanged. I may post planning decisions on the ticket.
 
 Default: N
 ```

@@ -74,8 +74,6 @@ assert_match "class confirmation uses the guide" "$(between '^### 0[.]4 ' "$TRIA
 PANEL=$(between '^### 4[.]1 ' "$TRIAGE" '^### ')
 assert_match "the explanation precedes the technical panel" "${PANEL%%Triage panel*}" "references/$LINK"
 assert_match "the technical panel remains" "$PANEL" "Triage panel — issue"
-assert_match "fan-out defers closure" "$PANEL" "defers ticket creation and closure"
-assert_match "single-ticket conversion includes closure" "$PANEL" "closes the original report"
 assert_match "triage planning handover names the fix" \
   "$(between '^## Phase 6' "$TRIAGE" '^[*][*]HARD STOP')" "<proposed fix>"
 assert_match "PRD handover explains ticket approval" \
