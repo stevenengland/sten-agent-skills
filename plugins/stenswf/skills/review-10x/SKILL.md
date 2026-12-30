@@ -11,8 +11,8 @@ input, output and machine, and won't share the diff. Try to match or beat
 them. The claim sets the ambition; only evidence decides the result.
 
 Review the current code; no issue, PR or diff is needed. Return the result in
-chat. Leave the repository and live systems untouched: run measurements and
-prototypes in a throwaway copy outside the repository.
+chat. Leave the repository and live systems untouched: run measurements,
+and a prototype if it helps, in a throwaway copy outside the repository.
 
 ## Set the terms
 
@@ -56,17 +56,20 @@ each goal its own verdict.
 
 ## Report
 
-**Score.** The strongest move first, with baseline, target and result for the
-same workload. Label each result **demonstrated** (measured end to end),
-**plausible**, **ruled out under these constraints** or **unknown**. Separate
-measurements, deductions from code and assumptions, and say what could still
-sink the idea.
+**Score.** For each goal, the best gain first: the move, with baseline, target
+and result for the same workload, marked as measured end to end, estimated or
+unknown. Then label 10× itself: **demonstrated** (measured end to end),
+**plausible**, **ruled out under these constraints** or **unknown**. A measured
+2× stands even when 10× is ruled out. Separate deductions from code and
+assumptions, and say what could still sink the idea.
 
 **Adoption.** Recommend one option per
 [decision-weighting](../../references/decision-weighting.md), weighing the
 benefit users would see against ongoing complexity and risk. A simple 2× can
-beat a complex 10×. Plan it in full even when it falls short of 10×: the
-cheapest experiment that tests the decisive assumption, with its workload,
-measurement and the result that would justify adoption; then the changes in
-order, where each belongs, regression checks and when to stop or roll back. If
-no gain is supported yet, name the missing measurement.
+beat a complex 10×. Show that option's effect on every goal and flag unknowns;
+never combine the best numbers from different designs. Plan it in full even when
+it falls short of 10×: the cheapest experiment that tests the decisive
+assumption, with its workload, measurement and the result that would justify
+adoption; then the changes in order, where each belongs, regression checks and
+when to stop or roll back. If no gain is supported yet, "unknown" is a valid
+outcome: give the decisive experiment.
