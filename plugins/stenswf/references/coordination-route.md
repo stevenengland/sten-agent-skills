@@ -250,7 +250,9 @@ Which checks are missing (`_route_ci_expected`):
 - **Habitual**, had by each of its last three merged PRs: one must have
   reported, since a path filter may rightly leave out the others. Only CI counts,
   so that a review bot, which reports everywhere, does not stand in for it: the
-  GitHub Actions checks; if there are none, the check runs of any app.
+  GitHub Actions checks; if there are none, the check runs of any app. In that
+  last case a bot that posts check runs cannot be told from CI: make the real
+  check required.
 - **Habitual commit statuses, with no check run among the habits:** each must
   have reported. A status does not say whether CI or a bot posted it. So with a
   review bot as the only habit, a slice PR it skips is held too.

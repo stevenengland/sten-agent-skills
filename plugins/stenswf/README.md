@@ -793,8 +793,8 @@ PRD of two or more slices then needs **one merge from you**: the driver starts a
 `prd/<N>-integration`, merges each slice PR there once it is ready, closes that
 slice, takes in the default branch when all are done, and opens the one final
 PR. That PR's review loop covers the whole feature and is the capstone; it also
-lists what the slice PRs left open and works in what you wrote on them after
-they merged. A slice PR that is red, in conflict, capped or waits for an
+lists what the slice PRs left open and works in what you wrote on them, before
+or after they merged. A slice PR that is red, in conflict, capped or waits for an
 answer is held, and the rest goes on; `ciMode=skip` does not let a red one
 through. To take the slice merges back at any time, set
 `git config stenswf.ownerReview slice`: the PRD keeps its feature branch, and the
