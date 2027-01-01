@@ -220,9 +220,10 @@ merges into one.
   planned, archives the reopened slices' plans, and records it on the PRD. It
   deletes nothing. The slices then ship to the default branch.
 
-`ownerReview` decides only how a PRD starts. One that has a feature branch
-keeps it, and one whose slices already ship to the default branch goes on
-there. `prScope=prd`, a slice without a PRD and bug briefs have none.
+`ownerReview` decides how a PRD starts and, each time anew, who merges its slice
+PRs. One that has a feature branch keeps it, also with `ownerReview=slice`: the
+slice PRs still go there, but the owner merges them. One whose slices already
+ship to the default branch goes on there. `prScope=prd`, a slice without a PRD and bug briefs have none.
 
 ## PRD scope
 

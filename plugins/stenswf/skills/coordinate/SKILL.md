@@ -140,7 +140,8 @@ above. In slice scope, the default, a PRD of several slices is delivered by
 one final PR: you merge its reviewed slice PRs into a
 [feature branch](../../references/coordination-route.md#feature-branch) and
 hand back once. With `ownerReview=slice` it takes several invocations: each
-ships what can start and hands back; the owner merges and re-runs you. The actions and what each terminal line routes to:
+ships what can start and hands back; the owner merges and re-runs you. So it
+does when the owner sets it on a PRD already under way. The actions and what each terminal line routes to:
 [coordination-route.md](../../references/coordination-route.md).
 
 1. Find your run by its goal, or start one and record its goal
@@ -331,7 +332,8 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
 
    You never merge into the default branch: that merge is the owner's, also
    when the review found nothing. You merge in two places only, both on a
-   PRD's feature branch: a slice PR on `MERGE_SLICE`, and the default branch on
+   PRD's feature branch: a slice PR on `MERGE_SLICE`, only while `ownerReview` is
+   `capstone`, and the default branch on
    `SYNC_FEATURE`.
 
    When the owner says to give the feature branch up, and only then, run
