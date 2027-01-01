@@ -304,16 +304,21 @@ run_applied() {
 # checkpoint's tier: the worker waits for its answer whoever gives it. An
 # effect that was opened and never run is no decision. Only run_effect's mark
 # says so, never the title, which a worker may have worded alike: an entry without
-# it, as older versions left them, counts as a question.
+# it, as older versions left them, counts as a question. Its anchor names the
+# issue; without one, or when a crash left it empty, the run's issues count. An
+# empty one in a run without an issue hides what is asked about, so the call fails:
+# nobody may go on as if nothing were open.
 run_asked() {
-  local d dirs id n at
+  local d dirs id n at a
   : "${1:?usage: run_asked <issue>...}"
   dirs=$(_rr_open_runs '[a-z-]*' all) || return 1
   while IFS= read -r d; do
     [ -n "$d" ] && [[ ${d##*/} != coordinate-* ]] || continue
     for id in $(sed -n 's/^pending: \([^ ]*\).*/\1/p' "$d/state.md"); do
       [ ! -e "$d/${id##*/}.effect" ] || continue
-      at=$(awk '{ print $1 }' "$d/${id##*/}.anchor" 2>/dev/null) || at=$(_rr_issues "$d/state.md")
+      a="$d/${id##*/}.anchor"
+      at=$(awk '{ print $1 }' "$a" 2>/dev/null); [ -n "$at" ] || at=$(_rr_issues "$d/state.md")
+      [ -n "$at" ] || [ ! -e "$a" ] || { echo "run-record: cannot tell which issue $id asks about: name it with run_issues ${d##*/} <issue>" >&2; return 1; }
       for n in $at; do [[ " $* " != *" $n "* ]] || printf '%s\t%s\n' "$id" "$n"; done
     done
   done <<<"$dirs"

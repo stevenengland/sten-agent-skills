@@ -571,6 +571,17 @@ assert_eq "run_effect, interrupted: both forms are left pending" "$E1:$E2:$(fr c
 AD=$(fr run_start coordinate); fr run_phase "$AD" route 5; fr checkpoint_open "$AD" "Re-route #5 to plan and ship" 5 >/dev/null
 assert_eq "run_asked: by the run's issue; neither an effect nor the driver's own" "$(fr run_asked 5)" "$A1${TAB}5"
 assert_eq "run_asked: an anchor names the issue, not the run" "$(fr run_asked 6 7)" "$A2${TAB}7"
+# A crash while the anchor was written leaves it empty.
+cp "$F/.stenswf/_runs/$AX/C1.anchor" "$WORK/anchor"; : > "$F/.stenswf/_runs/$AX/C1.anchor"
+assert_eq "run_asked: an empty anchor: the run's issue" "$(fr run_asked 6 7)" "$A2${TAB}6"
+AY=$(fr run_start plan); fr checkpoint_open "$AY" "Which one?" >/dev/null
+assert_eq "run_asked: a question that never named an issue is about none" "$(fr run_asked 7; echo "rc=$?")" "rc=0"
+: > "$F/.stenswf/_runs/$AY/C1.anchor"
+assert_eq "run_asked: an empty anchor in a run without an issue fails, saying what to do" "$(fr run_asked 7 2>&1; echo "rc=$?")" \
+  "run-record: cannot tell which issue $AY/C1 asks about: name it with run_issues $AY <issue>"$'\n'"rc=1"
+fr run_issues "$AY" 7
+assert_eq "…and then finds it" "$(fr run_asked 7)" "$AY/C1${TAB}7"
+rm -rf "$F/.stenswf/_runs/$AY"; cp "$WORK/anchor" "$F/.stenswf/_runs/$AX/C1.anchor"
 # A worker's words may start like an effect's, and an ID may be used again after a crash.
 : > "$F/.stenswf/_runs/$AW/C4.effect"
 A3=$(fr checkpoint_open "$AW" "effect of removing the old endpoint"); A4=$(fr checkpoint_open "$AW" "effect: push now or later?")
