@@ -126,6 +126,15 @@ mv "$WORK/keep.json" "$S"
 # Feedback edited after it was answered, at an unmoved head.
 H=$(head_of "$FURL"); : > "$WORK/fed"
 setst --arg n "${PA##*/}" '(.pulls[$n].comments[] | select(.body | startswith("Please"))) |= (.body = "Please log the theme and the time" | .updated_at = "2099-01-03T00:00:00Z")'
+# An answer without a commit wakes the reviewer. `sleep` is where the other side acts.
+cp "$S" "$WORK/before.json"; ig feature_final 10 >/dev/null; FB_K=$(feedback_open "$FINAL" | cut -f1,2); cp "$S" "$WORK/keep.json"
+for how in answered declined; do
+  cp "$WORK/keep.json" "$S"
+  assert_eq "feedback $how, nothing pushed: the reviewer wakes" \
+    "$(sleep() { feedback_handled "$FINAL" $FB_K "$how" "no change" >/dev/null; }; wait_for_implementer "$FINAL" "$H" 120 1)" "threads-changed"
+done; cp "$WORK/keep.json" "$S"
+assert_eq "nothing answered: it waits" "$(sleep() { command sleep 1; }; wait_for_implementer "$FINAL" "$H" 1 1)" "timeout"
+mv "$WORK/before.json" "$S"
 assert_match "an edited comment: the final PR is brought up to date, then the pair runs" "$(drive 10)" "HANDBACK merge $FURL"
 assert_eq "…on the new text, once" "$(grep -cE '^(FINAL_PR|DISPATCH review-loop)' "$LOG"):$(cat "$WORK/fed")" \
   "3:- [ ] #11 ([PR #${PA##*/}]($PA)), test-owner: \`Please log the theme and the time\` ([comment]($(get ".pulls[\"${PA##*/}\"].comments[] | select(.body | startswith(\"Please\")) | \"$PA#issuecomment-\(.id)\"")))"

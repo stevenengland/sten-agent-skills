@@ -396,7 +396,7 @@ until it is answered on the final PR:
   `add_reply` is.
 
 `unhandled_count` counts an open item like an unhandled thread, so the reviewer
-does not converge over it. Nobody edits the summary itself: the driver writes
+does not converge over it, and an answer ends its wait like a changed thread. Nobody edits the summary itself: the driver writes
 it, with the answers, on its next route.
 
 ### Review specialists
@@ -457,8 +457,9 @@ short line naming what woke it. Two properties matter:
 
 - **It does not wake for nothing.** A fixed sleep usually returns to find
   the other side has not moved; this returns the moment HEAD advances, the
-  convergence marker for `$LAST_SHA` appears, or a thread appears or
-  changes, and only falls back to `timeout` when the PR has genuinely been
+  convergence marker for `$LAST_SHA` appears, a thread appears or changes, or,
+  on a PRD's final PR, its open
+  [feedback](#feedback-on-merged-slice-prs) does, and only falls back to `timeout` when the PR has genuinely been
   quiet. The marker is a plain PR comment, not a thread, so it needs its
   own check; `converged` is what ends the implementer's last wait. It is
   accepted only when a successful head read in the same poll shows

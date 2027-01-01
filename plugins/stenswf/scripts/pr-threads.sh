@@ -758,8 +758,8 @@ needs_a_human() {
 
 # How many of the PR's threads are not handled, disposition `none` or
 # `disputed`; on a PRD's final PR also the feedback on its slice PRs nobody
-# has answered yet (feature.sh feedback_open). The one test of the reviewer's stop (converge_or_hold) and of
-# the driver's route, which asks again once the pair has converged: a thread
+# has answered yet (feature.sh feedback_open). The one test of the reviewer's
+# stop (converge_or_hold) and of the driver's route, which asks again once the pair has converged: a thread
 # can arrive at an unmoved head. Retries a failed read once, then returns
 # non-zero.
 #   unhandled_count <pr>
@@ -1092,11 +1092,15 @@ sync_to_pr_head() {
 }
 
 # A short hash over the thread list's shape — ids, resolution, disposition,
-# and reply counts. Cheap change detector for `wait_for_change`; never
-# printed on its own.
+# and reply counts — and, with a PRD's final PR's <body>, over the feedback it
+# lists and nobody has answered: an answer is a comment, not a thread. Cheap
+# change detector for `wait_for_change`; never printed on its own. Only such a
+# body costs another read. Fails when a read does.
+#   _thread_digest <pr> [<body>]
 _thread_digest() {
-  _threads_json "$1" \
-    | jq -r '[.id, (.resolved | tostring), .disposition, (.replies | tostring)] | @tsv' \
+  local t fb
+  t=$(_threads_json "$1") && fb=$(feedback_open "$1" "${2:-}") || return 1
+  { jq -r '[.id, (.resolved | tostring), .disposition, (.replies | tostring)] | @tsv' <<<"$t"; cut -f1,2 <<<"$fb"; } \
     | sha256sum | cut -c1-16
 }
 
@@ -1138,11 +1142,12 @@ wait_for_implementer() {
 #   _wait_for_pr marker|no-marker <pr> <since-sha> [timeout] [interval]
 _wait_for_pr() {
   local marker="$1" pr="$2" since="$3" timeout="${4:-600}" interval="${5:-20}"
-  local deadline base head digest
+  local deadline base j body="" head digest
   deadline=$(( $(date +%s) + timeout ))
-  base=$(_thread_digest "$pr")
+  j=$(forge pr_json "$pr") && body=$(jq -r .body <<<"$j") || j=""
+  base=$(_thread_digest "$pr" "$body")
   while :; do
-    if head=$(forge pr_get headRefOid "$pr") && [ -n "$head" ]; then
+    if head=$(jq -r '.headRefOid // empty' <<<"$j") && [ -n "$head" ]; then
       if [ "$head" != "$since" ]; then
         printf 'head-advanced %s\n' "$head"
         return 0
@@ -1152,7 +1157,7 @@ _wait_for_pr() {
         return 0
       fi
     fi
-    digest=$(_thread_digest "$pr")
+    digest=$(_thread_digest "$pr" "$body") || digest=$base
     if [ "$digest" != "$base" ]; then
       printf 'threads-changed\n'
       return 0
@@ -1162,6 +1167,7 @@ _wait_for_pr() {
       return 0
     fi
     sleep "$interval"
+    j=$(forge pr_json "$pr") && body=$(jq -r .body <<<"$j") || j=""
   done
 }
 

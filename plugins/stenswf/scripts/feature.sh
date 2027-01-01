@@ -21,11 +21,11 @@
 #   feature_summary <state-json>
 #                         what the final PR says about its slices, from an
 #                         observation (delivery_state): the slices and their PRs,
-#                         what those PRs left open, and what people wrote on
-#                         them after they merged
-#   feedback_open <pr>    that feedback, as the final PR lists it, where nobody
+#                         what those PRs left open, and what people wrote on them
+#   feedback_open <pr> [<body>]
+#                         that feedback, as the final PR lists it, where nobody
 #                         has answered its present text: `<key>\t<version>\t<line>`.
-#                         Nothing on any other PR
+#                         Nothing on any other PR. <body>, the PR's, saves a read
 #   feedback_handled <pr> <key> <version> <applied|declined|answered> <text>
 #                         answer one on the final PR
 #
@@ -226,7 +226,8 @@ _feedback_done() {
 
 feedback_open() {
   local b done
-  b=$(forge pr_get body "${1:?usage: feedback_open <pr>}") || return 1
+  : "${1:?usage: feedback_open <pr> [<body>]}"
+  if [ $# -gt 1 ]; then b=$2; else b=$(forge pr_get body "$1") || return 1; fi
   b=$(feature_region <<<"$b" | sed -nE 's/^(- .*) <!-- stenswf-fb: ([a-z]+-[0-9]+) ([0-9]+) -->$/\2\t\3\t\1/p')
   [ -n "$b" ] || return 0
   done=$(_feedback_done "$1") || return 1
