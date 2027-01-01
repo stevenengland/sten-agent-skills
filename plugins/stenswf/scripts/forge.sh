@@ -29,8 +29,11 @@
 #            author, headRefName, headRefOid, baseRefName, baseRefOid,
 #            mergeable: MERGEABLE|CONFLICTING|UNKNOWN (UNKNOWN in a list),
 #            closingIssuesReferences: [{number}]}
-#            Closing issues are those the body closes by keyword (`Closes #n`)
-#            in the same repository, for a PR into the default branch only.
+#            Closing issues are those the body names by closing keyword
+#            (`Closes #n`) in the same repository, whatever the PR's base: what
+#            the PR is about. The host closes them only when it merges into the
+#            default branch, so a reader that asks what was delivered checks
+#            baseRefName too, as pr_merged_closing does
 #   checks   {req: [{name, state}], all: [{name, state}]}: the required ones
 #            and all that reported. A required check that has not reported,
 #            or not from the app its rule names, is in req as EXPECTED. State

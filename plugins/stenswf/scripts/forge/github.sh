@@ -122,7 +122,7 @@ def pull: {number, url: .html_url, title, body: text,
   author: (.user.login // "ghost"),
   headRefName: .head.ref, headRefOid: .head.sha, baseRefName: .base.ref, baseRefOid: .base.sha,
   mergeable: (if .mergeable == true then "MERGEABLE" elif .mergeable == false then "CONFLICTING" else "UNKNOWN" end),
-  closingIssuesReferences: [if .base.ref == .base.repo.default_branch then closing[] else empty end | {number: .}]};
+  closingIssuesReferences: [closing[] | {number: .}]};
 def issue: {number, url: .html_url, title, body: text, state, state_reason, author: login,
   assignees: [.assignees[]?.login], parent: (((.parent_issue_url // "") | capture("/(?<n>[0-9]+)$").n | tonumber) // null)};
 def members_only: select(.author_association | IN("OWNER", "MEMBER", "COLLABORATOR"));

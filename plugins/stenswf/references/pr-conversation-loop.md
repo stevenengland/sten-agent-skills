@@ -475,7 +475,10 @@ Emitted as TSV:
 **Resolve the linked issue** — `resolve_issue <pr>` prints the one issue the
 PR closes: every closing keyword counts, before `#123`, the qualified
 `owner/repo#123` or the issue's URL, but only in the PR's body, never in code
-or a comment, and only for a PR into the default branch. An issue linked only
+or a comment, and whatever the PR's base: a PR into a PRD's
+[feature branch](pr-ci-merge.md#feature-branch) is about its slice too. That
+GitHub will close the issue is another question: it does so only for a merge
+into the default branch. An issue linked only
 in GitHub's sidebar does not count: add `Closes #<n>`. Zero or several matches
 are **errors** — the function fails loudly rather than picking one and writing
 to the wrong issue.

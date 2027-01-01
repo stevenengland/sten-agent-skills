@@ -99,7 +99,10 @@ done <<TABLE
 8|${T}<!--${T} Closes #8 ${T}-->${T}
 TABLE
 assert_eq "an empty body closes nothing" "$(closes "" '.body = null')" ""
-assert_eq "a PR stacked on another branch closes nothing, as on GitHub" "$(closes "Closes #7" '.base.ref = "impl/6-y"')" ""
+# What a PR is about does not depend on its base (#165): a PR into a PRD's
+# feature branch is reviewed for its slice. What was delivered does: below,
+# pr_merged_closing counts only the base it is asked for.
+assert_eq "a PR into another branch names its issues too" "$(closes "Closes #7" '.base.ref = "prd/6-integration"')" "7"
 
 # --- one PR ----------------------------------------------------------------------
 for c in true:MERGEABLE false:CONFLICTING null:UNKNOWN; do
@@ -226,6 +229,7 @@ pull 20 "Closes #7" "$M"; pull 21 "Closes #7" "$M | .base.ref = \"impl/6-y\""
 assert_eq "it is the one into the base that closes the issue" "$(f pr_merged_closing 7 main)" \
   '{"number":20,"url":"https://github.com/o/r/pull/20","merge_sha":"m20","merged_at":"2026-01-02T00:00:00Z"}'
 assert_nomatch "a PR that only mentions it is not read" "$(cat "$CALLS")" "pulls/22"
+assert_eq "asked for another base, the one merged there" "$(f pr_merged_closing 7 impl/6-y | jq .number)" "21"
 hit 22 "mentions 7" | hits; assert_eq "none closes it: null" "$(f pr_merged_closing 7 main)" "null"
 for i in $(seq 100 199); do hit "$i" "7"; done | hits
 OUT=$(f pr_merged_closing 7 main 2>&1); assert_eq "a full page without it: refused, never null" "$?:${OUT##*: }" "3:the search found 100 or more"
