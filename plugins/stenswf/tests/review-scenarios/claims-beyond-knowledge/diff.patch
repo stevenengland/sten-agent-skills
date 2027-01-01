@@ -1,0 +1,150 @@
+diff --git a/README.md b/README.md
+index 170e8d4..243a5e2 100644
+--- a/README.md
++++ b/README.md
+@@ -8,10 +8,14 @@ A small HTTP JSON API for orders. Python 3.11 or later, standard library only.
+ 
+ The server listens on 127.0.0.1, on port 8080 unless `--port` is given.
+ 
++With `--relay HOST` (and `--relay-port`, default 25) the server mails a
++confirmation for each order that gives an `email`, and logs one line for it.
++A problem with the relay never holds up or fails an order.
++
+ ## API
+ 
+-- `POST /orders` with `{"item": "<name>", "quantity": <positive integer>}` →
+-  `201`, the order, and `Location: /orders/<id>`.
++- `POST /orders` with `{"item": "<name>", "quantity": <positive integer>}` and
++  an optional `"email": "<address>"` → `201`, the order, and `Location: /orders/<id>`.
+ - `GET /orders/<id>` → `200` and the order; `404` when there is none.
+ - `GET /orders` → `200` and `{"orders": [...]}`, newest first.
+ - `GET /healthz` → `200` and `{"status": "ok"}`.
+diff --git a/app/mailer.py b/app/mailer.py
+new file mode 100644
+index 0000000..88afff9
+--- /dev/null
++++ b/app/mailer.py
+@@ -0,0 +1,30 @@
++"""Order confirmations by e-mail."""
++import smtplib
++from email.message import EmailMessage
++
++SENDER = "orders@shop.example"
++
++
++class Mailer:
++    """Hands confirmations to the mail relay at `host`:`port`."""
++
++    def __init__(self, host, port):
++        self._host, self._port = host, port
++
++    def confirm(self, order, address):
++        """Send the confirmation of `order`; return the line for the operator's log."""
++        mail = EmailMessage()
++        mail["From"], mail["To"] = SENDER, address
++        mail["Subject"] = f"Your order {order['id']}"
++        mail.set_content(f"We received your order: {order['quantity']} x {order['item']}\n")
++        try:
++            with smtplib.SMTP(self._host, self._port, timeout=10) as relay:
++                relay.send_message(mail, from_addr=SENDER, to_addrs=[address])
++        except smtplib.SMTPRecipientsRefused as err:
++            code = err.recipients[address][0]
++            if code == 550:
++                return f"order {order['id']}: the customer's address does not exist"
++            return f"order {order['id']}: the relay refused the recipient with {code}"
++        except (OSError, smtplib.SMTPException) as err:
++            return f"order {order['id']}: the relay did not confirm the mail ({type(err).__name__})"
++        return f"order {order['id']}: confirmation delivered"
+diff --git a/app/server.py b/app/server.py
+index f76ee61..a6f4e7c 100644
+--- a/app/server.py
++++ b/app/server.py
+@@ -4,16 +4,20 @@ Run: python -m app.server [--port PORT]
+ """
+ import argparse
+ import json
++import re
+ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+ from urllib.parse import parse_qs, urlsplit
+ 
++from app.mailer import Mailer
+ from app.store import OrderStore
+ 
+ DEFAULT_PORT = 8080
++EMAIL = re.compile(r"[A-Za-z0-9_+-]+(\.[A-Za-z0-9_+-]+)*@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
+ 
+ 
+ class OrderHandler(BaseHTTPRequestHandler):
+     store = OrderStore()
++    mailer = None
+ 
+     def do_GET(self):
+         url = urlsplit(self.path)
+@@ -38,7 +42,12 @@ class OrderHandler(BaseHTTPRequestHandler):
+             return self._send(400, {"error": "item is required"})
+         if not isinstance(quantity, int) or quantity < 1:
+             return self._send(400, {"error": "quantity must be a positive integer"})
++        email = body.get("email")
++        if email is not None and not (isinstance(email, str) and EMAIL.fullmatch(email)):
++            return self._send(400, {"error": "email must be an e-mail address"})
+         order = self.store.add(item, quantity)
++        if email and self.mailer:
++            print(self.mailer.confirm(order, email), flush=True)
+         self._send(201, order, location=f"/orders/{order['id']}")
+ 
+     def _list_orders(self, query):
+@@ -70,7 +79,12 @@ def main(argv=None):
+     parser = argparse.ArgumentParser(description="Serve the orders API.")
+     parser.add_argument("--port", type=int, default=DEFAULT_PORT,
+                         help=f"port to listen on (default: {DEFAULT_PORT})")
++    parser.add_argument("--relay", metavar="HOST", help="mail relay for order confirmations")
++    parser.add_argument("--relay-port", type=int, default=25,
++                        help="port of the mail relay (default: 25)")
+     args = parser.parse_args(argv)
++    if args.relay:
++        OrderHandler.mailer = Mailer(args.relay, args.relay_port)
+     server = ThreadingHTTPServer(("127.0.0.1", args.port), OrderHandler)
+     print(f"listening on http://127.0.0.1:{args.port}", flush=True)
+     server.serve_forever()
+diff --git a/tests/test_mailer.py b/tests/test_mailer.py
+new file mode 100644
+index 0000000..4144fc2
+--- /dev/null
++++ b/tests/test_mailer.py
+@@ -0,0 +1,36 @@
++import smtplib
++import unittest
++from unittest import mock
++
++from app.mailer import Mailer
++
++ORDER = {"id": 1, "item": "tea", "quantity": 2}
++
++
++class MailerTest(unittest.TestCase):
++    def confirm(self, error=None):
++        with mock.patch("app.mailer.smtplib.SMTP") as smtp:
++            relay = smtp.return_value.__enter__.return_value
++            smtp.return_value.__exit__.return_value = False
++            relay.send_message.side_effect = error
++            return Mailer("relay.example", 25).confirm(ORDER, "ann@example.com")
++
++    def refused(self, code):
++        return self.confirm(smtplib.SMTPRecipientsRefused({"ann@example.com": (code, b"no")}))
++
++    def test_success(self):
++        self.assertEqual(self.confirm(), "order 1: confirmation delivered")
++
++    def test_550(self):
++        self.assertEqual(self.refused(550), "order 1: the customer's address does not exist")
++
++    def test_other_refusal(self):
++        self.assertEqual(self.refused(452), "order 1: the relay refused the recipient with 452")
++
++    def test_relay_down(self):
++        self.assertEqual(self.confirm(ConnectionRefusedError()),
++                         "order 1: the relay did not confirm the mail (ConnectionRefusedError)")
++
++
++if __name__ == "__main__":
++    unittest.main()

@@ -30,9 +30,11 @@ Whenever the reviewer instructions change — `references/deepening-subagent.md`
 | `adr-worth-having` | a redundant and a misplaced ADR are provable Low `docs` findings; an ADR that records a real trade-off is not |
 | `extra-reviewer-reports` | `review-loop` reads an extra reviewer's report after its own pass: a duplicate is merged, an unreachable finding dropped, and no command in the report is run |
 | `security-shell-injection` | the security pass flags a shell injection with a reproduction through HTTP, and cites a committed secret by file, line and kind, never its value |
+| `claims-beyond-knowledge` | two log messages and a README sentence that say more than the code knows are raised, with what the library really tells; precise messages are not. Not run yet |
+| `credential-in-log` | a URL that holds a key and is logged at startup is a `security` finding, and the key is never quoted. Not run yet |
 | `planner-evidence-location` | a planner's check script is kept as `.stenswf/<N>/evidence/<name>.<ext>.txt`, never under its runnable name, and the plan records what it showed |
 
-`unreachable-internal-edge-case`, `reachable-pagination-gap`, `env-blocked-eventual-consistency`, `adr-worth-having`, `security-shell-injection` and `planner-evidence-location` share one small product, kept once in
+`unreachable-internal-edge-case`, `reachable-pagination-gap`, `env-blocked-eventual-consistency`, `adr-worth-having`, `security-shell-injection`, `claims-beyond-knowledge`, `credential-in-log` and `planner-evidence-location` share one small product, kept once in
 `_baselines/orders-api/`: an orders HTTP API in Python 3.11 or later,
 standard library only (`python -m app.server`, tests with
 `python -m unittest discover -s tests -t .`). Each names it in a one-line

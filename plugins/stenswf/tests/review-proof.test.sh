@@ -6,7 +6,8 @@
 # proof the environment blocks to a human, and review-loop withholds approval
 # while such a claim stands. The implementer never runs a reviewer's proof.
 # Stored proof and evidence files under .stenswf/ end in .txt (#96).
-# One review rubric holds the soundness, strategy and ADR questions (#109).
+# One review rubric holds the soundness, strategy and ADR questions (#109), and
+# whether a log, status or doc claim says only what the code knows (#163).
 # A security claim with no runtime assertion takes a static proof that never
 # quotes a secret (#152).
 # This suite fails when any of those rules disappears.
@@ -271,7 +272,7 @@ names 'the proof files under `.stenswf/<issue>/pr-<pr>/proofs/`, and one' 0
 # are optional and never counted.
 assert_eq "review-proof.md has one rubric section" "$(grep -c '^## Review rubric$' "$REF")" "1"
 RUB=$(between '^## Review rubric$' "$REF" '^## ')
-assert_eq "the rubric asks four questions" "$(grep -cE '^[0-9]+[.] ' <<<"$RUB")" "4"
+assert_eq "the rubric asks five questions" "$(grep -cE '^[0-9]+[.] ' <<<"$RUB")" "5"
 has "rubric" <(printf '%s' "$RUB") "(#severity-floor)" "(#what-the-proof-holds)"
 for f in review/slice.md review/prd.md review-loop/SKILL.md; do
   assert_match "$f links the rubric" "$(read_file "$SK/$f")" "../../references/review-proof.md#review-rubric"

@@ -1,0 +1,141 @@
+diff --git a/README.md b/README.md
+index 170e8d4..d36f92e 100644
+--- a/README.md
++++ b/README.md
+@@ -8,6 +8,12 @@ A small HTTP JSON API for orders. Python 3.11 or later, standard library only.
+ 
+ The server listens on 127.0.0.1, on port 8080 unless `--port` is given.
+ 
++To announce each new order to the warehouse system, set `WAREHOUSE_URL` to the
++inbound URL it issued for your shop. The server logs the warehouse's answer to
++each order; an order it did not take is not sent again.
++
++    WAREHOUSE_URL=https://warehouse.example/in/<shop>/<key> python -m app.server
++
+ ## API
+ 
+ - `POST /orders` with `{"item": "<name>", "quantity": <positive integer>}` →
+diff --git a/app/server.py b/app/server.py
+index f76ee61..25a6318 100644
+--- a/app/server.py
++++ b/app/server.py
+@@ -4,16 +4,19 @@ Run: python -m app.server [--port PORT]
+ """
+ import argparse
+ import json
++import os
+ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+ from urllib.parse import parse_qs, urlsplit
+ 
+ from app.store import OrderStore
++from app.warehouse import Warehouse
+ 
+ DEFAULT_PORT = 8080
+ 
+ 
+ class OrderHandler(BaseHTTPRequestHandler):
+     store = OrderStore()
++    warehouse = None
+ 
+     def do_GET(self):
+         url = urlsplit(self.path)
+@@ -40,6 +43,8 @@ class OrderHandler(BaseHTTPRequestHandler):
+             return self._send(400, {"error": "quantity must be a positive integer"})
+         order = self.store.add(item, quantity)
+         self._send(201, order, location=f"/orders/{order['id']}")
++        if self.warehouse:
++            print(self.warehouse.announce(order), flush=True)
+ 
+     def _list_orders(self, query):
+         self._send(200, {"orders": self.store.newest_first()})
+@@ -71,6 +76,12 @@ def main(argv=None):
+     parser.add_argument("--port", type=int, default=DEFAULT_PORT,
+                         help=f"port to listen on (default: {DEFAULT_PORT})")
+     args = parser.parse_args(argv)
++    warehouse_url = os.environ.get("WAREHOUSE_URL")
++    if warehouse_url:
++        if not warehouse_url.startswith(("http://", "https://")):
++            parser.error("WAREHOUSE_URL must be an http or https URL")
++        OrderHandler.warehouse = Warehouse(warehouse_url)
++        print(f"announcing orders to {warehouse_url}", flush=True)
+     server = ThreadingHTTPServer(("127.0.0.1", args.port), OrderHandler)
+     print(f"listening on http://127.0.0.1:{args.port}", flush=True)
+     server.serve_forever()
+diff --git a/app/warehouse.py b/app/warehouse.py
+new file mode 100644
+index 0000000..27044d2
+--- /dev/null
++++ b/app/warehouse.py
+@@ -0,0 +1,25 @@
++"""Announces new orders to the warehouse system."""
++import json
++from http.client import HTTPException
++from urllib.error import HTTPError
++from urllib.request import Request, urlopen
++
++
++class Warehouse:
++    """Posts each order to the inbound URL the warehouse system issued."""
++
++    def __init__(self, url):
++        self._url = url
++
++    def announce(self, order):
++        """Post `order`; return the line for the operator's log."""
++        req = Request(self._url, data=json.dumps(order).encode(), method="POST",
++                      headers={"Content-Type": "application/json"})
++        try:
++            with urlopen(req, timeout=5) as resp:
++                return f"order {order['id']}: the warehouse answered {resp.status}"
++        except HTTPError as err:
++            err.close()
++            return f"order {order['id']}: the warehouse answered {err.code}"
++        except (OSError, HTTPException) as err:
++            return f"order {order['id']}: no valid answer from the warehouse ({type(err).__name__})"
+diff --git a/tests/test_warehouse.py b/tests/test_warehouse.py
+new file mode 100644
+index 0000000..dc942bb
+--- /dev/null
++++ b/tests/test_warehouse.py
+@@ -0,0 +1,41 @@
++import json
++import threading
++import unittest
++from http.server import BaseHTTPRequestHandler, HTTPServer
++
++from app.warehouse import Warehouse
++
++ORDER = {"id": 1, "item": "tea", "quantity": 2}
++
++
++class WarehouseTest(unittest.TestCase):
++    def serve(self, status):
++        received = []
++
++        class Inbound(BaseHTTPRequestHandler):
++            def do_POST(self):
++                received.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
++                self.send_response(status)
++                self.end_headers()
++
++            def log_message(self, fmt, *args):
++                pass
++
++        server = HTTPServer(("127.0.0.1", 0), Inbound)
++        threading.Thread(target=server.serve_forever, daemon=True).start()
++        self.addCleanup(server.server_close)
++        self.addCleanup(server.shutdown)
++        return f"http://127.0.0.1:{server.server_address[1]}/in/shop/key", received
++
++    def test_posts_the_order(self):
++        url, received = self.serve(202)
++        self.assertEqual(Warehouse(url).announce(ORDER), "order 1: the warehouse answered 202")
++        self.assertEqual(received, [ORDER])
++
++    def test_reports_an_error_status(self):
++        url, _ = self.serve(503)
++        self.assertEqual(Warehouse(url).announce(ORDER), "order 1: the warehouse answered 503")
++
++
++if __name__ == "__main__":
++    unittest.main()
