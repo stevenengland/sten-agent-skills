@@ -108,6 +108,13 @@ assert_eq "…in that order" "$(grep -cE '^SYNC_FEATURE' "$LOG"):$(grep -c 'DISP
 owner_merges "$FURL"; git fetch -q origin
 assert_eq "the owner's one merge delivers the PRD and closes it with its request" "$(istate 10):$(istate 5):$(git show origin/master:src/s13)" "closed:completed:closed:completed:slice 13"
 assert_eq "re-entry: done" "$(go 10)" "HANDBACK done $W/issues/10 — #10 is closed, and every slice of it"
+# Delivered: what counts is what the final PR took along, also once the branch is gone.
+git push -q origin :refs/heads/prd/10-integration; git clone -q "$WORK/origin.git" "$WORK/clone2" 2>/dev/null
+assert_eq "its branch deleted, a fresh clone still sees it delivered" "$(cd "$WORK/clone2" && bash "$ROOT/scripts/feature.sh" feature_state 10 | jq -c '[.state, (.merged | length)]')" '["delivered",3]'
+cp "$S" "$WORK/keep.json"; setst --arg n "${PA##*/}" --arg m "$(git commit-tree "$M0^{tree}" -p "$M0" -m late)" '.pulls[$n].merge_commit_sha = $m'
+assert_match "a slice PR the final PR did not take along: blocked, naming it" "$(go 10)" "the final PR #$FINAL did not deliver #${PA##*/}, merged into prd/10-integration"
+assert_match "…and a delivered branch is never abandoned for it" "$(ig feature_abandon 10 x):$(istate 11)" "BLOCKED: the final PR #$FINAL did not deliver"
+mv "$WORK/keep.json" "$S"
 assert_eq "a slice's landing is found for the archive sweep" "$(delivery_landed_by 11 master | jq -r .url)" "$PA"
 
 # --- another PRD waited for that merge -----------------------------------------------------------

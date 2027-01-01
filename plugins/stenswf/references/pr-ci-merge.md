@@ -202,7 +202,8 @@ merges into one.
 
 - **Whose it is.** Its first commit carries the trailer
   `Stenswf-Integration: #<PRD>`. A branch of that name without it, one that is
-  gone although PRs merged into it, or an origin that cannot be read fails the
+  gone although PRs merged into it, one moved back so that it no longer holds
+  the merge of a PR that closed a slice, or an origin that cannot be read fails the
   lookup, naming why: work is never sent to the default branch instead.
 - **Closing.** GitHub closes an issue only for a merge into the default
   branch. A slice PR still says `Closes #<slice>`, which is how every reader

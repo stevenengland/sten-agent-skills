@@ -116,6 +116,15 @@ assert_match "the branch is gone though a PR merged into it: blocked, never rest
   "HANDBACK blocked $W/issues/10 — prd/10-integration is gone from origin, but #"
 assert_eq "…nor redirected by a manual shipper" "$(slice_base 12 2>/dev/null; echo "rc $?")" "rc 1"
 git push -q origin "$KEEP":refs/heads/prd/10-integration 2>/dev/null
+# The branch moved back to its first commit: the marker is there, A's code is not.
+git push -qf origin "$TIP":refs/heads/prd/10-integration 2>/dev/null
+LOST="prd/10-integration no longer holds #${P11##*/}, merged into it: restore the branch, or abandon it"
+assert_eq "the branch was rewound past a merge: blocked, naming the PR, never shipped twice" "$(go 10)" "HANDBACK blocked $W/issues/10 — $LOST"
+assert_eq "…nor sent to the default branch by a manual shipper" "$(slice_base 12 2>&1; echo "rc $?")" "feature: $LOST"$'\n'"rc 1"
+assert_eq "…nor does its slice let another start" "$(blocker_met "$(forge issue_json 11)" 10 2>/dev/null; echo $?)" "2"
+assert_eq "…nor is it closed, or put into a final PR" "$(ig feature_close 11 "$P11"):$(ig feature_reconcile 12):$(ig feature_final 10)" "BLOCKED: $LOST:BLOCKED: $LOST:BLOCKED: $LOST"
+assert_match "the owner can still abandon it" "$(feature_state() { bash "$ROOT/scripts/feature.sh" feature_state "$@"; }; forge() { case $1 in issue_reopen|comment) return 1 ;; esac; bash "$ROOT/scripts/forge.sh" "$@"; }; feature_abandon 10 x 2>/dev/null)" "BLOCKED: cannot reopen #11"
+git push -q origin "$KEEP":refs/heads/prd/10-integration 2>/dev/null; rm -rf .stenswf/.archive
 slice 14 10; setst '.issues["14"] |= (.state = "closed" | .state_reason = "not_planned")'
 planned 11
 assert_eq "abandoned on the owner's word: what is only there opens again, what was not planned stays closed" \

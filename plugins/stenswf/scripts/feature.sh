@@ -12,7 +12,8 @@
 #                         {number, url, head, state}. Fails, naming why on stderr, when
 #                         something cannot be read, when origin has a branch of
 #                         that name that no driver started for this PRD, and when
-#                         the branch is gone though PRs merged into it
+#                         the branch is gone though PRs merged into it, or no
+#                         longer holds the merge of one that closes an issue
 #   feature_branch <prd>  the branch's name while it is open, else nothing
 #   feature_of <issue>    the same for a slice's PRD, in slice scope
 #   slice_base <issue>    the branch the slice's PR goes into: that one, else the
@@ -49,24 +50,32 @@ _ft_prd() {
 feature_state() {
   local p=${1:?usage: feature_state <prd>} b sha="" merged final='[]' def state=open gone
   b=$(feature_name "$p")
+  # The PRs before the tip: one that merges in between is not yet listed,
+  # rather than missing from the branch.
+  merged=$(forge pr_list_into merged "$b" 2>/dev/null) || { _ft_fail "cannot read the PRs into $b"; return 1; }
   if git remote get-url origin >/dev/null 2>&1; then
     sha=$(git ls-remote --heads origin "refs/heads/$b" 2>/dev/null) || { _ft_fail "cannot read whether origin has $b"; return 1; }
     sha=${sha%%[[:space:]]*}
   fi
-  merged=$(forge pr_list_into merged "$b" 2>/dev/null) || { _ft_fail "cannot read the PRs into $b"; return 1; }
   if [ -z "$sha" ] && [ "$merged" = '[]' ]; then state=none
   else
     def=$(forge default_branch 2>/dev/null) && final=$(forge pr_list all "$b" 2>/dev/null) \
       || { _ft_fail "cannot read the final PR of $b"; return 1; }
     final=$(jq -c --arg d "$def" 'map(select(.baseRefName == $d and (.isCrossRepository | not)))
       | (map(select(.state == "OPEN")) + map(select(.state == "MERGED")) + .)[:1]' <<<"$final") || return 1
-    if [ "$(jq -r '.[0].state // ""' <<<"$final")" = MERGED ]; then state=delivered
+    if [ "$(jq -r '.[0].state // ""' <<<"$final")" = MERGED ]; then
+      state=delivered
+      _ft_delivered "$b" "$(jq -r '.[0].number' <<<"$final")" "$(jq -r '.[0].headRefOid' <<<"$final")" "$merged" || return 1
     else
       gone=$(_ft_trusted_last "$p") || { _ft_fail "cannot read the comments of #$p"; return 1; }
       if grep -qxF -- "$(_ft_abandoned_marker "$b")" <<<"$gone"; then state=abandoned
       elif [ -z "$sha" ]; then
         _ft_fail "$b is gone from origin, but $(jq -r 'map("#\(.number)") | join(", ")' <<<"$merged") merged into it: restore the branch, or abandon it"; return 1
-      elif ! _ft_started "$p" "$b" "$sha"; then return 1; fi
+      elif ! _ft_started "$p" "$b" "$sha"; then return 1
+      else
+        gone=$(_ft_lost "$sha" "$merged")
+        [ -z "$gone" ] || { _ft_fail "$b no longer holds $gone, merged into it: restore the branch, or abandon it"; return 1; }
+      fi
     fi
   fi
   jq -nc --arg b "$b" --arg s "$state" --arg sha "$sha" --argjson f "$final" --slurpfile m <(printf '%s' "$merged") '
@@ -80,6 +89,30 @@ _ft_started() {
   git fetch -q origin "+refs/heads/$2:refs/remotes/origin/$2" 2>/dev/null || { _ft_fail "cannot fetch origin/$2"; return 1; }
   [ -n "$(git log -1 --format=%H -E --grep="^Stenswf-Integration: #$1\$" "$3" 2>/dev/null)" ] \
     || _ft_fail "origin has a branch $2 that the driver did not start for #$1: rename or delete it"
+}
+
+# The PRs of <merged-prs-json> that close an issue and whose merge <sha> does not
+# hold: a PR counts as merged there only while its code is. The one test of it,
+# made in feature_state, so that no reader takes a branch that was moved back for
+# one that holds the slice, or for a slice not shipped yet.
+#   _ft_lost <sha> <merged-prs-json>
+_ft_lost() {
+  local n m lost=""
+  while read -r n m; do
+    [ -z "$n" ] || git merge-base --is-ancestor "$m" "$1" 2>/dev/null || lost+="${lost:+, }#$n"
+  done < <(jq -r '.[] | select(.closingIssuesReferences != []) | "\(.number) \(.merge_sha)"' <<<"$2")
+  printf '%s\n' "$lost"
+}
+
+# Whether <branch>'s merged final PR took all of them along. The branch may be
+# gone by then; the host keeps the PR's head. Nothing is left to abandon.
+#   _ft_delivered <branch> <final-pr> <its-head> <merged-prs-json>
+_ft_delivered() {
+  local lost
+  git cat-file -e "$3^{commit}" 2>/dev/null || git fetch -q origin "refs/pull/$2/head" 2>/dev/null
+  git cat-file -e "$3^{commit}" 2>/dev/null || { _ft_fail "cannot fetch what the final PR #$2 delivered"; return 1; }
+  lost=$(_ft_lost "$3" "$4")
+  [ -z "$lost" ] || _ft_fail "the final PR #$2 did not deliver $lost, merged into $1: bring that code to the default branch, then take the closing keyword out of its body"
 }
 
 _ft_abandoned_marker() { printf '<!-- stenswf:feature-abandoned: %s -->\n' "$1"; }
@@ -114,20 +147,21 @@ slice_base() {
 
 # Whether <blocker> lets a slice of <prd> start: 0 yes, 1 no, 2 unreadable. A
 # slice of the same PRD counts once its code is on the branch they share, so
-# also once it merged there and its issue is not closed yet. Another PRD's
+# also once it merged there and its issue is not closed yet, and never while that
+# branch has lost a merge (feature_state fails). Another PRD's
 # slice, or an issue of none, counts once it is closed as completed, unless it
 # is only on that PRD's feature branch: it has not reached the default branch.
 #   blocker_met <blocker-issue-json> <prd|"">
 blocker_met() {
-  local n p st here=false
+  local n p st here=false closed=false
   n=$(jq -r .number <<<"$1") && p=$(jq -r '.body // ""' <<<"$1" | get_fm prd_ref /dev/stdin) || return 2
   p=${p//\"/}; [ -z "$p" ] || [ "$p" != "${2:-}" ] || here=true
-  if jq -e '.state == "closed" and .state_reason == "completed"' <<<"$1" >/dev/null; then
-    [ "$here" = false ] && [ -n "$p" ] || return 0
-  else [ "$here" = true ] || return 1; fi
+  if jq -e '.state == "closed" and .state_reason == "completed"' <<<"$1" >/dev/null; then closed=true
+  elif [ "$here" = false ]; then return 1; fi
+  [ -n "$p" ] || return 0
   st=$(feature_state "$p") || return 2
   if jq -e --argjson n "$n" '.state == "open" and any(.merged[].closes[]; . == $n)' <<<"$st" >/dev/null; then [ "$here" = true ]
-  else [ "$here" = false ]; fi
+  else [ "$closed" = true ]; fi
 }
 
 # --- what the final PR carries over from the slice PRs --------------------------
