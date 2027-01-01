@@ -47,3 +47,25 @@ already open.
 `ship`'s Phase 1 dispatch pastes `stable-prefix.md` verbatim. Caching
 hits on dispatches 2..N only if the prefix is byte-identical — never
 inject per-task content above the prefix boundary.
+
+## 6. The coordinator
+
+For a [driver](../skills/coordinate/SKILL.md#driver), whose session outlives
+every worker's. Each call re-reads the whole session, and a pause longer than
+the cache lives stores all of it again.
+
+- **Nothing lives only in the session.** Record what a later brief needs with
+  `run_note`, and each answer with its checkpoint, before you go on.
+- **Start fresh.** After a long pause, and after each slice or two, end the
+  turn and ask the owner to run the same `/stenswf:coordinate <issue>` in a
+  fresh session, which finds the run and its notes
+  ([re-entry](coordination-recovery.md#re-entry)). This is no hand-back: print
+  no `HANDBACK` line, and leave the run open. Do it only:
+  - while no worker runs and no question is open;
+  - while `run_settled <run>` prints no `capped` or `blocked` line: a new entry
+    clears them and runs those loops again;
+  - when someone can start that session. Started with `STENSWF_UNATTENDED`, go
+    on to the hand-back.
+- **Do not read worker output that the route reads for you.** Pass the
+  envelope file to `route_next` and act on the line it prints. Open the file
+  only for what the hand-back summary takes from it.

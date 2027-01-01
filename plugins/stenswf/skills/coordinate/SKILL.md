@@ -342,6 +342,9 @@ does when the owner sets it on a PRD already under way. The actions and what eac
    bash "{plugin}/scripts/heartbeat.sh" <issue> driver "$RUN" coordinate <skill-or-checks>
    ```
 
+   Keep your own session small, and start a fresh one in time, per
+   [the coordinator's context hygiene](../../references/context-hygiene.md#6-the-coordinator).
+
 3. Hand back. The first line is
    `HANDBACK <merge|parked|blocked|capped|stopped|done> <issue-or-pr-url>`: the
    `HANDBACK` line without its reason. The routed issues are those
