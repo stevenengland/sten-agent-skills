@@ -104,7 +104,7 @@ that it runs alone: [lib/feature-fixture.sh](lib/feature-fixture.sh) and
   exists, every SKILL.md that runs a script, itself or through a reference it
   links, opens with the identical Paths header, and briefs spell the root
   `{plugin}`.
-- [`skill-arguments.test.sh`](skill-arguments.test.sh) — no SKILL.md in the repo holds `$<digit>` or `${<digit>`, which the skill loader replaces with arguments (#30).
+- [`skill-arguments.test.sh`](skill-arguments.test.sh) — no SKILL.md in the repo holds `$<digit>` or `${<digit>`, which the skill loader replaces with arguments (#30); text typed after `coordinate`'s issue number leaves its brief and driver steps intact (#163).
 - [`coordination.test.sh`](coordination.test.sh) — structural guards for coordinated runs; that
   `scripts/route.sh`'s edge table agrees with every `NEXT_STEP` line in the skills; and the
   plan review: gated on the driver's `Plan review: required` brief line, run

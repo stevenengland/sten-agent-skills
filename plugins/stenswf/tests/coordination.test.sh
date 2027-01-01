@@ -244,7 +244,7 @@ has "ship's coordinated line" "$(awk '/^[*][*]Coordinated:[*][*]/ { on = 1 } on 
 assert_eq "the driver path holds no merge command" "$(grep -nE 'gh pr merge|git merge|merge[.]sh' "$CO" "$ROUTE" "$ROOT/scripts/route.sh")" ""
 # Without an argument the brief-and-answer role is as before.
 has "coordinate brief" "$(between '^## Brief' "$CO" '^## ')" "You are running coordinated per {plugin}/references/coordination.md." \
-  "READ AND FOLLOW: {plugin}/skills/<skill>/SKILL.md with \$ARGUMENTS=<args>"
+  "READ AND FOLLOW: {plugin}/skills/<skill>/SKILL.md with ARGUMENTS=<args>"
 has "coordinate envelopes" "$(between '^## Envelopes' "$CO" '^## ')" "**\`DECISION_NEEDED\`**" \
   "**\`SUBAGENT_REQUEST\`**" "**\`NEXT_STEP\`** — dispatch that skill next, or stop." "**Overdue or dead worker**"
 in_file "$ROUTE" "(coordination.md" "route_next <issue> [<envelope-file> <skill>]" "DISPATCH review-loop+apply-loop <pr-url>" \

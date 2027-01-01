@@ -14,6 +14,21 @@ to run is the
 argument this skill does not drive the pipeline (#50); with an issue argument
 it drives that issue ([Driver](#driver)).
 
+## Arguments
+
+Typed after the skill's name, inserted here by the loader:
+
+<arguments>
+$ARGUMENTS
+</arguments>
+
+The first word is the issue number (drop a leading `#`), the `<issue>` of the
+[Driver](#driver). The rest, if any, is owner context for this run: pass it on,
+word for word, joined into one line, on the `Owner context:` line of each
+[brief](#brief). When the
+first word is no issue number, drive nothing: the text says what guidance the
+owner wants.
+
 ## Live copy
 
 The skill loader's base directory for this skill names the live plugin copy,
@@ -34,9 +49,10 @@ guidance alone needs none.
 ```
 You are running coordinated per {plugin}/references/coordination.md.
 Working directory: <absolute repo root>
-READ AND FOLLOW: {plugin}/skills/<skill>/SKILL.md with $ARGUMENTS=<args>
+READ AND FOLLOW: {plugin}/skills/<skill>/SKILL.md with ARGUMENTS=<args>
 SKILLS TO LOAD: {plugin}/skills/tdd/SKILL.md, {plugin}/skills/brevity/SKILL.md
 Model policy: <owner entries>
+Owner context: <what the owner typed after the issue number>
 Environment: STENSWF_PR_SCOPE=<scope> (export it at the top of every shell call)
 Branch: <branch>
 Trace: <run-id>
@@ -45,6 +61,9 @@ Trace: <run-id>
 `Model policy:` is optional: the owner's tier choices, resolved into entries
 per [Overrides](../../references/subagent-tiers.md#overrides); add none of
 your own. Dispatch each worker at its role's resolved tier and announce it.
+
+`Owner context:` is optional too, on one line: the owner's words from
+[Arguments](#arguments), unchanged. Leave the line out when there are none.
 
 `Plan review: required` is optional too. Only the driver (`coordinate
 <issue>`) adds it, to every `plan`, `plan-light` and `prd-to-issues` brief;
@@ -133,7 +152,7 @@ Log your own friction per
 
 ## Driver
 
-With an issue argument, `$ARGUMENTS` names the issue you drive to a merge
+With an issue argument ([Arguments](#arguments)), you drive that issue to a merge
 hand-back: a request, a PRD, a bug brief, a slice, or an issue whose PRD's PR
 is open. Without one, skip this section. You stay the coordinator
 above. In slice scope, the default, a PRD of several slices is delivered by

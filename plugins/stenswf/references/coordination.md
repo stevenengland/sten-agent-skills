@@ -17,7 +17,10 @@ A coordinated skill never prompts. At intake,
 [scripts/run-record.sh](../scripts/run-record.sh) `run_start <skill>` prints
 the run ID and opens `.stenswf/_runs/<run>/state.md`; a replacement worker
 takes `Run ID:` from its prompt and [recovers](coordination-recovery.md)
-first. At each phase boundary: `run_phase <run> <phase> [<issue>]`, where
+first. `ARGUMENTS=<args>` in the brief is the value of `$ARGUMENTS` in the
+SKILL.md it names and in every file that skill reads. An `Owner context:` line
+is what the owner said for this run: read it like a comment of the owner's on
+the issue. At each phase boundary: `run_phase <run> <phase> [<issue>]`, where
 `<phase>` is the same token the [heartbeat](#heartbeat) carries (`phase4`,
 `step-3`). Each external effect (a push, a PR, a PR body edit, an issue, and
 every issue comment or close a skill names) runs at its phase
