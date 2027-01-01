@@ -66,7 +66,8 @@ feature_state() {
     def=$(forge default_branch 2>/dev/null) && final=$(forge pr_list all "$b" 2>/dev/null) \
       || { _ft_fail "cannot read the final PR of $b"; return 1; }
     final=$(jq -c --arg d "$def" 'map(select(.baseRefName == $d and (.isCrossRepository | not)))
-      | (map(select(.state == "OPEN")) + map(select(.state == "MERGED")) + .)[:1]' <<<"$final") || return 1
+      | (map(select(.state == "OPEN")) + map(select(.state == "MERGED")) + .)[:1]
+      | map({number, url, headRefOid, state})' <<<"$final") || return 1   # no body: it may be too long for an argument
     if [ "$(jq -r '.[0].state // ""' <<<"$final")" = MERGED ]; then
       state=delivered
       _ft_delivered "$b" "$(jq -r '.[0].number' <<<"$final")" "$(jq -r '.[0].headRefOid' <<<"$final")" "$merged" || return 1

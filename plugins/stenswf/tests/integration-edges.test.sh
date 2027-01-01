@@ -136,5 +136,14 @@ assert_eq "inline comments written or edited in the second of the merge are carr
   "$(summary 70 | grep -oE 'Same second|Second before|Edited in that second' | sort | paste -sd, -)" "Edited in that second,Same second"
 setst --arg n "${P71##*/}" '.pulls[$n].threads = []'
 
+# --- bodies over the size of one argument ---------------------------------------------------------
+git fetch -q origin; F70=$(ig feature_final 70 | cut -d' ' -f1); cp "$S" "$WORK/keep.json"
+jq -rn '[range(50000) | "漢"] | add' > "$WORK/big"
+setst --rawfile b "$WORK/big" --arg n "${F70##*/}" '.pulls[$n].body += $b'
+assert_eq "a final PR with 50,000 characters of Unicode is read" "$(feature_state 70 2>&1 | jq -c '[.state, .final.url]')" "[\"open\",\"$F70\"]"
+cp "$WORK/keep.json" "$S"; setst --rawfile b "$WORK/big" '.issues["70"].body += $b'
+assert_eq "…and so is a PRD with as many" "$(delivery_state 70 2>&1 | jq -c '[.parent.type, .parent.feature.state]')" '["prd","open"]'
+cp "$WORK/keep.json" "$S"
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

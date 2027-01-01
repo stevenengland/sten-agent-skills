@@ -171,6 +171,7 @@ delivery_state() {
   b=$(jq -r '.body // ""' <<<"$pj" 2>/dev/null)
   type=$(get_fm type /dev/stdin <<<"$b"); base=$(get_fm prd_base_sha /dev/stdin <<<"$b"); req=$(get_fm request_ref /dev/stdin <<<"$b")
   [[ $req =~ ^[1-9][0-9]*$ ]] || req=null
+  pj=$(jq -c 'if . then del(.body) else . end' <<<"$pj") || return 1   # a body may be too long for an argument
   if [ "$type" = PRD ]; then feat=$(_dl_feature "$p" "$def") || return 1; fi
   for s in $list; do
     if [ "$s" = "$n" ]; then sj=$j
