@@ -249,8 +249,8 @@ Dev-only. Not packaged for end users.
   other question site still loading `brevity`, and every file that names the
   question dialog reaching the guide by a real link or by loading `brevity`.
 
-  **Not covered — by design:** whether a question is actually clear to the
-  owner. That needs a live run.
+  Use the [blind reading evaluation](harness/owner-questions.md) to check
+  what an owner can understand from a rendered question alone.
 - [`live-check.test.sh`](live-check.test.sh) — guards the live-check rules
   (#143): every planning skill links `references/live-check.md` by a link
   that resolves, and the reference's own links resolve; the reference calls

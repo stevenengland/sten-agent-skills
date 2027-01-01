@@ -17,6 +17,8 @@ Interview me relentlessly about every aspect of the plan until we reach a
 shared understanding. Walk down each branch of the design tree and resolve
 dependencies between decisions one-by-one. 
 
+- Open each new branch with the current situation and what remains open.
+  For follow-ups, connect the relevant earlier answer to the new choice.
 - For each question, provide your recommended answer and reasoning.
 - If a question can be answered by exploring the codebase, explore the codebase
 instead.

@@ -248,6 +248,11 @@ output in the plan.
 
 ### Interface and behavior interview
 
+For questions and plan approval, apply
+[owner-questions.md](../../references/owner-questions.md). Connect the
+investigation or prototype finding to the behavior at stake and the tasks
+proposed to cover it. Explain what work approval starts.
+
 Before recording Design Decisions, settle the following. Each open item is a
 question in the lens pass; ask the user only what the classifier leaves
 heavy. When only the live system holds the deciding fact, ask the owner to

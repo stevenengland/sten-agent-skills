@@ -88,7 +88,10 @@ worker's brief adds `Run ID: <run>`.
   Take `Tier: human` to the human as a relayed decision per
   [owner-questions.md](../../references/owner-questions.md#dialogs-parked-decisions-and-relays),
   worded from the envelope's `Context:` and the checkpoint's recorded
-  context. Keep the checkpoint ID to record the answer. You may raise a tier, never lower it.
+  context. Retrieve missing evidence from the worker before asking or
+  parking. Include the explanation and side effects in the visible question,
+  even in a standalone dialog or when reopening a checkpoint.
+  Keep the checkpoint ID to record the answer. You may raise a tier, never lower it.
   With `STENSWF_UNATTENDED` set when the owner started you, PARK it instead
   ([decision-escalation](../../references/decision-escalation.md#park--heavy-decision-no-answer-obtainable));
   as the driver, per [unattended](../../references/coordination-route.md#unattended).

@@ -453,7 +453,7 @@ wire format, unchanged, filled from the verified verdict:
 | Envelope field | Filled from |
 |---|---|
 | `Decision` | the question, in one sentence |
-| `Context` | what the owner needs to choose: the question's background and the fact that decides it |
+| `Context` | background and evidence per [the shared guide](owner-questions.md), including unresolved facts |
 | `Reversible` | the verified `reversible` |
 | `Alternatives` | one line per option: `<option> — evidence: <…>; downsides: <…>` |
 | `Recommendation` | the verified recommendation, with its tiebreaker or the heavy trigger |

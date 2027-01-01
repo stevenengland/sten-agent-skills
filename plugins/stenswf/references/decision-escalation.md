@@ -360,7 +360,7 @@ wraps around it when a subagent emits it:
 DECISION_NEEDED
 ─────────────────────────────────────────────
 Decision:       <one sentence>
-Context:        <the fact that decides, in plain words>   (see below)
+Context:        <background and evidence for the choice>   (see below)
 Reversible:     yes | no
 Alternatives:
   A) <option> — <one-line trade-off>
@@ -369,11 +369,12 @@ Recommendation: <A|B> — <one-line rationale>
 ─────────────────────────────────────────────
 ```
 
-`Context:` holds, in plain words, what the decision is about and the fact that
-decides it ([owner-questions.md](owner-questions.md#the-four-part-rule)). A
-worker that hands off a decision writes it; a checkpoint whose recorded context
-already carries the fact may leave it out. Whoever relays the envelope never
-invents a fact: a missing one comes from the worker before asking or parking.
+A worker handing off a decision writes enough in `Context:` to reconstruct
+the question per [owner-questions.md](owner-questions.md). Include the
+goal, current behavior, relevant evidence or earlier answer, remaining
+uncertainty and any effects of approval. A checkpoint may omit this field
+when its recorded context already covers these facts. Retrieve missing
+evidence from the worker before asking or parking.
 
 A coordinated run adds lines and a checkpoint ID to this envelope, per
 [coordination.md](coordination.md#decision_needed-in-a-coordinated-run).
