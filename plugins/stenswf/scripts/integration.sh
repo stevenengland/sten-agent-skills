@@ -121,6 +121,7 @@ feature_merge() {
     OPEN) ;;
     *) _ig_blocked "$url is closed"; return 1 ;;
   esac
+  url=$(jq -r .url <<<"$j")
   [ "$(jq -r .headRefOid <<<"$j")" = "$sha" ] || { echo "RETRY: $url has a newer head than $sha"; return 3; }
   why=$(_route_merges) || { _ig_blocked "$why"; return 1; }
   [ -n "$why" ] || { _ig_blocked "ownerReview is slice: merging $url is the owner's"; return 1; }

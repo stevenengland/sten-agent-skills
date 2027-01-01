@@ -253,7 +253,8 @@ Dev-only. Not packaged for end users.
   what an owner can understand from a rendered question alone.
 - [`integration.test.sh`](integration.test.sh),
   [`integration-merge.test.sh`](integration-merge.test.sh),
-  [`integration-edges.test.sh`](integration-edges.test.sh) and
+  [`integration-edges.test.sh`](integration-edges.test.sh),
+  [`integration-guards.test.sh`](integration-guards.test.sh) and
   [`integration-run.test.sh`](integration-run.test.sh) — a PRD's feature branch
   (#165), on a real git origin and the harness's fake GitHub
   ([lib/feature-fixture.sh](lib/feature-fixture.sh)): how it is started, found
@@ -263,7 +264,11 @@ Dev-only. Not packaged for end users.
   then eleven slices with a manual start and a real conflict. `integration-edges`
   has one small scene each: bodies saved with CRLF, a branch abandoned while
   empty and deleted, a close interrupted at every point, a loop's question parked
-  on the PRD, and a check only the default branch requires.
+  on the PRD, a check only the default branch requires, a reopened slice, bodies and
+  feedback too long for an argument or a PR body, and the archive sweep after an
+  abandoned branch. `integration-guards` replays the driver's lines after
+  something changed, and has what must not count: a PR that names two slices, another
+  app's check, an unrelated PR from a branch of that name, and a quoted marker.
 
   **Not covered:** that an agent follows `coordinate`'s instructions for these
   actions, or GitHub's own answers to a merge.
@@ -361,6 +366,7 @@ bash plugins/stenswf/tests/integration.test.sh
 bash plugins/stenswf/tests/integration-merge.test.sh
 bash plugins/stenswf/tests/integration-run.test.sh
 bash plugins/stenswf/tests/integration-edges.test.sh
+bash plugins/stenswf/tests/integration-guards.test.sh
 bash plugins/stenswf/tests/writer-checkout.test.sh
 bash plugins/stenswf/tests/skill-arguments.test.sh
 bash plugins/stenswf/tests/plugin-paths.test.sh

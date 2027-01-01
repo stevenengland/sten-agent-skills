@@ -837,10 +837,21 @@ _route_merges() {
 # (<held-slices>, _route_hold) or on the PRD, and `asked — <ids>`, a question still open on
 # the slice or its PRD. The caller reads the run state first, into
 # _ROUTE_SETTLED (_route_settled); without it nothing is ready.
+# First comes what the merge is for: an open PRD, and an open slice of it whose one
+# open PR is this one, at this head, into the feature branch. Else `blocked`, or
+# `moved` for what only a replayed line can meet.
 #   _route_eligible <slice> <prd> <pr-url> <head> <default> <held-slices>
 _route_eligible() {
   local v a
   [ -n "${_ROUTE_SETTLED+x}" ] || { echo "blocked — the driver's settled verdicts were not read"; return 0; }
+  v=$(_route_s --argjson s "$1" --arg u "$3" --arg h "$4" '
+    (.parent.feature | if .state == "open" then .branch else null end) as $b
+    | (.slices[] | select(.number == $s and .member)) as $x
+    | if .parent.state != "open" then "blocked — PRD #\(.parent.number) is closed: reopen it, or merge or close the PR yourself"
+      elif $x.state != "open" then "moved — #\($s) is closed"
+      elif $x.several_prs or $b == null or ($x.pr | .url != $u or .head != $h or .base != $b) then "moved — it is not the one open PR of #\($s) at \($h)"
+      else "ok" end')
+  [ "$v" = ok ] || { printf '%s\n' "${v:-blocked — cannot tell whether the merge is still wanted}"; return 0; }
   ! grep -qxF -- "$1" <<<"$6" && [ -z "$(_route_parks "$2")" ] || { echo held; return 0; }
   v=$(_route_gate "$3" "$4" "$(_route_verdict "$3" "$4")" "$5")
   [[ $v == ready* ]] || { printf '%s\n' "$v"; return 0; }
