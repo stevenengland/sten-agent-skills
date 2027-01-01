@@ -122,6 +122,8 @@ def pull: {number, url: .html_url, title, body: text,
   author: (.user.login // "ghost"),
   headRefName: .head.ref, headRefOid: .head.sha, baseRefName: .base.ref, baseRefOid: .base.sha,
   mergeable: (if .mergeable == true then "MERGEABLE" elif .mergeable == false then "CONFLICTING" else "UNKNOWN" end),
+  isCrossRepository: (.head.repo.full_name != .base.repo.full_name),
+  merge_sha: (if .merged_at then .merge_commit_sha else null end), merged_at: (.merged_at // null),
   closingIssuesReferences: [closing[] | {number: .}]};
 def issue: {number, url: .html_url, title, body: text, state, state_reason, author: login,
   assignees: [.assignees[]?.login], parent: (((.parent_issue_url // "") | capture("/(?<n>[0-9]+)$").n | tonumber) // null)};
@@ -238,6 +240,11 @@ backend_issue_close() {
   p=$(_gh_path issues "$1") && _gh_api -X PATCH "$p" -f state=closed -f state_reason="${why// /_}" >/dev/null
 }
 
+backend_issue_reopen() {
+  local p
+  p=$(_gh_path issues "$1") && _gh_api -X PATCH "$p" -f state=open >/dev/null
+}
+
 _gh_assignee() {
   local p me
   p=$(_gh_path issues "$2") && me=$(backend_viewer) && _gh_api -X "$1" "$p/assignees" -f "assignees[]=$me" >/dev/null
@@ -329,6 +336,15 @@ backend_pr_list() {
     && jq -c --arg st "$1" "$_GH_JQ"' map(pull | select($st != "merged" or .state == "MERGED"))' <<<"$j"
 }
 
+# Without a limit every page is read.
+backend_pr_list_into() {
+  local j st=$1 keep
+  keep=".base.ref == $(jq -n --arg b "$2" '$b')"
+  [ "$st" != merged ] || { st=closed; keep+=' and .merged_at != null'; }
+  j=$(_gh_first "${3:-1000000}" . "$keep" 'repos/{owner}/{repo}/pulls' -f state="$st" -f base="$2") \
+    && jq -c "$_GH_JQ map(pull)" <<<"$j"
+}
+
 # The search finds the number anywhere in a PR, and gives no base and no merge
 # commit: keep the hits whose body closes the issue, then read each, newest
 # first. A full page of hits without one may hide it past the page.
@@ -359,6 +375,50 @@ backend_pr_edit_body() {
 backend_pr_approve() {
   local p
   p=$(_gh_pull_path "$1") && _gh_api -X POST "$p/reviews" -f event=APPROVE -f body="${2:-}" >/dev/null
+}
+
+# GitHub lets an administrator's merge request pass rules it would hold
+# another's back for, so mergeable_state is asked first: `blocked` and `behind`
+# are rules not met. `sha` makes GitHub refuse a head that moved meanwhile.
+# The base is read from the PR itself, in the repository it is merged in.
+backend_pr_merge() {
+  local p j why repo how out i=0
+  p=$(_gh_pull_path "$1") || return 1
+  while :; do   # GitHub computes mergeable_state after a push
+    j=$(_gh_api "$p") || return 1
+    [ "$(jq -r '.mergeable_state // "unknown"' <<<"$j")" = unknown ] && [ "$i" -lt "${STENSWF_MERGEABLE_TRIES:-3}" ] || break
+    i=$((i + 1)); sleep "${STENSWF_MERGEABLE_WAIT:-5}"
+  done
+  why=$(jq -r --arg sha "$2" '
+    if (.base.repo.default_branch // "") == "" then "GitHub does not say which branch is the default"
+    elif .base.ref == .base.repo.default_branch then "its base is \(.base.ref), the default branch: that merge is the owner\u0027s"
+    elif .state != "open" then "it is \(if .merged_at then "merged" else "closed" end)"
+    elif .head.repo.full_name != .base.repo.full_name then "its head is in another repository"
+    elif .head.sha != $sha then "its head is \(.head.sha), not \($sha)"
+    elif .draft then "it is a draft"
+    else (.mergeable_state // "unknown") as $s | if $s | IN("clean", "unstable", "has_hooks") then empty
+      elif $s == "dirty" then "it conflicts with \(.base.ref)"
+      elif $s == "behind" then "a rule wants it up to date with \(.base.ref)"
+      elif $s == "blocked" then "a rule of \(.base.ref) is not met (a review or a check it requires)"
+      else "GitHub has not said whether it can merge (\($s))" end end' <<<"$j") || return 1
+  [ -z "$why" ] || { echo "forge: PR ${p##*/} not merged: $why" >&2; return 1; }
+  repo=$(_gh_api 'repos/{owner}/{repo}') || return 1
+  how=$(jq -r 'if .allow_merge_commit != false then "merge" elif .allow_squash_merge != false then "squash" else empty end' <<<"$repo") || return 1
+  [ -n "$how" ] || { echo "forge: PR ${p##*/} not merged: this repository allows only rebase merges, whose result cannot be told from the PR; merge it by hand" >&2; return 1; }
+  out=$(_gh_api -X PUT "$p/merge" -f sha="$2" -f merge_method="$how") && jq -er 'select(.merged) | .sha' <<<"$out" || return 1
+}
+
+backend_pr_feedback() {
+  local p c r i me=""
+  p=$(_gh_pull_path "$1") && c=$(_gh_all "${p/\/pulls\///issues/}/comments") && r=$(_gh_all "$p/reviews") && i=$(_gh_all "$p/comments") || return 1
+  [ "$c$r$i" = '[][][]' ] || me=$(backend_viewer) || return 1
+  jq -sc --arg me "$me" "$_GH_JQ"' . as [$c, $r, $i]
+    | [($c[] | .source = "comment"), ($r[] | select(.state != "PENDING") | .source = "review"), ($i[] | .source = "inline")]
+    | map(select((.body // "") | test("\\S"))
+      | (.user.login == $me) as $mine | (.created_at // .submitted_at) as $at
+      | {key: "\(.source)-\(.id)", source, id, url: .html_url, author: login, body, created_at: $at,
+         updated_at: (.updated_at // $at), mine: $mine, trusted: ($mine or ([members_only] != []))})
+    | sort_by(.created_at)' <<<"$c$r$i"
 }
 
 # Anyone may review on a public repository: only those who could merge count.
@@ -413,6 +473,11 @@ _gh_reported() {
        | {name, state: (if .status == "completed" then .conclusion else .status end | ascii_upcase), id, app: .app.slug, app_id: .app.id, url: .html_url}) | sort_by(.id))
       + ($st | map({name: .context, state: (.state | ascii_upcase), id: null, app: null,
           app_id: ((.avatar_url // "" | capture("/in/(?<n>[0-9]+)").n | tonumber) // null), url: .target_url}))' <<<"$runs$st$wf"
+}
+
+backend_required_checks() {
+  local r
+  r=$(_gh_required 'repos/{owner}/{repo}/pulls/0' "$1") && jq -c 'map(.name) | unique' <<<"$r"
 }
 
 backend_pr_checks() {

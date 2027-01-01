@@ -27,6 +27,8 @@
 #            or collaborator
 #   pr       {number, url, title, body, state: OPEN|CLOSED|MERGED,
 #            author, headRefName, headRefOid, baseRefName, baseRefOid,
+#            isCrossRepository (the head is in another repository, or gone),
+#            merge_sha, merged_at (null until merged),
 #            mergeable: MERGEABLE|CONFLICTING|UNKNOWN (UNKNOWN in a list),
 #            closingIssuesReferences: [{number}]}
 #            Closing issues are those the body names by closing keyword
@@ -39,6 +41,9 @@
 #            or not from the app its rule names, is in req as EXPECTED. State
 #            is the conclusion once finished, else the run's status, in
 #            capitals.
+#   feedback {key, source: comment|review|inline, id, url, author, body,
+#            created_at, updated_at, mine, trusted}: a conversation comment, a
+#            review's own text or an inline comment; key is `<source>-<id>`
 #   thread   {id, resolved, comments: [{author, body}]}, one per line
 #
 # Operations; [<x>] is optional
@@ -53,6 +58,7 @@ issue_search <text> [<limit>]
 issue_create <title> <file>
 issue_edit_body <issue> <file>
 issue_close <issue> [<completed|not_planned>]
+issue_reopen <issue>
 issue_assign <issue>
 issue_unassign <issue>
 sub_issues <issue>
@@ -65,13 +71,17 @@ pr_json [<pr>]
 pr_get <field> [<pr>]
 pr_closes [<pr>]
 pr_list <open|closed|merged|all> [<head-branch>]
+pr_list_into <open|closed|merged|all> <base-branch> [<limit>]
 pr_merged_closing <issue> <base-branch>
 pr_create <head> <base> <title> <file>
 pr_edit_body <pr> <file>
 pr_approve <pr> [<text>]
+pr_merge <pr> <head-sha>
+pr_feedback <pr>
 pr_review_decision <pr>
 pr_checks [<pr>]
 pr_checks_wait [<pr>] [required]
+required_checks <branch>
 pr_failed_logs [<pr>]
 threads <pr>
 thread_reply <thread-id> <file>
@@ -91,6 +101,17 @@ review_post <pr> <text> <file>
 #   pr_merged_closing   the merged PR into <base-branch> that closes <issue>,
 #                       {number, url, merge_sha, merged_at}, or `null`; exit 3
 #                       when the host lists more candidates than it can search
+#   pr_list_into        the PRs into <base-branch>, newest first
+#   pr_merge            merge now, a merge commit where the repository allows
+#                       one, else a squash, and only while the head is
+#                       <head-sha>; prints the merge commit's SHA. Refuses,
+#                       merging nothing: the default branch as the base, a fork's
+#                       PR, a draft, a PR the host's rules hold back (an admin's
+#                       right to override them is never used), and a
+#                       repository that allows only rebase merges
+#   pr_feedback         what people wrote on the PR, a JSON array, oldest first;
+#                       reviews and comments without text are left out
+#   required_checks     the names of the checks a PR into <branch> needs, as JSON
 #   pr_review_decision  a review summary, not the host's merge decision:
 #                       APPROVED or CHANGES_REQUESTED by the latest review of
 #                       each owner, member or collaborator, else nothing

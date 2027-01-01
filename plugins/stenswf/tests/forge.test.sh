@@ -22,7 +22,7 @@ all=""; case " \$* " in *" --paginate "*) all=1 ;; esac
 gh_api "\$@"
 f="\$API/\$METHOD \${P//\//.}"
 { printf '%s %s' "\$METHOD" "\$P"
-  for k in q state head event body title base state_reason 'assignees[]' sub_issue_id id; do
+  for k in q state head event body title base state_reason 'assignees[]' sub_issue_id id sha merge_method; do
     [ -z "\${PARAM[\$k]+x}" ] || printf ' %s=%s' "\$k" "\${PARAM[\$k]}"; done; echo "\${INPUT:+ \$INPUT}"; } >> "\$CALLS"
 [ ! -f "\$f.fail" ] || { read -r c m < "\$f.fail"; http "\$c" "\$m"; }
 n=\$(param page); n=\${n:-1}; [ "\$n" = 1 ] || f="\$f.\$n"
@@ -309,6 +309,57 @@ assert_eq "one reviewer's change request outweighs another's approval" "$( { rev
 assert_eq "their later approval lifts it" "$( { rev a CHANGES_REQUESTED; rev a APPROVED; } | dec)" "APPROVED"
 assert_eq "a dismissed approval is none" "$( { rev a APPROVED; rev a DISMISSED; } | dec)" ""
 assert_eq "a stranger's approval does not count" "$(rev x APPROVED CONTRIBUTOR | dec)" ""
+
+# --- merging -----------------------------------------------------------------------------------
+# A merge is refused in the operation itself, so no caller can merge into the
+# default branch, past a rule, or at a head nobody reviewed.
+merging() { jq -n --arg w "$W" --argjson m "$1" '{html_url: $w, full_name: "o/r", default_branch: "main"} + $m' | serve "GET "; }
+slice() { pull 9 "Closes #7" '.base.ref = "prd/6-integration" | .mergeable_state = "clean" | .head.repo.full_name = "o/r" | .base.repo.full_name = "o/r" | '"${1:-.}"; }
+merge() { : > "$CALLS"; OUT=$(STENSWF_MERGEABLE_WAIT=0 f pr_merge 9 "${1:-h9}" 2>&1); RC=$?; PUT=$(grep '^PUT' "$CALLS"); }
+echo '{"sha": "m9", "merged": true}' | serve "PUT pulls/9/merge"
+merging '{"allow_merge_commit": true, "allow_squash_merge": true}'
+slice; merge; assert_eq "pr_merge: a merge commit, only while the head is the one named" "$RC:$OUT:$PUT" "0:m9:PUT pulls/9/merge sha=h9 merge_method=merge"
+merging '{"allow_merge_commit": false, "allow_squash_merge": true}'; merge; assert_match "merge commits disabled: a squash" "$PUT" "merge_method=squash"
+merging '{"allow_merge_commit": false, "allow_squash_merge": false, "allow_rebase_merge": true}'; merge
+assert_eq "only rebase allowed: refused, nothing sent" "$RC:$PUT" "1:"; assert_match "…handing it back" "$OUT" "merge it by hand"
+merging '{}'
+while IFS='|' read -r edit why; do
+  slice "$edit"; merge; assert_eq "pr_merge refuses, sending nothing: $why" "$RC:$PUT" "1:"; assert_match "…saying so" "$OUT" "$why"
+done <<'TABLE'
+.base.ref = "main"|its base is main, the default branch
+.base.repo.default_branch = "prd/6-integration"|the default branch
+.base.repo.default_branch = null|does not say which branch is the default
+.head.sha = "h8"|its head is h8, not h9
+.head.repo.full_name = "x/r"|its head is in another repository
+.head.repo = null|its head is in another repository
+.state = "closed"|it is closed
+.draft = true|it is a draft
+.mergeable_state = "blocked"|a rule of prd/6-integration is not met
+.mergeable_state = "behind"|up to date with prd/6-integration
+.mergeable_state = "dirty"|it conflicts with prd/6-integration
+.mergeable_state = "unknown"|has not said whether it can merge
+TABLE
+slice; broken "PUT pulls/9/merge" "409 Head branch was modified"; merge; assert_eq "a merge GitHub refuses fails" "$RC" "1"; mended "PUT pulls/9/merge"
+echo '{"merged": false}' | serve "PUT pulls/9/merge"; merge; assert_eq "an answer that says it did not merge is no merge" "$RC" "1"
+repo
+echo '[]' | serve "GET pulls"; : > "$CALLS"; f pr_list_into merged prd/6-integration >/dev/null
+assert_match "pr_list_into asks for that base" "$(cat "$CALLS")" "state=closed base=prd/6-integration"
+jq -s '[.[0] | (.number = 1), (.number = 2 | .merged_at = "t"), (.number = 3 | .merged_at = "t"), (.number = 4 | .merged_at = "t")]' "$API/GET pulls.9" | serve "GET pulls"
+assert_eq "merged ones only, up to the limit" "$(f pr_list_into merged prd/6-integration 2 | jq -c 'map(.number)')" "[2,3]"
+rules unit lint; echo '{}' | serve "GET branches/main"; assert_eq "required_checks: the names a branch needs" "$(f required_checks main)" '["lint","unit"]'; rules
+broken "GET rules/branches/main" "502 Bad Gateway"; f required_checks main >/dev/null 2>&1; assert_eq "…and a failed read is no empty list" "$?" "1"; mended "GET rules/branches/main"
+: > "$CALLS"; f issue_reopen 7 >/dev/null 2>&1; assert_match "issue_reopen" "$(cat "$CALLS")" "PATCH issues/7 state=open"
+
+# --- what people wrote on a PR -------------------------------------------------------------------
+pull 9 x
+said() { jq -n --argjson id "$1" --arg b "$2" --arg at "$3" --arg u "${4:-owner}" '{id: $id, body: $b, html_url: "l\($id)", user: {login: $u}, author_association: (if $u == "x" then "NONE" else "OWNER" end)}
+  + if $at | startswith("s") then {submitted_at: $at[1:], state: "COMMENTED"} else {created_at: $at, updated_at: "\($at)u"} end'; }
+said 1 "late" 3 | jq -s . | serve "GET issues/9/comments"
+{ said 2 "a review" s2; said 3 "" s4; } | jq -s . | serve "GET pulls/9/reviews"; said 4 "inline" 1 x | jq -s . | serve "GET pulls/9/comments"
+assert_eq "pr_feedback: comments, reviews and inline comments, oldest first, empty ones left out" \
+  "$(f pr_feedback 9 | jq -r '.[] | "\(.key) \(.trusted) \(.updated_at) \(.body)"')" $'inline-4 false 1u inline\nreview-2 true 2 a review\ncomment-1 true 3u late'
+broken "GET pulls/9/reviews" "502 Bad Gateway"; f pr_feedback 9 >/dev/null 2>&1; assert_eq "one failed read fails it" "$?" "1"; mended "GET pulls/9/reviews"
+echo '[]' | tee "$API/GET pulls.9.reviews" "$API/GET pulls.9.comments" > "$API/GET issues.9.comments"
 
 # --- review threads, over both transports ------------------------------------------------------
 rc() { jq -n --argjson id "$1" --argjson r "$2" --arg u "$3" --arg b "$4" '{id: $id, in_reply_to_id: $r, user: {login: $u}, body: $b,
