@@ -339,6 +339,12 @@ done <<'TABLE'
 .mergeable_state = "dirty"|it conflicts with prd/6-integration
 .mergeable_state = "unknown"|has not said whether it can merge
 TABLE
+into() { slice "$1"; : > "$CALLS"; OUT=$(f pr_merge 9 h9 "$2" 2>&1); RC=$?; }
+into . prd/6-integration; assert_eq "the base named is the PR's: merged" "$RC:$OUT" "0:m9"
+assert_eq "…compared on the last read before the write" "$(tail -n 2 "$CALLS" | cut -d' ' -f1,2 | paste -sd,)" "GET pulls/9,PUT pulls/9/merge"
+into '.base.ref = "other"' prd/6-integration
+assert_eq "the base changed to another branch, not the default one: refused, zero writes" "$RC:$(grep -vc '^GET ' "$CALLS")" "1:0"
+assert_match "…saying so" "$OUT" "its base is other, not prd/6-integration"
 slice; broken "PUT pulls/9/merge" "409 Head branch was modified"; merge; assert_eq "a merge GitHub refuses fails" "$RC" "1"; mended "PUT pulls/9/merge"
 echo '{"merged": false}' | serve "PUT pulls/9/merge"; merge; assert_eq "an answer that says it did not merge is no merge" "$RC" "1"
 repo

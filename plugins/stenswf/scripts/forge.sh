@@ -76,7 +76,7 @@ pr_merged_closing <issue> <base-branch>
 pr_create <head> <base> <title> <file>
 pr_edit_body <pr> <file>
 pr_approve <pr> [<text>]
-pr_merge <pr> <head-sha>
+pr_merge <pr> <head-sha> [<base-branch>]
 pr_feedback <pr>
 pr_review_decision <pr>
 pr_checks [<pr>]
@@ -104,7 +104,8 @@ review_post <pr> <text> <file>
 #   pr_list_into        the PRs into <base-branch>, newest first
 #   pr_merge            merge now, a merge commit where the repository allows
 #                       one, else a squash, and only while the head is
-#                       <head-sha>; prints the merge commit's SHA. Refuses,
+#                       <head-sha> and, when one is given, the base
+#                       <base-branch>; prints the merge commit's SHA. Refuses,
 #                       merging nothing: the default branch as the base, a fork's
 #                       PR, a draft, a PR the host's rules hold back (an admin's
 #                       right to override them is never used), and a

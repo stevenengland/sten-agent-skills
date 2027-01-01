@@ -102,6 +102,13 @@ setst '.repo.allow_merge_commit = false | .repo.allow_squash_merge = false'
 assert_match "only rebase merges allowed: handed back" "$(ig feature_merge "$P11" "$H11" "$FB")" "BLOCKED: PR ${P11##*/} not merged: this repository allows only rebase"
 setst 'del(.repo.allow_merge_commit, .repo.allow_squash_merge)'
 
+# The base changes after feature_merge looked, before the forge's own last read.
+setst '.repo.default_branch = "master"'; git push -q origin origin/master:refs/heads/other 2>/dev/null; HEADS=$(git -C "$WORK/origin.git" for-each-ref)
+moved() { ( forge() { [ "$1" != pr_merge ] || pr_set '.base_ref = "other"'; bash "$ROOT/scripts/forge.sh" "$@"; }; feature_merge "$@" ); }
+assert_eq "a base changed to another branch meanwhile: nothing merges" "$(moved "$P11" "$H11" "$FB")" "BLOCKED: PR ${P11##*/} not merged: its base is other, not $FB"
+assert_eq "no branch moved, nothing closed" "$(git -C "$WORK/origin.git" for-each-ref | diff - <(echo "$HEADS") && forge pr_get state "$P11"):$(istate 11)" "OPEN:open:"
+pr_set '.base_ref = "prd/10-integration"'
+
 # --- the merge -----------------------------------------------------------------------------------
 # The answer gets lost after GitHub merged: its state decides, nothing twice.
 lost() { ( forge() { if [ "$1" = pr_merge ]; then bash "$ROOT/scripts/forge.sh" "$@" >/dev/null; return 1; fi; bash "$ROOT/scripts/forge.sh" "$@"; }; feature_merge "$@" ); }

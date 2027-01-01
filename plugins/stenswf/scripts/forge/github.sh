@@ -379,19 +379,21 @@ backend_pr_approve() {
 
 # GitHub lets an administrator's merge request pass rules it would hold
 # another's back for, so mergeable_state is asked first: `blocked` and `behind`
-# are rules not met. `sha` makes GitHub refuse a head that moved meanwhile.
-# The base is read from the PR itself, in the repository it is merged in.
+# are rules not met. `sha` makes GitHub refuse a head that moved meanwhile. It
+# has no such guard for the base, so that is compared on the read right before
+# the merge, from the PR itself, in the repository it is merged in.
 backend_pr_merge() {
   local p j why repo how out i=0
-  p=$(_gh_pull_path "$1") || return 1
+  p=$(_gh_pull_path "$1") && repo=$(_gh_api 'repos/{owner}/{repo}') || return 1
   while :; do   # GitHub computes mergeable_state after a push
     j=$(_gh_api "$p") || return 1
     [ "$(jq -r '.mergeable_state // "unknown"' <<<"$j")" = unknown ] && [ "$i" -lt "${STENSWF_MERGEABLE_TRIES:-3}" ] || break
     i=$((i + 1)); sleep "${STENSWF_MERGEABLE_WAIT:-5}"
   done
-  why=$(jq -r --arg sha "$2" '
+  why=$(jq -r --arg sha "$2" --arg base "${3:-}" '
     if (.base.repo.default_branch // "") == "" then "GitHub does not say which branch is the default"
     elif .base.ref == .base.repo.default_branch then "its base is \(.base.ref), the default branch: that merge is the owner\u0027s"
+    elif $base != "" and .base.ref != $base then "its base is \(.base.ref), not \($base)"
     elif .state != "open" then "it is \(if .merged_at then "merged" else "closed" end)"
     elif .head.repo.full_name != .base.repo.full_name then "its head is in another repository"
     elif .head.sha != $sha then "its head is \(.head.sha), not \($sha)"
@@ -402,7 +404,6 @@ backend_pr_merge() {
       elif $s == "blocked" then "a rule of \(.base.ref) is not met (a review or a check it requires)"
       else "GitHub has not said whether it can merge (\($s))" end end' <<<"$j") || return 1
   [ -z "$why" ] || { echo "forge: PR ${p##*/} not merged: $why" >&2; return 1; }
-  repo=$(_gh_api 'repos/{owner}/{repo}') || return 1
   how=$(jq -r 'if .allow_merge_commit != false then "merge" elif .allow_squash_merge != false then "squash" else empty end' <<<"$repo") || return 1
   [ -n "$how" ] || { echo "forge: PR ${p##*/} not merged: this repository allows only rebase merges, whose result cannot be told from the PR; merge it by hand" >&2; return 1; }
   out=$(_gh_api -X PUT "$p/merge" -f sha="$2" -f merge_method="$how") && jq -er 'select(.merged) | .sha' <<<"$out" || return 1

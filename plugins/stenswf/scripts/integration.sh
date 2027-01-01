@@ -126,7 +126,7 @@ feature_merge() {
     blocked*|capped*) _ig_blocked "${v#* — }"; return 1 ;;
     *) echo "RETRY: $url is not ready any more ($v)"; return 3 ;;
   esac
-  why=$(forge pr_merge "$url" "$sha" 2>&1 >/dev/null) || {
+  why=$(forge pr_merge "$url" "$sha" "$b" 2>&1 >/dev/null) || {
     # An answer that got lost may have merged: GitHub's state decides.
     [ "$(forge pr_get state "$url" 2>/dev/null)" = MERGED ] || { why=${why##*$'\n'}; _ig_blocked "${why#forge: }"; return 1; }; }
   echo "merged $url into $b"
