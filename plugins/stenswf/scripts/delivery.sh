@@ -46,7 +46,8 @@ delivery_members() {
   all=$({ awk '{ print $1 }' <<<"$subs"; printf '%s\n' "$ms"; } | awk NF | sort -nu)
   for n in $all; do
     if [ -n "$want" ]; then
-      st=$(forge issue_get state "$n" 2>/dev/null) \
+      st=$(awk -v n="$n" '$1 == n { print $2; exit }' <<<"$subs")
+      [ -n "$st" ] || st=$(forge issue_get state "$n" 2>/dev/null) \
         || { echo "delivery: cannot read slice #$n" >&2; return 1; }
       [ "$st" = "$want" ] || continue
     fi
@@ -156,7 +157,7 @@ _dl_feature() {
 # but only on another PRD's feature branch is `undelivered` (blocker_met).
 delivery_state() {
   local n=${1:?usage: delivery_state <issue>} j f TYPE MODE SLICE_TYPE p="" pj="null" members list s sj req="" type base
-  local slices="" others="" prs def b mb feat=null met
+  local slices="" others="" prs def b mb feat=null met why
   j=$(_dl_issue "$n") || { echo "delivery: cannot read #$n" >&2; return 1; }
   f=$(mktemp) || return 1
   jq -r '.body // ""' <<<"$j" > "$f"; TYPE=$(get_fm type "$f"); p=$(get_fm prd_ref "$f"); rm -f "$f"
@@ -194,8 +195,8 @@ delivery_state() {
   for b in $(jq -r '.blocked_by[]' <<<"$slices" | sort -nu); do
     grep -qxF -- "$b" <<<"$list" && continue
     sj=$(_dl_issue "$b") || { echo "delivery: cannot read #$b" >&2; return 1; }
-    met=0; blocker_met "$sj" "$p" 2>/dev/null || met=$?
-    [ "$met" -le 1 ] || { echo "delivery: cannot tell whether #$b has been delivered" >&2; return 1; }
+    met=0; why=$(blocker_met "$sj" "$p" 2>&1) || met=$?
+    [ "$met" -le 1 ] || { why=${why##*$'\n'}; echo "delivery: cannot tell whether #$b has been delivered: ${why#feature: }" >&2; return 1; }
     sj=$(jq -c --argjson met "$met" '{number, state, state_reason}
       + if $met == 1 and .state == "closed" and .state_reason == "completed" then {undelivered: true} else {} end' <<<"$sj") || return 1
     others+="$sj"$'\n'

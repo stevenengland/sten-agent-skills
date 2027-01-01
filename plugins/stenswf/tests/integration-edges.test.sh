@@ -285,5 +285,37 @@ setst '.issues["142"] |= (.state = "closed" | .state_reason = "not_planned")'
 assert_eq "ownerReview=slice on a feature branch: the same" "$(STENSWF_OWNER_REVIEW=slice go 140):$(STENSWF_OWNER_REVIEW=slice STENSWF_UNATTENDED=1 go 140)" \
   "DISPATCH review-loop+apply-loop $P @impl/141-x:HANDBACK parked $W/issues/140 — waiting on the owner: $C open on $W/issues/141"; answered
 
+# --- the closing line of a merged slice PR is taken out, or changed ----------------------------------
+body_is() { setst --arg n "${1##*/}" --arg b "$2" '.pulls[$n].body = $b'; }
+met() { blocker_met "$(forge issue_json "$1")" "$2" 2>/dev/null; echo $?; }
+prd 150; slice 151 150; slice 152 150; slice 153 150; prd 160; slice 161 160 151; ig feature_start 150 >/dev/null
+integrated 151; P151=$(get '.pulls[] | select(.head_ref == "impl/151-x") | .html_url // "'"$W"'/pull/\(.number)"')
+assert_eq "another PRD waits for the final PR" "$(met 151 160)" "1"
+LOST="#${P151##*/}, merged into prd/150-integration, shipped #151, but its body does not say so: put the line \`Closes #151\` back in it, as its only closing line, or abandon it"
+for b in "Integrated #151" "Closes #152" "Closes #4"; do
+  body_is "$P151" "$b"
+  assert_eq "'$b': the slice has not been delivered by that" "$(met 151 160):$(blockers_unmet 161 151 2>/dev/null || echo unread)" "2:unread"
+  assert_eq "…the PRD is held, naming the PR and the line" "$(go 150)" "HANDBACK blocked $W/issues/150 — $LOST"
+  assert_match "…and so is the one that waits for it" "$(go 160)" "HANDBACK blocked $W/issues/160 — cannot tell whether #151 has been delivered: #${P151##*/}, merged into"
+done
+body_is "$P151" "Closes #151"; assert_eq "put back: as before" "$(met 151 160):$(go 150 | cut -d' ' -f1)" "1:DISPATCH"
+# Closed by hand, no merge: as before, though somebody quotes the marker.
+forge issue_close 153 completed; echo "Is \`<!-- stenswf:integrated: ${P151##*/} -->\` right here?" | forge comment issue 153 - >/dev/null
+: > "$GH_FAKE_LOG"; feature_state 150 >/dev/null
+assert_eq "only the comments of a closed slice that no merged PR names are read" "$(jq -r '.argv | join(" ")' "$GH_FAKE_LOG" | grep -oE 'issues/15[1-3]/comments' | sort -u)" "issues/153/comments"
+assert_eq "a slice closed by hand counts as delivered" "$(met 153 160)" "0"
+setst '.fail_rules = [{argv_regex: "issues/153/comments", stderr: "gh: Bad Gateway (HTTP 502)"}]'
+assert_match "comments that cannot be read: held" "$(go 150)" "HANDBACK blocked $W/issues/150 — cannot read the comments of #153"
+setst '.fail_rules = []'; cp "$S" "$WORK/keep.json"; body_is "$P151" "Closes #4"
+assert_eq "abandoned after the line was changed: the slice comes back" "$(ig feature_abandon 150 x 2>/dev/null):$(istate 151)" "abandoned prd/150-integration; open again: #151:open:reopened"
+cp "$WORK/keep.json" "$S"; body_is "$P151" "Integrated #151"
+assert_eq "after it was taken out: so it does, and the one closed by hand does not" "$(ig feature_abandon 150 x 2>/dev/null):$(istate 151):$(istate 153)" \
+  "abandoned prd/150-integration; open again: #151:open:reopened:closed:completed"
+# Delivered: the final PR took the code along, whatever the body says since.
+prd 170; slice 171 170; slice 172 170; ig feature_start 170 >/dev/null; integrated 171 172; F170=$(ig feature_final 170 | cut -d' ' -f1)
+setst --arg n "${F170##*/}" '.pulls[$n] |= (.state = "merged" | .merged_at = "2026-06-01T00:00:00Z" | .merge_commit_sha = .head_sha)'
+body_is "$(get '.pulls[] | select(.head_ref == "impl/171-x") | "'"$W"'/pull/\(.number)"')" "Integrated #171"
+assert_eq "after the delivery it holds nothing" "$(feature_state 170 | jq -r .state):$(met 171 160)" "delivered:0"
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

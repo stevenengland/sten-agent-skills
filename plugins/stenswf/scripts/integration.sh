@@ -295,13 +295,13 @@ _ig_archive() {
 }
 
 # Which slices come back: the PRD's own, closed as completed or still open, that
-# a PR merged into the branch closes and none merged into the default branch
-# does. A PR's body can be edited to name any issue, or several slices: each of them
+# a PR merged into the branch closes, or shipped by the record on the slice
+# (_ft_unnamed), and none merged into the default branch does. A PR's body can be edited to name any issue, or several slices: each of them
 # comes back, since none is known to have shipped. All of it is undone work on
 # a second run too, so an interruption anywhere before the record is finished.
 feature_abandon() {
   local usage='usage: feature_abandon <prd> <reason>'
-  local p=${1:?$usage} why=${2:?$usage} b merged open last s j back="" f e own def at rc
+  local p=${1:?$usage} why=${2:?$usage} b merged open last s j back="" f e own def at rc lost
   b=$(feature_name "$p")
   merged=$(forge pr_list_into merged "$b" 2>/dev/null) && open=$(forge pr_list open 2>/dev/null) && last=$(_ft_trusted_last "$p") && def=$(forge default_branch 2>/dev/null) \
     || { _ig_blocked "cannot read the PRs of $b"; return 1; }
@@ -314,7 +314,8 @@ feature_abandon() {
   [ "$e" = open ] || { _ig_blocked "$b is $e: nothing to abandon"; return 1; }
   open=$(jq -r --arg b "$b" 'map(select(.baseRefName == $b or .headRefName == $b) | .url) | join(", ")' <<<"$open")
   [ -z "$open" ] || { _ig_blocked "close or retarget the PRs still open on $b first: $open"; return 1; }
-  for s in $(jq -r '[.[].closingIssuesReferences[].number] | unique[]' <<<"$merged"); do
+  lost=$(_ft_unnamed "$p" "$merged" any 2>&1) || { _ig_blocked "${lost#feature: }; run it again"; return 1; }
+  for s in $({ jq -r '.[].closingIssuesReferences[].number' <<<"$merged"; cut -d' ' -f1 <<<"$lost"; } | sort -nu); do
     grep -qxF -- "$s" <<<"$own" || continue
     j=$(forge issue_json "$s" 2>/dev/null) || { _ig_blocked "cannot read #$s; run it again"; return 1; }
     jq -e '.state == "open" or .state_reason == "completed"' <<<"$j" >/dev/null || continue   # not planned stays so

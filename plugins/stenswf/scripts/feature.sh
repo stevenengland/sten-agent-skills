@@ -16,7 +16,8 @@
 #                         that name that no driver started for this PRD, and when
 #                         the branch is gone though PRs merged into it, or no
 #                         longer holds the merge of one that closes an issue,
-#                         or when one of them names several of the PRD's slices
+#                         when one of them names several of the PRD's slices, or
+#                         no longer names the closed one it shipped
 #   feature_branch <prd>  the branch's name while it is open, else nothing
 #   feature_of <issue>    the same for a slice's PRD, in slice scope
 #   slice_base <issue>    the branch the slice's PR goes into: that one, else the
@@ -54,7 +55,7 @@ _ft_prd() {
 }
 
 feature_state() {
-  local p=${1:?usage: feature_state <prd>} b sha="" merged final=null def state=open gone
+  local p=${1:?usage: feature_state <prd>} b sha="" merged final=null def state=open gone s n
   b=$(feature_name "$p")
   # The PRs before the tip: one that merges in between is not yet listed,
   # rather than missing from the branch.
@@ -86,7 +87,9 @@ feature_state() {
       else
         gone=$(_ft_lost "$sha" "$merged")
         [ -z "$gone" ] || { _ft_fail "$b no longer holds $gone, merged into it: restore the branch, or abandon it"; return 1; }
-        merged=$(_ft_credited "$p" "$b" "$merged" ", or abandon it") || return 1
+        merged=$(_ft_credited "$p" "$b" "$merged" ", or abandon it") && gone=$(_ft_unnamed "$p" "$merged" closed) || return 1
+        read -r s n <<<"$gone"
+        [ -z "$s" ] || { _ft_fail "#$n, merged into $b, shipped #$s, but its body does not say so: put the line \`Closes #$s\` back in it, as its only closing line, or abandon it"; return 1; }
       fi
     fi
   fi
@@ -143,6 +146,27 @@ _ft_credited() {
   own=$(jq -r 'map(select(.closingIssuesReferences | length > 1) | "#\(.number) closes \(.closingIssuesReferences | map("#\(.number)") | join(" and "))") | join(", ")' <<<"$j")
   [ -z "$own" ] || { _ft_fail "$own, merged into $2, but a PR there ships one slice: leave only that one's closing line in its body$4"; return 1; }
   printf '%s\n' "$j"
+}
+
+# The PRD's slices that one of <merged-prs-json> shipped though none of them names it
+# now, `<slice> <pr>` per line: a body can be edited after the merge, but the record
+# feature_close left on the slice, whose last line is the marker, stays. Asked for
+# `closed` slices, or also for the open ones (any). One closed by hand has no
+# record, one closed as not planned shipped nothing. Once the final PR has merged
+# nobody needs to ask. Only a slice that no PR names costs reads of its own.
+#   _ft_unnamed <prd> <merged-prs-json> <closed|any>
+_ft_unnamed() {
+  local own s j said n
+  [ "$2" != '[]' ] || return 0
+  own=$(bash "$_FT_HOME/delivery.sh" delivery_members "$1" ${3/any/} 2>/dev/null) || { _ft_fail "cannot read the slices of #$1"; return 1; }
+  for s in $(grep -vxF -f <(jq -r '.[].closingIssuesReferences[].number' <<<"$2") <<<"$own"); do
+    j=$(forge issue_json "$s" 2>/dev/null) || { _ft_fail "cannot read #$s"; return 1; }
+    jq -e '.state == "open" or .state_reason == "completed"' <<<"$j" >/dev/null || continue
+    said=$(_ft_trusted_last "$s") || { _ft_fail "cannot read the comments of #$s"; return 1; }
+    for n in $(jq -r '.[].number' <<<"$2"); do
+      ! grep -qxF -- "$(_ft_integrated_marker "$n")" <<<"$said" || { printf '%s %s\n' "$s" "$n"; break; }
+    done
+  done
 }
 
 # The PRs of <merged-prs-json> that close an issue and whose merge <sha> does not

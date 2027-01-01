@@ -215,7 +215,10 @@ merges into one.
 - **What a merged PR counts for.** The one slice of the PRD that its body names,
   read anew each time. An issue beside it that is no slice of the PRD is ignored. A
   body that names several slices counts for none and fails the lookup until
-  only the one it shipped is left in it.
+  only the one it shipped is left in it. So does one that no longer names the slice
+  it shipped, by the record `integration.sh` left on that closed slice, until its
+  closing line is back; abandoning the branch opens that slice again too. A slice
+  closed by hand has no such record.
 - **Closing.** GitHub closes an issue only for a merge into the default
   branch. A slice PR still says `Closes #<slice>`, which is how every reader
   finds its slice; `integration.sh` says on the slice that its PR has merged, and
