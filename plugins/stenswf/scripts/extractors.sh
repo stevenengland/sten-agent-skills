@@ -10,10 +10,11 @@
 
 . "$(dirname -- "${BASH_SOURCE[0]}")/forge.sh" || return 1
 
-# Read a single front-matter key.
+# Read a single front-matter key. Only the first block is the front-matter: a
+# later one is an example. Reads to the end, so a pipe into it never breaks.
 get_fm() {
   local key="$1" body="$2"
-  sed -n '/^<!-- stenswf:v1/,/^-->/p' "$body" \
+  awk '/^<!-- stenswf:v1/ && !done { on = 1 } on { print } on && /^-->/ { on = 0; done = 1 }' "$body" \
     | sed -n 's/^'"$key"':[[:space:]]*\(.*\)$/\1/p' \
     | head -1
 }
