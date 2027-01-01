@@ -27,7 +27,8 @@
 #                                 an open feature branch
 #   feature_abandon <prd> <reason>
 #                                 on the owner's word only: open again each slice
-#                                 that is only on the feature branch, and record
+#                                 that is only on the feature branch, archive its
+#                                 plan, which was written for it, and record
 #                                 that the branch is out of use; removes nothing
 #
 # Every function reads the state it needs itself and does only what is still
@@ -236,26 +237,47 @@ feature_final() {
   echo "$url $how"
 }
 
+# Archive <slice>'s plan. Its dated name may be taken, by an earlier run of today:
+# then the next free one beside it, which every reader of `<n>-*` finds too.
+_ig_archive() {
+  local s=$1 to rc=0 k=2
+  [ -d "$STENSWF_TOP/.stenswf/$s" ] || return 0
+  bash "$IG_HOME/archive-closed.sh" "$s" >&2 || rc=$?
+  [ "$rc" -eq 3 ] || return "$rc"
+  to="$STENSWF_TOP/.stenswf/.archive/$s-$(date +%F)"
+  while [ -e "$to-$k" ]; do k=$((k + 1)); done
+  mv "$STENSWF_TOP/.stenswf/$s" "$to-$k" && echo "archived #$s → $to-$k" >&2
+}
+
+# Which slices come back: the PRD's own, closed as completed or still open, that
+# a PR merged into the branch closes and none merged into the default branch
+# does. A PR's body can be edited to name any issue. All of it is undone work on
+# a second run too, so an interruption anywhere before the record is finished.
 feature_abandon() {
   local usage='usage: feature_abandon <prd> <reason>'
-  local p=${1:?$usage} why=${2:?$usage} b merged open last s j back="" f e
+  local p=${1:?$usage} why=${2:?$usage} b merged open last s j back="" f e own def at rc
   b=$(feature_name "$p")
-  merged=$(forge pr_list_into merged "$b" 2>/dev/null) && open=$(forge pr_list open 2>/dev/null) && last=$(_ft_trusted_last "$p") \
+  merged=$(forge pr_list_into merged "$b" 2>/dev/null) && open=$(forge pr_list open 2>/dev/null) && last=$(_ft_trusted_last "$p") && def=$(forge default_branch 2>/dev/null) \
     || { _ig_blocked "cannot read the PRs of $b"; return 1; }
   ! grep -qxF -- "$(_ft_abandoned_marker "$b")" <<<"$last" || { echo "$b is abandoned already"; return 0; }
-  # A branch that is gone, or not ours, is abandoned the same way; any other
+  own=$(delivery_members "$p" 2>/dev/null) || { _ig_blocked "cannot read the slices of #$p"; return 1; }
+  # A branch that is gone, or lacks what merged into it, is abandoned the same way; any other
   # failure of feature_state is a failed read.
-  e=$(feature_state "$p" 2>&1) || case $e in *"is gone from origin"*) e='{"state": "open"}' ;; *) _ig_blocked "${e#feature: }"; return 1 ;; esac
+  e=$(feature_state "$p" 2>&1) || case $e in *", or abandon it") e='{"state": "open"}' ;; *) _ig_blocked "${e#feature: }"; return 1 ;; esac
   e=$(jq -r .state <<<"$e")
   [ "$e" = open ] || { _ig_blocked "$b is $e: nothing to abandon"; return 1; }
   open=$(jq -r --arg b "$b" 'map(select(.baseRefName == $b or .headRefName == $b) | .url) | join(", ")' <<<"$open")
   [ -z "$open" ] || { _ig_blocked "close or retarget the PRs still open on $b first: $open"; return 1; }
   for s in $(jq -r '[.[].closingIssuesReferences[].number] | unique[]' <<<"$merged"); do
+    grep -qxF -- "$s" <<<"$own" || continue
     j=$(forge issue_json "$s" 2>/dev/null) || { _ig_blocked "cannot read #$s; run it again"; return 1; }
-    jq -e '.state == "closed" and .state_reason == "completed"' <<<"$j" >/dev/null || continue   # not planned stays so
-    forge issue_reopen "$s" || { _ig_blocked "cannot reopen #$s; run it again"; return 1; }
+    jq -e '.state == "open" or .state_reason == "completed"' <<<"$j" >/dev/null || continue   # not planned stays so
+    # Exit 3: too many hits to tell. Open again is seen and can be undone.
+    rc=0; at=$(forge pr_merged_closing "$s" "$def" 2>/dev/null) || rc=$?
+    case $rc in 0) [ "$at" = null ] || continue ;; 3) ;; *) _ig_blocked "cannot read the merged PRs of #$s; run it again"; return 1 ;; esac
+    _ig_archive "$s" || { _ig_blocked "cannot archive the plan of #$s; run it again"; return 1; }
+    [ "$(jq -r .state <<<"$j")" = open ] || forge issue_reopen "$s" || { _ig_blocked "cannot reopen #$s; run it again"; return 1; }
     back="$back #$s"
-    ! [ -d "$STENSWF_TOP/.stenswf/$s" ] || bash "$IG_HOME/archive-closed.sh" "$s" >&2 || :   # its plan was written for that branch
   done
   f=$(mktemp) || return 1
   # The record comes last: until it is there, the next run does the rest.

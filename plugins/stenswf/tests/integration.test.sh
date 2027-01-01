@@ -130,9 +130,25 @@ assert_eq "…nor is it closed, or put into a final PR" "$(ig feature_close 11 "
 assert_match "the owner can still abandon it" "$(feature_state() { bash "$ROOT/scripts/feature.sh" feature_state "$@"; }; forge() { case $1 in issue_reopen|comment) return 1 ;; esac; bash "$ROOT/scripts/forge.sh" "$@"; }; feature_abandon 10 x 2>/dev/null)" "BLOCKED: cannot reopen #11"
 git push -q origin "$KEEP":refs/heads/prd/10-integration 2>/dev/null; rm -rf .stenswf/.archive
 slice 14 10; setst '.issues["14"] |= (.state = "closed" | .state_reason = "not_planned")'
-planned 11
+# PR bodies are mutable: one names an unrelated issue, a slice delivered on its
+# own, and one not planned.
+raw 4; slice 15 10; planned 4 11 14 15
+git fetch -q; git checkout -q -b impl/15-x origin/master; git commit -q --allow-empty -m x; git push -q origin impl/15-x 2>/dev/null; git checkout -q master
+P15=$(echo "Closes #15" | forge pr_create impl/15-x master "Slice 15" -); owner_merges "$P15"; forge issue_close 4 completed
+setst --arg n "${P11##*/}" '.pulls[$n].body += "\nCloses #4, closes #14, closes #15"'
+# A failed archive stops it before the record; the next run finishes, also when
+# the dated name is this slice's own.
+mkdir -p .stenswf/.archive; echo x > "$WORK/file"; mv .stenswf/.archive "$WORK/arch"; cp "$WORK/file" .stenswf/.archive
+assert_eq "a plan that cannot be archived: stopped, nothing recorded" "$(ig feature_abandon 10 x 2>/dev/null):$(istate 11):$(get '.issues["10"].comments | length')" \
+  "BLOCKED: cannot archive the plan of #11; run it again:closed:completed:0"
+rm .stenswf/.archive; mv "$WORK/arch" .stenswf/.archive; mkdir -p ".stenswf/.archive/11-$(date +%F)"
+# Interrupted with #11 open again and its plan still live.
+forge issue_reopen 11
 assert_eq "abandoned on the owner's word: what is only there opens again, what was not planned stays closed" \
   "$(ig feature_abandon 10 "we go another way" 2>/dev/null):$(istate 11):$(istate 14)" "abandoned prd/10-integration; open again: #11:open:reopened:closed:not_planned"
+assert_eq "the interrupted slice's plan is archived beside its earlier one, no other plan is touched" \
+  "$(ls -d .stenswf/.archive/11-* | wc -l):$(ls -d .stenswf/{4,11,14,15} 2>/dev/null | sort -V | paste -sd' ' -)" "2:.stenswf/4 .stenswf/14 .stenswf/15"
+assert_eq "nothing outside that branch is reopened" "$(istate 4):$(istate 15)" "closed:completed:closed:completed"
 assert_eq "its branch is kept, out of use" "$(fstate 10):$(git ls-remote --heads origin prd/10-integration | wc -l)" "abandoned:1"
 assert_eq "the slices ship to the default branch" "$(slice_base 11)" "master"
 assert_eq "its old plan, written for that branch, is archived: planned afresh, on no old branch" "$(go 10)" "DISPATCH plan-light 11"

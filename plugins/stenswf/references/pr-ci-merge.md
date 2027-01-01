@@ -217,9 +217,10 @@ merges into one.
   final PR merges, which closes both.
 - **Abandoning it** is the owner's call alone:
   `bash "{plugin}/scripts/integration.sh" feature_abandon <PRD> "<reason>"`
-  opens again each slice whose code is only there, leaves those closed as not
-  planned, archives the reopened slices' plans, and records it on the PRD. It
-  deletes nothing. The slices then ship to the default branch.
+  opens again each of the PRD's slices whose code is only there and archives its
+  plan, leaves those closed as not planned or delivered to the default branch,
+  and records it on the PRD. Until that record is there, the same call goes on
+  where it stopped. It deletes nothing. The slices then ship to the default branch.
 
 `ownerReview` decides how a PRD starts and, each time anew, who merges its slice
 PRs. One that has a feature branch keeps it, also with `ownerReview=slice`: the
