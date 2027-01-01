@@ -22,6 +22,15 @@ The file reports progress, not life:
 - **Neither signal** shows death: only the harness's agent status shows that a
   worker died. Check it before dispatching a replacement.
 
+## A report that does not arrive
+
+When a driver's worker has ended and its report is missing, cut off or refused
+(the harness may refuse one after the permission mode changed), read the
+envelope file its brief named before you ask the worker again. A file there is
+its complete [final output](coordination.md#final-output): route it. This holds
+for a worker that died, too: with the file there it had finished, so it needs
+no replacement.
+
 ## Caps
 
 Caps are the coordinator's policy. Guidance:
@@ -51,7 +60,8 @@ nothing otherwise. Then the harness's agent status decides:
 
 - **Alive:** when the beat is overdue, report it to the owner with its
   overdue line. Never kill it; keep waiting.
-- **Dead:** the steps below, in order.
+- **Dead:** unless it left its [envelope file](#a-report-that-does-not-arrive),
+  the steps below, in order.
 
 Log each overdue beat and each replacement per
 [Coordinator friction](feedback-log.md#coordinator-friction).

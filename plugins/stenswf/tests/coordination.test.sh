@@ -407,6 +407,36 @@ has "the README's unattended slice row" "$(grep -E '^[|] Unattended slice [|]' "
 has "the README's coordinated runs section scopes one slice" \
   "$(between '^## Coordinated runs' "$ROOT/README.md" '^## ')" "${UNATTENDED_SLICE[@]}" "sibling slices"
 
+# --- each worker writes its own envelope file (#163, #164) ---------------------
+# block <text> <token>: the first ```bash block of the text holding the token.
+block() { printf '%s\n' "$1" | sed 's/^ *//' | T=$2 awk '/^```bash$/ { on = 1; b = ""; next }
+  on && /^```$/ { on = 0; if (index(b, ENVIRON["T"])) { printf "%s", b; exit } next } on { b = b $0 "\n" }'; }
+BRIEF=$(between '^## Brief' "$CO" '^## ')
+has "the brief names the worker's envelope file" "$BRIEF" "Envelope: <absolute path>" "(../../references/coordination.md#final-output)"
+has "the worker's side of the envelope file" "$(between '^### Final output' "$COORD" '^## ')" \
+  '`Envelope: <path>`' '`<path>.tmp`' '`DECISION_NEEDED`' '`SUBAGENT_REQUEST`' "NEXT_STEP"
+has "a missing report is read from the file first" "$(read_file "$ROOT/references/coordination-monitor.md")" "## A report that does not arrive" "envelope file"
+assert_nomatch "no envelope file is shared by every worker" "$(read_file "$CO")" '$RUN/envelope.txt'
+ENVW=$(mktemp -d); git init -q "$ENVW/repo"; mkdir -p "$ENVW/repo/.stenswf/_runs/R1" "$ENVW/repo/sub"
+ENVD="$(git -C "$ENVW/repo" rev-parse --show-toplevel)/.stenswf/_runs/R1"
+env_line() { local b; b=$(block "$BRIEF" 'echo "Envelope:'); b=${b//<driver run ID>/R1}; b=${b//<skill>/$1}; b=${b//<issue>/$2}
+  ( cd "$ENVW/repo/sub" && bash -c "$b" ); }
+echo "NEXT_STEP: /stenswf:ship 7" > "$ENVD/envelope-plan-7.txt"; echo half > "$ENVD/envelope-plan-7.txt.tmp"
+echo "the parallel planner's" > "$ENVD/envelope-plan-8.txt"
+assert_eq "the brief's Envelope line is absolute, one per skill and issue" "$(env_line plan 7)" "Envelope: $ENVD/envelope-plan-7.txt"
+assert_eq "an earlier worker's file is gone before the new one is briefed" "$(ls "$ENVD")" "envelope-plan-8.txt"
+pair() { local b; b=$(block "$DRIVER" envelope-apply-loop-); b=${b//<driver run ID>/R1}; b=${b//<issue>/7}; ( cd "$ENVW/repo" && bash -c "$b" 2>/dev/null ); }
+printf 'applied\nLOOP_CONVERGED u a' > "$ENVD/envelope-apply-loop-7.txt"   # no final newline
+echo "an earlier pair's" > "$ENVD/envelope-review-loop+apply-loop-7.txt"
+pair; RC=$?
+assert_eq "one loop's file missing: no pair envelope, and the step fails" \
+  "$([ "$RC" -ne 0 ] && [ ! -e "$ENVD/envelope-review-loop+apply-loop-7.txt" ] && echo refused)" "refused"
+printf 'reviewed\nLOOP_CONVERGED u b\n' > "$ENVD/envelope-review-loop-7.txt"
+pair
+assert_eq "the pair's envelope: apply-loop's output, then review-loop's" "$(grep . "$ENVD/envelope-review-loop+apply-loop-7.txt" | paste -sd'|' -)" \
+  "applied|LOOP_CONVERGED u a|reviewed|LOOP_CONVERGED u b"
+rm -rf "$ENVW"
+
 # --- ship's batches (#111): the envelope, and ship-light unchanged (AC5) ------
 has "NEXT_STEP section" "$(between '^## NEXT_STEP' "$COORD" '^## ')" "\`BATCH_DONE\`"
 assert_nomatch "ship-light is unchanged: no BATCH_DONE" "$(read_file "$SK/ship-light/SKILL.md")" "BATCH_DONE"

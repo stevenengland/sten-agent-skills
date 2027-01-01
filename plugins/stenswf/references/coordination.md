@@ -191,6 +191,17 @@ with no `NEXT_STEP`: what merges, and who does it, is the route's.
 Each HARD STOP, y/N handover and approval site carries one coordinated line
 that links this file.
 
+### Final output
+
+A driver's brief carries `Envelope: <path>`. As its last step, after
+`run_close`, the worker writes its complete final output there, every evidence
+line and the terminal line (`NEXT_STEP`, `BLOCKED: <reason>`, …) included: to
+`<path>.tmp` first, then renamed to `<path>`, so a partial file never counts.
+Then it ends with a short message whose last line is the same terminal line.
+If the file cannot be written, it ends with the complete output as its message,
+as a worker without an `Envelope:` line does. `DECISION_NEEDED` and
+`SUBAGENT_REQUEST` are never written there: they stay messages.
+
 ## SUBAGENT_REQUEST
 
 A skill running as a subagent cannot dispatch subagents. At each Explore,

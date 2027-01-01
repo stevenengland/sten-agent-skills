@@ -55,6 +55,7 @@ Model policy: <owner entries>
 Owner context: <what the owner typed after the issue number>
 Environment: STENSWF_PR_SCOPE=<scope> (export it at the top of every shell call)
 Branch: <branch>
+Envelope: <absolute path>
 Trace: <run-id>
 ```
 
@@ -82,6 +83,18 @@ S=$(bash "{plugin}/scripts/config.sh" prScope) && echo "Environment: STENSWF_PR_
 `Branch:` is the driver's only, for a git writer: the branch its `DISPATCH`
 step names, which the driver checked out before it dispatched the writer.
 The worker checks it at [intake](../../references/coordination.md#intake).
+
+`Envelope:` is the driver's only too: the file this worker writes its
+[final output](../../references/coordination.md#final-output) to. This prints
+the line, one file per skill and issue, and first removes what an earlier
+worker left there. Run it once per worker, right before you dispatch it, a
+replacement included, and dispatch only when it prints the line:
+
+```bash
+RUN=<driver run ID>
+E=$(git rev-parse --show-toplevel)/.stenswf/_runs/$RUN/envelope-<skill>-<issue>.txt
+rm -f "$E" "$E.tmp" && echo "Envelope: $E"
+```
 
 `Trace:` is the driver's only too: its run ID. Every worker exports it as
 `STENSWF_TRACE` in every shell call that logs
@@ -194,19 +207,22 @@ does when the owner sets it on a PRD already under way. The actions and what eac
    export STENSWF_TRACE=$RUN STENSWF_SKILL=coordinate STENSWF_ISSUE=<issue> STENSWF_PR_SCOPE=<the scope printed in step 1>
    export STENSWF_ROUTE_ENTRY=<issue> STENSWF_ROUTE_REPORT=.stenswf/_runs/$RUN/report.txt
    source "{plugin}/scripts/route.sh"
-   route_next <the worker's issue> .stenswf/_runs/$RUN/envelope.txt <the worker's skill>   # no envelope: route_next <issue>
+   route_next <the worker's issue> .stenswf/_runs/$RUN/envelope-<skill>-<issue>.txt <the worker's skill>   # no envelope: route_next <issue>
    ```
 
 2. Act on the line it prints, then route again as above, with
-   `route_next <the worker's issue> .stenswf/_runs/$RUN/envelope.txt <the worker's skill>`,
-   the skill as its `DISPATCH` step names it:
+   `route_next <the worker's issue> <its envelope file> <the worker's skill>`,
+   the skill as its `DISPATCH` step names it. The envelope file is the one its
+   brief's `Envelope:` line named; pass it on without reading it. Only when it
+   is missing once the worker has ended, write the worker's final message there
+   yourself, whole:
    - `DISPATCH <skill> <args>` — brief a worker per [Brief](#brief), with
      `Trace: $RUN`, its `Environment:` line, for `plan`,
      `plan-light` and `prd-to-issues` with [`Plan review: required`](#brief),
-     and answer its envelopes per [Envelopes](#envelopes). First record its route's issues with
+     its `Envelope:` line, and answer its envelopes per [Envelopes](#envelopes). First record its route's issues with
      `run_issues "$RUN" $(route_issues <issue>)`, and resume its worker's
      open run ([re-entry](../../references/coordination-recovery.md#re-entry)).
-     Write its final output to the envelope file. Record a `DISPATCH plan`
+     Record a `DISPATCH plan`
      after `ROUTE_HEAVY` first ([re-route](../../references/coordination-route.md#re-route)).
 
      A git writer's step (`ship`, `ship-light`, `apply`, the loop pair) ends
@@ -227,8 +243,18 @@ does when the owner sets it on a PRD already under way. The actions and what eac
      that [Single git writer](#single-git-writer) does not let start yet is
      dropped: the route gives it again once the running writer ends.
    - `DISPATCH review-loop+apply-loop <pr-url> @<branch>` — check out the
-     PR's branch as above, then dispatch both loops; write `apply-loop`'s
-     final output, then `review-loop`'s, to the envelope file.
+     PR's branch as above, then dispatch both loops, each with its own
+     `Envelope:` line. Once both have ended, join their files, `apply-loop`'s
+     first, and route the joined file with the skill `review-loop+apply-loop`.
+     When it fails, a loop's file is missing: write it as above, then join again.
+
+     ```bash
+     RUN=<driver run ID>
+     E=.stenswf/_runs/$RUN/envelope-review-loop+apply-loop-<issue>.txt
+     rm -f "$E"
+     { cat ".stenswf/_runs/$RUN/envelope-apply-loop-<issue>.txt" && echo \
+         && cat ".stenswf/_runs/$RUN/envelope-review-loop-<issue>.txt"; } > "$E.tmp" && mv "$E.tmp" "$E"
+     ```
    - `WAIT checks <pr-url>` — run `bash "{plugin}/scripts/forge.sh" pr_checks_wait <pr-url>`, then
      route the same envelope again, also when the wait failed. Hand back
      `HANDBACK blocked <pr-url>` with the reason it prints after its exit 3, a
@@ -307,7 +333,7 @@ does when the owner sets it on a PRD already under way. The actions and what eac
    per PR (for a PRD driven in slice scope, one block per slice PR):
    - the PR and head: its URL and the converged SHA;
    - the loop outcome: approved or converged, with each `Needs a human` claim
-     and each thread left open, from `review-loop`'s final output;
+     and each thread left open, from `review-loop`'s envelope file;
    - CI at that head, with the reason when it was not checked;
    - mergeability: conflict-free at the reviewed SHA, and no more. Branch
      protection (required reviews, an up-to-date rule) is the owner's to
