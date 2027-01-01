@@ -46,7 +46,7 @@ reviewed() {
   default_branch=${default_branch:-$(forge default_branch 2>/dev/null || echo -)}
   if [ "$default_branch" = - ]; then
     why="holds review/ and the default branch cannot be read; archive it with archive-closed.sh $1"
-  elif ! mb=$(bash "$HERE/delivery.sh" delivery_merged_by "$1" "$default_branch"); then
+  elif ! mb=$(bash "$HERE/delivery.sh" delivery_landed_by "$1" "$default_branch"); then
     why="holds review/ and its merged PR cannot be read; archive it with archive-closed.sh $1"
   elif [ "$mb" = null ]; then
     why="holds review/ and no merged PR closes it; a later sweep takes it once its PR merges"

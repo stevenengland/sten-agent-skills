@@ -493,6 +493,12 @@ upsert_pr() {
     echo "publish-decisions: cannot read PR $_pr closing issues" >&2
     return 1
   }
+  # The request its PRD came from is closed along with it.
+  case $_closes in *[0-9]*[!0-9]*[0-9]*)
+    _req=$(forge issue_get body "$_issue") || { echo "publish-decisions: cannot read issue $_issue" >&2; return 1; }
+    _req=$(get_fm request_ref /dev/stdin <<<"$_req")
+    [ -z "$_req" ] || _closes=$(printf '%s\n' "$_closes" | grep -vxF -- "$_req") ;;
+  esac
   _closes=$(printf '%s\n' "$_closes" | grep -v '^$' | sed 's/^/#/' | paste -sd' ' -)
   if [ "$_closes" != "#$_issue" ]; then
     echo "publish-decisions: PR $_pr closes ${_closes:-no issue}, not #$_issue alone; its decisions block is left alone" >&2

@@ -371,6 +371,25 @@ that could give one. `apply-loop` reads `converged`, stops, and repeats the
 claims in its summary. The PR stays unapproved, so a person must look
 before merging. The terminal line is still `LOOP_CONVERGED`.
 
+### Feedback on merged slice PRs
+
+A PRD's [final PR](coordination-route.md#the-final-pr) lists, in its summary,
+what people wrote on the slice PRs after those merged. Each item is work for
+the pair like a thread, whoever wrote it, until it is answered on the final PR:
+
+- `feedback_open <pr>` prints what is not answered yet, one
+  `<key>\t<version>\t<line>` per line, its link in the line; nothing on any other
+  PR. An edited text has a new version, so it is open again.
+- `feedback_handled <pr> <key> <version> <applied|declined|answered> <text>`
+  posts the answer, a comment ending in
+  `<!-- stenswf-feedback: <key> <version> <outcome> -->`. `<text>` says what was
+  changed, in which commit, or why nothing was. The implementer's, as
+  `add_reply` is.
+
+`unhandled_count` counts an open item like an unhandled thread, so the reviewer
+does not converge over it. Nobody edits the summary itself: the driver writes
+it, with the answers, on its next route.
+
 ### Review specialists
 
 Thermo, deepening, security and the review rubric run once per PR: recorded
@@ -388,7 +407,9 @@ the names every marker lists, and fails when the comments cannot be read.
 `specialists_due <ctx> <scope>` prints what a pass runs: none once a marker
 lists it; only `security` on a delta pass or the cleanup PR (new code
 `apply` wrote for capstone findings), gated by `SECURE_HIT` over the whole
-PR; and no thermo when `delivery.sh thermo_waits` leaves it to the capstone.
+PR; and no thermo when `delivery.sh thermo_waits` leaves it to the capstone. A
+PRD's final PR is that capstone: security, and thermo unless every slice PR
+ran it (`capstone_specialists`), on the whole feature.
 
 ### Terminal line
 
@@ -503,6 +524,9 @@ one JSON object both loops read:
 - `mode` is the PR's: the parent's (`prd` or `bug-brief`) when it closes
   several issues, else the closed issue's. A PR that closes a bug brief
   alone is its cleanup PR and takes `prd`. The target never changes it.
+- The request a PRD came from (`request_ref`) is closed by the same PR and
+  left out here. `final: true` marks the PRD's
+  [final PR](coordination-route.md#the-final-pr), told by its branch.
 - `slices` lists the parent's sub-issues: closed as not planned is
   `abandoned`, other closed is `delivered`, open and in scope is
   `proposed`, other open is `not-in-pr`. It is `null` when the parent has

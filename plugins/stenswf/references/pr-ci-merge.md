@@ -88,13 +88,14 @@ Run it before every push, CI repairs included, and before reporting
 work complete, in whatever session does that. It checks the change
 that will actually ship:
 
-1. Establish the base. This holds in a fresh session and in every
-   caller:
+1. Establish the base: the branch the change goes into, a PRD's
+   [feature branch](#feature-branch) or the default one. This holds in a
+   fresh session and in every caller (`$ARGUMENTS` is the issue it ships):
 
    ```bash
-   DEFAULT=$(bash "{plugin}/scripts/forge.sh" default_branch)
-   git fetch origin "$DEFAULT"
-   BASE_SHA=$(git merge-base HEAD "origin/$DEFAULT")
+   TARGET=$(bash "{plugin}/scripts/feature.sh" slice_base "$ARGUMENTS") || exit 1
+   git fetch origin "$TARGET"
+   BASE_SHA=$(git merge-base HEAD "origin/$TARGET")
    echo "BASE_SHA=$BASE_SHA"
    ```
 
@@ -183,6 +184,45 @@ the caller has already built `$PR_BODY_FILE`, in it too, so the published
 body carries it: `slow-tests: <n> slow (<test> <t>s of <timeout>s, …)` or
 `slow-tests: skipped (no durations | no timeout)`. It never fails the
 checkpoint. Never raise a suite-wide timeout to quiet it.
+
+## Feature branch
+
+In slice scope, a PRD of two or more slices that
+[the driver](coordination-route.md#feature-branch) starts with
+`ownerReview=capstone` has a **feature branch** on origin,
+`prd/<PRD>-integration`. Its slices' PRs go into it, and one **final PR** takes
+it to the default branch. Nothing records it: `slice_base <issue>`
+([scripts/feature.sh](../scripts/feature.sh)) finds it on origin and prints the
+branch a slice's PR goes into, that one or else the default branch. Every step
+that needs the target asks it: the planner's read ref
+([base ref](coordination.md#base-ref)), the shipper's new branch, the delivery
+checkpoint, visual-pr's diff and the PR itself. So a manual `ship` or
+`ship-light` joins a feature branch that exists. Neither ever starts one or
+merges into one.
+
+- **Whose it is.** Its first commit carries the trailer
+  `Stenswf-Integration: #<PRD>`. A branch of that name without it, one that is
+  gone although PRs merged into it, or an origin that cannot be read fails the
+  lookup, naming why: work is never sent to the default branch instead.
+- **Closing.** GitHub closes an issue only for a merge into the default
+  branch. A slice PR still says `Closes #<slice>`, which is how every reader
+  finds its slice; `integration.sh` closes the slice, and that slice only,
+  once its PR has merged: the driver at once, `feature_reconcile` at a manual
+  shipper's next start for a merge nobody waited for.
+- **Dependencies** (`blocker_met`). A blocker in the same PRD counts once its
+  PR has merged into the feature branch. A slice of another PRD counts only
+  once that PRD's final PR has merged, though its issue is closed already.
+- **The PRD** and the request it came from (`request_ref`) stay open until the
+  final PR merges, which closes both.
+- **Abandoning it** is the owner's call alone:
+  `bash "{plugin}/scripts/integration.sh" feature_abandon <PRD> "<reason>"`
+  opens again each slice whose code is only there, leaves those closed as not
+  planned, archives the reopened slices' plans, and records it on the PRD. It
+  deletes nothing. The slices then ship to the default branch.
+
+`ownerReview` decides only how a PRD starts. One that has a feature branch
+keeps it, and one whose slices already ship to the default branch goes on
+there. `prScope=prd`, a slice without a PRD and bug briefs have none.
 
 ## PRD scope
 
@@ -280,16 +320,24 @@ END_TITLE
 )
 set -euo pipefail
 DEFAULT=$(bash "{plugin}/scripts/forge.sh" default_branch)
+TARGET=$(bash "{plugin}/scripts/feature.sh" slice_base "$ARGUMENTS") || {
+  echo "BLOCKED: cannot tell which branch #$ARGUMENTS ships into"
+  exit 1
+}
 BR=$(git branch --show-current)
 [ "$BR" != "$DEFAULT" ] || {
   echo "BLOCKED: refusing to push to default branch ($DEFAULT)"
+  exit 1
+}
+[ "$BR" != "$TARGET" ] || {
+  echo "BLOCKED: refusing to push to the feature branch ($TARGET)"
   exit 1
 }
 bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" push "$BR" >/dev/null || {
   echo "BLOCKED: git push failed (network or branch protection rejected)"
   exit 1
 }
-bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" pr_open "$BR" "$DEFAULT" "$PR_TITLE" "$PR_BODY_FILE" >/dev/null || {
+bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" pr_open "$BR" "$TARGET" "$PR_TITLE" "$PR_BODY_FILE" >/dev/null || {
   echo "BLOCKED: creating the PR failed"
   exit 1
 }
@@ -467,7 +515,7 @@ in `.stenswf/`.
 
 The sweep keeps a tree whose issue state cannot be read. A closed tree
 holding `review/` goes only when a merged PR into GitHub's default branch
-closes its issue, and either the review was written before that PR's
+or into its PRD's [feature branch](#feature-branch) closes its issue, and either the review was written before that PR's
 `mergedAt` or its apply is finished: `apply-state.json` is newer than the
 review, and every entry is applied or skipped. On any doubt it stays, and
 stderr says why ([decision](../../../docs/stenswf/decisions/2026-12-22-reviewed-tree-sweep.md)).
@@ -502,7 +550,8 @@ Once a shipping run has its PR, it checks whether its slice was the PRD's
 last: no open sub-issue of the PRD is left outside the PR's closing
 references. A PR whose closing references include the PRD delivers it (PRD
 scope): no capstone follows, so the check prints nothing. Then it prompts the
-capstone review, whose `apply` closes the PRD. Print the line before any
+capstone review, whose `apply` closes the PRD; for a PR into a
+[feature branch](#feature-branch), the driver, which opens the final PR. Print the line before any
 envelope. `<prd>` is the slice's PRD: `.prd` in `ship`'s manifest,
 `prd_ref` in `ship-light`'s front-matter; none, no check:
 

@@ -160,7 +160,7 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
     - **Resume** with `/stenswf:prd-from-grill-me <intake>`. Phase 0 accepts
       the plain issue and reads its comments — the parked blocks and any
       answers — and an `Inline brief:` body is resumed as the brief. Pending
-      items are handled first; Step 5 closes the intake issue once the PRD
+      items are handled first; Step 5 links the intake issue once the PRD
       exists.
 
 3. Interview about every question the lens pass left heavy, and every vetoed
@@ -290,7 +290,8 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
 
    Embed `prd_base_sha: $PRD_BASE` in the front-matter block (see
    template). The front-matter field is the sole anchor consumed by
-   `review` and `apply`.
+   `review` and `apply`. With `$ORIG` set, embed `request_ref: $ORIG` too, in
+   the body you create: an issue body is never edited for it later.
 
    Do NOT apply any label. Mode is detected from the front-matter
    `type: PRD` marker.
@@ -330,9 +331,10 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
    The tree is excluded per-clone via `.git/info/exclude` (see `bootstrap`).
 
    **If Phase 0 was driven by an existing issue (`$ORIG` set):** comment
-   on the original and close it after the PRD issue exists — the original
-   stays as the durable intake record, but its lifecycle ends here. Both
-   are [effects](../../references/coordination.md#intake):
+   on the original after the PRD issue exists. It stays as the durable intake
+   record, and open: nothing has been delivered yet, and the PR that closes the
+   PRD closes it too (`request_ref`). Only with `prScope=prd` does it close
+   here. Both are [effects](../../references/coordination.md#intake):
 
    ```bash
    RUN=<run ID, empty when uncoordinated>
@@ -341,7 +343,8 @@ If `$ARGUMENTS` is empty, behave as before (blank-page interview from Step 1).
      printf '%s\n' "Triaged → PRD #$N. The request is preserved here as the intake record;
 status updates will appear on the PRD and its slices." > "/tmp/intake-$ORIG.md"
      bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_comment "intake-$ORIG" "$ORIG" "/tmp/intake-$ORIG.md" >/dev/null \
-       && bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_close "$ORIG" completed >/dev/null
+       && { [ "$(bash "{plugin}/scripts/config.sh" prScope)" != prd ] \
+         || bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_close "$ORIG" completed >/dev/null; }
    fi
    ```
 

@@ -175,7 +175,7 @@ decision-block steps below.
 
 **Nothing to propose.** Without that PR, when every task is
 already on the base and HEAD has no
-commit over `origin/$DEFAULT`, open no PR. List the delivering commits,
+commit over `origin/$TARGET`, open no PR. List the delivering commits,
 one `T<id> — <sha>` line each, and end with
 `BLOCKED: nothing to propose — #$ARGUMENTS is already on the base in <shas>; close it as completed`.
 A driver hands that back with its reason
@@ -205,7 +205,7 @@ one line per item, and nothing that repeats the diff.
 Then Load `visual-pr` in body-only mode with these inputs:
 
 - issue context: `.stenswf/$ARGUMENTS/concept.md`
-- base ref: `origin/$DEFAULT` — the PR's target (`DEFAULT` is the repository's default branch, as in pr-ci-merge.md), never the execution checkpoint in `manifest.json`
+- base ref: `origin/$TARGET` — the PR's target (`TARGET` is what `feature.sh slice_base` prints, as in pr-ci-merge.md), never the execution checkpoint in `manifest.json`
 - evidence: `.stenswf/$ARGUMENTS/pr-evidence.md`
 - closing line: `Closes #$ARGUMENTS`; in
   [PRD scope](../../references/pr-ci-merge.md#prd-scope) one per `.closes[]`
@@ -257,6 +257,14 @@ so that `apply` can refresh them in place later; a block embedded in the
 wrap-up would go stale the moment an entry is superseded. Run it either
 side of the archive below — the script resolves the anchor
 live-or-archived.
+
+After a merge wait, close the slice when its PR merged into the PRD's
+[feature branch](../../references/pr-ci-merge.md#feature-branch), where GitHub
+closes nothing (it does nothing otherwise):
+
+```bash
+bash "{plugin}/scripts/integration.sh" feature_reconcile "$ARGUMENTS"
+```
 
 Read the parent PRD before the archive moves the manifest:
 

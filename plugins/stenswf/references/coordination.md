@@ -183,7 +183,7 @@ cleanup PR ends `PR_OPENED <pr-url>`, then
 no PR ends `DONE: <reason>`, with no `NEXT_STEP`.
 The PR loops end with the one
 terminal line [pr-conversation-loop.md](pr-conversation-loop.md) defines,
-with no `NEXT_STEP`: merge is human.
+with no `NEXT_STEP`: what merges, and who does it, is the route's.
 
 Each HARD STOP, y/N handover and approval site carries one coordinated line
 that links this file.
@@ -251,9 +251,11 @@ non-empty; otherwise the skill reads the working tree. When pinned, the
 parent resolves the read SHA once, at intake, with
 [scripts/base-ref.sh](../scripts/base-ref.sh), which records it in the run
 record (given the run ID; empty outside a coordinated run) so a resumed run
-reads the same SHA with `base_ref "$RUN"`. A slice's planner passes its PRD
-branch: in PRD scope, while the PRD has an open PR, the slice reads that PR's
-branch, where it will ship (`prd_read_ref` prints nothing otherwise):
+reads the same SHA with `base_ref "$RUN"`. A slice's planner passes the branch
+it will ship onto, which `prd_read_ref` prints: its PRD's
+[feature branch](pr-ci-merge.md#feature-branch), or in PRD scope the branch of
+the PRD's open PR; nothing otherwise. A manual planner pins too when it prints
+one:
 
 ```bash
 RUN=<run ID, empty when uncoordinated>

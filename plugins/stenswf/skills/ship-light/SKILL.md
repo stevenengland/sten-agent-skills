@@ -213,23 +213,35 @@ fires `behavior_change_override`.
   bash "{plugin}/scripts/archive-closed.sh"
   ```
 
+- Not [coordinated](../../references/coordination.md): close the slices of this
+  PRD whose PR has merged into its
+  [feature branch](../../references/pr-ci-merge.md#feature-branch), which GitHub
+  leaves open. It does nothing for a PRD without one; pass a `BLOCKED:` line on:
+
+  ```bash
+  bash "{plugin}/scripts/integration.sh" feature_reconcile "$ARGUMENTS"
+  ```
+
 - Load exactly: `tdd`, `clean-code`, `lint-escape`.
-- Branch off default (portable across branch names):
+- Branch off default (portable across branch names), or off the PRD's feature
+  branch when it has one: `TARGET`, the branch the slice's PR goes into:
 
   ```bash
   set -euo pipefail
   ORIG_HEAD=$(git rev-parse HEAD)              # pre-checkout HEAD (informational)
   DEFAULT=$(bash "{plugin}/scripts/forge.sh" default_branch)
   [ -n "$DEFAULT" ] || { echo "BLOCKED: could not resolve default branch"; exit 1; }
-  git fetch origin "$DEFAULT"
+  TARGET=$(bash "{plugin}/scripts/feature.sh" slice_base "$ARGUMENTS") || {
+    echo "BLOCKED: cannot tell which branch #$ARGUMENTS ships into"; exit 1; }
+  git fetch origin "$TARGET"
   SLUG=$(bash "{plugin}/scripts/forge.sh" issue_get title $ARGUMENTS | bash "{plugin}/scripts/branch-slug.sh")
   BR="impl/$ARGUMENTS-$SLUG"
-  git checkout -b "$BR" "origin/$DEFAULT" || {
+  git checkout -b "$BR" "origin/$TARGET" || {
     echo "BLOCKED: branch creation failed (likely stale $BR from prior run; delete it or check it out manually, then re-run)"
     exit 1
   }
   BASE_SHA=$(git rev-parse HEAD)               # branch base — used for scope-drift diff in Phase 3
-  echo "BR=$BR BASE_SHA=$BASE_SHA ORIG_HEAD=$ORIG_HEAD"
+  echo "TARGET=$TARGET BR=$BR BASE_SHA=$BASE_SHA ORIG_HEAD=$ORIG_HEAD"
   ```
 
   With `prScope=prd`, establish the branch per
@@ -243,11 +255,11 @@ MUST hold:
 
 ```bash
 source "{plugin}/scripts/pr-threads.sh"
-DEFAULT=$(bash "{plugin}/scripts/base-ref.sh" fetch_default) || exit 1
+TARGET=$(slice_base "$ARGUMENTS") && git fetch -q origin "$TARGET" || exit 1
 T=$(prd_scope "$ARGUMENTS") || exit 1
 BR=<the branch Phase 1 checked out>
 CUR=$(git branch --show-current)
-UP="origin/$DEFAULT"   # PRD scope: earlier slices already on origin/$BR are not "ahead"
+UP="origin/$TARGET"   # PRD scope: earlier slices already on origin/$BR are not "ahead"
 [ -z "${T:-}" ] || ! git rev-parse -q --verify "origin/$BR" >/dev/null || UP="origin/$BR"
 AHEAD=$(git rev-list HEAD ^"$UP" --count)
 [ "$CUR" = "$BR" ] && [ "$AHEAD" = "0" ] || {
@@ -474,7 +486,7 @@ Plain sentences, no brevity compression. Then Load `visual-pr` in body-only mode
 with these inputs:
 
 - issue context: `/tmp/slice-$ARGUMENTS.md`
-- base ref: `origin/$DEFAULT`
+- base ref: `origin/$TARGET`
 - evidence: `.stenswf/$ARGUMENTS/pr-evidence.md`
 - closing line: `Closes #$ARGUMENTS`; in
   [PRD scope](../../references/pr-ci-merge.md#prd-scope) one per `.closes[]`

@@ -1,0 +1,206 @@
+#!/usr/bin/env bash
+# A PRD's feature branch, read: whether it has one, what merged into it, and
+# which branch a slice's PR goes into. Sourced by pr-threads.sh, or run
+# `feature.sh <function> <args>`. Nothing here writes but `git fetch`; the
+# writes are integration.sh's. Contract: ../references/pr-ci-merge.md#feature-branch.
+#
+#   feature_state <prd>   the branch as JSON {branch, state, sha, merged, final}:
+#                         state none | open | delivered (its final PR merged) |
+#                         abandoned; merged, the PRs merged into it, newest
+#                         first, {number, url, head, merge_sha, merged_at,
+#                         closes}; final, its PR into the default branch or null,
+#                         {number, url, head, state}. Fails, naming why on stderr, when
+#                         something cannot be read, when origin has a branch of
+#                         that name that no driver started for this PRD, and when
+#                         the branch is gone though PRs merged into it
+#   feature_branch <prd>  the branch's name while it is open, else nothing
+#   feature_of <issue>    the same for a slice's PRD, in slice scope
+#   slice_base <issue>    the branch the slice's PR goes into: that one, else the
+#                         default branch
+#   feature_summary <state-json>
+#                         what the final PR says about its slices, from an
+#                         observation (delivery_state): the slices and their PRs,
+#                         what those PRs left open, and what people wrote on
+#                         them after they merged
+#   feedback_open <pr>    that feedback, as the final PR lists it, where nobody
+#                         has answered its present text: `<key>\t<version>\t<line>`.
+#                         Nothing on any other PR
+#   feedback_handled <pr> <key> <version> <applied|declined|answered> <text>
+#                         answer one on the final PR
+#
+# The branch is found on origin, never recorded: its first commit, which
+# integration.sh feature_start makes, carries `Stenswf-Integration: #<prd>`.
+
+_FT_HOME=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# Run as a program, it loads pr-threads.sh, which sources this file once more.
+_FT_MAIN=""
+if [ "${BASH_SOURCE[0]}" = "$0" ] && [ -z "${_FT_LOADING:-}" ]; then _FT_LOADING=1; . "$_FT_HOME/pr-threads.sh" || exit 1; _FT_MAIN=1; fi
+
+feature_name() { printf 'prd/%s-integration\n' "$1"; }
+_ft_fail() { echo "feature: $1" >&2; return 1; }
+
+# The issue's `prd_ref`, or nothing.
+_ft_prd() {
+  local b
+  b=$(forge issue_get body "$1" 2>/dev/null) || { _ft_fail "cannot read #$1"; return 1; }
+  b=$(get_fm prd_ref /dev/stdin <<<"$b"); printf '%s\n' "${b//\"/}"
+}
+
+feature_state() {
+  local p=${1:?usage: feature_state <prd>} b sha="" merged final='[]' def state=open gone
+  b=$(feature_name "$p")
+  if git remote get-url origin >/dev/null 2>&1; then
+    sha=$(git ls-remote --heads origin "refs/heads/$b" 2>/dev/null) || { _ft_fail "cannot read whether origin has $b"; return 1; }
+    sha=${sha%%[[:space:]]*}
+  fi
+  merged=$(forge pr_list_into merged "$b" 2>/dev/null) || { _ft_fail "cannot read the PRs into $b"; return 1; }
+  if [ -z "$sha" ] && [ "$merged" = '[]' ]; then state=none
+  else
+    def=$(forge default_branch 2>/dev/null) && final=$(forge pr_list all "$b" 2>/dev/null) \
+      || { _ft_fail "cannot read the final PR of $b"; return 1; }
+    final=$(jq -c --arg d "$def" 'map(select(.baseRefName == $d and (.isCrossRepository | not)))
+      | (map(select(.state == "OPEN")) + map(select(.state == "MERGED")) + .)[:1]' <<<"$final") || return 1
+    if [ "$(jq -r '.[0].state // ""' <<<"$final")" = MERGED ]; then state=delivered
+    else
+      gone=$(_ft_trusted_last "$p") || { _ft_fail "cannot read the comments of #$p"; return 1; }
+      if grep -qxF -- "$(_ft_abandoned_marker "$b")" <<<"$gone"; then state=abandoned
+      elif [ -z "$sha" ]; then
+        _ft_fail "$b is gone from origin, but $(jq -r 'map("#\(.number)") | join(", ")' <<<"$merged") merged into it: restore the branch, or abandon it"; return 1
+      elif ! _ft_started "$p" "$b" "$sha"; then return 1; fi
+    fi
+  fi
+  jq -nc --arg b "$b" --arg s "$state" --arg sha "$sha" --argjson f "$final" --slurpfile m <(printf '%s' "$merged") '
+    {branch: $b, state: $s, sha: (if $sha == "" then null else $sha end),
+     merged: [$m[0][] | {number, url, head: .headRefName, merge_sha, merged_at, closes: [.closingIssuesReferences[].number]}],
+     final: ($f[0] // null | if . == null then null else {number, url, head: .headRefOid, state} end)}'
+}
+
+# Whether <branch> at <sha> is the one a driver started for <prd>. Fetches it.
+_ft_started() {
+  git fetch -q origin "+refs/heads/$2:refs/remotes/origin/$2" 2>/dev/null || { _ft_fail "cannot fetch origin/$2"; return 1; }
+  [ -n "$(git log -1 --format=%H -E --grep="^Stenswf-Integration: #$1\$" "$3" 2>/dev/null)" ] \
+    || _ft_fail "origin has a branch $2 that the driver did not start for #$1: rename or delete it"
+}
+
+_ft_abandoned_marker() { printf '<!-- stenswf:feature-abandoned: %s -->\n' "$1"; }
+_ft_integrated_marker() { printf '<!-- stenswf:integrated: %s -->\n' "$1"; }
+
+# The last line of each comment a trusted author left on <issue>.
+_ft_trusted_last() {
+  local c
+  c=$(forge comments issue "$1" 2>/dev/null) \
+    && jq -r '.[] | select(.trusted) | .body | sub("\\s+$"; "") | split("\n") | last // ""' <<<"$c"
+}
+
+feature_branch() {
+  local s
+  s=$(feature_state "${1:?usage: feature_branch <prd>}") || return 1
+  jq -r 'select(.state == "open") | .branch' <<<"$s"
+}
+
+feature_of() {
+  local p scope
+  scope=$(stenswf_config prScope) || return 1
+  [ "$scope" = slice ] || return 0
+  p=$(_ft_prd "${1:?usage: feature_of <issue>}") || return 1
+  [ -z "$p" ] || feature_branch "$p"
+}
+
+slice_base() {
+  local b
+  b=$(feature_of "${1:?usage: slice_base <issue>}") || return 1
+  if [ -n "$b" ]; then printf '%s\n' "$b"; else forge default_branch; fi
+}
+
+# Whether <blocker> lets a slice of <prd> start: 0 yes, 1 no, 2 unreadable. A
+# slice of the same PRD counts once its code is on the branch they share, so
+# also once it merged there and its issue is not closed yet. Another PRD's
+# slice, or an issue of none, counts once it is closed as completed, unless it
+# is only on that PRD's feature branch: it has not reached the default branch.
+#   blocker_met <blocker-issue-json> <prd|"">
+blocker_met() {
+  local n p st here=false
+  n=$(jq -r .number <<<"$1") && p=$(jq -r '.body // ""' <<<"$1" | get_fm prd_ref /dev/stdin) || return 2
+  p=${p//\"/}; [ -z "$p" ] || [ "$p" != "${2:-}" ] || here=true
+  if jq -e '.state == "closed" and .state_reason == "completed"' <<<"$1" >/dev/null; then
+    [ "$here" = false ] && [ -n "$p" ] || return 0
+  else [ "$here" = true ] || return 1; fi
+  st=$(feature_state "$p") || return 2
+  if jq -e --argjson n "$n" '.state == "open" and any(.merged[].closes[]; . == $n)' <<<"$st" >/dev/null; then [ "$here" = true ]
+  else [ "$here" = false ]; fi
+}
+
+# --- what the final PR carries over from the slice PRs --------------------------
+
+FT_START='<!-- stenswf:feature:start -->' FT_END='<!-- stenswf:feature:end -->'
+
+# The summary region of a final PR's body (on stdin), less the time it was read.
+feature_region() { awk -v s="$FT_START" -v e="$FT_END" '{ sub(/\r$/, "") } $0 == e || /^_Slice pull requests last read: / { exit } on { print } $0 == s { on = 1 }'; }
+
+# jq: a comment's first line as a code span, in which neither a closing keyword
+# nor a mention works; and a number that changes with the text.
+_FT_JQ='
+def shown: gsub("<!--[\\s\\S]*?-->"; "") | split("\n") | map(select(test("\\S"))) | (first // "") | gsub("[`\r\t]"; " ") | gsub("^ +| +$"; "")
+  | if length > 160 then .[:157] + "..." else . end | "`\(.)`";
+def version: reduce explode[] as $c (7; (. * 31 + $c) % 4294967291);
+'
+
+# Read from every PR merged into the branch: threads not resolved and live
+# unverified claims are carried along; a comment, review or inline reply that a
+# trusted person wrote or changed after the merge is feedback, which the final
+# PR lists by its ID and text version until someone answers it there. stenswf's own
+# comments carry a marker and do not count.
+feature_summary() {
+  local st=$1 final done="" n url at s t c f att="" fb=""
+  final=$(jq -r '.parent.feature.final.number // empty' <<<"$st")
+  [ -z "$final" ] || done=$(_feedback_done "$final") || return 1
+  while IFS=$'\t' read -r n url at s; do
+    [ -n "$n" ] || continue
+    f=$(forge pr_feedback "$n") && t=$(_threads_json "$n") && c=$(list_unverified "$n") || return 1
+    f=$(jq -c --arg at "$at" 'map(select(.trusted and (.created_at > $at or .updated_at > $at) and (.body | contains("<!-- stenswf") | not)))' <<<"$f") || return 1
+    att+=$(jq -rs --arg at "$s ([PR #$n]($url))" --argjson f "$f" "$_FT_JQ"' .[] | select(.disposition != "resolved")
+      | select("inline-\(.id)" as $k | any($f[]; .key == $k) | not)
+      | "- \($at): \({"left-open": "left open on purpose", disputed: "left open, disputed", none: "not handled when it merged"}[.disposition]): \(.body | shown)"
+        + (if .reason != "" then ", reason \(.reason | shown)" else "" end)' <<<"$t")$'\n' || return 1
+    att+=$(cut -f2- <<<"$c" | jq -Rr --arg at "$s ([PR #$n]($url))" "$_FT_JQ"' select(test("\\S")) | "- \($at): not verified: \(shown)"')$'\n' || return 1
+    fb+=$(jq -r --arg at "$s ([PR #$n]($url))" --arg done "$done" "$_FT_JQ"' ($done | split("\n") | map(split(" ") | {key: "\(.[0]) \(.[1])", value: .[2]}) | from_entries) as $d
+      | .[] | (.body | version) as $v | $d["\(.key) \($v)"] as $o
+      | "- [\(if $o then "x" else " " end)] \($at), \(.author): \(.body | shown) ([\(.source)](\(.url)))\(if $o then ", \($o)" else "" end) <!-- stenswf-fb: \(.key) \($v) -->"' <<<"$f")$'\n' || return 1
+  done < <(jq -r '.slices as $all | .parent.feature.merged | sort_by(.number)[] | "\(.number)\t\(.url)\t\(.merged_at)\t\(.closes | map("#\(.)") | join(", "))"' <<<"$st")
+  printf '## Slices\n\n'
+  jq -r '.slices[] | select(.member) | "- #\(.number): " + (if .integrated_by then "[PR #\(.integrated_by.number)](\(.integrated_by.url))"
+    elif .state_reason == "completed" then "closed by hand, no pull request merged here" else "not planned" end)' <<<"$st" || return 1
+  printf '\n## For your attention\n\n'
+  awk 'NF { n = 1; print } END { if (!n) print "Nothing was left open on the slice pull requests." }' <<<"$att"
+  printf '\n## Written after a slice merged\n\n'
+  awk 'NF { n = 1; print } END { if (!n) print "Nothing." }' <<<"$fb"
+}
+
+# `<key> <version> <outcome>` of each feedback answered on <pr>.
+_feedback_done() {
+  local l
+  l=$(_trusted_last_lines "$1") || return 1
+  sed -nE 's/^<!-- stenswf-feedback: ([a-z]+-[0-9]+ [0-9]+ (applied|declined|answered)) -->$/\1/p' <<<"$l"
+}
+
+feedback_open() {
+  local b done
+  b=$(forge pr_get body "${1:?usage: feedback_open <pr>}") || return 1
+  b=$(feature_region <<<"$b" | sed -nE 's/^(- .*) <!-- stenswf-fb: ([a-z]+-[0-9]+) ([0-9]+) -->$/\2\t\3\t\1/p')
+  [ -n "$b" ] || return 0
+  done=$(_feedback_done "$1") || return 1
+  awk -F '\t' 'NR == FNR { split($0, d, " "); seen[d[1] " " d[2]]; next } !(($1 " " $2) in seen)' <(printf '%s\n' "$done") <(printf '%s\n' "$b")
+}
+
+feedback_handled() {
+  local usage='usage: feedback_handled <pr> <key> <version> <applied|declined|answered> <text>'
+  [[ "${2:-} ${3:-} ${4:-}" =~ ^(comment|review|inline)-[0-9]+\ [0-9]+\ (applied|declined|answered)$ ]] && [ -n "${5:-}" ] || { echo "$usage" >&2; return 2; }
+  printf '%s\n\n<!-- stenswf-feedback: %s %s %s -->' "$5" "$2" "$3" "$4" | forge comment pr "$1" -
+}
+
+if [ -n "$_FT_MAIN" ]; then
+  case "${1:-}" in
+    feature_state|feature_branch|feature_of|slice_base) "$@" ;;
+    *) echo "usage: feature.sh feature_state <prd>|feature_branch <prd>|feature_of <issue>|slice_base <issue>" >&2; exit 2 ;;
+  esac
+fi

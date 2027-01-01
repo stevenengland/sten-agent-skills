@@ -22,7 +22,7 @@ on the PR if one exists, plus a pending
 The final plan approval parks the same way, at the same target, per
 [../../references/interview-lenses.md#unattended-runs](../../references/interview-lenses.md#unattended-runs).
 
-**Coordinated:** follow [coordination](../../references/coordination.md). [Read-only](../../references/coordination.md#single-git-writer); reads code at the [base ref](../../references/coordination.md#base-ref) (also uncoordinated, when one is set).
+**Coordinated:** follow [coordination](../../references/coordination.md). [Read-only](../../references/coordination.md#single-git-writer); reads code at the [base ref](../../references/coordination.md#base-ref) (also uncoordinated, when one is set or the slice's PRD has a [feature branch](../../references/pr-ci-merge.md#feature-branch)).
 Explore and lenses via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request). Heartbeat as `planner` (waits: Explore and lens subagents, a requested plan review).
 
 ## Audience

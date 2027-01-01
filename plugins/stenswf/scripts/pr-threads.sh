@@ -20,6 +20,8 @@
 . "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" || return 1
 . "$(dirname -- "${BASH_SOURCE[0]}")/extractors.sh" || return 1
 . "$(dirname -- "${BASH_SOURCE[0]}")/config.sh" || return 1
+. "$(dirname -- "${BASH_SOURCE[0]}")/feature.sh" || return 1
+
 # Stable fingerprint for a finding. Deliberately excludes the line
 # number so the same finding survives a line-shifting diff and is not
 # reposted on a later pass (PRD #12, D6). Inputs are the file path, a
@@ -124,12 +126,30 @@ _shared_parent() {
   printf '%s\n' "$parent"
 }
 
+# The given issues less the request a PRD among them came from (its
+# `request_ref`): the PR that delivers the PRD closes it too, but is not about
+# it. A lone issue costs no read.
+#   _without_requests <issue>...
+_without_requests() {
+  local n b drop=""
+  if [ $# -gt 1 ]; then
+    for n in "$@"; do
+      b=$(forge issue_get body "$n") || return 1
+      [ "$(get_fm type /dev/stdin <<<"$b")" != PRD ] || drop+=$(get_fm request_ref /dev/stdin <<<"$b")$'\n'
+    done
+  fi
+  printf '%s\n' "$@" | grep -vxF -f <(printf '%s' "$drop" | awk NF)
+}
+
 # The PR's one context, {pr, base, head, target, mode, parent, in_scope,
-# slices}, per ../references/pr-conversation-loop.md#pr-context.
+# slices}, per ../references/pr-conversation-loop.md#pr-context. A PRD's
+# final PR (../references/pr-ci-merge.md#feature-branch) adds `final: true`.
 #   pr_context <pr>
 pr_context() {
-  local pr="$1" nums count base head target mode parent mp refs slices="[]"
-  nums=$(_closing_issues "$pr") && refs=$(_pr_refs "$pr") || return 1
+  local pr="$1" nums count base head from target mode parent mp refs slices="[]" final=""
+  nums=$(_closing_issues "$pr") && refs=$(_pr_refs "$pr") && nums=$(_without_requests $nums) || return 1
+  read -r base head from <<<"$refs"
+  [[ ! $from =~ ^prd/([0-9]+)-integration$ ]] || [ "$nums" != "${BASH_REMATCH[1]}" ] || final=1
   count=$(grep -c . <<<"$nums")
   parent=$(_shared_parent "$pr" $nums) || return 1
   target=$parent; [ "$count" -gt 1 ] || target=$nums
@@ -149,7 +169,6 @@ pr_context() {
     fi
     target=$STENSWF_LOOP_TARGET
   fi
-  read -r base head <<<"$refs"
   if [ -n "$parent" ]; then
     slices=$(forge sub_issues "$parent") || return 1
     slices=$(jq -c --argjson scope "$(printf '%s\n' $nums | jq -sc .)" '
@@ -159,12 +178,12 @@ pr_context() {
             elif (.number as $n | $scope | index($n)) then "proposed"
             else "not-in-pr" end)}) end' <<<"$slices") || return 1
   fi
-  jq -nc --argjson pr "$pr" --arg base "$base" --arg head "$head" \
+  jq -nc --argjson pr "$pr" --arg base "$base" --arg head "$head" --arg final "$final" \
     --argjson target "$target" --arg mode "$mode" --arg parent "$parent" \
     --argjson scope "$(printf '%s\n' $nums | jq -sc .)" --argjson slices "$slices" \
     '{pr: $pr, base: $base, head: $head, target: $target, mode: $mode,
       parent: ($parent | if . == "" then null else tonumber end),
-      in_scope: $scope, slices: $slices}'
+      in_scope: $scope, slices: $slices} + if $final == "" then {} else {final: true} end'
 }
 
 # The branch and PR a slice ships on with prScope=prd, {prd, branch, pr,
@@ -173,7 +192,7 @@ pr_context() {
 # a failed read would leave an empty value and, without pipefail, no error.
 #   prd_target <slice>
 prd_target() {
-  local n="$1" body title prd cur base def prs cands pr="" head="" have="" subs left br="" k=2 closes rc
+  local n="$1" body title prd cur base def prs cands pr="" head="" have="" subs left br="" k=2 closes rc feat
   body=$(forge issue_get body "$n") || return 1
   prd=$(get_fm prd_ref /dev/stdin <<<"$body")
   [ -n "$prd" ] || return 0
@@ -184,6 +203,8 @@ prd_target() {
       "$n" "$prd" "$cur" "${BASH_REMATCH[1]}" >&2
     return 1
   fi
+  feat=$(feature_branch "$prd") || return 1
+  [ -z "$feat" ] || { printf 'BLOCKED: PRD #%s ships into %s; finish it with prScope=slice\n' "$prd" "$feat" >&2; return 1; }
   title=$(forge issue_get title "$prd") || return 1
   base="impl/$prd-$(bash "$(dirname -- "${BASH_SOURCE[0]}")/branch-slug.sh" <<<"$title")" || return 1
   subs=$(_sub_issues "$prd") || return 1
@@ -249,7 +270,8 @@ _sub_issues() {
 # delivers the PRD (PRD scope): no capstone, so nothing is printed. Membership
 # must be known: a failed lookup, a PRD without sub-issues or a <slice> missing
 # from them prints a diagnostic on stderr instead, and returns 1. No PRD (empty
-# or null), nothing to check.
+# or null), nothing to check. A PR into the PRD's feature branch delivers
+# nothing yet: its last slice points to the driver, which opens the final PR.
 last_slice_hint() {
   local prd=$1 slice=$2 pr=${3:-} subs in left url
   case $prd in ''|null) return 0 ;; esac
@@ -263,6 +285,10 @@ last_slice_hint() {
   left=$(awk '$2 == "open" { print $1 }' <<<"$subs" | grep -vxF -f <(printf '%s\n' $in))
   [ -z "$left" ] || return 0
   url=$(forge pr_get url "$pr") || url="the PR"
+  if [ "$(forge pr_get baseRefName "$pr" 2>/dev/null)" = "$(feature_name "$prd")" ]; then
+    printf 'PRD #%s has no slice left to ship. Once %s is merged, run /stenswf:coordinate %s: it opens the one PR that delivers the PRD.\n' "$prd" "$url" "$prd"
+    return 0
+  fi
   printf 'PRD #%s has no slice left to ship. Once %s is merged, run /stenswf:review %s.\n' "$prd" "$url" "$prd"
 }
 
@@ -328,16 +354,20 @@ prd_scope() {
 
 # blockers_unmet <slice> <blocker>...: print each blocker not yet met. A
 # blocker is met when closed as completed or, with prScope=prd, closed by the
-# open PR of the slice's PRD (prd_scope already checks it shares the parent).
+# open PR of the slice's PRD (prd_scope already checks it shares the parent);
+# on a PRD's feature branch, as blocker_met says.
 blockers_unmet() {
-  local n=$1 t pr in="" b j; shift
+  local n=$1 t pr in="" b j p rc; shift
   [ $# -gt 0 ] || return 0
   t=$(prd_scope "$n") || return 1
   pr=$(jq -r '.pr // empty' <<<"${t:-null}") || return 1
   [ -z "$pr" ] || in=$(_closing_issues "$pr") || return 1
+  p=$(_ft_prd "$n") || return 1
   for b; do
+    ! grep -qx -- "$b" <<<"$in" || continue
     j=$(forge issue_json "$b") || return 1
-    jq -e '.state == "closed" and .state_reason == "completed"' <<<"$j" >/dev/null || grep -qx -- "$b" <<<"$in" || printf '%s\n' "$b"
+    rc=0; blocker_met "$j" "$p" || rc=$?
+    case $rc in 0) ;; 1) printf '%s\n' "$b" ;; *) return 1 ;; esac
   done
 }
 
@@ -419,7 +449,7 @@ _DISPOSITION_JQ='def disposition: .disposition = (
 '
 
 # Every review thread on a PR as one compact JSON object per line:
-#   {id, resolved, author, fp, marker, disposition, replies, body}
+#   {id, resolved, author, fp, marker, disposition, reason, replies, body}
 # `marker` is the kind of the thread's LATEST stenswf marker (`left-open`,
 # `reraise`, `delib`, or empty) in its replies, however many came after it, and
 # `disposition` follows from it: resolved | left-open | disputed | none — the
@@ -440,6 +470,7 @@ _threads_json() {
       id, resolved, author: $c[0].author,
       fp: ([$c[0].body | scan("<!-- stenswf-fp: ([0-9a-f]+) -->")] | flatten | first // ""),
       marker: ([$c[1:][].body | scan($re) | .[0]] | last // ""),
+      reason: ([$c[1:][].body | scan("<!-- stenswf-left-open: (.*?) -->") | .[0]] | last // ""),
       replies: ($c[1:] | length),
       body: $c[0].body
     } | disposition' <<<"$t"
@@ -708,16 +739,17 @@ needs_a_human() {
   printf '%s\n' "$live" | cut -f2- | sed 's/^/- /'
 }
 
-# How many of the PR's threads are not handled: disposition `none` or
-# `disputed`. The one test of the reviewer's stop (converge_or_hold) and of
+# How many of the PR's threads are not handled, disposition `none` or
+# `disputed`; on a PRD's final PR also the feedback on its slice PRs nobody
+# has answered yet (feature.sh feedback_open). The one test of the reviewer's stop (converge_or_hold) and of
 # the driver's route, which asks again once the pair has converged: a thread
 # can arrive at an unmoved head. Retries a failed read once, then returns
 # non-zero.
 #   unhandled_count <pr>
 unhandled_count() {
-  local rows
-  rows=$(_read_or_fail list_threads "$1") || return 1
-  awk -F'\t' '$4 == "none" || $4 == "disputed" { n++ } END { print n + 0 }' <<<"$rows"
+  local rows fb
+  rows=$(_read_or_fail list_threads "$1") && fb=$(_read_or_fail feedback_open "$1") || return 1
+  { printf '%s\n' "$rows"; sed '/./s/.*/\t\t\tnone/' <<<"$fb"; } | awk -F'\t' '$4 == "none" || $4 == "disputed" { n++ } END { print n + 0 }'
 }
 
 # The reviewer's stop decision, for a pass that raised no new finding.
@@ -875,6 +907,9 @@ specialists_ran() {
 #   - A delta pass runs only security, until a marker lists it: a fix-up
 #     commit can add the PR's first code. The others read a whole PR on a
 #     full pass.
+#   - A PRD's final PR (ctx.final) gets, on its full pass, security and, by the
+#     evidence capstone_specialists asks for, thermo: the whole feature is
+#     reviewed there, and the slice PRs, which ran the others, deferred it.
 #   - The cleanup PR runs only security: in slice scope, a PR that closes
 #     the parent alone once its members are known and none is open. The
 #     capstone ran the others; apply's fixes there are new code. No known
@@ -887,12 +922,13 @@ specialists_ran() {
 # list keeps the names due and warns on stderr, returning 0.
 #   specialists_due <ctx> <scope>
 specialists_due() {
-  local ctx="$1" scope="$2" prscope due ran pr p closes all open waits dl cleanup=""
+  local ctx="$1" scope="$2" prscope due ran pr p closes all open waits dl cleanup="" final
   prscope=$(stenswf_config prScope) || return 1
   dl="$(dirname -- "${BASH_SOURCE[0]}")/delivery.sh"
   p=$(jq -r '.parent // empty' <<<"$ctx") || return 1
   closes=$(jq -r '.parent as $p | if $p != null and any(.in_scope[]; . == $p) then "yes" else "no" end' <<<"$ctx") || return 1
-  if [ "$prscope" = slice ] && [ "$(jq -c '[.parent] == .in_scope' <<<"$ctx")" = true ]; then
+  final=$(jq -r '.final // empty' <<<"$ctx") || return 1
+  if [ -z "$final" ] && [ "$prscope" = slice ] && [ "$(jq -c '[.parent] == .in_scope' <<<"$ctx")" = true ]; then
     if all=$(bash "$dl" delivery_members "$p") && open=$(bash "$dl" delivery_members "$p" open); then
       [ -z "$all" ] || [ -n "$open" ] || cleanup=yes
     else
@@ -902,6 +938,12 @@ specialists_due() {
   due="deepening rubric security thermo"
   if [ "$scope" != full ] || [ -n "$cleanup" ]; then
     due=security
+  elif [ -n "$final" ]; then
+    if ! all=$(forge pr_list_into merged "$(feature_name "$p")"); then
+      printf 'specialists_due: could not read the slice PRs of #%s; thermo stays due\n' "$p" >&2; all='[]'
+    fi
+    # shellcheck disable=SC2046  # one argument per PR
+    due="security $(capstone_specialists $(jq -r '.[].number' <<<"$all"))"
   elif ! waits=$(bash "$dl" thermo_waits "$p" "$closes"); then
     printf 'specialists_due: could not tell whether thermo waits for #%s; thermo stays due\n' "$p" >&2
   elif [ "$waits" = yes ]; then
@@ -936,10 +978,10 @@ capstone_specialists() {
   done
 }
 
-# A PR's base and head SHAs, from one read. Internal helper.
+# A PR's base and head SHAs and its head branch, from one read. Internal helper.
 _pr_refs() {
   local j
-  j=$(forge pr_json "$1") && jq -r '.baseRefOid + " " + .headRefOid' <<<"$j"
+  j=$(forge pr_json "$1") && jq -r '.baseRefOid + " " + .headRefOid + " " + .headRefName' <<<"$j"
 }
 
 # Fetch the PR's head from the remote and print its SHA.
@@ -966,7 +1008,7 @@ _pr_refs() {
 fetch_pr_head() {
   local pr="$1" refs base oid got
   refs=$(_pr_refs "$pr") || return 1
-  read -r base oid <<<"$refs"
+  read -r base oid _ <<<"$refs"
   [ -n "$oid" ] || { printf 'PR_HEAD: PR %s reports no head\n' "$pr" >&2; return 1; }
   git fetch --quiet origin "refs/pull/$pr/head" || return 1
   got=$(git rev-parse FETCH_HEAD 2>/dev/null)
