@@ -18,7 +18,12 @@ GHEOF
 cat >> "$WORK/bin/gh" <<'GHEOF'
 gh_api "$@"
 # The preflight's probe; without GraphQL it asks for the session route.
-[ "$METHOD $P" != "POST graphql" ] || { echo '{"data": {"repository": {"pullRequests": {"nodes": []}}}}'; exit 0; }
+# Else it asks which threads of one PR are resolved.
+if [ "$METHOD $P" = "POST graphql" ]; then
+  [ -n "$(param pr)" ] || { echo '{"data": {"repository": {"pullRequests": {"nodes": []}}}}'; exit 0; }
+  jq -c --arg n "$(param pr)" '{data: {repository: {pullRequest: {reviewThreads: {pageInfo: {}, nodes: [.pulls[$n].threads // [] | .[]
+    | {id: "T\(.id)", isResolved: (.resolved // false), comments: {nodes: [{url: "u#discussion_r\(.id)"}]}}]}}}}}' "$GH"; exit 0
+fi
 case "$METHOD $P" in "POST issues/"*/comments) echo '{"html_url": "u"}'; exit 0 ;; esac
 [ "$METHOD" = GET ] || { echo "fake gh: unhandled: $*" >&2; exit 3; }
 n=${P#*/}; n=${n%%/*}
@@ -33,6 +38,14 @@ case $P in
   pulls)
     st=$(param state); hd=$(param head); hd=${hd#o:}; hd=${hd//%2F//}
     n=$hd; from "[.pulls[] | rest_pull(\$d) | select((\"$st\" == \"all\" or .state == \"$st\") and (\$n == \"\" or .head.ref == \$n))]" ;;
+  # A PR's review threads, [{id, resolved, comments: [{body, author}]}], as
+  # review comments: reply k's ID is the thread's + k. $WORK/threads-fail: a
+  # failed read.
+  pulls/*/comments)
+    [ ! -f "$WORK/threads-fail" ] || http 502 "Bad Gateway"
+    from '.pulls[$n] | values | [.threads // [] | .[] | .id as $t | .comments | to_entries[]
+      | {id: ($t + .key), in_reply_to_id: (if .key == 0 then null else $t end)} + (.value | rest_comment | del(.id))]' ;;
+  pulls/*/reviews) from '.pulls[$n] | values | .reviews // []' ;;
   pulls/*)
     echo "$n" > "$WORK/last-pull"
     # Mergeability GitHub has not computed yet: $WORK/mergeable-unknown
@@ -110,5 +123,7 @@ mergedpr() { jq --arg n "$1" --argjson s "$2" --arg m "$3" '.pulls[$n] = {number
 # <names> (note_specialists' shape).
 marked() { jq --arg n "$1" --arg m "$2" '.pulls[$n].comments = [{body: ("Specialists ran.\n\n<!-- stenswf-specialists: " + ("5e" * 20) + " " + $m + " -->")}]' \
   "$GH" > "$GH.t" && mv "$GH.t" "$GH"; }
+# threads <pr> <json>: the PR's review threads (see pulls/*/comments above).
+threads() { jq --arg n "$1" --argjson t "$2" '.pulls[$n].threads = $t' "$GH" > "$GH.t" && mv "$GH.t" "$GH"; }
 dropr() { jq --arg n "$1" 'del(.pulls[$n])' "$GH" > "$GH.t" && mv "$GH.t" "$GH"; }
 echo '{"issues": {}, "pulls": {}}' > "$GH"

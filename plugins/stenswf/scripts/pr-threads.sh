@@ -708,6 +708,18 @@ needs_a_human() {
   printf '%s\n' "$live" | cut -f2- | sed 's/^/- /'
 }
 
+# How many of the PR's threads are not handled: disposition `none` or
+# `disputed`. The one test of the reviewer's stop (converge_or_hold) and of
+# the driver's route, which asks again once the pair has converged: a thread
+# can arrive at an unmoved head. Retries a failed read once, then returns
+# non-zero.
+#   unhandled_count <pr>
+unhandled_count() {
+  local rows
+  rows=$(_read_or_fail list_threads "$1") || return 1
+  awk -F'\t' '$4 == "none" || $4 == "disputed" { n++ } END { print n + 0 }' <<<"$rows"
+}
+
 # The reviewer's stop decision, for a pass that raised no new finding.
 # Every read it rests on is checked before anything is written:
 #
@@ -719,11 +731,10 @@ needs_a_human() {
 #   2  not converged — threads still unhandled; prints `unhandled <n>`.
 #   converge_or_hold <pr> <head-sha>
 converge_or_hold() {
-  local pr="$1" sha="$2" threads open needs
+  local pr="$1" sha="$2" open needs
   [ -n "$sha" ] || { echo "CONVERGE: no head SHA for PR $pr" >&2; return 1; }
-  threads=$(_read_or_fail list_threads "$pr") \
+  open=$(unhandled_count "$pr") \
     || { echo "CONVERGE: could not read the review threads of PR $pr; nothing posted" >&2; return 1; }
-  open=$(printf '%s\n' "$threads" | awk -F'\t' '$4=="none" || $4=="disputed"' | grep -c .)
   [ "$open" -eq 0 ] || { printf 'unhandled %s\n' "$open"; return 2; }
   needs=$(needs_a_human "$pr") \
     || { echo "CONVERGE: could not read the unverified claims of PR $pr; nothing posted" >&2; return 1; }

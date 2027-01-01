@@ -387,6 +387,12 @@ After `LOOP_CONVERGED <pr-url> <sha>`, by
 - `skip`: CI is not read. `HANDBACK merge` says CI is left to the caller.
 - A head past `<sha>`, before or during the read: the pair runs again.
 - A read that fails or a malformed check list: `HANDBACK blocked`.
+- A review thread not handled (`unhandled_count`: no disposition, or
+  disputed): the pair runs again, also at the same head. The threads are read
+  again after convergence, on re-entry and on the loop's own result, in every
+  CI mode: the owner may open one while the head stands still. One left open
+  on purpose is handled and never starts the pair. Threads that cannot be
+  read: `HANDBACK blocked`.
 - Any check failed or cancelled: `HANDBACK blocked`, naming them.
 - Any check pending: `WAIT checks <pr-url>`.
 - A required check not successful (skipped, neutral): `HANDBACK blocked`.

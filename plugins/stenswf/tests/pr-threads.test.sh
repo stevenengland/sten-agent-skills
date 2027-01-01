@@ -1221,7 +1221,9 @@ assert_match "and the deep re-raise is listed" "$(list_reraised 77)" "1400"
 # --- wiring: the reviewer will not converge over a dispute ----------------
 RL=$(cat "$HERE/../skills/review-loop/SKILL.md")
 assert_match "review-loop converges only through converge_or_hold" "$RL" 'converge_or_hold "$PR" "$HEAD_SHA"'
-assert_match "converge_or_hold counts disputed threads as unhandled" "$(declare -f converge_or_hold)" '$4=="disputed"'
+cp "$THREADS" "$WORK/threads.now"; jq 'map(select(.id == "1400"))' "$WORK/threads.now" > "$THREADS"
+assert_eq "converge_or_hold counts a disputed thread as unhandled" "$(converge_or_hold 77 "$(cat "$HEADOID")"):$?" "unhandled 1:2"
+cp "$WORK/threads.now" "$THREADS"
 assert_match "review-loop stops when post_findings fails, before any clear" "$RL" \
   '|| <stop: the review was not posted, so its claims stay live'
 assert_match "review-loop posts the pass's findings as one review" "$RL" 'post_findings "$PR" "$FINDINGS"'

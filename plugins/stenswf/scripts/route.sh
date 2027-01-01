@@ -897,7 +897,8 @@ _route_body() {
 
 # After convergence: the checks at the converged head decide, read once by
 # ci_snapshot (pr-threads.sh) so a newer head's checks never count. A head
-# that moved past it was never reviewed, so the pair runs again. In
+# that moved past it was never reviewed, so the pair runs again, and so it does
+# over a review thread it has not handled (_route_threads). In
 # final-only, the writer's final_checks outcome for that head must be green
 # too: its line in the envelope, else the verification it kept
 # (final_checks_evidence); with neither, `verify <sha>` asks the driver to
@@ -912,6 +913,7 @@ _route_ci_verdict() {
   local url=$1 sha=$2 env=$3 mode snap verdict writer none=""
   mode=$(stenswf_config ciMode) || { echo "blocked — cannot read ciMode"; return 0; }
   if [ "$mode" = skip ]; then
+    _route_threads "$url" "$sha" || return 0
     _route_merge "$url" "$sha" "CI not checked: ciMode=skip leaves it to the caller"; return 0
   fi
   snap=$(ci_snapshot "$url" "$sha")
@@ -920,6 +922,7 @@ _route_ci_verdict() {
     2) echo pair; return 0 ;;
     *) printf 'blocked — CI unknown at %s: %s\n' "$sha" "${snap#ci-unknown "$sha" }"; return 0 ;;
   esac
+  _route_threads "$url" "$sha" || return 0
   verdict=$(jq -rn --argjson s "$snap" "$CI_JQ_DEFS"'
     ([$s.all[] | select(failed) | .name] | uniq) as $red
     | if $red != [] then "red " + ($red | join(", "))
@@ -946,6 +949,17 @@ _route_ci_verdict() {
   fi
   [ "$verdict" = green ] || none="no checks reported at $sha"
   _route_merge "$url" "$sha" "$none"
+}
+
+# Whether every review thread of the PR is handled (unhandled_count), read
+# again after convergence: one opened since, at the same head, gets the pair.
+# One left open on purpose is handled, so the pair is never sent for it again.
+# Else prints that verdict and fails; threads that cannot be read are blocked.
+#   _route_threads <pr-url> <sha>
+_route_threads() {
+  local n
+  n=$(unhandled_count "$1" 2>/dev/null) || { echo "blocked — cannot read the review threads at $2"; return 1; }
+  [ "$n" -eq 0 ] || { echo pair; return 1; }
 }
 
 # The writer's (apply-loop's) final_checks outcome line in <envelope>, or nothing.
