@@ -342,7 +342,7 @@ does when the owner sets it on a PRD already under way. The actions and what eac
    bash "{plugin}/scripts/heartbeat.sh" <issue> driver "$RUN" coordinate <skill-or-checks>
    ```
 
-   Keep your own session small, and start a fresh one in time, per
+   Keep your own session small, and never stop only to get a fresh one, per
    [the coordinator's context hygiene](../../references/context-hygiene.md#6-the-coordinator).
 
 3. Hand back. The first line is
