@@ -115,5 +115,16 @@ assert_eq "neutral: not ready" "$(gate test:SUCCESS security:NEUTRAL)" "blocked 
 assert_eq "another check may be skipped" "$(gate test:SKIPPED security:SUCCESS)" "ready"
 assert_match "not reported: not ready" "$(gate test:SUCCESS)" "blocked — CI incomplete at $H61, though PRs into master get security"
 
+# --- the manual shipper's reconcile, next to a slice the owner reopened ---------------------------
+prd 70; slice 71 70; slice 72 70; ig feature_start 70 >/dev/null
+P71=$(ship 71); merge_api "$P71"; ig feature_close 71 "$P71" >/dev/null; forge issue_reopen 71
+assert_eq "reconcile: a reopened slice stays open, with a note, and is no failure" "$(ig feature_reconcile 72; echo "rc $?"):$(istate 71)" \
+  "#71 stays open: it was reopened after $P71 merged"$'\n'"rc 0:open:reopened"
+P72=$(ship 72); merge_api "$P72"
+assert_eq "…and a slice beside it is still closed" "$(ig feature_reconcile 72 | tail -1; istate 72)" "closed #72: integrated by $P72"$'\n'"closed:completed"
+setst '.fail_rules = [{argv_regex: "issues/71/events", stderr: "gh: Bad Gateway (HTTP 502)"}]'
+assert_eq "…but a history that cannot be read fails" "$(ig feature_reconcile 72; echo "rc $?")" "BLOCKED: cannot read when #71 was reopened"$'\n'"rc 1"
+setst '.fail_rules = []'; forge issue_close 71 completed
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

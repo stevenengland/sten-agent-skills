@@ -212,7 +212,7 @@ merges into one.
   shipper's next start for a merge nobody waited for. The close comes last, so a
   slice that is still open is not done, and one closed by `integration.sh` is. A
   slice reopened after that merge, by the issue's history, stays open: the owner wants
-  more from it.
+  more from it. `feature_reconcile` says so and goes on, without a failure.
 - **Dependencies** (`blocker_met`). A blocker in the same PRD counts once its
   PR has merged into the feature branch. A slice of another PRD counts only
   once that PRD's final PR has merged, though its issue is closed already.

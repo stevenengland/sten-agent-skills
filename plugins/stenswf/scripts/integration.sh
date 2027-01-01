@@ -24,7 +24,8 @@
 #                                 `<pr-url> opened | changed | unchanged`
 #   feature_reconcile <issue>     feature_close for every slice of the issue's PRD
 #                                 that merged and is still open; nothing without
-#                                 an open feature branch
+#                                 an open feature branch. One reopened after its
+#                                 merge stays open, with a note: no failure
 #   feature_abandon <prd> <reason>
 #                                 on the owner's word only: open again each slice
 #                                 that is only on the feature branch, archive its
@@ -179,14 +180,18 @@ feature_close() {
 }
 
 feature_reconcile() {
-  local i=${1:?usage: feature_reconcile <issue>} p b st s url rc=0
+  local i=${1:?usage: feature_reconcile <issue>} p b st s url why at rc=0
   p=$(_ft_prd "$i") || { _ig_blocked "cannot read #$i"; return 1; }
   b=$(feature_branch "${p:-$i}" 2>&1) || { _ig_blocked "${b#feature: }"; return 1; }
   [ -n "$b" ] || return 0
   st=$(_ig_state "${p:-$i}") || { printf '%s\n' "$st"; return 1; }
-  while read -r s url; do
-    [ -z "$s" ] || feature_close "$s" "$url" || rc=1
-  done < <(jq -r '.slices[] | select(.member and .state == "open" and .integrated_by != null and .pr == null) | "\(.number) \(.integrated_by.url)"' <<<"$st")
+  while read -r s url why at; do
+    [ -n "$s" ] || continue
+    # An unreadable history is feature_close's to refuse.
+    if [ "$why" = reopened ] && _ft_reopened_since "$s" "$at"; then echo "#$s stays open: it was reopened after $url merged"; continue; fi
+    feature_close "$s" "$url" || rc=1
+  done < <(jq -r '.slices[] | select(.member and .state == "open" and .integrated_by != null and .pr == null)
+    | "\(.number) \(.integrated_by.url) \(.state_reason) \(.integrated_by.merged_at)"' <<<"$st")
   return "$rc"
 }
 
