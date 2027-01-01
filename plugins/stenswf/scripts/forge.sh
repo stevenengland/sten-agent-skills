@@ -36,8 +36,9 @@
 #            the PR is about. The host closes them only when it merges into the
 #            default branch, so a reader that asks what was delivered checks
 #            baseRefName too, as pr_merged_closing does
-#   checks   {req: [{name, state}], all: [{name, state}]}: the required ones
-#            and all that reported. A required check that has not reported,
+#   checks   {req: [{name, state}], all: [{name, state, app}]}: the required ones
+#            and all that reported; app is the slug of the app whose check
+#            run it is, null for a commit status. A required check that has not reported,
 #            or not from the app its rule names, is in req as EXPECTED. State
 #            is the conclusion once finished, else the run's status, in
 #            capitals.

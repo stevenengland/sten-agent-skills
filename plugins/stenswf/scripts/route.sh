@@ -804,32 +804,45 @@ _route_verdict() {
 
 # The verdict of a slice PR that nobody but the driver looks at again before it
 # merges into the feature branch: `ready` also needs that no reviewer asks for
-# changes, and that no CI is missing. With no check at all at <head>, the PRs
-# into <default> tell what was to be expected (_route_ci_expected): a workflow
-# limited to that branch never runs here. Checks may only be starting, so the
-# list is read STENSWF_CHECKS_TRIES times (3), STENSWF_CHECKS_WAIT seconds
-# apart (20), before the gap counts.
+# changes, and CI as it is at <head>, read here whatever ciMode says. What the
+# PRs into <default> have tells which checks were to be expected
+# (_route_ci_expected): a workflow limited to that branch never runs here.
+# Checks may only be starting, so the list is read STENSWF_CHECKS_TRIES times
+# (3), STENSWF_CHECKS_WAIT seconds apart (20), before a gap counts.
 #   _route_gate <pr-url> <head> <verdict> <default>
 _route_gate() {
-  local url=$1 sha=$2 v=$3 d want snap i=1
+  local url=$1 sha=$2 v=$3 d want="" snap ci note gap i=1
   [[ $v == ready* ]] || { printf '%s\n' "$v"; return 0; }
   d=$(read_review_decision "$url" 2>/dev/null) || { echo "blocked — cannot read the PR's reviews"; return 0; }
   [ "$d" != CHANGES_REQUESTED ] || { echo "blocked — a reviewer asks for changes"; return 0; }
-  [[ $v == *"no checks reported at "* ]] || { printf '%s\n' "$v"; return 0; }
-  want=$(_route_ci_expected "$4") || { echo "blocked — no checks reported at $sha, and cannot read which ones PRs into $4 get"; return 0; }
-  [ -n "$want" ] || { printf '%s\n' "$v"; return 0; }
   while :; do
-    snap=$(ci_snapshot "$url" "$sha") || { echo "blocked — CI unknown at $sha"; return 0; }
-    [ "$(jq -r '.all | length' <<<"$snap" 2>/dev/null)" = 0 ] || { echo wait; return 0; }
-    [ "$i" -lt "${STENSWF_CHECKS_TRIES:-3}" ] || break
+    ci=$(_route_ci_read "$url" "$sha"); snap=${ci#*$'\n'}; ci=${ci%%$'\n'*}
+    case $ci in green|none) ;; *) printf '%s\n' "$ci"; return 0 ;; esac
+    note=""; [ "$ci" != none ] || note="no checks reported at $sha"
+    [ -n "$want" ] || want=$(_route_ci_expected "$4") \
+      || { printf 'blocked — %s, and cannot read which ones PRs into %s get\n' "${note:-checks green at $sha}" "$4"; return 0; }
+    gap=$(jq -rn --argjson s "$snap" --argjson w "$want" '
+      ($w.each - [$s.all[].name]) + (if any($s.all[]; {name, app} | IN($w.any[])) then [] else [$w.any[].name] end) | unique | join(", ")') \
+      || { echo "blocked — CI unknown at $sha: malformed check list"; return 0; }
+    [ -n "$gap" ] || break
+    if [ "$i" -ge "${STENSWF_CHECKS_TRIES:-3}" ]; then
+      printf 'blocked — %s, though PRs into %s get %s: run that CI for PRs into this branch too, or merge the PR yourself\n' \
+        "${note:-CI incomplete at $sha}" "$4" "$gap"; return 0
+    fi
     i=$((i + 1)); sleep "${STENSWF_CHECKS_WAIT:-20}"
   done
-  printf 'blocked — no checks reported at %s, though PRs into %s get %s: run that CI for PRs into this branch too, or merge the PR yourself\n' "$sha" "$4" "$want"
+  printf 'ready%s\n' "${note:+ — $note}"
 }
 
-# The checks a PR into <branch> can be expected to have, comma-separated:
-# those it requires, and those each of its last three merged PRs had. Fewer
-# PRs than that prove no habit. A failed read fails, never "none".
+# The checks a PR into <branch> can be expected to have, as JSON {each: [name],
+# any: [{name, app}]}: each of the first must report, and one of the second.
+# `each` holds those the branch requires. The rest is habit: what each of its
+# last three merged PRs had (fewer prove none). A path filter may rightly leave
+# out one such check, so one is enough, but it must be CI: a review bot that
+# reports everywhere must not stand in for it. CI is what GitHub Actions ran;
+# without any, every app's check runs. A commit status names no app, so a habit
+# of statuses alone cannot be told from a bot's: each of them must be there. A
+# failed read fails, never "none".
 #   _route_ci_expected <branch>
 _route_ci_expected() {
   local req prs n c all=""
@@ -837,10 +850,12 @@ _route_ci_expected() {
   if [ "$(jq length <<<"$prs")" -eq 3 ]; then
     for n in $(jq -r '.[].number' <<<"$prs"); do
       c=$(forge pr_checks "$n" 2>/dev/null) || return 1
-      all+=$(jq -c '[.all[].name] | unique' <<<"$c")$'\n' || return 1
+      all+=$(jq -c '[.all[] | {name, app}] | unique' <<<"$c")$'\n' || return 1
     done
   fi
-  jq -rs --argjson req "$req" '(if length == 3 then . as [$a, $b, $c] | $a - ($a - $b) | . - (. - $c) else [] end) + $req | unique | join(", ")' <<<"$all"
+  jq -cs --argjson req "$req" '(if length == 3 then . as [$a, $b, $c] | $a - ($a - $b) | . - (. - $c) else [] end)
+    | map(select(.app == "github-actions")) as $actions | map(select(.app != null)) as $runs
+    | {each: ($req + (if $runs == [] then map(.name) else [] end) | unique), any: (if $actions != [] then $actions else $runs end)}' <<<"$all"
 }
 
 # A verdict as the route's action on that PR: pair → the loop pair, wait →
@@ -1042,34 +1057,16 @@ _route_checks() { _route_act "$1" "$(_route_ci_verdict "$1" "$2" "$3")"; }
 # ready[ — <note>] or blocked — <reason>.
 #   _route_ci_verdict <pr-url> <sha> <envelope>
 _route_ci_verdict() {
-  local url=$1 sha=$2 env=$3 mode snap verdict writer none=""
+  local url=$1 sha=$2 env=$3 mode verdict writer none=""
   mode=$(stenswf_config ciMode) || { echo "blocked — cannot read ciMode"; return 0; }
   if [ "$mode" = skip ]; then
     _route_threads "$url" "$sha" || return 0
     _route_merge "$url" "$sha" "CI not checked: ciMode=skip leaves it to the caller"; return 0
   fi
-  snap=$(ci_snapshot "$url" "$sha")
-  case $? in
-    0) ;;
-    2) echo pair; return 0 ;;
-    *) printf 'blocked — CI unknown at %s: %s\n' "$sha" "${snap#ci-unknown "$sha" }"; return 0 ;;
-  esac
+  verdict=$(_route_ci_read "$url" "$sha"); verdict=${verdict%%$'\n'*}
+  case $verdict in "blocked — CI unknown"*|pair) printf '%s\n' "$verdict"; return 0 ;; esac
   _route_threads "$url" "$sha" || return 0
-  verdict=$(jq -rn --argjson s "$snap" "$CI_JQ_DEFS"'
-    ([$s.all[] | select(failed) | .name] | uniq) as $red
-    | if $red != [] then "red " + ($red | join(", "))
-      elif any(($s.all + $s.req)[]; pending) then "pending"
-      elif any($s.req[]; .state != "SUCCESS") then
-        "unconfirmed " + ([$s.req[] | select(.state != "SUCCESS") | "\(.name): \(.state | ascii_downcase)"] | uniq | join(", "))
-      elif $s.all == [] then "none"
-      else "green" end') || verdict="unknown"
-  case $verdict in
-    "red "*)         printf 'blocked — CI red at %s: %s\n' "$sha" "${verdict#red }"; return 0 ;;
-    pending)         echo wait; return 0 ;;
-    "unconfirmed "*) printf 'blocked — CI unconfirmed at %s: %s\n' "$sha" "${verdict#unconfirmed }"; return 0 ;;
-    green|none) ;;
-    *)               printf 'blocked — CI unknown at %s: malformed check list\n' "$sha"; return 0 ;;
-  esac
+  case $verdict in green|none) ;; *) printf '%s\n' "$verdict"; return 0 ;; esac
   if [ "$mode" = final-only ]; then
     writer=$(_route_writer "$env")
     [ -n "$writer" ] || writer=$(final_checks_evidence "$url" "$sha") || writer=""
@@ -1081,6 +1078,31 @@ _route_ci_verdict() {
   fi
   [ "$verdict" = green ] || none="no checks reported at $sha"
   _route_merge "$url" "$sha" "$none"
+}
+
+# The checks at <sha>, read once. First line, what they say: `green`; `none`,
+# read and there is none; `wait`, one is pending; `pair`, the head moved on; or
+# `blocked — <reason>`, a failed read included. After `green` or `none`, the
+# snapshot follows.
+#   _route_ci_read <pr-url> <sha>
+_route_ci_read() {
+  local sha=$2 snap rc=0 v
+  snap=$(ci_snapshot "$1" "$sha") || rc=$?
+  case $rc in
+    0) ;;
+    2) echo pair; return 0 ;;
+    *) printf 'blocked — CI unknown at %s: %s\n' "$sha" "${snap#ci-unknown "$sha" }"; return 0 ;;
+  esac
+  v=$(jq -rn --argjson s "$snap" --arg sha "$sha" "$CI_JQ_DEFS"'
+    ([$s.all[] | select(failed) | .name] | uniq) as $red
+    | if $red != [] then "blocked — CI red at \($sha): " + ($red | join(", "))
+      elif any(($s.all + $s.req)[]; pending) then "wait"
+      elif any($s.req[]; .state != "SUCCESS") then
+        "blocked — CI unconfirmed at \($sha): " + ([$s.req[] | select(.state != "SUCCESS") | "\(.name): \(.state | ascii_downcase)"] | uniq | join(", "))
+      elif $s.all == [] then "none"
+      else "green" end' 2>/dev/null) && [ -n "$v" ] || v="blocked — CI unknown at $sha: malformed check list"
+  printf '%s\n' "$v"
+  case $v in green|none) printf '%s\n' "$snap" ;; esac
 }
 
 # Whether every review thread of the PR is handled (unhandled_count), read

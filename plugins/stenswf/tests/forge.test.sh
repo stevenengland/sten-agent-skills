@@ -248,12 +248,13 @@ rules unit; echo '{"protection": {"required_status_checks": {"contexts": ["deplo
 OUT=$(f pr_checks 9)
 assert_eq "every check with its state, commit statuses included" "$(jq -r '.all | map("\(.name) \(.state)") | sort | join(", ")' <<<"$OUT")" \
   "deploy PENDING, e2e IN_PROGRESS, lint SKIPPED, old FAILURE, unit SUCCESS"
+assert_eq "a check run names its app, a commit status none" "$(jq -r '.all[] | select(.name | IN("unit", "deploy")) | "\(.name) \(.app)"' <<<"$OUT" | sort | paste -sd, -)" "deploy null,unit github-actions"
 assert_eq "required by protection or ruleset; one that never ran is EXPECTED, not missing" \
   "$(jq -r '.req | map("\(.name) \(.state)") | join(", ")' <<<"$OUT")" "deploy PENDING, never EXPECTED, unit SUCCESS"
 echo '{"statuses": []}' | serve "GET commits/h9/status"; echo '{}' | serve "GET branches/main"
 jq -n '{workflow_runs: [{check_suite_id: 1, workflow_id: 50, event: "push"}, {check_suite_id: 2, workflow_id: 50, event: "push"},
   {check_suite_id: 3, workflow_id: 60, event: "push"}]}' | serve "GET actions/runs"
-{ run unit failure 1 1; run unit success 2 2; } | runs; assert_eq "a rerun replaces the older run" "$(f pr_checks 9 | jq -c .all)" '[{"name":"unit","state":"SUCCESS"}]'
+{ run unit failure 1 1; run unit success 2 2; } | runs; assert_eq "a rerun replaces the older run" "$(f pr_checks 9 | jq -c .all)" '[{"name":"unit","state":"SUCCESS","app":"github-actions"}]'
 { run unit failure 1 1; run unit success 3 3; } | runs
 assert_eq "a job of the same name in another workflow does not hide a failure" "$(f pr_checks 9 | jq -c '[.all[].state] | sort')" '["FAILURE","SUCCESS"]'
 broken "GET rules/branches/main" "403 Upgrade to GitHub Pro or make this repository public"; f pr_checks 9 >/dev/null; assert_eq "a plan without rulesets has none" "$?" "0"

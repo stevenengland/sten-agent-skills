@@ -486,7 +486,7 @@ backend_pr_checks() {
   p=$(_gh_pull_path "${1:-}") && j=$(_gh_api "$p") || return 1
   req=$(_gh_required "$p" "$(jq -r .base.ref <<<"$j")") || return 1
   all=$(_gh_reported "$p" "$(jq -r .head.sha <<<"$j")") || return 1
-  jq -c --argjson req "$req" '. as $all | map({name, state}) as $shown
+  jq -c --argjson req "$req" '. as $all | map({name, state, app}) as $shown
     | {req: [$req[] as $r | [$all[] | select(.name == $r.name and ($r.app == null or .app_id == $r.app)) | {name, state}]
          | if . == [] then {name: $r.name, state: "EXPECTED"} else .[] end], all: $shown}' <<<"$all"
 }

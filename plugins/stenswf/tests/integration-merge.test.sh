@@ -38,9 +38,10 @@ for i in 1 2 3; do
   # Merged by the owner, on a default branch that did not move meanwhile.
   owner_merges "$O"; git fetch -q origin
   [ "$i" != 2 ] || held_two=$(_route_ci_expected master)
+  OLD="${OLD:-} $O"
 done
-assert_eq "two PRs are no habit yet" "$held_two" ""
-assert_eq "what each of the last three had is" "$(_route_ci_expected master)" "test"
+assert_eq "two PRs are no habit yet" "$held_two" '{"each":[],"any":[]}'
+assert_eq "what each of the last three had is" "$(_route_ci_expected master)" '{"each":[],"any":[{"name":"test","app":"github-actions"}]}'
 held "2. CI runs for PRs into the default branch only" "no checks reported at $H11, though PRs into master get test"
 # 3. Delayed: the check appears while the gap is looked into.
 late() { ci_snapshot() { [ -f "$WORK/late" ] && { echo '{"req": [], "all": [{"name": "test", "state": "QUEUED"}]}'; return 0; }; : > "$WORK/late"; echo '{"req": [], "all": []}'; }; _route_gate "$P11" "$H11" "ready — no checks reported at $H11" master; }
@@ -58,7 +59,34 @@ held "5. the expected checks cannot be read" "no checks reported at $H11, and ca
 setst --arg h "$H11" '.fail_rules = [{argv_regex: ("commits/" + $h + "/check-runs"), stderr: "gh: Bad Gateway (HTTP 502)"}]'
 held "…nor the PR's own" "CI unknown at $H11"
 setst '.fail_rules = []'
+# A review bot reports everywhere; its status is no CI.
+bot() { setst --arg h "$(head_of "$1")" '.checks_by_sha[$h] += [{name: "CodeRabbit", state: "SUCCESS", status: true}]'; }
+for O in $OLD; do bot "$O"; done; bot "$P11"
+assert_eq "a commit status beside Actions runs is no CI to expect" "$(_route_ci_expected master)" '{"each":[],"any":[{"name":"test","app":"github-actions"}]}'
+held "a review bot's status alone" "CI incomplete at $H11, though PRs into master get test"
+checks "$P11" lint:SUCCESS; held "a check PRs into the default branch do not have" "CI incomplete at $H11, though PRs into master get test"
 checks "$P11" test:SUCCESS
+assert_eq "its CI ran, the bot did not: merge" "$(go 10)" "MERGE_SLICE $P11 $H11 $FB"
+for O in $OLD; do checks "$O" test:SUCCESS lint:SUCCESS; done
+assert_eq "one habitual check of two, as a path filter leaves it: merge" "$(go 10)" "MERGE_SLICE $P11 $H11 $FB"
+for O in $OLD; do checks "$O"; bot "$O"; done; checks "$P11"
+held "habits of commit statuses only, which may be CI: each is wanted" "no checks reported at $H11, though PRs into master get CodeRabbit"
+for O in $OLD; do checks "$O" test:SUCCESS; done
+required() { ( forge() { if [ "$1" = required_checks ]; then echo '["security"]'; else bash "$ROOT/scripts/forge.sh" "$@"; fi; }; _route_gate "$P11" "$H11" ready master ); }
+checks "$P11" test:SUCCESS
+assert_match "a check the default branch requires is wanted beside the habitual one" "$(required)" "blocked — CI incomplete at $H11, though PRs into master get security"
+checks "$P11" test:SUCCESS security:SUCCESS; assert_eq "…and both there: ready" "$(required)" "ready"
+checks "$P11" test:SUCCESS
+
+# --- ciMode=skip: workers do not watch CI, the driver's own merge still reads it ------------
+export STENSWF_CI_MODE=skip
+checks "$P11" test:FAILURE; held "skip, a red check" "CI red at $H11: test"
+assert_eq "started on that slice alone, skip leaves CI to the owner" "$(go 11)" "HANDBACK merge $P11 — CI not checked: ciMode=skip leaves it to the caller"
+checks "$P11" test:IN_PROGRESS; assert_eq "skip, a pending check: wait" "$(go 10)" "WAIT checks $P11"
+assert_eq "…and feature_merge merges nothing" "$(ig feature_merge "$P11" "$H11" "$FB")" "RETRY: $P11 is not ready any more (wait)"
+checks "$P11"; held "skip, no check reported" "no checks reported at $H11, though PRs into master get test"
+checks "$P11" test:SUCCESS; assert_eq "skip, checks green: merge" "$(go 10)" "MERGE_SLICE $P11 $H11 $FB"
+unset STENSWF_CI_MODE
 
 # --- threads, claims, people -------------------------------------------------------------
 thread "$P11" "please rename"
