@@ -39,6 +39,12 @@ became one, every slice of it.
   completed, with a comment naming each slice and the PR that merged it, as
   the reason lists them, as run effects; then route the entry again, with no envelope
   ([Capstone](#capstone)).
+  A request whose PRD was delivered while it stayed open closes the same way.
+- `START_FEATURE <prd>`, `MERGE_SLICE <pr-url> <sha> <feature-branch>`,
+  `CLOSE_SLICE <slice> <pr-url>`, `SYNC_FEATURE <prd>`, `FINAL_PR <prd>` — the
+  driver's own steps on a PRD's [feature branch](#feature-branch): run the
+  function of [scripts/integration.sh](../scripts/integration.sh) that is named
+  there, then route the entry again, with no envelope.
 - `HANDBACK <kind> <url>` — stop; a reason may follow after ` — `.
 
 Every call takes one observation of the parent's
@@ -64,6 +70,10 @@ it there, so each fact has one definition:
 - **The PRD-scope PR:** an `impl/<PRD>-*` PR into the default branch that
   closes the PRD or a slice of it (`prd_target`'s).
 - **The cleanup PR:** the open `prd/<N>-cleanup` PR that closes the parent.
+- **The feature branch** (`parent.feature`): `prd/<PRD>-integration` on
+  origin, when a driver started it ([feature branch](#feature-branch)). Then a
+  slice PR is one into that branch, and a slice's `integrated_by` is the PR
+  that merged there: its code is integrated, not delivered.
 - **Merged by:** for a slice closed as completed, the merged PR into the
   default branch that closes it, or none when it was closed by hand.
 
@@ -164,6 +174,9 @@ on another.
   stops only itself and the slices that wait for it, directly or
   transitively; the rest goes on. With no slice PR open yet, the reason is
   the one that stops it, as above.
+- **On a feature branch** the driver merges a ready slice PR itself, so a
+  ready PR never waits for the owner ([feature branch](#feature-branch)). The
+  next point is for a PRD without one.
 - **The owner merges, then re-runs the same command.** The next invocation
   goes on from there: planners read the merged code. The driver fetches the
   default branch at the start of each invocation, and a new planner run
@@ -177,7 +190,75 @@ on another.
   `prScope=prd`, or close it. The driver never converts one scope into the
   other.
 
+### Feature branch
+
+With `ownerReview=capstone`
+([policy](../README.md#policy-configuration)) the owner of a PRD merges one PR:
+the slices merge into a [feature branch](pr-ci-merge.md#feature-branch), and
+the final PR takes it to the default branch. The route says which step comes
+next; `bash "{plugin}/scripts/integration.sh" <function>` does it. Each function
+checks everything it rests on again, and does only what is undone, so after an
+interruption the same route and the same call finish it:
+
+| Action | Function | When |
+|---|---|---|
+| `START_FEATURE <prd>` | `feature_start <prd>` | The driver was started on an open PRD in slice scope, two or more of its slices count, `ownerReview` is `capstone`, and no slice is closed as completed or has a PR into the default branch. Before any planner, so that planners and shippers read one starting commit: `stenswf.baseRef` when set, else the fetched default branch |
+| `CLOSE_SLICE <slice> <pr-url>` | `feature_close <slice> <pr-url>` | A slice PR has merged into the branch and its issue is still open: after a crash, or a merge by hand. Before anything else, so the slice never ships twice |
+| `MERGE_SLICE <pr-url> <sha> <feature-branch>` | `feature_merge <pr-url> <sha> <feature-branch>` | A slice PR is [ready to integrate](#ready-to-integrate). It merges at that head and closes its slice |
+| `SYNC_FEATURE <prd>` | `feature_sync <prd> "<checks>"` | Every slice is closed and the branch lacks commits of the default branch: also when that one moves again after the final review. `<checks>` is the repo's lint, checks and full suite; the merge is pushed only when they pass |
+| `FINAL_PR <prd>` | `feature_final <prd>` | No final PR is open, or what it says about its slice PRs is out of date |
+
+A slice the driver was started on alone keeps its PR's merge with the owner. A
+feature branch that cannot be told apart from somebody else's, or is gone
+though PRs merged into it, gives `HANDBACK blocked`, naming it; `prScope=prd`
+on a PRD that has one gives `HANDBACK stopped`.
+
+#### Ready to integrate
+
+What makes a slice PR [ready](#slice-scope), and because nobody else looks
+before the merge, also these:
+
+| Situation | Action |
+|---|---|
+| CI red or unconfirmed, a conflict, a capped loop, changes requested by a reviewer, or a question to the owner that is open (attended, its worker resumes; unattended, it holds) | The slice is held; independent slices go on |
+| An unhandled thread, or a check still running | The pair, or `WAIT checks`; then again |
+| A thread left open on purpose, or an unverified claim | No reason to hold: the final PR lists it, with its source |
+| No check reported | Merge, unless PRs into the default branch have checks: those it requires, and those each of its last three merged PRs had. Then the slice is held, naming them: run that CI for PRs into `prd/**` too, or merge the PR by hand. Checks that are only starting get `STENSWF_CHECKS_TRIES` reads (3), `STENSWF_CHECKS_WAIT` seconds apart (20) |
+| A failed read | Held, never taken for "no threads" or "no checks" |
+
+With `ciMode=skip` CI is not read here either; the final PR's hand-back says so.
+
+The merge is a merge commit, or a squash where the repository allows no merge
+commits; where it allows only rebase merges, the PR is handed back. The
+operation itself (`forge.sh pr_merge`) refuses the default branch as the base,
+a head that is not `<sha>`, and a PR that a rule of the repository holds back:
+nobody's right to override a rule is used.
+
+#### The final PR
+
+Its loop pair, checks and merge check are the PRD's capstone, also when they
+find nothing: `review` and `apply` are not routed, and no cleanup PR follows.
+The pair reviews the whole feature in
+[PR scope](../skills/review/prd.md#pr-scope-review-loop), with the thermo pass
+the slice PRs deferred. Its summary, which `feature_final` keeps between two
+markers and nobody edits, lists the slices and their PRs, what those PRs left
+open or could not verify, and what people wrote on them after they merged. That
+last part is work for the pair: `feedback_open <pr>` lists what is not answered
+yet, and `feedback_handled` answers it
+([pr-conversation-loop.md](pr-conversation-loop.md#feedback-on-merged-slice-prs)).
+The route reads the slice PRs again on each call: something new, or a changed
+text, gives `FINAL_PR` and then the pair, at an unchanged head too. Between two
+runs of the driver nobody watches them.
+
+Then `HANDBACK merge <final-pr-url>`. The owner merges it, which closes the PRD
+and its request. Closed without a merge, it gives `HANDBACK blocked`: the owner
+reopens it, or has the branch
+[abandoned](pr-ci-merge.md#feature-branch).
+
 ### Capstone
+
+This is for a PRD without a feature branch; one that has it ends in its
+[final PR](#the-final-pr).
 
 Slice PRs close only their slice, so the PRD stays open once every slice is
 closed (as completed or not planned). In slice scope the driver then routes
@@ -287,8 +368,9 @@ route reads from the same observation:
 
 - a shipper: the branch its slice's manifest records (`ship`), else its open
   PR's, else, in PRD scope, the PRD-scope PR's, else the one `impl/<N>-*`
-  branch an earlier run left, else the default branch for a new slice (its
-  own adopt-or-create step then branches off fresh `origin/<default>`);
+  branch an earlier run left, else the PRD's open
+  [feature branch](#feature-branch) or the default branch for a new slice (its
+  own adopt-or-create step then branches off it, freshly fetched);
 - the capstone's `apply`: its `prd/<PRD>-cleanup` branch if one is left,
   else the default branch;
 - the loop pair: the PR's head branch.
@@ -425,10 +507,12 @@ cannot merge it, so no checks and green checks prove nothing there.
   `STENSWF_MERGEABLE_TRIES` reads (default 3), `STENSWF_MERGEABLE_WAIT`
   seconds apart (default 5); still unknown, or unreadable: `HANDBACK blocked`.
 
-The route never merges the base in itself: reconciling two lines of history
-is a merge decision, and it belongs to the owner, as `sync_to_pr_head`
+The route never merges the base into a PR itself: reconciling two lines of
+history is a merge decision, and it belongs to the owner, as `sync_to_pr_head`
 refuses to rebase
-([apply-loop](../skills/apply-loop/SKILL.md)).
+([apply-loop](../skills/apply-loop/SKILL.md)). The one exception is
+`SYNC_FEATURE`, on a PRD's feature branch, and only for a merge without
+conflicts whose checks pass.
 
 ## Re-route
 

@@ -406,7 +406,9 @@ loop forever.
     `LOOP_CONVERGED <pr-url> $HEAD_SHA`. The signal is pinned to
     `$HEAD_SHA`, the commit this pass read, so a push made mid-pass is not
     blessed unseen.
-  - `RC=2`: a thread is still unhandled (`none` or `disputed`); go on below.
+  - `RC=2`: a thread is still unhandled (`none` or `disputed`), or, on a PRD's
+    final PR, [feedback](../../references/pr-conversation-loop.md#feedback-on-merged-slice-prs)
+    on a slice PR is not answered yet; go on below.
   - `RC=1`: a read failed twice, and nothing was posted. Stop without a
     terminal line and report the failed read; a restart retries.
 - Otherwise bump the cycle and wait for the implementer to move:

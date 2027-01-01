@@ -15,6 +15,13 @@
 #   feature_close <slice> <pr-url>
 #                                 CLOSE_SLICE: comment on the slice, naming its PR
 #                                 merged into the feature branch, and close it
+#   feature_sync <prd> <command>  SYNC_FEATURE: merge the default branch into the
+#                                 feature branch, in the checkout, run <command>
+#                                 (the repo's checks and full suite) on the result
+#                                 and push it only when it passes
+#   feature_final <prd>           FINAL_PR: open the one PR into the default branch,
+#                                 or bring its summary up to date; prints
+#                                 `<pr-url> opened | changed | unchanged`
 #   feature_reconcile <issue>     feature_close for every slice of the issue's PRD
 #                                 that merged and is still open; nothing without
 #                                 an open feature branch
@@ -160,6 +167,58 @@ feature_reconcile() {
   return "$rc"
 }
 
+# The base is merged once, and nothing is resolved here: a conflict, or checks
+# that fail on the merge, are handed back. The merge commit then stays on the
+# local branch, unpushed, so a repair can be committed on top of it.
+feature_sync() {
+  local usage='usage: feature_sync <prd> <command>'
+  local p=${1:?$usage} cmd=${2:?$usage} st b def out
+  st=$(_ig_state "$p") && b=$(_ig_branch "$st") || { printf '%s\n' "${b:-$st}"; return 1; }
+  def=$(jq -r .default_branch <<<"$st")
+  out=$(bash "$IG_HOME/writer-checkout.sh" writer_checkout "$b") || { printf '%s\n' "$out"; return 1; }
+  if git merge-base --is-ancestor "origin/$def" HEAD && [ "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$b")" ]; then
+    echo "$b holds $def already"; return 0
+  fi
+  if ! out=$(git merge -q --no-ff --no-edit -m "chore(prd): merge $def into $b" "origin/$def" 2>&1); then
+    out=$(git diff --name-only --diff-filter=U | paste -sd' ' -)
+    git merge --abort 2>/dev/null
+    _ig_blocked "origin/$def does not merge into $b${out:+; in conflict: $out}. Merge it there by hand and commit, then re-run the driver"; return 1
+  fi
+  bash "$IG_HOME/clean-tree-gate.sh" sh -c "$cmd" >&2 \
+    || { _ig_blocked "the checks fail on $b with $def merged in ($(git rev-parse --short HEAD), not pushed). Commit a repair on the local $b, then re-run the driver"; return 1; }
+  git push -q origin "$b" 2>/dev/null || { _ig_blocked "cannot push $b"; return 1; }
+  echo "$b holds $def at $(git rev-parse HEAD)"
+}
+
+feature_final() {
+  local p=${1:?usage: feature_final <prd>} st b def url sum f body title how=opened req
+  st=$(_ig_state "$p") && b=$(_ig_branch "$st") || { printf '%s\n' "${b:-$st}"; return 1; }
+  def=$(jq -r .default_branch <<<"$st"); url=$(jq -r '.parent.feature.final | values | .url' <<<"$st"); req=$(jq -r '.parent.request // empty' <<<"$st")
+  f=$(jq -r 'if any(.slices[]; .member and .state == "open") then "slices are still open"
+    elif (.parent.feature.synced | not) then "it lacks commits of \(.default_branch)"
+    elif .parent.feature.final.state? == "CLOSED" then "its final PR was closed without merging" else "" end' <<<"$st")
+  [ -z "$f" ] || { _ig_blocked "$b: $f"; return 1; }
+  sum=$(feature_summary "$st" 2>/dev/null) || { _ig_blocked "cannot read what the slice PRs of #$p left open"; return 1; }
+  body=""; [ -z "$url" ] || body=$(forge pr_get body "$url" 2>/dev/null) || { _ig_blocked "cannot read $url"; return 1; }
+  [ -z "$url" ] || { how=changed; [ "$sum" != "$(feature_region <<<"$body")" ] || how=unchanged; }
+  f=$(mktemp) || return 1
+  # What others wrote around the region stays.
+  { printf '%s\n' "$FT_START" "$sum" "_Slice pull requests last read: $(date -u +%FT%TZ)_" "$FT_END"; } > "$f.r"
+  if grep -qxF -- "$FT_START" <<<"$body" && grep -qxF -- "$FT_END" <<<"$body"; then
+    awk -v r="$f.r" -v s="$FT_START" -v e="$FT_END" '{ sub(/\r$/, "") } $0 == s { while ((getline l < r) > 0) print l; skip = 1 } !skip { print } $0 == e { skip = 0 }' <<<"$body" > "$f"
+  else
+    { [ -n "$body" ] && printf '%s\n\n' "$body" || printf 'The whole of #%s, every slice reviewed on its own pull request and this one as a whole. It is the only one to merge.\n\n' "$p"; cat "$f.r"; } > "$f"
+  fi
+  for req in "$p" $req; do grep -qxF "Closes #$req" "$f" || printf '\nCloses #%s\n' "$req" >> "$f"; done
+  if [ -n "$url" ]; then forge pr_edit_body "$url" "$f" >/dev/null || url=""
+  else
+    title=$(forge issue_get title "$p" 2>/dev/null) && url=$(forge pr_create "$b" "$def" "feat: ${title#PRD: } (#$p)" "$f" 2>/dev/null) || url=""
+  fi
+  rm -f "$f" "$f.r"
+  [ -n "$url" ] || { _ig_blocked "cannot write the final PR of $b"; return 1; }
+  echo "$url $how"
+}
+
 feature_abandon() {
   local usage='usage: feature_abandon <prd> <reason>'
   local p=${1:?$usage} why=${2:?$usage} b merged open last s j back="" f e
@@ -191,7 +250,7 @@ feature_abandon() {
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    feature_start|feature_merge|feature_close|feature_reconcile|feature_abandon) "$@" ;;
-    *) echo "usage: integration.sh feature_start <prd>|feature_merge <pr-url> <sha> <feature-branch>|feature_close <slice> <pr-url>|feature_reconcile <issue>|feature_abandon <prd> <reason>" >&2; exit 2 ;;
+    feature_start|feature_merge|feature_close|feature_sync|feature_final|feature_reconcile|feature_abandon) "$@" ;;
+    *) echo "usage: integration.sh feature_start <prd>|feature_merge <pr-url> <sha> <feature-branch>|feature_close <slice> <pr-url>|feature_sync <prd> <command>|feature_final <prd>|feature_reconcile <issue>|feature_abandon <prd> <reason>" >&2; exit 2 ;;
   esac
 fi

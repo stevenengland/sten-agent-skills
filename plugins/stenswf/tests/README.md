@@ -251,6 +251,18 @@ Dev-only. Not packaged for end users.
 
   Use the [blind reading evaluation](harness/owner-questions.md) to check
   what an owner can understand from a rendered question alone.
+- [`integration.test.sh`](integration.test.sh),
+  [`integration-merge.test.sh`](integration-merge.test.sh) and
+  [`integration-run.test.sh`](integration-run.test.sh) — a PRD's feature branch
+  (#165), on a real git origin and the harness's fake GitHub
+  ([lib/feature-fixture.sh](lib/feature-fixture.sh)): how it is started, found
+  again and abandoned; what holds a slice PR back from the driver's merge, the
+  five CI cases and the refusals of the merge itself; and the whole run, A → B →
+  C to one owner merge with a crash, late comments and a moving default branch,
+  then eleven slices with a manual start and a real conflict.
+
+  **Not covered:** that an agent follows `coordinate`'s instructions for these
+  actions, or GitHub's own answers to a merge.
 - [`live-check.test.sh`](live-check.test.sh) — guards the live-check rules
   (#143): every planning skill links `references/live-check.md` by a link
   that resolves, and the reference's own links resolve; the reference calls
@@ -341,6 +353,9 @@ bash plugins/stenswf/tests/plan-self-review.test.sh
 bash plugins/stenswf/tests/coordination.test.sh
 bash plugins/stenswf/tests/route.test.sh
 bash plugins/stenswf/tests/delivery-state.test.sh
+bash plugins/stenswf/tests/integration.test.sh
+bash plugins/stenswf/tests/integration-merge.test.sh
+bash plugins/stenswf/tests/integration-run.test.sh
 bash plugins/stenswf/tests/writer-checkout.test.sh
 bash plugins/stenswf/tests/skill-arguments.test.sh
 bash plugins/stenswf/tests/plugin-paths.test.sh

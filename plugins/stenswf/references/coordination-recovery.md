@@ -45,6 +45,12 @@ the record's format stays in [scripts/run-record.sh](../scripts/run-record.sh).
 Where the route stands is worked out again
 ([coordination-route.md](coordination-route.md)), never read from the run.
 
+The driver's steps on a PRD's
+[feature branch](coordination-route.md#feature-branch) are not recorded as
+effects: GitHub and origin show whether each is done. A merge whose answer was
+lost is settled by the PR's state, and the next route finds a slice left open
+(`CLOSE_SLICE`).
+
 ## Replay policy
 
 Bash cannot give exactly-once across external systems: default-deny bounds duplication, so a recoverable action must go through a handler.

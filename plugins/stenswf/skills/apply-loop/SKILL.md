@@ -112,7 +112,7 @@ pass; this wait is not a cycle. A convergence that cannot be read is not
 source "{plugin}/scripts/pr-threads.sh"
 PR=<PR number>
 CTX=$(pr_context "$PR") || exit 1
-[ -n "$(list_threads "$PR")" ] || {
+[ -n "$(list_threads "$PR")$(feedback_open "$PR")" ] || {
   CONV=$(read_convergence "$PR") || { echo "BLOCKED: cannot read whether PR $PR has converged"; exit 1; }
   [ "$CONV" != pending ] || wait_for_change "$PR" "$(jq -r .head <<<"$CTX")"
 }
@@ -192,6 +192,26 @@ For each remaining thread — **regardless of author** (the paired reviewer
    unresolved and unhandled — a rollback until the shared approval gate
    decides it, a missing safe remedy as a blocker.
    **[Coordinated](../../references/coordination.md):** `Kind: approval`, `Tier: human`.
+
+**Feedback on merged slice PRs.** On a PRD's final PR, take each line this
+prints as a thread too
+([rules](../../references/pr-conversation-loop.md#feedback-on-merged-slice-prs));
+it prints nothing on any other PR, and a failed read ends the run `BLOCKED:`:
+
+```bash
+source "{plugin}/scripts/pr-threads.sh"
+PR=<PR number>
+feedback_open "$PR" || { echo "BLOCKED: cannot read the feedback on PR $PR's slices"; exit 1; }
+```
+
+Read the whole text behind its link, verify it, and fix, decline or answer it
+by steps 1–4. Its reply goes out at *End of pass*, in place of `add_reply` and
+`resolve_thread`:
+
+```bash
+source "{plugin}/scripts/pr-threads.sh"
+feedback_handled <PR number> <key> <version> <applied|declined|answered> "<what changed, in which commit, or why not>"
+```
 
 A thread is **handled** when it is resolved OR its latest marker is a
 left-open reply — and `list_threads` reports that as its `disposition`, so
@@ -288,7 +308,7 @@ moved yet.
 
 ## Phase 2 — Converge or wait
 
-- **Stop** when every open thread is handled AND `read_convergence $PR`
+- **Stop** when every open thread is handled, `feedback_open` prints nothing AND `read_convergence $PR`
   is `approved` or `converged` (D5) — the first is a formal approval, the
   second the marker the reviewer must fall back to when it shares an
   identity with the PR author. Both are gated on the PR's **current head**,
@@ -391,7 +411,7 @@ End with the [terminal line](../../references/pr-conversation-loop.md#terminal-l
 
 No new review axes and no re-critique — findings come from the PR
 threads the reviewer (or a human) posted. No auto-merge; converging and
-resolving is the end state, merge stays a human/`ship` action.
+resolving is the end state, and this loop never merges.
 
 ## Feedback
 

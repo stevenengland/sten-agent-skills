@@ -145,7 +145,7 @@ git worktree remove --force "$P"
 
 `$REVIEWED_SHA` is `HEAD` for `review` (PRD mode: the pinned
 `$REVIEW_SHA`, the fetched default branch), and the fetched PR head for
-`review-loop`. Remove the copy when the pass ends, also when a proof fails.
+`review-loop`, a PRD's final PR included. Remove the copy when the pass ends, also when a proof fails.
 
 - **Targeted only.** Run the proof, never the full suite. On a large
   product a full run costs more than the whole review.

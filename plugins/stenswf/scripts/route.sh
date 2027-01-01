@@ -10,7 +10,8 @@
 #                          WAIT <what>, VERIFY <pr-url> <sha>, SETTLE <pr-url>
 #                          <sha> <kind> [— <reason>], CLOSE <issue> — <reason>,
 #                          START_FEATURE <prd>, CLOSE_SLICE <slice> <pr-url>,
-#                          MERGE_SLICE <pr-url> <reviewed-sha> <feature-branch>
+#                          MERGE_SLICE <pr-url> <reviewed-sha> <feature-branch>,
+#                          SYNC_FEATURE <prd>, FINAL_PR <prd>
 #                          or HANDBACK <kind> <url> [— <reason>].
 #                          STENSWF_ROUTE_ENTRY names the issue the driver was
 #                          started on (default <issue>). A hand-back for a
@@ -617,6 +618,8 @@ _route_finish() {
     u=$(forge issue_get state "$x" 2>/dev/null) || { _route_handback blocked "$p" "cannot read #$x, the request #$p came from"; return 0; }
     [ "$u" != open ] || { printf 'CLOSE %s — PRD #%s, which it became, has been delivered\n' "$x" "$p"; return 0; }
   fi
+  ! _route_s 'if .parent.state == "open" then .parent.feature.state? // "" else "" end' | grep -xE 'open|delivered' >/dev/null \
+    || { _route_final "$p"; return 0; }
   u=$(_route_s '.parent.cleanup_pr.url // empty')
   [ -z "$u" ] || { _route_on_pr "$u"; return 0; }
   [ "$(_route_s .parent.state)" != closed ] || { _route_handback done "$p" "#$p is closed, and every slice of it"; return 0; }
@@ -633,6 +636,33 @@ _route_finish() {
   x="$STENSWF_TOP/.stenswf/$p/review/prd-review.xml"
   if capstone_fresh "$p" "$x" "$_ROUTE_S" 2>/dev/null; then _route_dispatch apply "$p"
   else printf 'DISPATCH review %s\n' "$p"; fi
+}
+
+# A PRD on its feature branch, every slice closed: the branch takes in the
+# default branch, then its one final PR is opened, and the loop pair, checks
+# and merge check on that PR are the capstone, also when it finds nothing. No
+# separate review or cleanup PR. What the PR says about its slices is made
+# again on every call (feature_summary): while it differs, FINAL_PR comes
+# first, so what somebody wrote on a merged slice PR is there before the pair
+# and before any hand-back.
+#   _route_final <prd>
+_route_final() {
+  local p=$1 f url want have
+  f=$(_route_s .parent.feature); url=$(jq -r '.final.url // empty' <<<"$f")
+  if [ "$(jq -r .state <<<"$f")" = delivered ]; then
+    printf 'CLOSE %s — its final PR %s has merged\n' "$p" "$url"
+  elif [ "$(_route_s '[.slices[] | select(.member and .integrated_by)] | length')" -eq 0 ]; then
+    _route_handback blocked "$p" "every slice is closed, but none has merged into $(jq -r .branch <<<"$f")"
+  elif [ "$(jq -r .final.state <<<"$f")" = CLOSED ]; then
+    printf 'HANDBACK blocked %s — the final PR was closed without merging: reopen it, or say that the feature branch is to be abandoned\n' "$url"
+  elif [ "$(jq -r .synced <<<"$f")" != true ]; then printf 'SYNC_FEATURE %s\n' "$p"
+  elif [ -z "$url" ]; then printf 'FINAL_PR %s\n' "$p"
+  else
+    want=$(feature_summary "$_ROUTE_S" 2>/dev/null) && have=$(forge pr_get body "$url" 2>/dev/null) \
+      || { printf 'HANDBACK blocked %s — cannot read what the slice PRs left open\n' "$url"; return 0; }
+    if [ "$want" != "$(feature_region <<<"$have")" ]; then printf 'FINAL_PR %s\n' "$p"
+    else _route_on_pr "$url"; fi
+  fi
 }
 
 # A bug brief with no capstone due, every slice closed: CLOSE once every
