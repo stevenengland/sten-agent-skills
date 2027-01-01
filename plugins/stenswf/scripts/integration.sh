@@ -6,7 +6,8 @@
 #   feature_start <prd>           START_FEATURE: push prd/<N>-integration, cut from
 #                                 stenswf.baseRef when set, else from the freshly
 #                                 fetched default branch; prints
-#                                 `<branch> <starting-sha>`
+#                                 `<branch> <starting-sha>`. `RETRY: <reason>`,
+#                                 exit 3, when the PRD starts none any more
 #   feature_merge <pr-url> <sha> <feature-branch>
 #                                 MERGE_SLICE: check again that the PR is a slice's,
 #                                 reviewed at <sha> and ready, merge it into that
@@ -70,7 +71,7 @@ _ig_same_repo() {
 }
 
 feature_start() {
-  local p=${1:?usage: feature_start <prd>} st b ref sha c
+  local p=${1:?usage: feature_start <prd>} st b ref sha c why _ROUTE_S
   st=$(_ig_state "$p") || { printf '%s\n' "$st"; return 1; }
   jq -e '.parent.type == "prd" and .parent.state == "open"' <<<"$st" >/dev/null || { _ig_blocked "#$p is no open PRD"; return 1; }
   b=$(feature_name "$p")
@@ -85,6 +86,15 @@ feature_start() {
   c=$(git commit-tree "$sha^{tree}" -p "$sha" -m "chore(prd): start the feature branch of #$p" \
       -m "Slice pull requests of #$p merge here; one pull request delivers them." -m "Stenswf-Integration: #$p") \
     || { _ig_blocked "cannot create the first commit of $b"; return 1; }
+  # By the route's own rule, on what is true now: once the branch is there, every
+  # shipper of the PRD goes into it.
+  _ROUTE_S=$(_ig_state "$p") || { printf '%s\n' "$_ROUTE_S"; return 1; }
+  why=$(_route_start "$p")
+  case $why in
+    START_FEATURE*) ;;
+    '') echo "RETRY: #$p is no new PRD that ships on a feature branch any more"; return 3 ;;
+    *) _ig_blocked "${why#* — }"; return 1 ;;
+  esac
   # Only where origin has no such branch: another session may have been first.
   git push -q --force-with-lease="refs/heads/$b:" origin "$c:refs/heads/$b" 2>/dev/null \
     || { _ig_blocked "cannot push $b (network, branch protection, or another driver started it: run the driver again)"; return 1; }

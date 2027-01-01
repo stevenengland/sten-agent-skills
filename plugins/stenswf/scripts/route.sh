@@ -347,10 +347,13 @@ _route_prd() {
 # One whose delivery has begun without it goes on as it began: a slice that is
 # closed as completed or has a PR into the default branch. So does one whose
 # feature branch was abandoned. Prints that action, or the hand-back of a
-# setting that cannot be read, and fails; else succeeds.
+# setting that cannot be read, and fails; else succeeds. feature_start asks it again
+# before it pushes.
 _route_start() {
   local r
+  [ "$(_route_scope)" = slice ] || return 0
   _route_s "if .parent.type == \"prd\" and .parent.state == \"open\" and .parent.feature == null and .parent.cleanup_pr == null
+      and .parent.prd_scope_pr == null and .parent.several_prd_scope_prs == null
       and ([.slices[] | select(.member) | select($_DL_COUNTS)] | length >= 2
            and all(.[]; .state == \"open\" and .pr == null and .several_prs == null and .unlinked_pr == null))
     then \"new\" else \"\" end" | grep -x new >/dev/null || return 0

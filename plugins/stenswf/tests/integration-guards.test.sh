@@ -84,5 +84,19 @@ assert_eq "the right app's does" "$(gate 123 "$(check SUCCESS '{"app_id": 123}')
 assert_match "…when it succeeded" "$(gate 123 "$(check SKIPPED '{"app_id": 123}')")" "blocked — CI unconfirmed at $H31: security: skipped"
 assert_eq "a requirement of no app takes any" "$(gate null "$(check SUCCESS '{"app_id": 456}')"):$(gate null "$(check SUCCESS '{"status": true}')")" "ready:ready"
 
+# --- a START_FEATURE replayed after something changed ------------------------------------------------
+prd 40; slice 41 40; slice 42 40
+assert_eq "routed" "$(go 40)" "START_FEATURE 40"
+# refused <name>: started now, it makes no branch and says to route again.
+refused() { assert_eq "$1: no branch" "$(ig feature_start 40; echo "rc $?"):$(refs | grep -c prd/40-)" "RETRY: #40 is no new PRD that ships on a feature branch any more"$'\n'"rc 3:0"; }
+STENSWF_OWNER_REVIEW=slice refused "ownerReview is slice by now"
+STENSWF_PR_SCOPE=prd refused "the scope is the PRD by now"
+assert_match "a setting that cannot be read" "$(STENSWF_OWNER_REVIEW=both ig feature_start 40)" "BLOCKED: stenswf_config: invalid ownerReview 'both'"
+issue_set 42 closed not_planned; refused "one slice is left"; issue_set 42 open ""
+P41=$(direct impl/41-x "Closes #41"); refused "a slice has a PR into the default branch"; pr_set "$P41" '.state = "closed"'
+P40=$(direct impl/40-x "Closes #40"); refused "a PR delivers the whole PRD"; pr_set "$P40" '.state = "closed"'
+assert_match "all as it was: started" "$(ig feature_start 40)" "prd/40-integration "
+assert_match "resumed, whatever the setting says by now: the same branch" "$(STENSWF_OWNER_REVIEW=slice ig feature_start 40)" "prd/40-integration "
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
