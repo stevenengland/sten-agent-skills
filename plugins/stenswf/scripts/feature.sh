@@ -10,7 +10,8 @@
 #                         abandoned; merged, the PRs merged into it, newest
 #                         first, {number, url, head, merge_sha, merged_at,
 #                         closes}; final, its PR into the default branch or null,
-#                         {number, url, head, state}. Fails, naming why on stderr, when
+#                         {number, url, head, state}; a merged or closed one
+#                         from an unrelated branch of that name is not its. Fails, naming why on stderr, when
 #                         something cannot be read, when origin has a branch of
 #                         that name that no driver started for this PRD, and when
 #                         the branch is gone though PRs merged into it, or no
@@ -52,7 +53,7 @@ _ft_prd() {
 }
 
 feature_state() {
-  local p=${1:?usage: feature_state <prd>} b sha="" merged final='[]' def state=open gone
+  local p=${1:?usage: feature_state <prd>} b sha="" merged final=null def state=open gone
   b=$(feature_name "$p")
   # The PRs before the tip: one that merges in between is not yet listed,
   # rather than missing from the branch.
@@ -69,11 +70,11 @@ feature_state() {
     def=$(forge default_branch 2>/dev/null) && final=$(forge pr_list all "$b" 2>/dev/null) \
       || { _ft_fail "cannot read the final PR of $b"; return 1; }
     final=$(jq -c --arg d "$def" 'map(select(.baseRefName == $d and (.isCrossRepository | not)))
-      | (map(select(.state == "OPEN")) + map(select(.state == "MERGED")) + .)[:1]
-      | map({number, url, headRefOid, state})' <<<"$final") || return 1   # no body: it may be too long for an argument
-    if [ "$(jq -r '.[0].state // ""' <<<"$final")" = MERGED ]; then
+      | (map(select(.state == "OPEN")) + map(select(.state == "MERGED")) + map(select(.state == "CLOSED")))[]
+      | {number, url, headRefOid, state}' <<<"$final") && final=$(_ft_final "$p" "$b" "$final") || return 1   # no body: it may be too long for an argument
+    if [ "$(jq -r '.state // ""' <<<"$final")" = MERGED ]; then
       state=delivered
-      _ft_delivered "$b" "$(jq -r '.[0].number' <<<"$final")" "$(jq -r '.[0].headRefOid' <<<"$final")" "$merged" \
+      _ft_delivered "$b" "$(jq -r .number <<<"$final")" "$(jq -r .headRefOid <<<"$final")" "$merged" \
         && merged=$(_ft_credited "$p" "$b" "$merged" "") || return 1
     else
       gone=$(_ft_trusted_last "$p") || { _ft_fail "cannot read the comments of #$p"; return 1; }
@@ -91,13 +92,37 @@ feature_state() {
   jq -nc --arg b "$b" --arg s "$state" --arg sha "$sha" --argjson f "$final" --slurpfile m <(printf '%s' "$merged") '
     {branch: $b, state: $s, sha: (if $sha == "" then null else $sha end),
      merged: [$m[0][] | {number, url, head: .headRefName, merge_sha, merged_at, closes: [.closingIssuesReferences[].number]}],
-     final: ($f[0] // null | if . == null then null else {number, url, head: .headRefOid, state} end)}'
+     final: ($f | if . == null then null else {number, url, head: .headRefOid, state} end)}'
+}
+
+# Whether <sha> holds the first commit of <prd>'s feature branch.
+_ft_marked() { [ -n "$(git log -1 --format=%H -E --grep="^Stenswf-Integration: #$1\$" "$2" 2>/dev/null)" ]; }
+
+# The PRD's final PR among <prs>, one JSON object per line, or null: an open one
+# (feature_state then tests the branch itself), else the first whose head holds the
+# branch's first commit. A PR from an earlier branch that only had the name is
+# neither a delivery nor in the way of one. The host keeps the head of a PR whose
+# branch is gone.
+#   _ft_final <prd> <branch> <prs>
+_ft_final() {
+  local f n h
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    if [ "$(jq -r .state <<<"$f")" != OPEN ]; then
+      read -r n h < <(jq -r '"\(.number) \(.headRefOid)"' <<<"$f")
+      git cat-file -e "$h^{commit}" 2>/dev/null || git fetch -q origin "refs/pull/$n/head" </dev/null 2>/dev/null
+      git cat-file -e "$h^{commit}" 2>/dev/null || { _ft_fail "cannot fetch the head of #$n, a PR from $2"; return 1; }
+      _ft_marked "$1" "$h" || continue
+    fi
+    printf '%s\n' "$f"; return 0
+  done <<<"$3"
+  echo null
 }
 
 # Whether <branch> at <sha> is the one a driver started for <prd>. Fetches it.
 _ft_started() {
   git fetch -q origin "+refs/heads/$2:refs/remotes/origin/$2" 2>/dev/null || { _ft_fail "cannot fetch origin/$2"; return 1; }
-  [ -n "$(git log -1 --format=%H -E --grep="^Stenswf-Integration: #$1\$" "$3" 2>/dev/null)" ] \
+  _ft_marked "$1" "$3" \
     || _ft_fail "origin has a branch $2 that the driver did not start for #$1: rename or delete it"
 }
 
@@ -132,13 +157,11 @@ _ft_lost() {
   printf '%s\n' "$lost"
 }
 
-# Whether <branch>'s merged final PR took all of them along. The branch may be
-# gone by then; the host keeps the PR's head. Nothing is left to abandon.
+# Whether <branch>'s merged final PR, its head fetched by _ft_final, took all of
+# them along. Nothing is left to abandon.
 #   _ft_delivered <branch> <final-pr> <its-head> <merged-prs-json>
 _ft_delivered() {
   local lost
-  git cat-file -e "$3^{commit}" 2>/dev/null || git fetch -q origin "refs/pull/$2/head" 2>/dev/null
-  git cat-file -e "$3^{commit}" 2>/dev/null || { _ft_fail "cannot fetch what the final PR #$2 delivered"; return 1; }
   lost=$(_ft_lost "$3" "$4")
   [ -z "$lost" ] || _ft_fail "the final PR #$2 did not deliver $lost, merged into $1: bring that code to the default branch, then take the closing keyword out of its body"
 }

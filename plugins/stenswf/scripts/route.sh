@@ -690,10 +690,10 @@ _route_finish() {
 _route_final() {
   local p=$1 f url want have rc=0
   f=$(_route_s .parent.feature); url=$(jq -r '.final.url // empty' <<<"$f")
-  if [ "$(jq -r .state <<<"$f")" = delivered ]; then
-    printf 'CLOSE %s — its final PR %s has merged\n' "$p" "$url"
-  elif [ "$(_route_s '[.slices[] | select(.member and .integrated_by)] | length')" -eq 0 ]; then
+  if [ "$(_route_s '[.slices[] | select(.member and .integrated_by)] | length')" -eq 0 ]; then
     _route_handback blocked "$p" "every slice is closed, but none has merged into $(jq -r .branch <<<"$f")"
+  elif [ "$(jq -r .state <<<"$f")" = delivered ]; then
+    printf 'CLOSE %s — its final PR %s has merged\n' "$p" "$url"
   elif [ "$(jq -r .final.state <<<"$f")" = CLOSED ]; then
     printf 'HANDBACK blocked %s — the final PR was closed without merging: reopen it, or say that the feature branch is to be abandoned\n' "$url"
   elif [ "$(jq -r .synced <<<"$f")" != true ]; then printf 'SYNC_FEATURE %s\n' "$p"

@@ -209,7 +209,9 @@ merges into one.
   `Stenswf-Integration: #<PRD>`. A branch of that name without it, one that is
   gone although PRs merged into it, one moved back so that it no longer holds
   the merge of a PR that closed a slice, or an origin that cannot be read fails the
-  lookup, naming why: work is never sent to the default branch instead.
+  lookup, naming why: work is never sent to the default branch instead. A merged or
+  closed PR from an earlier, unrelated branch of that name, told by the same
+  trailer at its head, is not the PRD's final PR.
 - **What a merged PR counts for.** The one slice of the PRD that its body names,
   read anew each time. An issue beside it that is no slice of the PRD is ignored. A
   body that names several slices counts for none and fails the lookup until

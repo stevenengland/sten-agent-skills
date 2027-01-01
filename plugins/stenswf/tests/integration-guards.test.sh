@@ -98,5 +98,29 @@ P40=$(direct impl/40-x "Closes #40"); refused "a PR delivers the whole PRD"; pr_
 assert_match "all as it was: started" "$(ig feature_start 40)" "prd/40-integration "
 assert_match "resumed, whatever the setting says by now: the same branch" "$(STENSWF_OWNER_REVIEW=slice ig feature_start 40)" "prd/40-integration "
 
+# --- a PR from an unrelated branch of the same name ------------------------------------------------------
+# merged_final <pr-url>: the owner merged it into the default branch.
+merged_final() { pr_set "$1" '.state = "merged" | .merged_at = "2026-06-01T00:00:00Z" | .merge_commit_sha = .head_sha'; }
+prd 50; slice 51 50; slice 52 50
+OLD=$(direct prd/50-integration "Long ago"); merged_final "$OLD"; issue_set 51 closed completed; issue_set 52 closed completed
+assert_eq "its branch is still there: no delivery, and what to do with it" "$(go 50)" \
+  "HANDBACK blocked $W/issues/50 — origin has a branch prd/50-integration that the driver did not start for #50: rename or delete it"
+git push -q origin :refs/heads/prd/50-integration; git branch -qD prd/50-integration
+assert_eq "deleted: the PRD has none, and is not closed for it" "$(feature_state 50 | jq -c '[.state, .final]'):$(go 50 | cut -d' ' -f1)" '["none",null]:DISPATCH'
+issue_set 51 open ""; issue_set 52 open ""
+assert_match "a branch is started all the same" "$(go 50):$(ig feature_start 50)" "START_FEATURE 50:prd/50-integration "
+assert_eq "the old PR is not its final one" "$(feature_state 50 | jq -c '[.state, .final]')" '["open",null]'
+pr_set "$OLD" '.state = "closed" | .merged_at = null'
+assert_eq "nor when it was closed without a merge" "$(feature_state 50 | jq -c '[.state, .final]')" '["open",null]'
+merged_final "$OLD"; for s in 51 52; do P=$(ship "$s"); merge_api "$P"; ig feature_close "$s" "$P" >/dev/null; done
+F50=$(ig feature_final 50 | cut -d' ' -f1); merged_final "$F50"; git push -q origin :refs/heads/prd/50-integration
+git clone -q "$WORK/origin.git" "$WORK/clone2" 2>/dev/null
+assert_eq "the real one merged, its branch deleted: delivered, from a fresh clone too" "$(cd "$WORK/clone2" && bash "$ROOT/scripts/feature.sh" feature_state 50 | jq -c '[.state, .final.url]')" "[\"delivered\",\"$F50\"]"
+assert_eq "…which closes the PRD" "$(go 50)" "CLOSE 50 — its final PR $F50 has merged"
+# The branch a driver started, merged with no slice in it.
+prd 60; slice 61 60; slice 62 60; ig feature_start 60 >/dev/null; git fetch -q origin
+F60=$(echo "Part of #60" | forge pr_create prd/60-integration master "T" -); merged_final "$F60"; issue_set 61 closed completed; issue_set 62 closed completed
+assert_eq "a final PR that took no slice along closes nothing" "$(go 60)" "HANDBACK blocked $W/issues/60 — every slice is closed, but none has merged into prd/60-integration"
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
