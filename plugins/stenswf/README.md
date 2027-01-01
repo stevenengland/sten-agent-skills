@@ -679,7 +679,8 @@ Claude Code discovers and loads it automatically. Reload if already running:
      apply + close.
 5. **When all slices are shipped (or closed as abandoned), in slice scope:**
    In PRD scope (`prScope=prd`) the one PR closes the PRD and no capstone
-   runs.
+   runs. On a PRD with a feature branch, `/stenswf:coordinate <PRD-N>` opens the
+   final PR instead of both steps.
    1. `/stenswf:review <PRD-N>` → PRD-mode 5-axis capstone review,
       written to `.stenswf/<PRD-N>/review/prd-review.xml`.
    2. `/stenswf:apply <PRD-N>` → PRD-mode themed cleanup PR; posts a
@@ -778,7 +779,8 @@ demand; tiers:
 rationale: [decision record](../../docs/stenswf/decisions/2026-12-13-coordinated-runs.md).
 
 With an issue argument, `/stenswf:coordinate N` drives N, attended, to
-reviewed PRs that are conflict-free at the reviewed SHA. It never merges.
+reviewed PRs that are conflict-free at the reviewed SHA. It never merges into
+the default branch: that merge is always yours.
 Branch protection (required reviews, an up-to-date rule) is still the
 owner's to check, and a PR GitHub reports as conflicting comes back blocked. N may be a raw request, a PRD, a bug brief
 or a slice at any step. The driver reads `prScope` like every other skill
@@ -786,7 +788,22 @@ or a slice at any step. The driver reads `prScope` like every other skill
 ([Brief](skills/coordinate/SKILL.md#brief)).
 
 In slice scope, the default, each slice of a PRD ships on its own PR, and
-each PR goes through the review loops, the checks and the merge check. One
+each PR goes through the review loops, the checks and the merge check. With
+`ownerReview=capstone`, a new PRD of two or more slices
+then needs **one merge from you**: the driver starts a feature branch,
+`prd/<N>-integration`, merges each slice PR there once it is ready, closes that
+slice, takes in the default branch when all are done, and opens the one final
+PR. That PR's review loop covers the whole feature and is the capstone; it also
+lists what the slice PRs left open and works in what you wrote on them after
+they merged. A slice PR that is red, in conflict, capped or waits for your
+answer is held, and the rest goes on. If your CI runs only for PRs into the
+default branch, let it run for `prd/**` too, or the driver holds the slices
+([rules](references/coordination-route.md#feature-branch)). Give a feature branch
+up by telling the driver so. A manual `ship` or `ship-light` joins a feature
+branch that exists, and its merge is yours; it never starts one.
+
+Everything else, `ownerReview=slice`, a PRD already on its way, a single slice
+and a bug brief, ships into the default branch, and you merge each PR. One
 run ships every slice that can start, then hands back once for the PRD,
 listing each PR's verdict and what waits; a slice whose blocker is not
 merged waits. Merge what is ready and re-run the same command: the next run
@@ -830,6 +847,7 @@ Read them with `stenswf_config <key>` from [scripts/config.sh](scripts/config.sh
 | `ciMode` | `watch`, `final-only`, `skip` | `watch` | `STENSWF_CI_MODE` |
 | `baseRef` | any ref ([Base ref](references/coordination.md#base-ref)) | unset (read the working tree) | `STENSWF_BASE_REF` |
 | `prScope` | `slice`, `prd` | `slice` | `STENSWF_PR_SCOPE` |
+| `ownerReview` | `capstone`: one PR to merge per PRD; `slice`: one per slice. Read when the driver starts a PRD ([feature branch](references/coordination-route.md#feature-branch)) | `slice` | `STENSWF_OWNER_REVIEW` |
 | `tiers` | `role=class/effort` entries ([Overrides](references/subagent-tiers.md#overrides)) | unset (starting points) | `STENSWF_TIERS` |
 | `batchSize` | a positive whole number: the most tasks one coordinated `ship` worker works ([batches](skills/ship/dispatch.md#batches)) | `10` | `STENSWF_BATCH_SIZE` |
 
@@ -1090,7 +1108,7 @@ The PR body does **not** reach `git log`. A squash commit's default body is
 the concatenated commit messages, a merge commit's is the PR title, and a
 rebase merge has neither; only a repo configured with
 `squash_merge_commit_message = PR_BODY` would carry it, and only for squash.
-stenswf never runs the merge — `references/pr-ci-merge.md` waits for a human
+stenswf never runs the merge into the default branch — `references/pr-ci-merge.md` waits for a human
 — so it can neither pass `--body` nor pin the method. The commits are the
 only surface stenswf controls that ends up in the repository.
 
