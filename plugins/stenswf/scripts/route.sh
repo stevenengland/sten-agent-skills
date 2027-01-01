@@ -506,12 +506,15 @@ _route_resume_asked() {
 }
 
 # The step of the worker that opened <checkpoint-id> on <issue>, or the
-# hand-back that its branch cannot be read. A loop's is the pair on the PR.
+# hand-back that its branch cannot be read. A loop's is the pair on the PR: the
+# slice's, or for a question on the parent its open final, cleanup or PRD-scope PR.
 _route_worker() {
   local c=${1%/C*} i=$2 u at; c=${c%-*}
   case $c in
     review-loop|apply-loop)
-      u=$(_route_s --argjson n "$i" '.slices[] | select(.number == $n) | .pr.url // empty')
+      u=$(_route_s --argjson n "$i" '
+        if .parent.number == $n then .parent | (.feature.final // empty | select(.state == "OPEN")) // .cleanup_pr // .prd_scope_pr
+        else .slices[] | select(.number == $n) | .pr end | .url // empty')
       [ -z "$u" ] || { c=review-loop+apply-loop; i=$u; } ;;
   esac
   at=$(_route_at "$c" "$i") || { _route_handback blocked "$i" "cannot tell which branch $c $i resumes on"; return 1; }

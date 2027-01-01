@@ -405,7 +405,9 @@ route reads from the same observation:
   else the default branch;
 - the loop pair: the PR's head branch.
 
-A parked writer that resumes names its branch the same way. When the route
+A parked writer that resumes names its branch the same way. A question of the
+loop pair resumes the pair on the PR: the slice's, or, when it was asked on the
+PRD, the open final, cleanup or PRD-scope PR. When the route
 cannot read a writer's branch, it hands back `blocked` and dispatches
 nothing: a writer never starts on whatever branch is checked out.
 

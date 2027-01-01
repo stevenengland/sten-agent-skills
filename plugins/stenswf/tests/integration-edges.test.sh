@@ -79,5 +79,31 @@ forge issue_reopen 32
 assert_match "reopened again after it: held" "$(go 32)" "HANDBACK blocked $P32 — #32 was reopened after that PR merged"
 forge issue_close 32 completed
 
+# --- a loop's question parked on the PRD ------------------------------------------------------
+# parked <issue> <skill>: a worker's question on it, which the driver posted.
+parked() {
+  local r d; r=$(bash "$RR" run_start "$2"); C=$(bash "$RR" checkpoint_open "$r" "Drop the clause?" "$1")
+  d=$(bash "$RR" run_start coordinate); echo Parked > "$WORK/c"; bash "$RR" run_effect "$d" issue_comment "park-$C" "$1" "$WORK/c" >/dev/null 2>&1
+  bash "$RR" run_phase "$d" done >/dev/null
+}
+answered() { bash "$RR" checkpoint_answer "$C" yes >/dev/null; }
+RR="$ROOT/scripts/run-record.sh"
+# opened <branch> <issue>: an open PR into the default branch that closes it.
+opened() { git checkout -q -b "$1" origin/master; git commit -q --allow-empty -m x; git push -q origin "$1" 2>/dev/null; git checkout -q master
+  echo "Closes #$2" | forge pr_create "$1" master "T" -; }
+setst '.issues["33"] |= (.state = "closed" | .state_reason = "not_planned")'
+git fetch -q origin; F30=$(ig feature_final 30 | cut -d' ' -f1)
+for k in review-loop apply-loop; do
+  parked 30 "$k"
+  assert_eq "a question of $k on the final PR: the pair resumes there, on its branch" "$(go 30)" "DISPATCH review-loop+apply-loop $F30 @prd/30-integration"
+  answered
+done
+prd 40; slice 41 40; U=$(opened prd/40-cleanup 40); parked 40 apply-loop
+assert_eq "the same on a cleanup PR" "$(go 40)" "DISPATCH review-loop+apply-loop $U @prd/40-cleanup"; answered
+prd 50; slice 51 50; slice 52 50; U=$(opened impl/50-x 51); parked 50 review-loop
+assert_eq "…and on a PRD-scope PR" "$(STENSWF_PR_SCOPE=prd go 50)" "DISPATCH review-loop+apply-loop $U @impl/50-x"; answered
+parked 51 review-loop
+assert_eq "a slice's question still finds the slice's PR" "$(STENSWF_PR_SCOPE=prd go 50)" "DISPATCH review-loop+apply-loop $U @impl/50-x"; answered
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
