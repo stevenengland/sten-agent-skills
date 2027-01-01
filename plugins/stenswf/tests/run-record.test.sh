@@ -741,5 +741,24 @@ assert_eq "outside a git repository it writes nothing" "$(ls -A "$WORK/plain")" 
 assert_eq "sourcing defines run_phase" \
   "$( cd "$WORK/repo" && . "$SCRIPT" && run_phase "$RUN" )" "step-3"
 
+# --- run_note: what a later brief needs, kept for a fresh session (#164) ------
+N=$(rr run_start coordinate); NREC="$WORK/repo/.stenswf/_runs/$N/state.md"
+assert_eq "a run with no note prints nothing" "$(rr run_note "$N"; echo "rc=$?")" "rc=0"
+NOTE='The suite needs "PORT=8081", `a & b` and C:\new\1'
+rr run_note "$N" "$NOTE"; rr run_note "$N" "phase: done"
+assert_eq "a fresh session reads every note, in order and verbatim" "$(rr run_note "$N")" "$NOTE"$'\n'"phase: done"
+assert_eq "a note never changes the record's own fields" "$(rr run_phase "$N")" "intake"
+rr run_note "$N" "$NOTE"
+assert_eq "a repeated note is kept once, as the latest: of two that differ, the later holds" \
+  "$(rr run_note "$N")" "phase: done"$'\n'"$NOTE"
+BEFORE=$(cat "$NREC")
+ERR=$(rr run_note "$N" $'two\nlines' 2>&1); RC=$?
+assert_eq "a note holding a newline is refused" "$RC" "2"
+assert_match "the refusal says what to do" "$ERR" "one line per note"
+assert_eq "an empty note is a usage error" "$(rr run_note "$N" "" 2>/dev/null; echo $?)" "2"
+assert_eq "an unquoted note is a usage error, never cut short" "$(rr run_note "$N" two words 2>/dev/null; echo $?)" "2"
+assert_eq "a refused note changes nothing" "$(cat "$NREC")" "$BEFORE"
+assert_eq "an unknown run fails, never prints no notes" "$(rr run_note coordinate-20000101T000000Z 2>/dev/null; echo "rc=$?")" "rc=1"
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

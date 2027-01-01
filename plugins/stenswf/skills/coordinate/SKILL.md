@@ -64,7 +64,7 @@ per [Overrides](../../references/subagent-tiers.md#overrides); add none of
 your own. Dispatch each worker at its role's resolved tier and announce it.
 
 `Owner context:` is optional too, on one line: the owner's words from
-[Arguments](#arguments), unchanged. Leave the line out when there are none.
+[Arguments](#arguments), unchanged, or from the run's note of them. Leave the line out when there are none.
 
 `Plan review: required` is optional too. Only the driver (`coordinate
 <issue>`) adds it, to every `plan`, `plan-light` and `prd-to-issues` brief;
@@ -197,7 +197,24 @@ does when the owner sets it on a PRD already under way. The actions and what eac
    export STENSWF_ROUTE_ENTRY=<issue> STENSWF_ROUTE_REPORT=.stenswf/_runs/$RUN/report.txt
    bash "{plugin}/scripts/run-record.sh" run_issues "$RUN" $(route_issues <issue>)
    echo "RUN=$RUN STENSWF_PR_SCOPE=$SCOPE"
+   NOTES=$(bash "{plugin}/scripts/run-record.sh" run_note "$RUN") || exit 1
+   [ -z "$NOTES" ] || printf 'Notes of this run:\n%s\n' "$NOTES"
    route_next <issue>
+   ```
+
+   The notes are what earlier sessions of this run kept for its briefs: use
+   them as if you had just learned them; of two that differ, the later holds.
+   Keep a fact the moment you learn that a later brief needs it, one line per
+   note: the [owner context](#arguments), the owner's model policy, how to run
+   the suite here. Decisions stay in `decisions.md`.
+
+   ```bash
+   RUN=<driver run ID>
+   NOTE=$(cat <<'EOF'
+   <one line>
+   EOF
+   )
+   bash "{plugin}/scripts/run-record.sh" run_note "$RUN" "$NOTE"
    ```
 
    Every later shell that routes sets the same values again:

@@ -10,7 +10,7 @@ recovery step fails or parks.
 `.stenswf/_runs/<run>/state.md`, outside any issue tree, so it works before
 an issue exists (for example an inline brief in Phase 0). It holds the
 phase, the issue once known (a driver run: every issue its route names), one line per checkpoint (pending, answered,
-applied or parked), a driver's replacements (`run_restart`), the dispatch directory while one is open and the pinned
+applied or parked), a driver's replacements (`run_restart`) and notes (`run_note`), the dispatch directory while one is open and the pinned
 read SHA. Every write holds the run's lock and fails loudly; a failed write
 changes nothing. `checkpoint_question <id>` prints a checkpoint's question
 and context, so a replacement worker of an inline brief can re-ask it.
@@ -34,7 +34,8 @@ newest open `coordinate` run with the goal this entry has, in one scan, so
 every entry on the same goal finds the same run; the driver reuses it. A
 slice-only invocation never finds, resumes or closes its PRD's run, and the
 other way round. The driver also records, with `run_issues`, each issue it
-enters or dispatches and its PRD (`route_issues`), for its hand-back.
+enters or dispatches and its PRD (`route_issues`), for its hand-back. What it
+learned for later briefs it keeps with `run_note`, and reads on re-entry.
 
 Before each dispatch, `run_find <skill> <issue>` finds the worker's open run,
 and the driver resumes it as above, its ID as the brief's `Run ID:`. A run

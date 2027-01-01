@@ -88,7 +88,7 @@ that it runs alone: [lib/feature-fixture.sh](lib/feature-fixture.sh) and
   through the script, not the raw XML.
 - [`config.test.sh`](config.test.sh) — the policy reader: precedence, defaults, refusals.
 - [`ci-mode.test.sh`](ci-mode.test.sh) — `final_checks` outcomes and `ciMode` wiring.
-- [`run-record.test.sh`](run-record.test.sh) — run record: IDs, resume, answer once, default-deny replay of external actions, finding a skill's open run by issue (`run_find`), and a driver run's goal (`run_goal`, `run_find_goal`).
+- [`run-record.test.sh`](run-record.test.sh) — run record: IDs, resume, answer once, default-deny replay of external actions, finding a skill's open run by issue (`run_find`), a driver's notes for later sessions (`run_note`), and a driver run's goal (`run_goal`, `run_find_goal`).
 - [`base-ref.test.sh`](base-ref.test.sh) — pinned reads: read ref, snapshot, integration base.
 - [`heartbeat.test.sh`](heartbeat.test.sh) — the per-role heartbeat line.
 - [`repo-root.test.sh`](repo-root.test.sh) — scripts called from anywhere in the repo, or outside git; every state-writing script refuses, writing nothing, inside the plugin root (installed, inside a git checkout, or through a symlink), while a checkout that holds the plugin stays a target repo from its root (#127).
