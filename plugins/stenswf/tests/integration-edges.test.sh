@@ -229,7 +229,8 @@ assert_match "…one for a request that was corrected since is held, since it ma
 # --- a blocker that is open again, or new, holds a slice PR that is ready ----------------------------
 raw 6; prd 90; slice 91 90; slice 92 90; ig feature_start 90 >/dev/null; planned 91 92
 P91=$(ship 91); converge "$P91"; H91=$(head_of "$P91"); MERGE="MERGE_SLICE $P91 $H91 prd/90-integration"
-assert_eq "no blocker: to be merged" "$(go 90)" "$MERGE"
+: > "$GH_FAKE_LOG"; assert_eq "no blocker: to be merged" "$(go 90)" "$MERGE"
+assert_eq "…its checks were read once" "$(jq -r '.argv | join(" ")' "$GH_FAKE_LOG" | grep -c "commits/$H91/check-runs")" "1"
 # waits <name>: #91 is not merged for #6, by the route nor a replayed line; #92 goes on.
 waits() {
   assert_eq "$1: held, independent work goes on" "$(go 90)" "DISPATCH ship-light 92 @prd/90-integration"

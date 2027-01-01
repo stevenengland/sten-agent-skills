@@ -863,7 +863,7 @@ _route_merges() {
 # `moved` for what only a replayed line can meet.
 #   _route_eligible <slice> <prd> <pr-url> <head> <default> <held-slices>
 _route_eligible() {
-  local v b
+  local v b _ROUTE_CI=""
   [ -n "${_ROUTE_SETTLED+x}" ] || { echo "blocked — the driver's settled verdicts were not read"; return 0; }
   v=$(_route_s --argjson s "$1" --arg u "$3" --arg h "$4" '
     (.parent.feature | if .state == "open" then .branch else null end) as $b
@@ -874,7 +874,10 @@ _route_eligible() {
       else "ok" end')
   [ "$v" = ok ] || { printf '%s\n' "${v:-blocked — cannot tell whether the merge is still wanted}"; return 0; }
   ! grep -qxF -- "$1" <<<"$6" && [ -z "$(_route_parks "$2")" ] || { echo held; return 0; }
-  v=$(_route_gate "$3" "$4" "$(_route_verdict "$3" "$4")" "$5")
+  if v=$(_route_reviewed "$3" "$4"); then
+    _ROUTE_CI=$(_route_ci_read "$3" "$4")   # one read, for both judges of it
+    v=$(_route_gate "$3" "$4" "$(_route_ci_verdict "$3" "$4" "")" "$5")
+  fi
   b=$(_route_unmet "$1" | sed 's/^/#/' | paste -sd' ' -)
   [[ $v != ready* ]] || [ -z "$b" ] || v="blocked — #$1 is blocked by ${b// /, }, which is not done"
   _route_unasked "$v" "$1" "$2"
@@ -905,16 +908,25 @@ _route_settled_at() {
 # read are blocked, never the pair: the pair may have converged.
 #   _route_verdict <pr-url> <head> [<envelope>]
 _route_verdict() {
+  local v
+  if v=$(_route_reviewed "$1" "$2"); then _route_ci_verdict "$1" "$2" "${3:-}"; else printf '%s\n' "$v"; fi
+}
+
+# Whether the pair has converged on <head> and nothing is settled there; else
+# prints that part of the verdict and fails.
+#   _route_reviewed <pr-url> <head>
+_route_reviewed() {
   local v rc=0
   v=$(_route_settled_at "$1" "$2")
-  case $v in capped*|blocked*) printf '%s\n' "$v"; return 0 ;; esac
-  [ -n "$2" ] || { echo pair; return 0; }
+  case $v in capped*|blocked*) printf '%s\n' "$v"; return 1 ;; esac
+  [ -n "$2" ] || { echo pair; return 1; }
   _converged_on "$1" "$2" || rc=$?
   case $rc in
-    0) _route_ci_verdict "$1" "$2" "${3:-}" ;;
+    0) return 0 ;;
     1) echo pair ;;
     *) echo "blocked — cannot read the PR's comments to tell whether the pair converged" ;;
   esac
+  return 1
 }
 
 # The verdict of a slice PR that nobody but the driver looks at again before it
@@ -923,15 +935,17 @@ _route_verdict() {
 # PRs into <default> have tells which checks were to be expected
 # (_route_ci_expected): a workflow limited to that branch never runs here.
 # Checks may only be starting, so the list is read STENSWF_CHECKS_TRIES times
-# (3), STENSWF_CHECKS_WAIT seconds apart (20), before a gap counts.
+# (3), STENSWF_CHECKS_WAIT seconds apart (20), before a gap counts. The first
+# of them is the caller's, when it has one in _ROUTE_CI.
 #   _route_gate <pr-url> <head> <verdict> <default>
 _route_gate() {
-  local url=$1 sha=$2 v=$3 d want="" snap ci note gap i=1
+  local url=$1 sha=$2 v=$3 d want="" snap ci=${_ROUTE_CI:-} note gap i=1
   [[ $v == ready* ]] || { printf '%s\n' "$v"; return 0; }
   d=$(read_review_decision "$url" 2>/dev/null) || { echo "blocked — cannot read the PR's reviews"; return 0; }
   [ "$d" != CHANGES_REQUESTED ] || { echo "blocked — a reviewer asks for changes"; return 0; }
   while :; do
-    ci=$(_route_ci_read "$url" "$sha"); snap=${ci#*$'\n'}; ci=${ci%%$'\n'*}
+    [ -n "$ci" ] || ci=$(_route_ci_read "$url" "$sha")
+    snap=${ci#*$'\n'}; ci=${ci%%$'\n'*}
     case $ci in green|none) ;; *) printf '%s\n' "$ci"; return 0 ;; esac
     note=""; [ "$ci" != none ] || note="no checks reported at $sha"
     [ -n "$want" ] || want=$(_route_ci_expected "$4") \
@@ -944,7 +958,7 @@ _route_gate() {
       printf 'blocked — %s, though PRs into %s get %s: run that CI for PRs into this branch too, or merge the PR yourself\n' \
         "${note:-CI incomplete at $sha}" "$4" "$gap"; return 0
     fi
-    i=$((i + 1)); sleep "${STENSWF_CHECKS_WAIT:-20}"
+    i=$((i + 1)); ci=""; sleep "${STENSWF_CHECKS_WAIT:-20}"
   done
   # As strict as a check this branch requires itself: skipped or neutral confirms nothing.
   gap=$(jq -rn --argjson s "$snap" --argjson w "$want" "$CI_JQ_DEFS"' [$s.all[] as $c | select(any($w.each[]; . as $r | $c | meets($r))) | $c] | unconfirmed') \
@@ -1186,7 +1200,8 @@ _route_checks() {
 }
 
 # The verdict behind _route_checks, one line: pair, wait, verify <sha>,
-# ready[ — <note>] or blocked — <reason>.
+# ready[ — <note>] or blocked — <reason>. It reads the checks unless the caller has
+# in _ROUTE_CI (_route_ci_read's output).
 #   _route_ci_verdict <pr-url> <sha> <envelope>
 _route_ci_verdict() {
   local url=$1 sha=$2 env=$3 mode verdict writer none=""
@@ -1195,7 +1210,7 @@ _route_ci_verdict() {
     _route_threads "$url" "$sha" || return 0
     _route_merge "$url" "$sha" "CI not checked: ciMode=skip leaves it to the caller"; return 0
   fi
-  verdict=$(_route_ci_read "$url" "$sha"); verdict=${verdict%%$'\n'*}
+  verdict=${_ROUTE_CI:-$(_route_ci_read "$url" "$sha")}; verdict=${verdict%%$'\n'*}
   case $verdict in "blocked — CI unknown"*|pair) printf '%s\n' "$verdict"; return 0 ;; esac
   _route_threads "$url" "$sha" || return 0
   case $verdict in green|none) ;; *) printf '%s\n' "$verdict"; return 0 ;; esac
