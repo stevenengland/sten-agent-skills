@@ -274,13 +274,15 @@ echo "PARENT=$PARENT"
 ```
 
 Archive the local plan tree by name, then sweep every other closed one, per
-[Archive](../../references/pr-ci-merge.md#archive). When the
+[Archive](../../references/pr-ci-merge.md#archive). A slice of a PRD or bug brief
+is left to the sweep, which keeps its tree while that one is open. When the
 [merge wait](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only)
 was deferred, skip this block: a later sweep archives the tree after the
 merge ([Archive](../../references/pr-ci-merge.md#archive)).
 
 ```bash
-bash "{plugin}/scripts/archive-closed.sh" "$ARGUMENTS"
+PARENT=<the PARENT printed above, empty when none>
+[ -n "$PARENT" ] || bash "{plugin}/scripts/archive-closed.sh" "$ARGUMENTS"
 bash "{plugin}/scripts/archive-closed.sh"
 ```
 
@@ -292,7 +294,8 @@ with that `PARENT`, deferred merge wait or not.
 Emit the feedback boundary ping per
 [../../references/feedback-session.md](../../references/feedback-session.md).
 
-Tell the user the issue shipped and where the archive lives, or, when the
+Tell the user the issue shipped and where its plan tree is (archived, or kept
+until its PRD is closed), or, when the
 merge wait was deferred, that the PR is open. End with the
 [envelope](../../references/pr-ci-merge.md#envelope-when-dispatched-as-a-subagent)
 (coordinated: as [SKILL.md](SKILL.md) says).

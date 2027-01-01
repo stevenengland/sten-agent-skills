@@ -46,6 +46,13 @@ Explore via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_reque
 
 ## Phase 0 — Preflight
 
+On a slice that was closed and reopened, put its spent plan away
+([Archive](../../references/pr-ci-merge.md#archive)); stop if that fails:
+
+```bash
+[ ! -e ".stenswf/$ARGUMENTS/spent" ] || bash "{plugin}/scripts/archive-closed.sh" "$ARGUMENTS"
+```
+
 Fetch the issue body and read front-matter via
 [../../references/extractors.md](../../references/extractors.md)
 (canonical source: `{plugin}/scripts/extractors.sh`):

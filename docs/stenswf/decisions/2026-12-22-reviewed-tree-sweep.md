@@ -1,6 +1,6 @@
 # Decision: the sweep takes reviewed trees (2026-12-22)
 
-Status: **adopted**.
+Status: **adopted**, [amended](#amendment-165) for slices of an open PRD.
 Source: issue #123. Supersedes the ruling "The general sweep keeps skipping
 trees holding `review/`" and the rejected "Let the sweep take `review/`
 trees" in [2026-12-22-own-tree-archive.md](2026-12-22-own-tree-archive.md).
@@ -60,3 +60,26 @@ These came from the plan review, not from the owner.
   would stop the wrap-up after the PR merged.
 - **Match the review's finding IDs against `apply-state.json`.** `apply`
   enters every ID when it creates the file, so its time says the same.
+
+## Amendment (#165)
+
+**A closed slice's tree stays while its PRD or bug brief is open**, reviewed or
+not. With a feature branch the driver closes slices in the middle of the run, and
+a later slice reused the device-check scripts of an earlier one: the sweep had
+moved them. A bug brief's slices close one by one in the same way, so the rule
+asks for the `prd_ref` alone. An unreadable PRD keeps the tree, on stderr. Once the PRD is
+closed, the rules above decide. The sweep reads each PRD once.
+
+**`spent` marks a kept plan as done with.** Archiving also had a second effect: a
+slice reopened later had no plan, and was planned anew. The sweep therefore
+writes the file `spent` at the moment when it would have archived the tree before,
+so exactly the plans that were out of reach stay out of reach.
+
+Rejected:
+
+- **Ask the host whether the slice was reopened.** One more request for each open
+  slice on every route, and the answer does not say whether a plan is newer.
+- **Archive, and let readers look in `.archive/`.** A plan names paths; every
+  script and command that uses one would need the lookup.
+- **Keep only the files a later slice names.** Nobody knows them before that slice
+  is planned.

@@ -528,9 +528,19 @@ A plan tree is archived once its issue is closed: `.stenswf/<n>/` moves to
 bash "{plugin}/scripts/archive-closed.sh"
 ```
 
-`ship` runs it after the merge wait, and `ship` and `ship-light` at their
+**A slice's tree stays until its PRD is done.** A later slice may still use what
+lies there, such as the scripts of a device check. So a closed slice with a
+`prd_ref` is kept while that PRD or bug brief is open, and also when its state
+cannot be read; `closed` lets the rules below decide. Once they would have let
+the tree go, the sweep puts an empty file `spent` into it: the files are there
+to read, but the plan is done with. The route takes a spent plan for none, and
+`plan`, `plan-light`, `ship` and `ship-light` archive it by name before they look
+for one, so a slice that is reopened is planned anew
+([decision](../../../docs/stenswf/decisions/2026-12-22-reviewed-tree-sweep.md#amendment-165)).
+
+`ship` runs the sweep after the merge wait, and `ship` and `ship-light` at their
 start. A tree whose merge no run waited for (a `ship-light` slice, a
-PRD-scope slice that did not wait) is therefore **deferred cleanup**: it
+PRD-scope slice that did not wait, a PRD's slices once it is closed) is therefore **deferred cleanup**: it
 stays live after the merge, until the next `ship` or `ship-light` starts and
 its sweep archives it. After a PRD's final merge with a light last slice,
 that is the next shipping run of any issue; until then the plan trees stay
@@ -548,8 +558,10 @@ still waits for the merge. The [merge-wait](#merge-wait-wait_for_mergeyes-only)
 block then skips the manifest, and `apply` writes its wrap-up before the
 wait; `ship` Phase 5 still reads the manifest after it, an accepted race.
 
-`ship` and `apply` archive their own tree by name, once they merged or
-closed its issue:
+`apply`, and `ship` for a slice with no PRD, archive their own tree by name, once
+they merged or closed its issue. `feature_abandon` does the same to each slice it
+opens again, the PRD open or not, since its plan was written for the abandoned
+branch:
 
 ```bash
 bash "{plugin}/scripts/archive-closed.sh" "$ARGUMENTS"

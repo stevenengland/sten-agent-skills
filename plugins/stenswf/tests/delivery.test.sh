@@ -65,7 +65,8 @@ cat >> "$WORK/bin/gh" <<'GH'
 # Issue states from "<n> <STATE>" lines in $GH_STATES; a merged-PR search finds
 # every PR in $GH_MERGED (the caller filters), failing for the <n> in
 # $GH_MERGED_FAIL; GitHub's default branch is named in $GH_DEFAULT, failing when
-# that file is missing. Calls go to $GH_LOG.
+# that file is missing. $GH_PARENTS names the prd_ref of issues, "<n> <prd>" a line.
+# Calls go to $GH_LOG.
 gh_api "$@"
 echo "$METHOD $P" >> "$GH_LOG"
 merged() { jq "$REST_JQ map(rest_pull(\"master\"))" "$GH_MERGED" 2>/dev/null || echo '[]'; }
@@ -84,13 +85,14 @@ case "$METHOD $P" in
   "GET issues/"*)
     s=$(awk -v n="${P#issues/}" '$1 == n { print tolower($2) }' "$GH_STATES")
     [ -n "$s" ] || http 404 "Not Found"
-    jq -n --arg s "$s" --argjson n "${P#issues/}" '{number: $n, html_url: "u", body: "", state: $s}' ;;
+    b=$(awk -v n="${P#issues/}" '$1 == n { print "<!-- stenswf:v1\ntype: slice — AFK\nprd_ref: " $2 "\n-->" }' "$GH_PARENTS" 2>/dev/null)
+    jq -n --arg s "$s" --arg b "$b" --argjson n "${P#issues/}" '{number: $n, html_url: "u", body: $b, state: $s}' ;;
   *) echo "fake gh: unexpected $*" >&2; exit 64 ;;
 esac
 GH
 chmod +x "$WORK/bin/gh"
 export GH_STATES="$WORK/states" GH_MERGED="$WORK/merged.json" GH_MERGED_FAIL="$WORK/merged-fail" \
-  GH_DEFAULT="$WORK/default" GH_LOG="$WORK/gh.log"
+  GH_DEFAULT="$WORK/default" GH_PARENTS="$WORK/parents" GH_LOG="$WORK/gh.log"
 echo master > "$GH_DEFAULT"
 printf '1 CLOSED\n2 OPEN\n3 CLOSED\n4 CLOSED\n6 CLOSED\n' > "$GH_STATES"
 R="$WORK/repo"; git init -q "$R"; mkdir -p "$R/sub"
@@ -273,6 +275,42 @@ assert_match "K3 replay: reporting each move" "$OUT" "archived #5 → .stenswf/.
 rm -rf "$R/.stenswf/.archive"; for n in 2 3 4 5; do mkdir -p "$R/.stenswf/$n"; done
 start_sweep ship-light >/dev/null 2>&1
 assert_eq "K3 replay: a later ship-light start sweeps the same way" "$(cd "$R/.stenswf" && ls -d [0-9]*)" "9"
+
+# --- 3b. a slice's tree stays until its PRD is done (#165) ------------------------
+# A later slice may still use what lies there: in the field it was the scripts of
+# a device check, which the sweep moved while the PRD was under way.
+R="$WORK/kept"; git init -q "$R"; printf '42 40\n43 40\n44 41\n45 49\n47 40\n48 40\n' > "$GH_PARENTS"
+printf '40 OPEN\n41 CLOSED\n42 CLOSED\n43 CLOSED\n44 CLOSED\n45 CLOSED\n46 CLOSED\n47 OPEN\n48 CLOSED\n' > "$GH_STATES"   # 49 cannot be read
+for n in 42 43 44 45 46 47; do tree $n; done; echo '[]' > "$GH_MERGED"
+reviewed_at 48 $BEFORE; : > "$GH_LOG"
+live() { (cd "$R/.stenswf" && ls -d [0-9]* | paste -sd' ' -); }
+spent() { (cd "$R/.stenswf" && ls -d */spent 2>/dev/null | sed 's|/spent||' | paste -sd' ' -); }
+OUT=$(cd "$R" && PATH="$WORK/bin:$PATH" bash "$SWEEP" 2>"$WORK/err"); RC=$?
+assert_eq "closed slices of an open PRD stay; a closed PRD's and one without a PRD go" "$RC:$(live):$(grep -c archived <<<"$OUT")" "0:42 43 45 47 48:2"
+assert_match "the sweep says why" "$(cat "$WORK/err")" "kept #42: its PRD #40 is still open"
+assert_match "a PRD whose state cannot be read: kept, saying so" "$(cat "$WORK/err")" "kept #45: the state of its PRD #49 cannot be read; archive it with archive-closed.sh 45"
+assert_nomatch "a reviewed one is not called ready to archive by hand" "$(cat "$WORK/err")" "archive-closed.sh 48"
+assert_eq "the PRD is read once, however many slices it has" "$(grep -c 'issues/40$' "$GH_LOG"):$(grep -c 'issues/49$' "$GH_LOG")" "1:1"
+assert_eq "…and a tree costs one read of its issue" "$(grep -c 'issues/4[2-7]$' "$GH_LOG")" "6"
+assert_eq "a kept plan that would have gone is marked spent; an unmerged review, an unread PRD's or an open one's is not" "$(spent)" "42 43"
+OUT=$(cd "$R" && PATH="$WORK/bin:$PATH" bash "$SWEEP" 2>/dev/null); assert_eq "a second sweep changes nothing" "$OUT:$(live):$(spent)" ":42 43 45 47 48:42 43"
+# Reopened: the old plan must not ship again, as when it was archived.
+sed -i 's/^42 CLOSED/42 OPEN/' "$GH_STATES"
+for f in plan plan-light ship ship-light; do
+  L=$(grep -m1 -F '/spent" ] ||' "$HERE/../skills/$f/SKILL.md"); rm -rf "$R/.stenswf/.archive"; tree 42; touch "$R/.stenswf/42/spent"
+  (cd "$R" && ARGUMENTS=42 PATH="$WORK/bin:$PATH" bash -c "${L//\{plugin\}/\$1}" _ "$HERE/.." >/dev/null 2>&1)
+  assert_eq "$f puts a spent plan away before it looks for one" "$([ -e "$R/.stenswf/42" ] && echo live; ls "$R/.stenswf/.archive" 2>/dev/null)" "42-$DATE"
+  (cd "$R" && ARGUMENTS=47 PATH="$WORK/bin:$PATH" bash -c "${L//\{plugin\}/\$1}" _ "$HERE/.."); assert_eq "$f leaves any other alone" "$?:$([ -e "$R/.stenswf/47" ] && echo live)" "0:live"
+done
+# The PRD is closed: the rules from before.
+sed -i 's/^40 OPEN/40 CLOSED/' "$GH_STATES"; merged 148 48
+(cd "$R" && PATH="$WORK/bin:$PATH" bash "$SWEEP" >/dev/null 2>&1); assert_eq "once it is closed they go" "$(live)" "45 47"
+rm -f "$GH_PARENTS" "$GH_MERGED"
+# ship's own archive after its merge wait: by name only without a PRD.
+OWN=$(grep -F 'archive-closed.sh" "$ARGUMENTS"' "$HERE/../skills/ship/post-dispatch.md")
+ships_own() { tree 46; (cd "$R" && PARENT=$1 ARGUMENTS=46 PATH="$WORK/bin:$PATH" bash -c "${OWN//\{plugin\}/\$1}" _ "$HERE/.." >/dev/null 2>&1); [ -e "$R/.stenswf/46" ] && echo live || echo archived; }
+rm -rf "$R/.stenswf/.archive"
+assert_eq "ship archives its own tree by name only when it has no PRD" "$(ships_own 40):$(ships_own "")" "live:archived"
 
 # The last slice of a PRD prompts its review, whichever shipper ships it (#86 K4).
 for f in skills/ship/post-dispatch.md skills/ship-light/SKILL.md; do

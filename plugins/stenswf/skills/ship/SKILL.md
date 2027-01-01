@@ -85,6 +85,14 @@ Once it opens or pushes a PR it runs
   bash "{plugin}/scripts/integration.sh" feature_reconcile "$ARGUMENTS"
   ```
 
+- [ ] Put a spent plan away: one of a slice that was closed, and reopened since
+  ([Archive](../../references/pr-ci-merge.md#archive)). It needs a new plan; stop
+  if this fails:
+
+  ```bash
+  [ ! -e ".stenswf/$ARGUMENTS/spent" ] || bash "{plugin}/scripts/archive-closed.sh" "$ARGUMENTS"
+  ```
+
 - [ ] Confirm the local plan tree exists:
 
   ```bash

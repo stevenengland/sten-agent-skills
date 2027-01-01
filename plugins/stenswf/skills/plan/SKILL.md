@@ -60,6 +60,13 @@ First capture the feedback baseline per
 [feedback-session.md](../../references/feedback-session.md#at-session-start-capture-baseline);
 the self-review ends with the boundary ping.
 
+On a slice that was closed and reopened, put its spent plan away, also with
+`--resume` ([Archive](../../references/pr-ci-merge.md#archive)); stop if that fails:
+
+```bash
+[ ! -e ".stenswf/$ARGUMENTS/spent" ] || bash "{plugin}/scripts/archive-closed.sh" "$ARGUMENTS"
+```
+
 Fetch the issue and read front-matter via
 [../../references/extractors.md](../../references/extractors.md)
 (canonical source: `{plugin}/scripts/extractors.sh`):

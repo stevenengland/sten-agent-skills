@@ -145,6 +145,13 @@ When in doubt, proceed — the Phase 3 rubberduck will catch drift.
 behavior-change detection and `tdd`-loading are unaffected by the
 override. Honoring the override does NOT skip AC-tag re-validation.
 
+On a slice that was closed and reopened, first put its spent plan away
+([Archive](../../references/pr-ci-merge.md#archive)); stop if that fails:
+
+```bash
+[ ! -e ".stenswf/$ARGUMENTS/spent" ] || bash "{plugin}/scripts/archive-closed.sh" "$ARGUMENTS"
+```
+
 If `plan-light` has been run, its pair of artifacts is on disk. Detect
 and (if current) consume as advisory:
 

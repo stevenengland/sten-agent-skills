@@ -124,7 +124,8 @@ idea already fits one PRD interview.
                                  fragments, stable-prefix for caching)
 /stenswf:ship <issue-num>      → TDD + clean code + PR + CI + merge,
                                  driven off the local plan tree; archives
-                                 to `.stenswf/.archive/` on merge
+                                 to `.stenswf/.archive/` on merge, a PRD's
+                                 slice once its PRD is closed
 /stenswf:plan-light <issue>    → lightweight plan; single `plan-light.md`
                                  plus a 5-field identity stub under
                                  `.stenswf/<issue>/`; no interview, no
@@ -672,7 +673,7 @@ Claude Code discovers and loads it automatically. Reload if already running:
         manifest, per-task fragments, pre-assembled `stable-prefix.md`.
      2. `/stenswf:ship <slice-N>` → dispatches one subagent per task
         (`cat tasks/T<id>.md`), updates manifest as it goes, watches
-        CI, archives `.stenswf/<slice-N>/` to `.archive/` on merge.
+        CI. `.stenswf/<slice-N>/` goes to `.archive/` once the PRD is closed.
    - *(optional, all paths)* `/stenswf:review <slice-N>` → slice-mode
      suggestions at `.stenswf/<slice-N>/review/slice.md`.
    - *(optional, all paths)* `/stenswf:apply <slice-N>` → interactive
@@ -718,7 +719,7 @@ Claude Code discovers and loads it automatically. Reload if already running:
 │   └── apply-state.json
 ├── .show-me/                  (show-me HTML asides when no issue is in play)
 ├── pr-<number>/               (standalone visual-pr on a non-stenswf PR: description.md, region.md)
-└── .archive/<issue>-<date>/   (cold storage after merge)
+└── .archive/<issue>-<date>/   (cold storage; a slice's tree once its PRD is closed)
 ```
 
 Outside a stenswf workflow (no `bootstrap`), `scripts/ensure-stenswf-dir.sh` creates these folders and adds `.stenswf/` to the clone's `git rev-parse --git-path info/exclude` before the first write. Outside a git repo, or inside the plugin itself, it refuses and writes nothing; `show-me` and `improve-codebase-architecture` then write their HTML to `${TMPDIR:-/tmp}/stenswf-show-me/`.

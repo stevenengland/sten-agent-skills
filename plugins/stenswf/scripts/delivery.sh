@@ -58,8 +58,13 @@ delivery_members() {
 # One issue, in the forge's shape. The caller names a failure.
 _dl_issue() { forge issue_json "$1" 2>/dev/null; }
 
+# Whether <slice>'s tree is only kept for the slices after it: its issue was
+# closed (archive-closed.sh). Reopened, it has no plan and no branch yet.
+_dl_spent() { [ -e "$STENSWF_TOP/.stenswf/$1/spent" ]; }
+
 # The plans a slice has on disk: none, lite, heavy or both.
 _dl_plans() {
+  ! _dl_spent "$1" || { echo none; return 0; }
   local d="$STENSWF_TOP/.stenswf/$1" l="" h=""
   [ ! -e "$d/plan-light.md" ] || l=lite
   [ ! -e "$d/manifest.json" ] || h=heavy
@@ -69,7 +74,7 @@ _dl_plans() {
 # The branch <slice>'s manifest records (ship's first run), or nothing.
 delivery_recorded_branch() {
   local m="$STENSWF_TOP/.stenswf/${1:?usage: delivery_recorded_branch <slice>}/manifest.json"
-  [ ! -f "$m" ] || jq -r '.branch // empty' "$m" 2>/dev/null
+  [ ! -f "$m" ] || _dl_spent "$1" || jq -r '.branch // empty' "$m" 2>/dev/null
 }
 
 # The one local or origin branch matching <pattern>, or nothing.

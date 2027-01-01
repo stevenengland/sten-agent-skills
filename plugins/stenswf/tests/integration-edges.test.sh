@@ -183,7 +183,10 @@ sweep() { bash "$ROOT/scripts/archive-closed.sh" 2>&1 | grep "#$1\b"; }
 redone() { mkdir -p ".stenswf/$1/review"; echo x > ".stenswf/$1/review/slice.md"; touch -d 2026-01-01 ".stenswf/$1/review/slice.md"; echo '{"entries": [{"status": "applied"}]}' > ".stenswf/$1/apply-state.json"
   [ "$(istate "$1")" = closed:completed ] || forge issue_close "$1" completed; }
 redone 71
-assert_match "merged into an open feature branch: archived" "$(sweep 71)" "archived #71"
+assert_match "the PRD is open: kept, and no plan any more" "$(sweep 71):$(ls .stenswf/71/spent)" "kept #71: its PRD #70 is still open:.stenswf/71/spent"
+issue_closed() { setst --arg n "$1" '.issues[$n] |= (.state = "closed" | .state_reason = "completed")'; }
+issue_closed 70
+assert_match "the PRD closed, merged into an open feature branch: archived" "$(sweep 71)" "archived #71"
 redone 72; setst '.fail_rules = [{argv_regex: "issues/70/comments", stderr: "gh: Bad Gateway (HTTP 502)"}]'
 assert_match "the branch's state cannot be read: kept" "$(sweep 72)" "kept #72: holds review/ and its merged PR cannot be read"
 setst '.fail_rules = []'; setst --arg n "${F70##*/}" '.pulls[$n].state = "closed"'; rm -rf .stenswf/72
@@ -193,7 +196,7 @@ assert_match "abandoned: its old merge is no delivery, the new work's tree stays
 merged() { setst --arg n "${1##*/}" '.pulls[$n] |= (.state = "merged" | .merged_at = "2026-06-01T00:00:00Z" | .merge_commit_sha = .head_sha)'; }
 U=$(opened impl/72-again 72); merged "$U"
 assert_match "…until the new PR merges" "$(sweep 72)" "archived #72"
-merged "$FINAL"; redone 11
+merged "$FINAL"; issue_closed 10; redone 11
 assert_eq "merged into a delivered one: archived" "$(feature_state 10 | jq -r .state):$(sweep 11 | cut -d' ' -f1,2)" "delivered:archived #11"
 
 # --- the final PR closes the PRD and its request as they are now ------------------------------------
@@ -316,6 +319,21 @@ prd 170; slice 171 170; slice 172 170; ig feature_start 170 >/dev/null; integrat
 setst --arg n "${F170##*/}" '.pulls[$n] |= (.state = "merged" | .merged_at = "2026-06-01T00:00:00Z" | .merge_commit_sha = .head_sha)'
 body_is "$(get '.pulls[] | select(.head_ref == "impl/171-x") | "'"$W"'/pull/\(.number)"')" "Integrated #171"
 assert_eq "after the delivery it holds nothing" "$(feature_state 170 | jq -r .state):$(met 171 160)" "delivered:0"
+
+# --- a slice reopened while its tree is kept ---------------------------------------------------------
+export STENSWF_OWNER_REVIEW=slice
+prd 280; slice 281 280; slice 282 280 281; planned 281; echo '{"branch": "impl/281-old"}' > .stenswf/281/manifest.json; rm .stenswf/281/plan-light.md
+U=$(opened impl/281-old 281); merged "$U"; forge issue_close 281 completed; sweep 281 >/dev/null
+assert_eq "closed and kept: the files are there, the plan counts as none" "$(ls .stenswf/281 | paste -sd, -):$(delivery_state 280 | jq -r '.slices[0].plans')" "manifest.json,spent:none"
+forge issue_reopen 281
+assert_eq "reopened: planned anew, never the old plan again" "$(go 280)" "DISPATCH plan-light 281"
+assert_eq "…nor on its old branch by its record" "$(delivery_recorded_branch 281)" ""
+unset STENSWF_OWNER_REVIEW
+# abandoned: its plan was written for that branch, so it goes at once, the PRD open or not.
+prd 290; slice 291 290; slice 292 290; ig feature_start 290 >/dev/null; planned 291; P291=$(ship 291); merge_api "$P291"; ig feature_close 291 "$P291" >/dev/null; sweep 291 >/dev/null
+assert_match "kept while the PRD is under way" "$(ls .stenswf/291 | paste -sd, -)" "plan-light.md,spent"
+ig feature_abandon 290 "one PR each" >/dev/null 2>&1
+assert_eq "abandoned: archived at once" "$([ -e .stenswf/291 ] && echo live):$(ls .stenswf/.archive | grep -c '^291-')" ":1"
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
