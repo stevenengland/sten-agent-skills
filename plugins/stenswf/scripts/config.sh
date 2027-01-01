@@ -16,7 +16,7 @@ stenswf_config() {
              def=true;  allowed="true false" ;;
     ciMode)  def=watch; allowed="watch final-only skip" ;;
     prScope) def=slice; allowed="slice prd" ;;
-    ownerReview) def=slice; allowed="capstone slice" ;;
+    ownerReview) def=capstone; allowed="capstone slice" ;;
     baseRef) def="";    allowed="" ;;
     batchSize) def=10;  allowed="" ;;
     tiers)   echo "stenswf_config: read tiers with stenswf_config_sources tiers" >&2; return 1 ;;

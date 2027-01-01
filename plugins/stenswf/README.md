@@ -788,9 +788,8 @@ or a slice at any step. The driver reads `prScope` like every other skill
 ([Brief](skills/coordinate/SKILL.md#brief)).
 
 In slice scope, the default, each slice of a PRD ships on its own PR, and
-each PR goes through the review loops, the checks and the merge check. With
-`ownerReview=capstone`, a new PRD of two or more slices
-then needs **one merge from you**: the driver starts a feature branch,
+each PR goes through the review loops, the checks and the merge check. A new
+PRD of two or more slices then needs **one merge from you**: the driver starts a feature branch,
 `prd/<N>-integration`, merges each slice PR there once it is ready, closes that
 slice, takes in the default branch when all are done, and opens the one final
 PR. That PR's review loop covers the whole feature and is the capstone; it also
@@ -835,7 +834,9 @@ rationale: [decision record](../../docs/stenswf/decisions/2026-12-16-coordinate-
 Personal settings live in git config section `stenswf` (the clone's, then
 your global one), never in a committed file. A non-empty `STENSWF_<KEY>`
 env var overrides both; with nothing set, stenswf behaves as before, apart
-from the [corrections](../../docs/stenswf/decisions/2026-12-13-coordinated-runs.md#corrections).
+from the [corrections](../../docs/stenswf/decisions/2026-12-13-coordinated-runs.md#corrections)
+and `ownerReview`: set `git config stenswf.ownerReview slice` to go on merging each
+slice of a coordinated PRD yourself.
 Read them with `stenswf_config <key>` from [scripts/config.sh](scripts/config.sh).
 
 | Key | Values | Default | Env override |
@@ -847,7 +848,7 @@ Read them with `stenswf_config <key>` from [scripts/config.sh](scripts/config.sh
 | `ciMode` | `watch`, `final-only`, `skip` | `watch` | `STENSWF_CI_MODE` |
 | `baseRef` | any ref ([Base ref](references/coordination.md#base-ref)) | unset (read the working tree) | `STENSWF_BASE_REF` |
 | `prScope` | `slice`, `prd` | `slice` | `STENSWF_PR_SCOPE` |
-| `ownerReview` | `capstone`: one PR to merge per PRD; `slice`: one per slice. Read when the driver starts a PRD ([feature branch](references/coordination-route.md#feature-branch)) | `slice` | `STENSWF_OWNER_REVIEW` |
+| `ownerReview` | `capstone`: one PR to merge per PRD; `slice`: one per slice. Read when the driver starts a PRD ([feature branch](references/coordination-route.md#feature-branch)) | `capstone` | `STENSWF_OWNER_REVIEW` |
 | `tiers` | `role=class/effort` entries ([Overrides](references/subagent-tiers.md#overrides)) | unset (starting points) | `STENSWF_TIERS` |
 | `batchSize` | a positive whole number: the most tasks one coordinated `ship` worker works ([batches](skills/ship/dispatch.md#batches)) | `10` | `STENSWF_BATCH_SIZE` |
 

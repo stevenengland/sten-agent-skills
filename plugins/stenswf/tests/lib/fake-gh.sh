@@ -36,8 +36,9 @@ case $P in
   user) echo '{"login": "me"}' ;;
   search/issues) from '[.pulls[] | select(.state == "MERGED") | rest_pull($d)] | .[:100] | {total_count: length, items: .}' ;;
   pulls)
+    case $(param page) in ''|1) ;; *) echo '[]'; exit 0 ;; esac   # all of them are on the first page
     st=$(param state); hd=$(param head); hd=${hd#o:}; hd=${hd//%2F//}
-    n=$hd; from "[.pulls[] | rest_pull(\$d) | select((\"$st\" == \"all\" or .state == \"$st\") and (\$n == \"\" or .head.ref == \$n))]" ;;
+    n=$hd; from "[.pulls[] | rest_pull(\$d) | . as \$p | select((\"$st\" == \"all\" or .state == \"$st\") and (\$n == \"\" or .head.ref == \$n) and (\"$(param base)\" | . == \"\" or . == \$p.base.ref))]" ;;
   # A PR's review threads, [{id, resolved, comments: [{body, author}]}], as
   # review comments: reply k's ID is the thread's + k. $WORK/threads-fail: a
   # failed read.

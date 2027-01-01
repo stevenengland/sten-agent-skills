@@ -192,7 +192,7 @@ on another.
 
 ### Feature branch
 
-With `ownerReview=capstone`
+With `ownerReview=capstone`, the default
 ([policy](../README.md#policy-configuration)) the owner of a PRD merges one PR:
 the slices merge into a [feature branch](pr-ci-merge.md#feature-branch), and
 the final PR takes it to the default branch. The route says which step comes

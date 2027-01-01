@@ -13,7 +13,6 @@ ROOT=$(CDPATH= cd -- "$HERE/.." && pwd)
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 . "$HERE/lib/feature-fixture.sh"
 source "$ROOT/scripts/integration.sh"
-export STENSWF_OWNER_REVIEW=capstone
 ig() { bash "$ROOT/scripts/integration.sh" "$@"; }
 go() { STENSWF_ROUTE_ENTRY=${E:-$1} STENSWF_ROUTE_REPORT="$WORK/report" route_next "$@"; }
 FB=prd/10-integration

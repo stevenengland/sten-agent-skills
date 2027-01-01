@@ -14,7 +14,6 @@ ROOT=$(CDPATH= cd -- "$HERE/.." && pwd)
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 . "$HERE/lib/feature-fixture.sh"
 source "$ROOT/scripts/integration.sh"
-export STENSWF_OWNER_REVIEW=capstone
 ig() { bash "$ROOT/scripts/integration.sh" "$@"; }
 go() { STENSWF_ROUTE_ENTRY=$1 route_next "$1"; }
 merges() { git log --merges --format=%s "$1" | grep -c "$2"; }

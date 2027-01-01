@@ -29,6 +29,9 @@ trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
 printf '[user]\n\tname = Route Test\n\temail = route@test.invalid\n' > "$GIT_CONFIG_GLOBAL"
 export STENSWF_PR_SCOPE=prd
+# One owner merge per slice: the route of a PRD without a feature branch. The
+# other one is integration*.test.sh's.
+export STENSWF_OWNER_REVIEW=slice
 
 . "$HERE/lib/fake-gh.sh"
 # The sandbox repo is the driver's checkout; prd_target reads its origin,
@@ -258,7 +261,7 @@ pr "$H" lint:SUCCESS:req
 set_pr '.mergeable = "MERGEABLE"'
 assert_eq "green checks on a mergeable PR: the merge hand-back" "$(route_next 108 "$CONV" review-loop)" "HANDBACK merge $PR"
 export STENSWF_MERGEABLE_WAIT=0
-CI_READS=3   # reading the checks reads the PR three times before the merge check does
+CI_READS=4   # before the merge check does, the checks read the PR three times and the threads' test once
 echo $((CI_READS + 2)) > "$WORK/mergeable-unknown"
 assert_eq "mergeability not computed yet (UNKNOWN): read again, then the merge hand-back" "$(route_next 108 "$CONV" review-loop)" "HANDBACK merge $PR"
 assert_eq "the reads again used the UNKNOWN answers up" "$(cat "$WORK/mergeable-unknown")" "0"
