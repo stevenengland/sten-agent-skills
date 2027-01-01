@@ -320,21 +320,21 @@ END_TITLE
 )
 set -euo pipefail
 DEFAULT=$(bash "{plugin}/scripts/forge.sh" default_branch)
-TARGET=$(bash "{plugin}/scripts/feature.sh" slice_base "$ARGUMENTS") || {
-  echo "BLOCKED: cannot tell which branch #$ARGUMENTS ships into"
-  exit 1
-}
 BR=$(git branch --show-current)
 [ "$BR" != "$DEFAULT" ] || {
   echo "BLOCKED: refusing to push to default branch ($DEFAULT)"
   exit 1
 }
-[ "$BR" != "$TARGET" ] || {
-  echo "BLOCKED: refusing to push to the feature branch ($TARGET)"
+[[ $BR != prd/*-integration ]] || {
+  echo "BLOCKED: refusing to push to a feature branch ($BR)"
   exit 1
 }
 bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" push "$BR" >/dev/null || {
   echo "BLOCKED: git push failed (network or branch protection rejected)"
+  exit 1
+}
+TARGET=$(bash "{plugin}/scripts/feature.sh" slice_base "$ARGUMENTS") || {
+  echo "BLOCKED: cannot tell which branch #$ARGUMENTS ships into"
   exit 1
 }
 bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" pr_open "$BR" "$TARGET" "$PR_TITLE" "$PR_BODY_FILE" >/dev/null || {

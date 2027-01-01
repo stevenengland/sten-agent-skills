@@ -1314,7 +1314,7 @@ assert_eq "ship-light: an unresolved default branch ends BLOCKED" \
 echo master > "$WORK/default-branch"; git -C "$SHIP" branch impl/108-route-test
 assert_match "ship-light: a failed branch creation ends BLOCKED" \
   "$(run_block "$BRANCH_BLOCK" ARGUMENTS=108)" "BLOCKED: branch creation failed"
-GATE_BLOCK=$(given "$(fenced_bash "## Phase 1 exit gate — HARD INVARIANT" "$SL")" BR DEFAULT)
+GATE_BLOCK=$(given "$(fenced_bash "## Phase 1 exit gate — HARD INVARIANT" "$SL")" BR)
 # replay <issue> <skill> <output>: a worker's output through route_next, as the driver passes it.
 replay() { printf '%s\n' "$3" > "$WORK/replay.txt"; route_next "$1" "$WORK/replay.txt" "$2"; }
 # The whole output of a block, run as run_block runs it.
@@ -1322,7 +1322,7 @@ out_block() { local b=$1; shift
   b=${b//\/tmp\//$WORK/}; b=${b//\{plugin\}\/scripts\//$ROOT/scripts/}; b=${b//@SPACED@/$WORK/plug in}
   (cd "$SHIP" && env "$@" bash -c "$b" 2>&1); }
 assert_eq "ship-light: a failed phase-1 gate, replayed, hands back blocked (its hint comes first)" \
-  "$(replay 108 ship-light "$(out_block "$GATE_BLOCK" BR=impl/108-route-test DEFAULT=master)")" \
+  "$(replay 108 ship-light "$(out_block "$GATE_BLOCK" BR=impl/108-route-test ARGUMENTS=108)")" \
   "HANDBACK blocked $U/108 — phase 1 gate failed (on=master, ahead=0) — recover with the command above"
 PUSH_BLOCK=$(given "$(fenced_bash 'When `$PR_URL` is still empty:' "$ROOT/references/pr-ci-merge.md")" RUN PR_TITLE PR_BODY_FILE)
 assert_match "the shared push block is found" "$PUSH_BLOCK" 'bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" push "$BR"'

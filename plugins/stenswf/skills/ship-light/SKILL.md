@@ -255,7 +255,8 @@ MUST hold:
 
 ```bash
 source "{plugin}/scripts/pr-threads.sh"
-TARGET=$(slice_base "$ARGUMENTS") && git fetch -q origin "$TARGET" || exit 1
+TARGET=$(slice_base "$ARGUMENTS") && git fetch -q origin "$TARGET" || {
+  echo "BLOCKED: cannot fetch the branch #$ARGUMENTS ships into"; exit 1; }
 T=$(prd_scope "$ARGUMENTS") || exit 1
 BR=<the branch Phase 1 checked out>
 CUR=$(git branch --show-current)
