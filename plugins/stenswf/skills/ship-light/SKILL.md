@@ -99,10 +99,11 @@ nothing posted to issue) if any:
   `arch-unknown` — these signal work the lite path is structurally
   unfit to handle. `hitl-cat3` means HITL is the *only* blocker, so it
   is cleared by the HITL gate below, not by `lite_override`.
-- Scope plausibly exceeds the Lite envelope (> 15 files, multi-module,
+- Scope plausibly exceeds the Lite envelope (`files>15` or `cross-module`, as
+  [defined in the schema](../../references/front-matter-schema.md#blast-radius-disqualifiers),
   schema migration, unresolved arch decision). When `lite_override`
-  was honored above, the blast-radius sub-clauses (>15 files,
-  multi-module) are waived for this run; schema-migration and
+  was honored above, the blast-radius sub-clauses (`files>15`,
+  `cross-module`) are waived for this run; schema-migration and
   unresolved arch decision remain disqualifying.
 
 **HITL gate (LAST — every abort clause above must have passed).**

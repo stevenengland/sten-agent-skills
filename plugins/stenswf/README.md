@@ -55,7 +55,7 @@ Contains three coordinated workflows plus always-on craft skills.
 | Track | Entry command | Planner | Shipper | Typical slice |
 |---|---|---|---|---|
 | Fog-wrapped inception | `/stenswf:wayfinder` | `wayfinder` (shared map of tickets) | → `prd-from-grill-me` | idea too big for one grill/PRD session |
-| Heavy slice | `/stenswf:plan N` | `plan` (interview + local tree) | `/stenswf:ship N` | multi-subsystem, HITL, schema migration |
+| Heavy slice | `/stenswf:plan N` | `plan` (interview + local tree) | `/stenswf:ship N` | `files>15`, `cross-module`, HITL, schema migration |
 | Lite slice, plan-ahead | `/stenswf:plan-light N` | `plan-light` (single advisory md) | `/stenswf:ship-light N` | borderline-lite, plan helps |
 | Slice corrective loop | `/stenswf:review N` | — | `/stenswf:apply N` | per-slice suggestions on staged diff |
 | PRD capstone | `/stenswf:review P` (PRD) | — | `/stenswf:apply P` (PRD) | post-delivery cleanup PR |
@@ -170,7 +170,9 @@ Three ways to take a slice issue from creation to merged PR:
 - **Lite shortest — `/stenswf:ship-light <issue>`.** Issue body IS the
   spec. Single session. Use when ALL:
 
-  - Slice is single-subsystem, ≤ 15 files, no schema migration.
+  - Slice is neither `files>15` nor `cross-module`
+    ([definitions](references/front-matter-schema.md#blast-radius-disqualifiers)),
+    no schema migration.
   - ACs are crisp checkbox items (no "figure out X" wording).
   - `lite_eligible: true` in the issue body front-matter (set by `prd-to-issues`).
   - No open `Blocked by`.
@@ -213,7 +215,7 @@ Three ways to take a slice issue from creation to merged PR:
   plan tree with per-task subagent dispatch, prompt caching, drift
   detection, archived state. Use when ANY:
 
-  - Multi-subsystem, schema/migration involved, architecturally
+  - `files>15` or `cross-module`, schema/migration involved, architecturally
     uncertain.
   - HITL slice with coupled judgment calls, or more than 3 of them
     (fewer and independent → the escape hatch above).
@@ -668,7 +670,7 @@ Claude Code discovers and loads it automatically. Reload if already running:
      hitl-cat3`): run `/stenswf:plan-light <slice-N>` or
      `/stenswf:ship-light <slice-N>` **attended** — see the HITL escape
      hatch under "Choosing the right path" above.
-   - **Full path** (multi-subsystem, unresolvable HITL, or
+   - **Full path** (`files>15`, `cross-module`, unresolvable HITL, or
      `lite_eligible: false`):
      1. `/stenswf:plan <slice-N>` → writes `.stenswf/<slice-N>/` locally:
         manifest, per-task fragments, pre-assembled `stable-prefix.md`.

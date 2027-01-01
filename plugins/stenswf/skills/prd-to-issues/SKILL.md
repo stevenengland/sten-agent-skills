@@ -111,8 +111,8 @@ views beside the table.
 Each issue is a thin **tracer bullet** cutting through all layers
 end-to-end. Default to the Lite envelope:
 
-- ≤ 15 files changed (src + test combined)
-- One top-level module directory
+- Neither `files>15` nor `cross-module`, as
+  [defined in the schema](../../references/front-matter-schema.md#blast-radius-disqualifiers)
 - No schema migration
 - No unresolved architectural unknowns
 - AFK-typed
@@ -362,7 +362,8 @@ itself). If we are in this skill, fan-out is the chosen path.
 Default to **the minimum number of slices** that satisfies all three
 fan-out criteria:
 
-1. Affected files >15 OR cross-module OR schema migration.
+1. Affected files >15 OR work in several modules, also through existing
+   interfaces, OR schema migration.
 2. Genuine chain of root causes.
 3. Each slice independently testable.
 

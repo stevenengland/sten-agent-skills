@@ -179,7 +179,8 @@ that it runs alone: [lib/feature-fixture.sh](lib/feature-fixture.sh) and
   drifting apart across its four computation sites (the lite check in
   `references/drift-check.md` included), the Phase-0 gate missing
   a dash variant of `type:`, a half-attestation opening the gate, and the gate
-  overwriting `LITE` instead of setting `HITL_CLEARED`. Plus wiring checks.
+  overwriting `LITE` instead of setting `HITL_CLEARED`. Plus wiring checks, and
+  that `files>15` and `cross-module` are defined once and linked (#164).
 
   **Covered:** the Phase-0 gate predicate (extracted from each `SKILL.md` and
   executed), signature parity and backward-compatibility, front-matter and

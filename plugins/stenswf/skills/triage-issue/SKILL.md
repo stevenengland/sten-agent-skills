@@ -476,15 +476,19 @@ PRD_BASE=$(bash "{plugin}/scripts/base-ref.sh" integration_base)
 
 Single slice is the default. **Fan-out only when ALL THREE hold:**
 
-1. Affected files >15 OR cross-module OR schema migration implied.
+1. Affected files >15 OR work in several modules, also through existing
+   interfaces, OR schema migration implied. This measures spread; it is
+   wider than the `cross-module` disqualifier.
 2. Genuine **chain** of root causes (not one cause manifesting in
    many places — a chain means each cause is independently
    falsifiable).
 3. Each potential slice can be tested independently of the others.
 
-If only #1 holds (large blast radius, single root cause) → one HITL
-slice (`lite_eligible: false`, `disqualifier: files>15`). Fan-out
-would force an artificial dependency chain.
+If only #1 holds (large blast radius, single root cause) → one slice.
+With an envelope blocker it is HITL (`lite_eligible: false`,
+`disqualifier` names the blocker, e.g. `files>15`); work in several
+modules through existing interfaces is no blocker. Fan-out would force
+an artificial dependency chain.
 
 ### 5.3 Write bug-brief body (using prd-template.md + bug-brief-class.md)
 
@@ -600,8 +604,9 @@ bug_ref: <ARGUMENTS>
 - `slice — AFK` otherwise.
 
 `lite_eligible` follows the existing envelope from
-`prd-to-issues` step 4: ≤15 files, single top-level module, no schema
-migration, no unresolved arch decisions.
+`prd-to-issues` step 4: neither `files>15` nor `cross-module`
+([definitions](../../references/front-matter-schema.md#blast-radius-disqualifiers)),
+no schema migration, no unresolved arch decisions.
 
 **HITL does not route to lite on its own.** When
 `type == "slice — HITL"`, force `lite_eligible: false`. The

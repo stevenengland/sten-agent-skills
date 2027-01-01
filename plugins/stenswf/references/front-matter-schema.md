@@ -54,7 +54,7 @@ Rules:
 
 | Key | Values | Notes |
 |---|---|---|
-| `disqualifier` | `files>15` \| `cross-module` \| `schema-migration` \| `arch-unknown` \| `hitl-cat3` | Required when `lite_eligible: false`. Names the **envelope** blocker. `hitl-cat3` is the special case "no envelope blocker — HITL is the only one"; on a HITL slice that *also* breaks the envelope, emit the envelope blocker instead (the HITL blocker is already carried by `type`, and both must stay visible). |
+| `disqualifier` | `files>15` \| `cross-module` \| `schema-migration` \| `arch-unknown` \| `hitl-cat3` | Required when `lite_eligible: false`. Names the **envelope** blocker; `files>15` and `cross-module` are defined [below](#blast-radius-disqualifiers). `hitl-cat3` is the special case "no envelope blocker — HITL is the only one"; on a HITL slice that *also* breaks the envelope, emit the envelope blocker instead (the HITL blocker is already carried by `type`, and both must stay visible). |
 | `lite_override` | free-text, non-empty | Slices only. Manual attestation that forces the lite path despite `lite_eligible: false`. Honored ONLY when `disqualifier` is `files>15` or `cross-module`; ignored for `schema-migration` / `arch-unknown`. Does **not** lift `hitl-cat3` — that is `hitl_resolved`'s job, and the two keys are independent (a HITL slice over the blast-radius envelope needs both). Consumers (`plan-light`, `ship-light`) log `user_override` with the reason as evidence. Not emitted by `prd-to-issues` / `triage-issue` — added manually post-triage. |
 | `hitl_resolved` | free-text, non-empty (`<YYYY-MM-DD> — <n> judgment call(s) resolved via hitl-escape-hatch`) | Slices only. Attestation that the slice's judgment calls were resolved per [hitl-escape-hatch.md](hitl-escape-hatch.md). Clears **only** the HITL blocker, and only when a non-empty `## Resolved judgment calls` section is present too — the field alone opens nothing (`contract_violation`). Every other envelope blocker is evaluated first and independently. Written by the hatch itself, never by hand or by a producer. `type`, `lite_eligible`, and `disqualifier` stay unrewritten as durable provenance. Consumers log `user_override` with the attestation as evidence. |
 | `blocked_by` | space-separated issue numbers | E.g. `123 456`. Absence = no blockers. |
@@ -63,6 +63,18 @@ Rules:
 | `request_ref` | issue number (int) | PRD only. The raw request the PRD came from. In slice scope that issue stays open until the PRD is delivered: the PR that closes the PRD closes it too. |
 | `affects_prd` | issue number (int) | Bug-brief only. Linked feature PRD (defect discovered against its scope). Informational. |
 | `migration_mode` | `behavior-preserving` \| `contract-changing` | **Required** on slices whose parent has `class: migration`; absent everywhere else. Biases the behavior-change heuristic; see [behavior-change-signal.md](behavior-change-signal.md). |
+
+### Blast-radius disqualifiers
+
+- `files>15`: the slice affects more than 15 source files. Docs and tests do
+  not count.
+- `cross-module`: the slice adds or changes an interface between top-level
+  modules. Work in several modules through their existing interfaces is not
+  `cross-module`.
+
+These definitions are for lite eligibility only. The "Architectural /
+cross-module" trigger of
+[decision-escalation.md](decision-escalation.md) is a different rule.
 
 ## Extraction (canonical)
 

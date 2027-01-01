@@ -111,6 +111,18 @@ assert_match "…and states its open calls for the hatch to read" \
 assert_eq "a resolved slice no longer carries an open section" \
   "$(extract_section 'Open judgment calls' "$FIX/issue-slice-hitl-resolved.md")" ""
 
+# The blast-radius disqualifiers are defined once (#164): a second definition
+# is how small slices on existing seams got marked heavy.
+DEF='front-matter-schema.md#blast-radius-disqualifiers'
+assert_eq "the schema defines files>15 and cross-module" \
+  "$(grep -cE '^- `(files>15|cross-module)`: ' "$ROOT/references/front-matter-schema.md")" "2"
+for site in references/issue-template.md skills/prd-to-issues/SKILL.md skills/triage-issue/SKILL.md \
+            skills/plan-light/SKILL.md skills/ship-light/SKILL.md README.md; do
+  assert_match "$site links the blast-radius definitions" "$(cat "$ROOT/$site")" "$DEF"
+done
+assert_eq "no site keeps a module or file limit of its own" "$(grep -rnE --include='*.md' \
+  'src \+ test combined|top-level module director|[sS]ingle top-level module|multi-module,|> 15 files' "$ROOT/skills" "$ROOT/references" "$ROOT/README.md")" ""
+
 # ---------------------------------------------------------------------------
 # 2. source_signature parity across all four computation sites
 # ---------------------------------------------------------------------------
