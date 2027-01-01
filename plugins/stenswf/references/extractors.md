@@ -61,7 +61,8 @@ fi
 
 ## `get_fm <key> <body-path>`
 
-Read a single front-matter key. Examples:
+Read a single front-matter key, without the CR of a body a browser saved with
+CRLF. Never parse a key by hand. Examples:
 
 ```bash
 source "{plugin}/scripts/extractors.sh"

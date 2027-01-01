@@ -148,7 +148,7 @@ _dl_feature() {
 # parent.feature is _dl_feature's; one of others that is closed as completed
 # but only on another PRD's feature branch is `undelivered` (blocker_met).
 delivery_state() {
-  local n=${1:?usage: delivery_state <issue>} j f TYPE MODE SLICE_TYPE p="" pj="null" members list s sj req=""
+  local n=${1:?usage: delivery_state <issue>} j f TYPE MODE SLICE_TYPE p="" pj="null" members list s sj req="" type base
   local slices="" others="" prs def b mb feat=null met
   j=$(_dl_issue "$n") || { echo "delivery: cannot read #$n" >&2; return 1; }
   f=$(mktemp) || return 1
@@ -168,9 +168,10 @@ delivery_state() {
   def=$(forge default_branch 2>/dev/null) \
     || { echo "delivery: cannot resolve the default branch" >&2; return 1; }
   prs=$(forge pr_list open 2>/dev/null) || { echo "delivery: cannot read the open PRs" >&2; return 1; }
-  req=$(jq -r '.body // ""' <<<"$pj" 2>/dev/null | get_fm request_ref /dev/stdin); req=${req%$'\r'}
+  b=$(jq -r '.body // ""' <<<"$pj" 2>/dev/null)
+  type=$(get_fm type /dev/stdin <<<"$b"); base=$(get_fm prd_base_sha /dev/stdin <<<"$b"); req=$(get_fm request_ref /dev/stdin <<<"$b")
   [[ $req =~ ^[1-9][0-9]*$ ]] || req=null
-  if [ "$(jq -r '.body // ""' <<<"$pj" 2>/dev/null | get_fm type /dev/stdin)" = PRD ]; then feat=$(_dl_feature "$p" "$def") || return 1; fi
+  if [ "$type" = PRD ]; then feat=$(_dl_feature "$p" "$def") || return 1; fi
   for s in $list; do
     if [ "$s" = "$n" ]; then sj=$j
     else sj=$(_dl_issue "$s") || { echo "delivery: cannot read slice #$s" >&2; return 1; }; fi
@@ -191,7 +192,7 @@ delivery_state() {
       + if $met == 1 and .state == "closed" and .state_reason == "completed" then {undelivered: true} else {} end' <<<"$sj") || return 1
     others+="$sj"$'\n'
   done
-  jq -n --argjson pj "$pj" --slurpfile open <(printf '%s' "$prs") --arg default_branch "$def" --arg cl "$(_dl_left "prd/$p-cleanup")" --argjson feat "$feat" --argjson req "$req" \
+  jq -n --argjson pj "$pj" --slurpfile open <(printf '%s' "$prs") --arg default_branch "$def" --arg cl "$(_dl_left "prd/$p-cleanup")" --argjson feat "$feat" --argjson req "$req" --arg type "$type" --arg base "$base" \
     --slurpfile slices <(printf '%s' "$slices") --slurpfile others <(printf '%s' "$others") '
     def pr: {number, url, branch: .headRefName, head: .headRefOid, base: .baseRefName,
              closes: [.closingIssuesReferences[].number]};
@@ -205,9 +206,9 @@ delivery_state() {
        parent: (if $pj == null then null else ($pj.number) as $p | {
          number: $p, html_url: $pj.url, state: $pj.state, state_reason: $pj.state_reason,
          request: $req,
-         prd_base_sha: (($pj.body // "") | capture("(?m)^prd_base_sha: *(?<s>[0-9a-f]+)").s // null),
+         prd_base_sha: ($base | capture("^(?<s>[0-9a-f]+)").s // null),
          feature: $feat,
-         type: (($pj.body // "") | capture("(?m)^type: *(?<t>.*)$").t // "" | gsub(" +$"; "")
+         type: ($type | gsub(" +$"; "")
                 | if . == "PRD" then "prd" elif . == "bug-brief" then "bug-brief" else . end),
          prd_scope_prs: [$into[] | select((.headRefName | startswith("impl/\($p)-"))
                           and any(.closingIssuesReferences[].number; . as $x | $x == $p or ($own | index($x)))) | pr],

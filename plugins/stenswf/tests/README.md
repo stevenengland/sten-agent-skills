@@ -252,7 +252,8 @@ Dev-only. Not packaged for end users.
   Use the [blind reading evaluation](harness/owner-questions.md) to check
   what an owner can understand from a rendered question alone.
 - [`integration.test.sh`](integration.test.sh),
-  [`integration-merge.test.sh`](integration-merge.test.sh) and
+  [`integration-merge.test.sh`](integration-merge.test.sh),
+  [`integration-edges.test.sh`](integration-edges.test.sh) and
   [`integration-run.test.sh`](integration-run.test.sh) — a PRD's feature branch
   (#165), on a real git origin and the harness's fake GitHub
   ([lib/feature-fixture.sh](lib/feature-fixture.sh)): how it is started, found
@@ -356,6 +357,7 @@ bash plugins/stenswf/tests/delivery-state.test.sh
 bash plugins/stenswf/tests/integration.test.sh
 bash plugins/stenswf/tests/integration-merge.test.sh
 bash plugins/stenswf/tests/integration-run.test.sh
+bash plugins/stenswf/tests/integration-edges.test.sh
 bash plugins/stenswf/tests/writer-checkout.test.sh
 bash plugins/stenswf/tests/skill-arguments.test.sh
 bash plugins/stenswf/tests/plugin-paths.test.sh
