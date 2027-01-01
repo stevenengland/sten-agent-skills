@@ -271,9 +271,10 @@ _sub_issues() {
 # must be known: a failed lookup, a PRD without sub-issues or a <slice> missing
 # from them prints a diagnostic on stderr instead, and returns 1. No PRD (empty
 # or null), nothing to check. A PR into the PRD's feature branch delivers
-# nothing yet: its last slice points to the driver, which opens the final PR.
+# nothing yet: its last slice points to the driver, which opens the final PR. A
+# base that cannot be read is a diagnostic too, which names neither command.
 last_slice_hint() {
-  local prd=$1 slice=$2 pr=${3:-} subs in left url
+  local prd=$1 slice=$2 pr=${3:-} subs in left url base
   case $prd in ''|null) return 0 ;; esac
   in=$(forge pr_closes "$pr") \
     || { _slices_unknown "$prd" "the PR's closing references could not be read"; return 1; }
@@ -285,7 +286,10 @@ last_slice_hint() {
   left=$(awk '$2 == "open" { print $1 }' <<<"$subs" | grep -vxF -f <(printf '%s\n' $in))
   [ -z "$left" ] || return 0
   url=$(forge pr_get url "$pr") || url="the PR"
-  if [ "$(forge pr_get baseRefName "$pr" 2>/dev/null)" = "$(feature_name "$prd")" ]; then
+  base=$(forge pr_get baseRefName "$pr" 2>/dev/null) || {
+    printf 'PRD #%s has no slice left to ship, but the branch its PR goes into could not be read, so what delivers the PRD is unknown: look at the base of %s.\n' "$prd" "$url" >&2
+    return 1; }
+  if [ "$base" = "$(feature_name "$prd")" ]; then
     printf 'PRD #%s has no slice left to ship. Once %s is merged, run /stenswf:coordinate %s: it opens the one PR that delivers the PRD.\n' "$prd" "$url" "$prd"
     return 0
   fi

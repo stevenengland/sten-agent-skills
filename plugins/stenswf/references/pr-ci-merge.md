@@ -572,7 +572,7 @@ last_slice_hint <prd> "$ARGUMENTS" || true
 `last_slice_hint` (`{plugin}/scripts/pr-threads.sh`) reads the PRD's
 sub-issues, every page, as `prd_target` does. When it cannot know the
 membership (a failed lookup, a PRD without sub-issues, or this slice missing
-from them) it prints a diagnostic instead of the prompt; pass it on to the
+from them) or the branch the PR goes into, it prints a diagnostic instead of the prompt; pass it on to the
 user as it is. A slice still left prints nothing.
 
 ## Envelope (when dispatched as a subagent)

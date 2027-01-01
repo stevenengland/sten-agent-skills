@@ -1048,6 +1048,15 @@ printf '54\n55\n58\n121\n' > "$CLOSES"
 assert_eq "a slice missing from the PRD's sub-issues: no recommendation, status 1" "$(lsh 53 121 91; echo "rc=$?")" "rc=1"
 assert_match "since the list is incomplete" "$(cat "$WORK/lsh.err")" "slice #121 is not among its sub-issues"
 assert_eq "no PRD: nothing to check" "$(lsh '' 121 91; lsh null 121 91; echo "rc=$?")" "rc=0"
+# The branch the PR goes into decides which command delivers the PRD.
+printf '54\n55\n58\n' > "$CLOSES"
+# lsh_into <base|"">: the hint for a PR into it; "" fails the read.
+lsh_into() { local B=$1; ( eval "real_$(declare -f forge)"; forge() { if [ "$1 $2" != "pr_get baseRefName" ]; then real_forge "$@"; elif [ -n "$B" ]; then echo "$B"; else return 1; fi; }; lsh 53 58 91; echo "rc=$?" ); }
+assert_match "a PR into the feature branch: the driver" "$(lsh_into prd/53-integration)" "run /stenswf:coordinate 53"
+assert_eq "a PR into the default branch: the review" "$(lsh_into main)" "$REC"$'\n'"rc=0"
+assert_eq "a target that cannot be read: no recommendation, status 1" "$(lsh_into "")" "rc=1"
+assert_match "and a diagnostic" "$(cat "$WORK/lsh.err")" "PRD #53 has no slice left to ship, but the branch its PR goes into could not be read"
+assert_nomatch "which names neither command" "$(cat "$WORK/lsh.err")" "/stenswf:"
 printf '121\n' > "$CLOSES"
 
 # prd_checkout, with real git: fast-forward a branch on origin, reuse a local
