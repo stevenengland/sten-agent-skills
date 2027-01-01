@@ -391,8 +391,9 @@ posts on a PR must carry one. Each item is work for the pair like a thread,
 until it is answered on the final PR:
 
 - `feedback_open <pr>` prints what is not answered yet, one
-  `<key>\t<version>\t<line>` per line, its link in the line; nothing on any other
-  PR. An edited text has a new version, so it is open again.
+  `<key>\t<version>\t<line>` per line, its link in the line (when there is very
+  much of it only the slice PR's number; `<key>` is the source and its ID);
+  nothing on any other PR. An edited text has a new version, so it is open again.
 - `feedback_handled <pr> <key> <version> <applied|declined|answered> <text>`
   posts the answer, a comment ending in
   `<!-- stenswf-feedback: <key> <version> <outcome> -->`. `<text>` says what was

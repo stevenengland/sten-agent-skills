@@ -219,14 +219,15 @@ feature_sync() {
 }
 
 feature_final() {
-  local p=${1:?usage: feature_final <prd>} st b def url sum f body title how=opened req pair
+  local p=${1:?usage: feature_final <prd>} st b def url sum f body title how=opened req pair rc=0
   st=$(_ig_state "$p") && b=$(_ig_branch "$st") || { printf '%s\n' "${b:-$st}"; return 1; }
   def=$(jq -r .default_branch <<<"$st"); url=$(jq -r '.parent.feature.final | values | .url' <<<"$st"); req=$(jq -r '.parent.request // empty' <<<"$st")
   f=$(jq -r 'if any(.slices[]; .member and .state == "open") then "slices are still open"
     elif (.parent.feature.synced | not) then "it lacks commits of \(.default_branch)"
     elif .parent.feature.final.state? == "CLOSED" then "its final PR was closed without merging" else "" end' <<<"$st")
   [ -z "$f" ] || { _ig_blocked "$b: $f"; return 1; }
-  sum=$(feature_summary "$st" 2>/dev/null) || { _ig_blocked "cannot read what the slice PRs of #$p left open"; return 1; }
+  sum=$(feature_summary "$st" 2>/dev/null) || rc=$?
+  case $rc in 0) ;; 3) _ig_blocked "$sum"; return 1 ;; *) _ig_blocked "cannot read what the slice PRs of #$p left open"; return 1 ;; esac
   body=""; [ -z "$url" ] || body=$(forge pr_get body "$url" 2>/dev/null) || { _ig_blocked "cannot read $url"; return 1; }
   body=${body//$'\r'/}   # a browser saves CRLF
   [ -z "$url" ] || { how=changed; [ "$sum" != "$(feature_region <<<"$body")" ] || how=unchanged; }
@@ -242,6 +243,8 @@ feature_final() {
     { [ -n "$body" ] && printf '%s\n\n' "$body" || printf 'The whole of #%s, every slice reviewed on its own pull request and this one as a whole. It is the only one to merge.\n\n' "$p"; cat "$f.r"; } > "$f"
   fi
   for req in "$p" $req; do grep -qxF "Closes #$req" "$f" || printf '\nCloses #%s\n' "$req" >> "$f"; done
+  req=$(jq -Rs length "$f")   # GitHub's limit is in characters
+  [ "$req" -le 65536 ] || { rm -f "$f" "$f.r" "$f.b"; _ig_blocked "the body of ${url:-the final PR of $b} would have $req characters, and GitHub takes 65536: shorten what stands outside the summary"; return 1; }
   if [ -n "$url" ]; then forge pr_edit_body "$url" "$f" >/dev/null || url=""
   else
     title=$(forge issue_get title "$p" 2>/dev/null) && url=$(forge pr_create "$b" "$def" "feat: ${title#PRD: } (#$p)" "$f" 2>/dev/null) || url=""

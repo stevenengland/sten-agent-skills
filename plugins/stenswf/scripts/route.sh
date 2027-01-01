@@ -685,7 +685,7 @@ _route_finish() {
 # and before any hand-back.
 #   _route_final <prd>
 _route_final() {
-  local p=$1 f url want have
+  local p=$1 f url want have rc=0
   f=$(_route_s .parent.feature); url=$(jq -r '.final.url // empty' <<<"$f")
   if [ "$(jq -r .state <<<"$f")" = delivered ]; then
     printf 'CLOSE %s — its final PR %s has merged\n' "$p" "$url"
@@ -696,7 +696,9 @@ _route_final() {
   elif [ "$(jq -r .synced <<<"$f")" != true ]; then printf 'SYNC_FEATURE %s\n' "$p"
   elif [ -z "$url" ]; then printf 'FINAL_PR %s\n' "$p"
   else
-    want=$(feature_summary "$_ROUTE_S" 2>/dev/null) && have=$(forge pr_get body "$url" 2>/dev/null) \
+    want=$(feature_summary "$_ROUTE_S" 2>/dev/null) || rc=$?
+    [ "$rc" -ne 3 ] || { printf 'HANDBACK blocked %s — %s\n' "$url" "$want"; return 0; }
+    [ "$rc" -eq 0 ] && have=$(forge pr_get body "$url" 2>/dev/null) \
       || { printf 'HANDBACK blocked %s — cannot read what the slice PRs left open\n' "$url"; return 0; }
     if [ "$want" != "$(feature_region <<<"$have")" ]; then printf 'FINAL_PR %s\n' "$p"
     else _route_on_pr "$url"; fi

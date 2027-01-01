@@ -22,7 +22,9 @@
 #   feature_summary <state-json>
 #                         what the final PR says about its slices, from an
 #                         observation (delivery_state): the slices and their PRs,
-#                         what those PRs left open, and what people wrote on them
+#                         what those PRs left open, and what people wrote on them.
+#                         Shortened to pr-body.sh's `summary` cap; exit 3, with
+#                         the reason on stdout, when it cannot be
 #   feedback_open <pr> [<body>]
 #                         that feedback, as the final PR lists it, where nobody
 #                         has answered its present text: `<key>\t<version>\t<line>`.
@@ -188,11 +190,13 @@ FT_START='<!-- stenswf:feature:start -->' FT_END='<!-- stenswf:feature:end -->'
 # The summary region of a final PR's body (on stdin), less the time it was read.
 feature_region() { awk -v s="$FT_START" -v e="$FT_END" '{ sub(/\r$/, "") } $0 == e || /^_Slice pull requests last read: / { exit } on { print } $0 == s { on = 1 }'; }
 
-# jq: a comment's first line as a code span, in which neither a closing keyword
-# nor a mention works; and a number that changes with the text.
+# jq: a comment's first line, and that line as a code span of at most $n
+# characters, in which neither a closing keyword nor a mention works; and a
+# number that changes with the text.
 _FT_JQ='
-def shown: gsub("<!--[\\s\\S]*?-->"; "") | split("\n") | map(select(test("\\S"))) | (first // "") | gsub("[`\r\t]"; " ") | gsub("^ +| +$"; "")
-  | if length > 160 then .[:157] + "..." else . end | "`\(.)`";
+def line: gsub("<!--[\\s\\S]*?-->"; "") | split("\n") | map(select(test("\\S"))) | (first // "") | gsub("[`\r\t]"; " ") | gsub("^ +| +$"; "")
+  | .[:161];
+def shown($n): if length > $n then .[:$n - 3] + "..." else . end | "`\(.)`";
 def bot_command: gsub("<!--[\\s\\S]*?-->"; "")
   | test("\\A\\s*[@/][a-z0-9_-]+(\\[bot\\])?[ \t]+(((full|incremental)[ \t]+)?(re-?)?review([ \t]+(again|this pr))?|pause|resume|resolve|summary|configuration|help)[.!]?\\s*\\z"; "i");
 def version: reduce explode[] as $c (7; (. * 31 + $c) % 4294967291);
@@ -207,7 +211,7 @@ def version: reduce explode[] as $c (7; (. * 31 + $c) % 4294967291);
 # marker and do not count, nor does a comment that only commands a bot. Texts
 # have no bound here, so they go to jq on a file, never as an argument.
 feature_summary() {
-  local st=$1 final done="" n url at s o t c f att="" fb=""
+  local st=$1 final done="" n url at s o t c f pr att="" fb="" slices cap
   final=$(jq -r '.parent.feature.final.number // empty' <<<"$st")
   [ -z "$final" ] || done=$(_feedback_done "$final") || return 1
   while IFS=$'\t' read -r n url at s; do
@@ -216,23 +220,48 @@ feature_summary() {
       && c=$(jq -c '[.feedback[] | select(.source == "comment" and .trusted) | .body]' <<<"$o") && c=$(_live_claims <<<"$c") || return 1
     f=$(jq -c --arg at "$at" "$_FT_JQ"' .feedback | map(select(.trusted and (.source != "inline" or .created_at >= $at or .updated_at >= $at)
       and (.body | (contains("<!-- stenswf") or bot_command) | not)))' <<<"$o") || return 1
-    att+=$(jq -rs --arg at "$s ([PR #$n]($url))" --slurpfile f <(printf '%s' "$f") "$_FT_JQ"' .[] | select(.disposition != "resolved")
+    pr=$(jq -nc --arg n "$n" --arg url "$url" --arg s "$s" '{n: ($n | tonumber), pr: "[PR #\($n)](\($url))", at: "\($s) ([PR #\($n)](\($url)))"}')
+    att+=$(jq -cs --argjson pr "$pr" --slurpfile f <(printf '%s' "$f") "$_FT_JQ"' .[] | select(.disposition != "resolved")
       | select("inline-\(.id)" as $k | any($f[0][]; .key == $k) | not)
-      | "- \($at): \({"left-open": "left open on purpose", disputed: "left open, disputed", none: "not handled when it merged"}[.disposition]): \(.body | shown)"
-        + (if .reason != "" then ", reason \(.reason | shown)" else "" end)' <<<"$t")$'\n' || return 1
-    att+=$(cut -f2- <<<"$c" | jq -Rr --arg at "$s ([PR #$n]($url))" "$_FT_JQ"' select(test("\\S")) | "- \($at): not verified: \(shown)"')$'\n' || return 1
-    fb+=$(jq -r --arg at "$s ([PR #$n]($url))" --rawfile done <(printf '%s' "$done") "$_FT_JQ"' ($done | split("\n") | map(split(" ") | {key: "\(.[0]) \(.[1])", value: .[2]}) | from_entries) as $d
-      | .[] | (.body | version) as $v | $d["\(.key) \($v)"] as $o
-      | "- [\(if $o then "x" else " " end)] \($at), \(.author): \(.body | shown) ([\(.source)](\(.url)))\(if $o then ", \($o)" else "" end) <!-- stenswf-fb: \(.key) \($v) -->"' <<<"$f")$'\n' || return 1
+      | $pr + {what: {"left-open": "left open on purpose", disputed: "left open, disputed", none: "not handled when it merged"}[.disposition],
+          text: (.body | line), reason: (.reason | line)}' <<<"$t")$'\n' || return 1
+    att+=$(cut -f2- <<<"$c" | jq -cR --argjson pr "$pr" "$_FT_JQ"' select(test("\\S")) | $pr + {what: "not verified", text: line, reason: ""}')$'\n' || return 1
+    fb+=$(jq -c --argjson pr "$pr" --rawfile done <(printf '%s' "$done") "$_FT_JQ"' ($done | split("\n") | map(split(" ") | {key: "\(.[0]) \(.[1])", value: .[2]}) | from_entries) as $d
+      | .[] | (.body | version) as $v | $pr + {key, v: $v, author, source, url, text: (.body | line), out: $d["\(.key) \($v)"]}' <<<"$f")$'\n' || return 1
   done < <(jq -r '.slices as $all | .parent.feature.merged | sort_by(.number)[] | "\(.number)\t\(.url)\t\(.merged_at)\t\(.closes | map("#\(.)") | join(", "))"' <<<"$st")
-  printf '## Slices\n\n'
-  jq -r '.slices[] | select(.member) | "- #\(.number): " + (if .integrated_by then "[PR #\(.integrated_by.number)](\(.integrated_by.url))"
-    elif .state_reason == "completed" then "closed by hand, no pull request merged here" else "not planned" end)' <<<"$st" || return 1
-  printf '\n## For your attention\n\n'
-  awk 'NF { n = 1; print } END { if (!n) print "Nothing was left open on the slice pull requests." }' <<<"$att"
-  printf '\n## Written on the slice pull requests\n\n'
-  awk 'NF { n = 1; print } END { if (!n) print "Nothing." }' <<<"$fb"
+  slices=$(jq -r '.slices[] | select(.member) | "- #\(.number): " + (if .integrated_by then "[PR #\(.integrated_by.number)](\(.integrated_by.url))"
+    elif .state_reason == "completed" then "closed by hand, no pull request merged here" else "not planned" end)' <<<"$st") \
+    && cap=$(bash "$_FT_HOME/../skills/visual-pr/scripts/pr-body.sh" cap summary) || return 1
+  jq -nr --argjson cap "$cap" --arg final "$(jq -r '.parent.feature.final.url // empty' <<<"$st")" --rawfile slices <(printf '%s' "$slices") \
+    --slurpfile att <(printf '%s' "$att") --slurpfile fb <(printf '%s' "$fb") "$_FT_JQ$_FT_FIT"
 }
+
+# jq: the summary in the first of these forms that fits, so the same facts always
+# give the same text: whole; what is answered as a number; excerpts of 40
+# characters; no excerpts; no link to an item that its key names; then ever
+# fewer of the items left open, the rest as a number. What nobody answered stays
+# in each, with its key and version: feedback_open reads them here.
+_FT_FIT='
+def per_pr: group_by(.n) | map("\(length) on \(.[0].pr)") | join(", ");
+def left_open($n; $keep): (.[:$keep][] | "- \(.at): \(.what)" + if $n == 0 then "" else
+      ": \(.text | shown($n))" + if .reason == "" then "" else ", reason \(.reason | shown($n))" end end),
+  (.[$keep:] | select(. != []) | "- \(length) more, left out for length, to be read there: \(per_pr)");
+def written($n; $answered; $link): (.[] | select($answered or .out == null)
+    | "- [\(if .out then "x" else " " end)] " + (if $n > 0 then "\(.at), \(.author): \(.text | shown($n)) ([\(.source)](\(.url)))"
+        elif $link then "[\(.source)](\(.url))" else "#\(.n) \(.source)" end)
+      + (if .out then ", \(.out)" else "" end) + " <!-- stenswf-fb: \(.key) \(.v) -->"),
+  (if $answered then empty else map(select(.out)) | select(. != []) | "- \(length) more are answered, left out for length: \(per_pr)" end);
+def or_none($t): if . == [] then $t else join("\n") end;
+($att | length) as $all
+| [ [160, true, true, $all], [160, false, true, $all], [40, false, true, $all], [0, false, true, $all], [0, false, false, $all],
+    ($all | recurse(if . > 0 then . / 2 | floor else empty end) | select(. < $all) | [0, false, false, .]) ] as $forms
+| first($forms[] as [$n, $answered, $link, $keep]
+    | "## Slices\n\n\($slices)\n\n## For your attention\n\n\([$att | left_open($n; $keep)] | or_none("Nothing was left open on the slice pull requests."))"
+      + "\n\n## Written on the slice pull requests\n\n\([$fb | written($n; $answered; $link)] | or_none("Nothing."))"
+    | select(utf8bytelength <= $cap))
+  // ("what the final PR has to say about its slice PRs is over \($cap) bytes, with \([$fb[] | select(.out == null)] | length) comments there not answered: delete those that need no answer"
+      + (if $final == "" then "" else ", or answer some on \($final) (feedback_handled)" end) | ., ("" | halt_error(3)))
+'
 
 # `<key> <version> <outcome>` of each feedback answered on <pr>.
 _feedback_done() {

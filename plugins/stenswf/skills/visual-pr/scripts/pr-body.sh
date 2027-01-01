@@ -15,7 +15,7 @@
 #   pr-body.sh pr <pr> <region> <description-path>   # refresh a PR in place
 #   pr-body.sh check <region|evidence|comment|park> <file> # exit 1 when over its cap
 #   pr-body.sh decisions <park write-up>             # its Decision: values
-#   pr-body.sh cap <region|evidence|comment|park>    # the section's cap, in bytes
+#   pr-body.sh cap <region|evidence|comment|park|summary> # the section's cap, in bytes
 #   pr-body.sh span <start> <end> <body>             # the lines of a marked region
 #
 # compose  header, closing line, region block and evidence, one blank line
@@ -44,8 +44,9 @@
 # span     `<first line> <last line>` of the region between two marker lines, for
 #          another writer's markers (the final PR's summary): nothing without
 #          one, exit 1 when it is malformed, as for `file`. CRLF matches too.
-# cap      print a section's cap, for a writer that splits its output to fit
-#          (scripts/capstone-summary.sh).
+# cap      print a section's cap, for a writer that makes its output fit
+#          (scripts/capstone-summary.sh; `summary`, what the final PR of a
+#          feature branch says about its slices: scripts/feature.sh).
 #
 # Every mode refuses a region that contains a marker line, and writes nothing.
 # Every mode refuses a region or evidence over its cap the same way, before
@@ -64,6 +65,7 @@ EVIDENCE_CAP=2500
 COMMENT_CAP=20000
 PARK_CAP=6000
 PARK_DECISION_CAP=200
+SUMMARY_CAP=45000
 
 usage() {
   echo "usage: pr-body.sh compose --out <path> --region <file> [--header <file>] [--closing <line>] [--evidence <file>] | file <body> <region> | pr <pr> <region> <description-path> | check <region|evidence|comment|park> <file> | decisions <file> | cap <section> | span <start> <end> <body>" >&2
@@ -95,13 +97,14 @@ no_markers() {
   fi
 }
 
-# cap_of <region|evidence|comment|park>: the section's cap, in bytes.
+# cap_of <region|evidence|comment|park|summary>: the section's cap, in bytes.
 cap_of() {
   case "$1" in
     region)   echo "$REGION_CAP" ;;
     evidence) echo "$EVIDENCE_CAP" ;;
     comment)  echo "$COMMENT_CAP" ;;
     park)     echo "$PARK_CAP" ;;
+    summary)  echo "$SUMMARY_CAP" ;;
     *) usage ;;
   esac
 }

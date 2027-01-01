@@ -145,5 +145,36 @@ cp "$WORK/keep.json" "$S"; setst --rawfile b "$WORK/big" '.issues["70"].body += 
 assert_eq "…and so is a PRD with as many" "$(delivery_state 70 2>&1 | jq -c '[.parent.type, .parent.feature.state]')" '["prd","open"]'
 cp "$WORK/keep.json" "$S"
 
+# --- more feedback than a PR body holds -----------------------------------------------------------
+CAP=$(bash "$ROOT/skills/visual-pr/scripts/pr-body.sh" cap summary)
+# many <n>: that many comments by the owner on #71's PR. threads <n>: open threads on it.
+many() { setst --arg n "${P71##*/}" --argjson k "$1" '.pulls[$n].comments += [range($k) | {id: (70000000 + .), author: "test-owner", body: "Comment \(.) \("é" * 200)", created_at: "2026-01-02T00:00:00Z", updated_at: "2026-01-02T00:00:00Z"}]'; }
+threads() { setst --arg n "${P71##*/}" --argjson k "$1" '.pulls[$n].threads = [range($k) | {id: "PRRT_x\(.)", path: "src/base", line: 1, review_id: 1, commit_id: "x", is_resolved: false, resolved_by: null,
+  comments: [{id: (80000000 + .), author: "test-owner", body: "Thread \(.) \("x" * 200)", created_at: "2026-01-02T00:00:00Z"}]}]'; }
+fits() { [ "$(wc -c <<<"$1")" -le "$((CAP + 1))" ] && echo fits || echo "$(wc -c <<<"$1") bytes"; }
+many 20; SUM=$(summary 70)
+assert_eq "what fits is not shortened" "$(grep -c 'test-owner: `Comment .*\.\.\.` (\[comment\]' <<<"$SUM"):$(grep -c 'left out' <<<"$SUM")" "20:0"
+cp "$WORK/keep.json" "$S"; many 300; SUM=$(summary 70)
+assert_eq "300 comments fit, each with its key and version" "$(fits "$SUM"):$(grep -cE '^- \[ \] .*<!-- stenswf-fb: comment-7[0-9]+ [0-9]+ -->$' <<<"$SUM")" "fits:300"
+assert_eq "the final PR takes them, and its next summary is the same" "$(ig feature_final 70):$(ig feature_final 70):$(feedback_open "$F70" | wc -l)" "$F70 changed:$F70 unchanged:300"
+assert_nomatch "so the route goes on" "$(go 70)" "FINAL_PR"
+# 280 of them answered: these go first, and the others are whole again.
+setst --arg n "${F70##*/}" --argjson a "$(feedback_open "$F70" | head -280 | cut -f1,2 | jq -Rsc 'split("\n") | map(select(. != "") | split("\t"))')" \
+  '.pulls[$n].comments += [$a | to_entries[] | {id: (90000000 + .key), author: "test-owner", body: "Done.\n\n<!-- stenswf-feedback: \(.value[0]) \(.value[1]) applied -->", created_at: "2026-01-03T00:00:00Z", updated_at: "2026-01-03T00:00:00Z"}]'
+SUM=$(summary 70)
+assert_eq "answered ones are shortened first, to their number" "$(fits "$SUM"):$(grep -c 'test-owner: `Comment ' <<<"$SUM"):$(grep -- 'are answered' <<<"$SUM")" \
+  "fits:20:- 280 more are answered, left out for length: 280 on [PR #${P71##*/}]($P71)"
+cp "$WORK/keep.json" "$S"; many 200; threads 400; SUM=$(summary 70)
+LEFT=$(sed -nE "s/^- ([0-9]+) more, left out for length, to be read there: \\1 on \\[PR #${P71##*/}\\]\\(.*\\)\$/\\1/p" <<<"$SUM")
+assert_eq "open threads over that: how many were left out, and where; no feedback is lost" \
+  "$(fits "$SUM"):$((LEFT > 0 && LEFT < 400)):$((LEFT + $(grep -c ': not handled when it merged' <<<"$SUM"))):$(grep -c 'stenswf-fb: ' <<<"$SUM")" "fits:1:400:200"
+cp "$WORK/keep.json" "$S"; many 1000
+WHY="what the final PR has to say about its slice PRs is over $CAP bytes, with 1000 comments there not answered: delete those that need no answer, or answer some on $F70 (feedback_handled)"
+assert_eq "too many even so: refused, saying what to do" "$(ig feature_final 70; echo "rc $?")" "BLOCKED: $WHY"$'\n'"rc 1"
+assert_eq "…and by the route" "$(go 70)" "HANDBACK blocked $F70 — $WHY"
+cp "$WORK/keep.json" "$S"; many 3; setst --arg n "${F70##*/}" '.pulls[$n].body = ("y" * 65000) + "\n" + .pulls[$n].body'
+assert_match "a body full of other text: refused, saying what to do" "$(ig feature_final 70)" "BLOCKED: the body of $F70 would have "
+cp "$WORK/keep.json" "$S"
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

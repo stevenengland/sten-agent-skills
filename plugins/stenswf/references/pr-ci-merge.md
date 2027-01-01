@@ -54,11 +54,16 @@ characters, and a PRD-scope PR collects up to ten slices in one body.
 | Evidence (`pr-evidence.md`), per slice | the shipper | 2,500 bytes |
 | `## Decisions` | `publish-decisions.sh` | one line per decision, by design |
 | `## Parked` | `scripts/park.sh` | one line per park; its `Decision:` is capped at 200 bytes |
+| The final PR's summary of its slices | `feature_final` | 45,000 bytes |
 | A PARK write-up (a comment, not the body) | `scripts/park.sh` | 6,000 bytes |
 
 Over a cap, `compose`, `file`, `pr`, `prd_pr_close` and `park.sh post`
 refuse before they read or write anything on GitHub: `pr-body: <section> is N
 bytes; the cap is M — shorten it`. Shorten the file and run the step again.
+The final PR's summary shortens itself: first what is answered, then the
+excerpts, then the links; last, open items become a number with their PRs. What
+nobody answered keeps its key and version. When even that is too long,
+`feature_final` and the route end in `blocked`, saying what to delete or answer.
 No body section spills into comments. A
 [PARK write-up](decision-escalation.md#park--heavy-decision-no-answer-obtainable)
 is a comment by design, so parks never grow the body. Check the evidence
