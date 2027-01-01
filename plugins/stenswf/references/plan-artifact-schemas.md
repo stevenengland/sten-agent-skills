@@ -16,7 +16,7 @@ Materialized under `.stenswf/$ARGUMENTS/` by `plan` Phase 2.
 ├── acceptance-criteria.md
 ├── file-structure.md
 ├── review-step.md
-├── evidence/               # check scripts, lint-<conflict>.txt records
+├── evidence/               # probe scripts and their output, lint-<conflict>.txt records; no patches
 └── tasks/
     ├── T10.md
     ├── T20.md
@@ -145,7 +145,8 @@ If it says `None — slice-local decisions only.`, write that single line.
 
 Last line: the [seam prototype](../skills/plan/SKILL.md#seam-prototype)
 outcome, `Prototype: run (<seams>)`, `Prototype: not needed (<reason>)` or
-`Prototype: not run (<reason>)`. `plan-self-review.sh` checks it.
+`Prototype: not run (<reason>)`. Lint and type-check results may go in it, test
+results not. `plan-self-review.sh` checks it.
 
 ## acceptance-criteria.md
 

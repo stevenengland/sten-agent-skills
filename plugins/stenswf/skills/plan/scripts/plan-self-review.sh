@@ -111,6 +111,37 @@ if [ -s "$D/design-summary.md" ]; then
   grep -v '^[[:space:]]*$' "$D/design-summary.md" | tail -n 1 \
     | grep -qE '^Prototype: (run|not needed|not run) \(.+\)$' \
     || fail "design-summary.md has no Prototype: line (run|not needed|not run (<reason>))"
+  # The prototype is a stub (#164): checker results are its outcome, test
+  # results mean the slice was built. A bare "<n> passed" counts only where a
+  # test runner prints it, so "mypy 1.11 passed" stays allowed.
+  OKAY='(green|pass|passed|passing|passes|ok|succeed|succeeded|failed|failing)'
+  RUNNER='(tests?|suite|pytest|unittest|jest|vitest|rspec|junit)'
+  grep -v '^[[:space:]]*$' "$D/design-summary.md" | tail -n 1 | grep '^Prototype:' \
+    | grep -qiE -e "(^|[^a-z0-9.])[0-9]+ ([a-z-]+ ){0,2}tests?,?( (are|all|now|still|run))* $OKAY([^a-z]|\$)" \
+      -e "(^|[^a-z])(pass|passed|passes|passing|ran|runs)( all| the)* [0-9]+ ([a-z-]+ ){0,2}tests?([^a-z]|\$)" \
+      -e "(^|[^a-z])(tests|test suite|suite)( (is|are|all|now|still))* $OKAY *([^a-z ]|\$|(and|in|on|with) )" \
+      -e "(^|[^a-z])$RUNNER[ :=-]+[0-9]+(/[0-9]+)? $OKAY([^a-z]|\$)" \
+      -e "([(,;]|and) *[0-9]+ passed([^a-z]|\$)" \
+      -e "(^|[^a-z])pass:? [0-9]+,? +#? *fail:? [0-9]+" \
+    && fail "Prototype: line reports test results: the prototype is a stub that only the repo's lint and type checks run on; build no slice and run no tests of it, and report the seams and the checker results instead"
+fi
+# The throwaway copy is not saved (#164). A patch is found by its name, or by
+# its content when diff hunks make up most of the file; a probe script that
+# embeds a small patch passes.
+if [ -d "$D/evidence" ]; then
+  while IFS= read -r f; do
+    if ! grep -qiE '\.(patch|diff)(\.[a-z0-9]+)?$' <<<"$f"; then
+      awk '{ sub(/\r$/, "") }
+        /^[[:space:]]*$/ { next }
+        { n++ }
+        /^diff --git / || /^--- / { inside = 1; d++; next }
+        /^@@ -[0-9,]+ \+[0-9,]+ @@/ { if (inside) hunk = 1; d++; next }
+        inside && /^([-+ \\]|index |new file |deleted file |old mode |new mode |similarity |rename )/ { d++; next }
+        { inside = 0 }
+        END { exit !(hunk && 2 * d > n) }' "$f" || continue
+    fi
+    fail "${f#"$D/"} is a patch: do not save the prototype or an implementation; delete it, and keep a claim's proof as a small probe script plus its output"
+  done < <(find "$D/evidence" -type f | sort)
 fi
 for r in $(grep -ohE 'evidence/lint-[A-Za-z0-9._-]+\.txt' "$D/decisions.md" 2>/dev/null | sort -u); do
   f="$D/$r"

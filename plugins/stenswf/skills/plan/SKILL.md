@@ -253,6 +253,11 @@ run it as is (`python x.py.txt`), or from a `mktemp -d` copy under its real
 name when the language needs one. Record the claim, the command and the
 output in the plan.
 
+Small probes against a real server, library or tool are wanted evidence, and
+separate from the prototype: when a task rests on how one behaves, ask it with a
+script and keep the script plus its output in `evidence/`, without an
+implementation.
+
 ### Interface and behavior interview
 
 For questions and plan approval, apply
@@ -302,9 +307,12 @@ complex logic, not every possible edge case.
 Prove the seam against the repo's real checkers before plan approval, so a
 lint or type conflict surfaces here and not in a `ship` task. Run it when the
 design adds or changes a signature, a type or an exported symbol used across
-a module boundary, or when you predict a conflict. Record the outcome as the
+a module boundary, or when you predict a conflict. It proves signatures, types
+and one call site with the repo's checkers and never runs the slice's tests.
+The throwaway copy is not saved, also not as a patch. Record the outcome as the
 last line of `design-summary.md`: `Prototype: run (<seams>)`,
-`Prototype: not needed (<reason>)` or `Prototype: not run (<reason>)`. The validator checks the line.
+`Prototype: not needed (<reason>)` or `Prototype: not run (<reason>)`. The validator checks the line, and refuses test
+results in it and a patch in `evidence/`.
 
 1. Export the code to a throwaway copy. Not under `.stenswf/`: files stored
    there end in `.txt` so linters skip them (#96). It holds the read SHA, or
