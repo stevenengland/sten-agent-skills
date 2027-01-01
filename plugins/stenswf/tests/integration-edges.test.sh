@@ -105,5 +105,15 @@ assert_eq "…and on a PRD-scope PR" "$(STENSWF_PR_SCOPE=prd go 50)" "DISPATCH r
 parked 51 review-loop
 assert_eq "a slice's question still finds the slice's PR" "$(STENSWF_PR_SCOPE=prd go 50)" "DISPATCH review-loop+apply-loop $U @impl/50-x"; answered
 
+# --- a check the default branch requires, which the feature branch does not ---------------------
+prd 60; slice 61 60; slice 62 60; ig feature_start 60 >/dev/null; P61=$(ship 61); H61=$(head_of "$P61")
+# gate [<check>...]: the verdict with those checks, while the default branch requires `security`.
+gate() { checks "$P61" "$@"; ( forge() { if [ "$1" = required_checks ]; then echo '["security"]'; else bash "$ROOT/scripts/forge.sh" "$@"; fi; }; _route_gate "$P61" "$H61" ready master ); }
+assert_eq "it succeeded: ready" "$(gate test:SUCCESS security:SUCCESS)" "ready"
+assert_eq "skipped: not ready" "$(gate test:SUCCESS security:SKIPPED)" "blocked — CI unconfirmed at $H61: security: skipped"
+assert_eq "neutral: not ready" "$(gate test:SUCCESS security:NEUTRAL)" "blocked — CI unconfirmed at $H61: security: neutral"
+assert_eq "another check may be skipped" "$(gate test:SKIPPED security:SUCCESS)" "ready"
+assert_match "not reported: not ready" "$(gate test:SUCCESS)" "blocked — CI incomplete at $H61, though PRs into master get security"
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

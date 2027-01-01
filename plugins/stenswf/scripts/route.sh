@@ -900,11 +900,15 @@ _route_gate() {
     fi
     i=$((i + 1)); sleep "${STENSWF_CHECKS_WAIT:-20}"
   done
+  # As strict as a check this branch requires itself: skipped or neutral confirms nothing.
+  gap=$(jq -rn --argjson s "$snap" --argjson w "$want" "$CI_JQ_DEFS"' [$s.all[] | select(.name | IN($w.each[]))] | unconfirmed') \
+    || { echo "blocked — CI unknown at $sha: malformed check list"; return 0; }
+  [ -z "$gap" ] || { printf 'blocked — CI unconfirmed at %s: %s\n' "$sha" "$gap"; return 0; }
   printf 'ready%s\n' "${note:+ — $note}"
 }
 
 # The checks a PR into <branch> can be expected to have, as JSON {each: [name],
-# any: [{name, app}]}: each of the first must report, and one of the second.
+# any: [{name, app}]}: each of the first must succeed, and one of the second report.
 # `each` holds those the branch requires. The rest is habit: what each of its
 # last three merged PRs had (fewer prove none). A path filter may rightly leave
 # out one such check, so one is enough, but it must be CI: a review bot that
@@ -1166,8 +1170,7 @@ _route_ci_read() {
     ([$s.all[] | select(failed) | .name] | uniq) as $red
     | if $red != [] then "blocked — CI red at \($sha): " + ($red | join(", "))
       elif any(($s.all + $s.req)[]; pending) then "wait"
-      elif any($s.req[]; .state != "SUCCESS") then
-        "blocked — CI unconfirmed at \($sha): " + ([$s.req[] | select(.state != "SUCCESS") | "\(.name): \(.state | ascii_downcase)"] | uniq | join(", "))
+      elif ($s.req | unconfirmed) != "" then "blocked — CI unconfirmed at \($sha): " + ($s.req | unconfirmed)
       elif $s.all == [] then "none"
       else "green" end' 2>/dev/null) && [ -n "$v" ] || v="blocked — CI unknown at $sha: malformed check list"
   printf '%s\n' "$v"

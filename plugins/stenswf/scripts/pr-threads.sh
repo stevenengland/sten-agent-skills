@@ -1195,7 +1195,8 @@ _wait_for_pr() {
 CI_JQ_DEFS='
   def uniq: reduce .[] as $x ([]; if index([$x]) then . else . + [$x] end);
   def failed: .state | IN("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE");
-  def pending: .state | IN("PENDING", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED", "EXPECTED");'
+  def pending: .state | IN("PENDING", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED", "EXPECTED");
+  def unconfirmed: map(select(.state != "SUCCESS") | "\(.name): \(.state | ascii_downcase)") | uniq | join(", ");'
 
 # One read of a PR's checks, made between two reads of its head that must
 # both name <sha>, so checks from a newer head never count for <sha>. Never
@@ -1240,8 +1241,7 @@ final_checks() {
       | if . == [] then {name: $n, state: "MISSING"} else .[] end]) as $c
     | if $c == [] then "5"
       elif any($c[]; failed) then "1 " + ([$c[] | select(failed) | .name] | uniq | join(", "))
-      elif any($c[]; .state != "SUCCESS") then
-        "4 " + ([$c[] | select(.state != "SUCCESS") | "\(.name): \(.state | ascii_downcase)"] | uniq | join(", "))
+      elif ($c | unconfirmed) != "" then "4 " + ($c | unconfirmed)
       else "0" end' --args "$@") || { printf 'ci-unknown %s unreadable check list\n' "$sha"; return 3; }
   case $out in
     0)   printf 'ci-green %s\n' "$sha"; return 0 ;;

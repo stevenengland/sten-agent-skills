@@ -246,7 +246,8 @@ hand-back says so.
 
 Which checks are missing (`_route_ci_expected`):
 
-- **Required** by the default branch: each must have reported.
+- **Required** by the default branch: each must have succeeded, as if the feature
+  branch required it too; skipped or neutral does not count.
 - **Habitual**, had by each of its last three merged PRs: one must have
   reported, since a path filter may rightly leave out the others. Only CI counts,
   so that a review bot, which reports everywhere, does not stand in for it: the
