@@ -33,6 +33,12 @@ gitignored. Renderer:
 publishes where is stated once, in
 [the Publication section](../README.md#publication).
 
+**`decisions.md` is public text.** An entry's title, rationale and refs are
+published to the issue and the PR and recorded in commits. Write the decision
+and its reason, never private details about the owner or their setup: how they
+answered, their accounts, machines or devices, or paths outside the repo. The
+`Human (via coordinator):` label stays; it says who decided, and no more.
+
 Recording is a third contract again: every skill that **commits** also emits
 `Decision:` / `Rationale:` / `Touches:` trailers for whatever this branch has
 not recorded yet. Form:
