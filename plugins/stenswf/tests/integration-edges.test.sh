@@ -34,5 +34,17 @@ P12=$(ship 12); merge_api "$P12"; ig feature_close 12 "$P12" >/dev/null
 FINAL=$(ig feature_final 10 | cut -d' ' -f1)
 assert_eq "the final PR is about the PRD; its request is no slice of it" "$(pr_context "${FINAL##*/}" | jq -c '[.mode, .target, .parent]')" '["prd",10,10]'
 
+# --- abandoned while empty, then deleted ------------------------------------------------
+prd 20; slice 21 20; slice 22 20
+assert_eq "no branch, no merge and no record: none, so it starts" "$(feature_state 20 | jq -r .state):$(go 20)" "none:START_FEATURE 20"
+ig feature_start 20 >/dev/null
+assert_match "abandoned with nothing merged" "$(ig feature_abandon 20 "one PR each")" "abandoned prd/20-integration"
+git push -q origin :refs/heads/prd/20-integration
+assert_eq "deleted after that: still abandoned, never started again" "$(feature_state 20 | jq -r .state):$(go 20)" "abandoned:DISPATCH plan-light 21 & plan-light 22"
+assert_eq "…also when asked for by name" "$(ig feature_start 20):$(slice_base 21)" "BLOCKED: prd/20-integration is abandoned:master"
+setst '.fail_rules = [{argv_regex: "issues/20/comments", stderr: "gh: Bad Gateway (HTTP 502)"}]'
+assert_eq "a record that cannot be read is not 'none'" "$(go 20)" "HANDBACK blocked $W/issues/20 — cannot read the comments of #20"
+setst '.fail_rules = []'
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

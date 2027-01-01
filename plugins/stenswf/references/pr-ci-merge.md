@@ -221,6 +221,8 @@ merges into one.
   plan, leaves those closed as not planned or delivered to the default branch,
   and records it on the PRD. Until that record is there, the same call goes on
   where it stopped. It deletes nothing. The slices then ship to the default branch.
+  The record counts also once the branch is deleted, whether or not anything had
+  merged into it: a PRD's feature branch is never started a second time.
 
 `ownerReview` decides how a PRD starts and, each time anew, who merges its slice
 PRs. One that has a feature branch keeps it, also with `ownerReview=slice`: the

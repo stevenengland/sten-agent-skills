@@ -5,7 +5,8 @@
 # writes are integration.sh's. Contract: ../references/pr-ci-merge.md#feature-branch.
 #
 #   feature_state <prd>   the branch as JSON {branch, state, sha, merged, final}:
-#                         state none | open | delivered (its final PR merged) |
+#                         state none (no branch, no merge, no record that it was
+#                         abandoned) | open | delivered (its final PR merged) |
 #                         abandoned; merged, the PRs merged into it, newest
 #                         first, {number, url, head, merge_sha, merged_at,
 #                         closes}; final, its PR into the default branch or null,
@@ -57,7 +58,10 @@ feature_state() {
     sha=$(git ls-remote --heads origin "refs/heads/$b" 2>/dev/null) || { _ft_fail "cannot read whether origin has $b"; return 1; }
     sha=${sha%%[[:space:]]*}
   fi
-  if [ -z "$sha" ] && [ "$merged" = '[]' ]; then state=none
+  if [ -z "$sha" ] && [ "$merged" = '[]' ]; then
+    # Abandoned while empty and deleted since: only the record tells it from a PRD that never had one.
+    gone=$(_ft_trusted_last "$p") || { _ft_fail "cannot read the comments of #$p"; return 1; }
+    state=none; ! grep -qxF -- "$(_ft_abandoned_marker "$b")" <<<"$gone" || state=abandoned
   else
     def=$(forge default_branch 2>/dev/null) && final=$(forge pr_list all "$b" 2>/dev/null) \
       || { _ft_fail "cannot read the final PR of $b"; return 1; }
