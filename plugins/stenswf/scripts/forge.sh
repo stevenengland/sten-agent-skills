@@ -118,7 +118,8 @@ review_post <pr> <text> <file>
 #                       reviews and comments without text are left out
 #   pr_conversation     {feedback, threads}: what pr_feedback prints and what
 #                       `threads` prints, as an array, from one read of each
-#   required_checks     the names of the checks a PR into <branch> needs, as JSON
+#   required_checks     the checks a PR into <branch> needs, as JSON [{name, app}]:
+#                       app, the ID of the one that must report it, or null
 #   pr_review_decision  a review summary, not the host's merge decision:
 #                       APPROVED or CHANGES_REQUESTED by the latest review of
 #                       each owner, member or collaborator, else nothing
@@ -136,6 +137,10 @@ review_post <pr> <text> <file>
 #
 # Another host is another backend file here, defining backend_<operation>
 # for each line above.
+
+# jq, for every reader of check states: whether a check, {name, app_id}, is the one
+# that <r>, {name, app}, requires.
+FORGE_CHECK_JQ='def meets($r): .name == $r.name and ($r.app == null or .app_id == $r.app);'
 
 ! declare -F forge >/dev/null || return 0 2>/dev/null
 _FORGE_HOME=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)

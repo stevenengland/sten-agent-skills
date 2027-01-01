@@ -831,7 +831,7 @@ cmd_api() {
           api_out "$(jq -c --arg sha "$sha" "$DEFS"'{total_count: length, check_runs: [to_entries[] | .key as $i | .value | select(.status | not)
               | {id: (run_id($sha) * 100 + $i), name, check_suite: {id: 1}, started_at: "2026-01-01T00:00:00Z", head_sha: $sha, status: (if bucket == "pending" then "in_progress" else "completed" end),
                  conclusion: (if bucket == "pending" then null else (.state | ascii_downcase) end),
-                 html_url: run_url($sha), app: {slug: "github-actions"}}]}' <<<"$runs")" ;;
+                 html_url: run_url($sha), app: {id: (.app_id // 15368), slug: "github-actions"}}]}' <<<"$runs")" ;;
         *)   # a check is an Actions run, or a commit status when marked `status`
           local sts; sts=$(jq -c --arg sha "$sha" "$DEFS"'[.[] | select(.status) | {context: .name, state: (if bucket == "pass" then "success"
                     elif bucket == "pending" then "pending" elif bucket == "skipping" then "success" else "failure" end),

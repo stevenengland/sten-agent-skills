@@ -108,7 +108,7 @@ assert_eq "a slice's question still finds the slice's PR" "$(STENSWF_PR_SCOPE=pr
 # --- a check the default branch requires, which the feature branch does not ---------------------
 prd 60; slice 61 60; slice 62 60; ig feature_start 60 >/dev/null; P61=$(ship 61); H61=$(head_of "$P61")
 # gate [<check>...]: the verdict with those checks, while the default branch requires `security`.
-gate() { checks "$P61" "$@"; ( forge() { if [ "$1" = required_checks ]; then echo '["security"]'; else bash "$ROOT/scripts/forge.sh" "$@"; fi; }; _route_gate "$P61" "$H61" ready master ); }
+gate() { checks "$P61" "$@"; ( forge() { if [ "$1" = required_checks ]; then echo '[{"name": "security", "app": null}]'; else bash "$ROOT/scripts/forge.sh" "$@"; fi; }; _route_gate "$P61" "$H61" ready master ); }
 assert_eq "it succeeded: ready" "$(gate test:SUCCESS security:SUCCESS)" "ready"
 assert_eq "skipped: not ready" "$(gate test:SUCCESS security:SKIPPED)" "blocked — CI unconfirmed at $H61: security: skipped"
 assert_eq "neutral: not ready" "$(gate test:SUCCESS security:NEUTRAL)" "blocked — CI unconfirmed at $H61: security: neutral"

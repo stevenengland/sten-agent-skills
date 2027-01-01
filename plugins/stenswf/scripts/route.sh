@@ -903,8 +903,8 @@ _route_gate() {
     note=""; [ "$ci" != none ] || note="no checks reported at $sha"
     [ -n "$want" ] || want=$(_route_ci_expected "$4") \
       || { printf 'blocked — %s, and cannot read which ones PRs into %s get\n' "${note:-checks green at $sha}" "$4"; return 0; }
-    gap=$(jq -rn --argjson s "$snap" --argjson w "$want" '
-      ($w.each - [$s.all[].name]) + (if any($s.all[]; {name, app} | IN($w.any[])) then [] else [$w.any[].name] end) | unique | join(", ")') \
+    gap=$(jq -rn --argjson s "$snap" --argjson w "$want" "$CI_JQ_DEFS"'
+      [$w.each[] as $r | select(any($s.all[]; meets($r)) | not) | $r.name + (if $r.app then " from app \($r.app)" else "" end)] + (if any($s.all[]; {name, app} | IN($w.any[])) then [] else [$w.any[].name] end) | unique | join(", ")') \
       || { echo "blocked — CI unknown at $sha: malformed check list"; return 0; }
     [ -n "$gap" ] || break
     if [ "$i" -ge "${STENSWF_CHECKS_TRIES:-3}" ]; then
@@ -914,15 +914,16 @@ _route_gate() {
     i=$((i + 1)); sleep "${STENSWF_CHECKS_WAIT:-20}"
   done
   # As strict as a check this branch requires itself: skipped or neutral confirms nothing.
-  gap=$(jq -rn --argjson s "$snap" --argjson w "$want" "$CI_JQ_DEFS"' [$s.all[] | select(.name | IN($w.each[]))] | unconfirmed') \
+  gap=$(jq -rn --argjson s "$snap" --argjson w "$want" "$CI_JQ_DEFS"' [$s.all[] as $c | select(any($w.each[]; . as $r | $c | meets($r))) | $c] | unconfirmed') \
     || { echo "blocked — CI unknown at $sha: malformed check list"; return 0; }
   [ -z "$gap" ] || { printf 'blocked — CI unconfirmed at %s: %s\n' "$sha" "$gap"; return 0; }
   printf 'ready%s\n' "${note:+ — $note}"
 }
 
-# The checks a PR into <branch> can be expected to have, as JSON {each: [name],
+# The checks a PR into <branch> can be expected to have, as JSON {each: [{name, app}],
 # any: [{name, app}]}: each of the first must succeed, and one of the second report.
-# `each` holds those the branch requires. The rest is habit: what each of its
+# `each` holds those the branch requires, with the app (its ID) that must report
+# them, null for any. The rest is habit: what each of its
 # last three merged PRs had (fewer prove none). A path filter may rightly leave
 # out one such check, so one is enough, but it must be CI: a review bot that
 # reports everywhere must not stand in for it. CI is what GitHub Actions ran;
@@ -941,7 +942,7 @@ _route_ci_expected() {
   fi
   jq -cs --argjson req "$req" '(if length == 3 then . as [$a, $b, $c] | $a - ($a - $b) | . - (. - $c) else [] end)
     | map(select(.app == "github-actions")) as $actions | map(select(.app != null)) as $runs
-    | {each: ($req + (if $runs == [] then map(.name) else [] end) | unique), any: (if $actions != [] then $actions else $runs end)}' <<<"$all"
+    | {each: ($req + (if $runs == [] then map({name, app: null}) else [] end) | unique), any: (if $actions != [] then $actions else $runs end)}' <<<"$all"
 }
 
 # A verdict as the route's action on that PR: pair → the loop pair, wait →

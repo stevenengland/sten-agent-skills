@@ -254,7 +254,7 @@ assert_eq "required by protection or ruleset; one that never ran is EXPECTED, no
 echo '{"statuses": []}' | serve "GET commits/h9/status"; echo '{}' | serve "GET branches/main"
 jq -n '{workflow_runs: [{check_suite_id: 1, workflow_id: 50, event: "push"}, {check_suite_id: 2, workflow_id: 50, event: "push"},
   {check_suite_id: 3, workflow_id: 60, event: "push"}]}' | serve "GET actions/runs"
-{ run unit failure 1 1; run unit success 2 2; } | runs; assert_eq "a rerun replaces the older run" "$(f pr_checks 9 | jq -c .all)" '[{"name":"unit","state":"SUCCESS","app":"github-actions"}]'
+{ run unit failure 1 1; run unit success 2 2; } | runs; assert_eq "a rerun replaces the older run" "$(f pr_checks 9 | jq -c .all)" '[{"name":"unit","state":"SUCCESS","app":"github-actions","app_id":15368}]'
 { run unit failure 1 1; run unit success 3 3; } | runs
 assert_eq "a job of the same name in another workflow does not hide a failure" "$(f pr_checks 9 | jq -c '[.all[].state] | sort')" '["FAILURE","SUCCESS"]'
 broken "GET rules/branches/main" "403 Upgrade to GitHub Pro or make this repository public"; f pr_checks 9 >/dev/null; assert_eq "a plan without rulesets has none" "$?" "0"
@@ -267,6 +267,7 @@ echo '{}' | serve "GET branches/main"; { run build success 1; run lint success 2
 pin() { jq -n --argjson a "$1" '[{type: "required_status_checks", parameters: {required_status_checks: [{context: "build", integration_id: $a}]}}]' | serve "GET rules/branches/main"; }
 req() { f pr_checks 9 | jq -c '[.req[] | "\(.name) \(.state)"] | sort'; }
 pin 15368; assert_eq "a check of the app a ruleset pins counts" "$(req)" '["build SUCCESS"]'
+assert_eq "required_checks names that app" "$(f required_checks main)" '[{"name":"build","app":15368}]'
 pin 99; assert_eq "another app's check of that name does not" "$(req)" '["build EXPECTED"]'
 echo '{"statuses": [{"context": "build", "state": "failure", "avatar_url": "https://avatars.githubusercontent.com/in/99?v=4"}]}' | serve "GET commits/h9/status"
 assert_eq "the pinned app's commit status does" "$(req)" '["build FAILURE"]'; echo '{"statuses": []}' | serve "GET commits/h9/status"
@@ -353,7 +354,7 @@ echo '[]' | serve "GET pulls"; : > "$CALLS"; f pr_list_into merged prd/6-integra
 assert_match "pr_list_into asks for that base" "$(cat "$CALLS")" "state=closed base=prd/6-integration"
 jq -s '[.[0] | (.number = 1), (.number = 2 | .merged_at = "t"), (.number = 3 | .merged_at = "t"), (.number = 4 | .merged_at = "t")]' "$API/GET pulls.9" | serve "GET pulls"
 assert_eq "merged ones only, up to the limit" "$(f pr_list_into merged prd/6-integration 2 | jq -c 'map(.number)')" "[2,3]"
-rules unit lint; echo '{}' | serve "GET branches/main"; assert_eq "required_checks: the names a branch needs" "$(f required_checks main)" '["lint","unit"]'; rules
+rules unit lint; echo '{}' | serve "GET branches/main"; assert_eq "required_checks: what a branch needs" "$(f required_checks main)" '[{"name":"lint","app":null},{"name":"unit","app":null}]'; rules
 broken "GET rules/branches/main" "502 Bad Gateway"; f required_checks main >/dev/null 2>&1; assert_eq "…and a failed read is no empty list" "$?" "1"; mended "GET rules/branches/main"
 : > "$CALLS"; f issue_reopen 7 >/dev/null 2>&1; assert_match "issue_reopen" "$(cat "$CALLS")" "PATCH issues/7 state=open"
 echo '[{"event": "closed", "created_at": "2026-01-01T00:00:00Z"}, {"event": "reopened", "created_at": "2026-01-02T00:00:00Z"}]' | serve "GET issues/7/events"

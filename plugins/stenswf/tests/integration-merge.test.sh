@@ -72,7 +72,7 @@ assert_eq "one habitual check of two, as a path filter leaves it: merge" "$(go 1
 for O in $OLD; do checks "$O"; bot "$O"; done; checks "$P11"
 held "habits of commit statuses only, which may be CI: each is wanted" "no checks reported at $H11, though PRs into master get CodeRabbit"
 for O in $OLD; do checks "$O" test:SUCCESS; done
-required() { ( forge() { if [ "$1" = required_checks ]; then echo '["security"]'; else bash "$ROOT/scripts/forge.sh" "$@"; fi; }; _route_gate "$P11" "$H11" ready master ); }
+required() { ( forge() { if [ "$1" = required_checks ]; then echo '[{"name": "security", "app": null}]'; else bash "$ROOT/scripts/forge.sh" "$@"; fi; }; _route_gate "$P11" "$H11" ready master ); }
 checks "$P11" test:SUCCESS
 assert_match "a check the default branch requires is wanted beside the habitual one" "$(required)" "blocked — CI incomplete at $H11, though PRs into master get security"
 checks "$P11" test:SUCCESS security:SUCCESS; assert_eq "…and both there: ready" "$(required)" "ready"

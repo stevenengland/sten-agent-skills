@@ -68,5 +68,21 @@ assert_eq "corrected: it goes on" "$(go 20)" "CLOSE_SLICE 21 $P21"
 pr_set "$P21" '.body = "Closes #21, closes #22"'
 assert_eq "the owner can abandon the branch as it is" "$(ig feature_abandon 20 x 2>/dev/null)" "abandoned prd/20-integration; open again: #21 #22"
 
+# --- a required check is its app's ------------------------------------------------------------------
+prd 30; slice 31 30; slice 32 30; ig feature_start 30 >/dev/null; P31=$(ship 31); H31=$(head_of "$P31")
+# gate <required app or null> [<check as JSON>]: the verdict, while the default branch requires `security` of that app.
+gate() {
+  setst --arg h "$H31" --argjson c "[${2:-}]" '.checks_by_sha[$h] = $c'
+  setst --argjson a "$1" '.rulesets = $a'
+  ( forge() { if [ "$1" = required_checks ]; then jq -nc --argjson a "$(get .rulesets)" '[{name: "security", app: $a}]'; else bash "$ROOT/scripts/forge.sh" "$@"; fi; }; _route_gate "$P31" "$H31" ready master )
+}
+check() { jq -nc --arg s "$1" --argjson more "${2:-{\}}" '{name: "security", state: $s} + $more'; }
+MISS="blocked — CI incomplete at $H31, though PRs into master get security from app 123: "
+assert_match "another app's check of that name does not count" "$(gate 123 "$(check SUCCESS '{"app_id": 456}')")" "$MISS"
+assert_match "nor one that names no app" "$(gate 123 "$(check SUCCESS '{"status": true}')")" "$MISS"
+assert_eq "the right app's does" "$(gate 123 "$(check SUCCESS '{"app_id": 123}')")" "ready"
+assert_match "…when it succeeded" "$(gate 123 "$(check SKIPPED '{"app_id": 123}')")" "blocked — CI unconfirmed at $H31: security: skipped"
+assert_eq "a requirement of no app takes any" "$(gate null "$(check SUCCESS '{"app_id": 456}')"):$(gate null "$(check SUCCESS '{"status": true}')")" "ready:ready"
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

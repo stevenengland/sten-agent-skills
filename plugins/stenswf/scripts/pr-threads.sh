@@ -1196,7 +1196,7 @@ _wait_for_pr() {
 }
 
 # jq definitions every reader of check states shares.
-CI_JQ_DEFS='
+CI_JQ_DEFS=$FORGE_CHECK_JQ'
   def uniq: reduce .[] as $x ([]; if index([$x]) then . else . + [$x] end);
   def failed: .state | IN("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE");
   def pending: .state | IN("PENDING", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED", "EXPECTED");

@@ -498,7 +498,7 @@ _gh_reported() {
 
 backend_required_checks() {
   local r
-  r=$(_gh_required 'repos/{owner}/{repo}/pulls/0' "$1") && jq -c 'map(.name) | unique' <<<"$r"
+  r=$(_gh_required 'repos/{owner}/{repo}/pulls/0' "$1") && jq -c unique <<<"$r"
 }
 
 backend_pr_checks() {
@@ -506,8 +506,8 @@ backend_pr_checks() {
   p=$(_gh_pull_path "${1:-}") && j=$(_gh_api "$p") || return 1
   req=$(_gh_required "$p" "$(jq -r .base.ref <<<"$j")") || return 1
   all=$(_gh_reported "$p" "$(jq -r .head.sha <<<"$j")") || return 1
-  jq -c --argjson req "$req" '. as $all | map({name, state, app}) as $shown
-    | {req: [$req[] as $r | [$all[] | select(.name == $r.name and ($r.app == null or .app_id == $r.app)) | {name, state}]
+  jq -c --argjson req "$req" "$FORGE_CHECK_JQ"' . as $all | map({name, state, app, app_id}) as $shown
+    | {req: [$req[] as $r | [$all[] | select(meets($r)) | {name, state}]
          | if . == [] then {name: $r.name, state: "EXPECTED"} else .[] end], all: $shown}' <<<"$all"
 }
 
