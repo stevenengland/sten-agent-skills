@@ -284,8 +284,14 @@ You remain the **sole git writer** throughout. The peer argues; you commit.
 ### End of pass — one push, then resolve together
 
 Run this after every path that can produce a fix or a reply — steps 2–4
-and any deliberation outcome — and immediately before Phase 2. A decision
-recorded this pass that no commit carries yet (a "leave open" answer, say)
+and any deliberation outcome — and immediately before Phase 2. First, for each
+device, manual or other check that this run cannot do and that a commit of this
+pass makes stale, whether the PR's evidence or a `Verified:` comment reports it,
+record a [pending check](../../references/behavior-change-signal.md#a-check-still-to-be-run)
+again, before the push: `note_pending <pr> <issue> <check> <what it needs>`
+(`{plugin}/scripts/pr-threads.sh`); a failure ends the run `BLOCKED:`.
+
+A decision recorded this pass that no commit carries yet (a "leave open" answer, say)
 still needs its trailer, so an empty commit carries whatever the trailer
 command from step 2 still prints:
 
@@ -401,7 +407,8 @@ automation, a human looking for the green check) still sees an unreviewed
 PR. Say that plainly rather than reporting it as approval. List every claim
 `needs_a_human "$PR"` prints
 ([pr-conversation-loop.md](../../references/pr-conversation-loop.md#needs-a-human));
-they are not threads, and this loop never fixes them.
+they are not threads, and this loop never fixes them. Never say that a pending
+check passed.
 
 End with the [terminal line](../../references/pr-conversation-loop.md#terminal-line):
 `LOOP_CONVERGED <pr-url> <head-sha>` on the converged path,

@@ -202,6 +202,10 @@ one line per item, and nothing that repeats the diff.
     | "\(.id) — \(.sha)"' .stenswf/$ARGUMENTS/manifest.json
   ```
 
+- `## Not run yet` — each [pending check](../../references/behavior-change-signal.md#a-check-still-to-be-run),
+  added with the command there: the refactor pass and the review step may have
+  made an earlier check stale.
+
 Then Load `visual-pr` in body-only mode with these inputs:
 
 - issue context: `.stenswf/$ARGUMENTS/concept.md`

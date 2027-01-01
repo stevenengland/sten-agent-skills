@@ -634,6 +634,53 @@ jq 'map(.isResolved = true)' "$THREADS" > "$THREADS.t" && mv "$THREADS.t" "$THRE
 OUT=$(converge_or_hold 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"); RC=$?
 assert_eq "then the loop converges on the approval route" "$OUT/$RC" "approved-route/0"
 
+# --- a check still to be run: the shipper's claim (#165) ---------------------
+# It stands in the PR's body, which exists with the PR, so no crash after
+# opening it loses the claim. PR 90 has a body of its own.
+reset_converge
+PC=$(pending_check 12 "rotates  on a device" "a phone"); PFP=$(sed -n 's/^<!-- stenswf-unverified: \(.*\) -->$/\1/p' <<<"$PC")
+PTEXT="Unverified (environment): pending check: rotates on a device — needs a phone"
+assert_eq "pending_check prints the claim and its marker" "$PC" "$PTEXT"$'\n'"<!-- stenswf-unverified: $PFP -->"
+assert_ne "the same check on another slice is another claim" "$PC" "$(pending_check 13 "rotates on a device" "a phone")"
+(pending_check 12 "rotates" "" >/dev/null 2>&1) && fail "a check that does not say what it needs is refused" || ok "a check that does not say what it needs is refused"
+printf 'Why: x\r\n\r\n## Validation\r\n- suite: 4 passed\r\n\r\n%s\r\n\r\nCloses #12\r\n' "${PC/$'\n'/$'\r\n'}" > "$WORK/pr-body"
+assert_eq "the PR's body alone makes it live, saved with CRLF too" "$(list_unverified 90)" "$PFP"$'\t'"$PTEXT"
+note_pending 90 12 "rotates on a device" "a phone"
+assert_eq "noting what is live posts nothing" "$(cat "$PRCOMMENTS")" ""
+_pr_say 90 "$PC" >/dev/null
+assert_eq "in the body and in a comment: once" "$(list_unverified 90)" "$PFP"$'\t'"$PTEXT"
+: > "$PRCOMMENTS"; cp "$WORK/pr-body" "$WORK/body.saved"
+printf 'It ends in `<!-- stenswf-unverified: abc1 -->`.\n\n<!-- stenswf-unverified: abc2 -->\n\nUnverified (environment): see above\n' > "$WORK/pr-body"
+assert_eq "a marker that the body only mentions is no claim" "$(list_unverified 90)" ""
+cp "$WORK/body.saved" "$WORK/pr-body"; touch "$WORK/body-read-fails"
+converge_or_hold 90 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" >/dev/null 2>&1; RC=$?
+rm -f "$WORK/body-read-fails"
+assert_eq "a body that cannot be read is not 'no claims'" "$RC:$(cat "$PRCOMMENTS" "$WORK/review-calls")" "1:"
+OUT=$(converge_or_hold 90 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+assert_eq "it withholds the approval" "$OUT:$(cat "$WORK/review-calls")" "needs-human 1:"
+assert_match "and is listed for the human" "$(cat "$PRCOMMENTS")" "## Needs a human
+- $PTEXT"
+# A finding on the same spot proves something about the code, not the check.
+cp "$THREADS" "$WORK/threads.pending"
+jq --arg fp "$PFP" '. + [{"id":"1800","isResolved":true,"author":"reviewer-bot","body":"x\n\n<!-- stenswf-fp: \($fp) -->","replies":[]}]' "$THREADS" > "$THREADS.t" && mv "$THREADS.t" "$THREADS"
+clear_unverified 90 "$PFP"; RC=$?
+assert_eq "a review pass never clears it, not even with a thread of that fingerprint" "$RC:$(list_unverified 90 | cut -f1)" "0:$PFP"
+cp "$WORK/threads.pending" "$THREADS"
+check_verified 90 "$PFP" " " 2>/dev/null; RC=$?
+assert_eq "cleared only with a result" "$RC:$(list_unverified 90 | cut -f1)" "2:$PFP"
+check_verified 90 "$PFP" "turned it on a Pixel 8 at 5bbbbbb: the menu follows"
+assert_eq "run, with its result: cleared, though the body still has the lines" "$?:$(list_unverified 90)" "0:"
+assert_match "the result is on the PR" "$(cat "$PRCOMMENTS")" "Verified: turned it on a Pixel 8 at 5bbbbbb: the menu follows"
+check_verified 90 "$PFP" "again" 2>"$WORK/err"; RC=$?
+assert_eq "what is no live claim is not reported as cleared" "$RC:$(cat "$WORK/err")" "1:check_verified: $PFP is no live claim on PR 90"
+: > "$WORK/review-calls"
+assert_eq "then the reviewer approves" "$(converge_or_hold 90 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")" "approved-route"
+note_pending 90 12 "rotates on a device" "a phone"
+assert_eq "a later commit made it stale: live again" "$(list_unverified 90 | cut -f1)" "$PFP"
+echo "Closes #12" > "$WORK/pr-body"; : > "$PRCOMMENTS"
+assert_eq "the owner takes its lines out of the body: dismissed" "$(list_unverified 90)" ""
+rm -f "$WORK/pr-body"
+
 reset_converge
 cp "$WORK/threads.saved" "$THREADS"
 OUT=$(converge_or_hold 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"); RC=$?

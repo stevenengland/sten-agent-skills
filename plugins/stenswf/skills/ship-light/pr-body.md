@@ -21,6 +21,9 @@ nothing that repeats the diff.
 ## Tests added (red → green)
 - `<test file>` — <n> tests
 
+## Not run yet
+<each pending check, added by the command of behavior-change-signal.md#a-check-still-to-be-run; else omit section>
+
 ## Notable assumptions
 - <only include if silent assumptions were recorded; else omit section>
 ```

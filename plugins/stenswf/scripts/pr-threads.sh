@@ -707,13 +707,14 @@ note_unverified() {
 # under the same fingerprint, only while the claim is live AND a review
 # thread with that fingerprint exists, so a thread GitHub rejected can never
 # release the hold on approval. A no-op otherwise, so a pass may call it
-# again for a thread an earlier pass posted but failed to clear. Fails,
-# posting nothing, when the PR's comments or threads cannot be read.
+# again for a thread an earlier pass posted but failed to clear. Never clears a
+# pending check (pending_check): check_verified does. Fails, posting nothing, when the PR's comments or threads cannot be read.
 #   clear_unverified <pr> <fingerprint>
 clear_unverified() {
   local pr="$1" fp="$2" live fps
   live=$(_read_or_fail list_unverified "$pr") || return 1
-  printf '%s\n' "$live" | cut -f1 | grep -xF "$fp" >/dev/null || return 0
+  # A pending check is its shipper's: a finding beside it is no run of that check.
+  grep -F "$fp"$'\t' <<<"$live" | grep -vF "$_PENDING" >/dev/null || return 0
   # Only a thread that exists on the PR may release the hold on approval.
   fps=$(_read_or_fail list_fingerprints "$pr") || return 1
   printf '%s\n' "$fps" | grep -xF "$fp" >/dev/null || return 0
@@ -722,20 +723,63 @@ clear_unverified() {
 <!-- stenswf-unverified-cleared: $fp -->"
 }
 
-# Print each LIVE claim in the trusted comments as `<fp>\t<claim-line>`, the
-# claim being the line that starts `Unverified (environment):` before the
-# marker. Live means noted, not cleared since, and its comment still exists: a human dismisses
-# a claim by deleting the comment. Comments are read in order, so a claim
-# noted again after clearing is live again. Non-zero when the read fails.
-#   list_unverified <pr>
-list_unverified() {
-  local bodies
-  bodies=$(_trusted_bodies "$1") && _live_claims <<<"$bodies"
+# A verification that is still to be run when a PR opens: a device check, a manual
+# check, whatever this environment cannot do. Prints it as a claim, two lines,
+# which the shipper puts into the PR's body (pr-evidence.md): so it is there from
+# the moment the PR exists, and a slice never merges without it.
+#   pending_check <issue> <check> <what-it-needs>
+_PENDING='Unverified (environment): pending check: '
+pending_check() {
+  local what needs t
+  what=$(tr -s '[:space:]' ' ' <<<"${2:-}" | sed 's/^ //; s/ $//'); needs=$(tr -s '[:space:]' ' ' <<<"${3:-}" | sed 's/^ //; s/ $//')
+  [ -n "${1:-}" ] && [ -n "$what" ] && [ -n "$needs" ] || { echo "usage: pending_check <issue> <check> <what-it-needs>" >&2; return 2; }
+  t="$_PENDING$what — needs $needs"
+  printf '%s\n<!-- stenswf-unverified: %s -->\n' "$t" "$(fingerprint "#$1" pending "$t")"
 }
 
-# Those of a JSON array of comment bodies, on stdin.
+# The same on a PR that is open, as a comment, for a check that a later commit
+# made stale: run or cleared before, it is live again.
+#   note_pending <pr> <issue> <check> <what-it-needs>
+note_pending() {
+  local c
+  c=$(pending_check "${2:-}" "${3:-}" "${4:-}") || return 1
+  note_unverified "$1" "$(sed -n 's/^<!-- .*: \(.*\) -->$/\1/p' <<<"$c")" "${c%%$'\n'*}"
+}
+
+# The verification behind a live claim was run and passed: say how and with what
+# result, and clear it. The one way besides the owner's hand to clear a pending
+# check. Fails, posting nothing, without a result, when <fp> is no live claim of
+# the PR, or when the PR cannot be read.
+#   check_verified <pr> <fingerprint> <result>
+check_verified() {
+  local usage='usage: check_verified <pr> <fingerprint> <result>' live
+  [ -n "${1:-}" ] && [ -n "${2:-}" ] && [[ ${3:-} =~ [^[:space:]] ]] || { echo "$usage" >&2; return 2; }
+  live=$(_read_or_fail list_unverified "$1") || return 1
+  cut -f1 <<<"$live" | grep -xF -- "$2" >/dev/null || { echo "check_verified: $2 is no live claim on PR $1" >&2; return 1; }
+  _pr_say "$1" "Verified: $3
+
+<!-- stenswf-unverified-cleared: $2 -->"
+}
+
+# Print each LIVE claim in the PR's body and its trusted comments as `<fp>\t<claim-line>`, the
+# claim being the line that starts `Unverified (environment):` before the
+# marker. Live means noted, not cleared since, and its text still there: a human dismisses
+# a claim by deleting the comment, or its two lines in the body. The body is read
+# first and the comments in order, so a claim in both counts once, and one
+# noted again after clearing is live again. A body can only add a claim, so
+# whose it is does not matter. Non-zero when a read fails.
+#   list_unverified <pr>
+list_unverified() {
+  local bodies b
+  bodies=$(_trusted_bodies "$1") && b=$(forge pr_get body "$1") && _live_claims "$b" <<<"$bodies"
+}
+
+# Those of a PR's body and, on stdin, a JSON array of its comments' bodies. In the
+# PR's body only the two lines pending_check prints count, so no quoted marker does.
+#   _live_claims <pr-body>
 _live_claims() {
-  jq -r '.[]' | awk '
+  { awk '{ sub(/\r$/, "") } /^<!-- stenswf-unverified: [0-9a-f]+ -->$/ && claim != "" { print claim; print }
+      { claim = /^Unverified \(environment\):/ ? $0 : "" }' <<<"$1"; jq -r '.[]'; } | awk '
     /^Unverified \(environment\):/ { claim = $0 }
     match($0, /<!-- stenswf-unverified: [0-9a-f]+ -->/) {
       fp = substr($0, RSTART + 25, RLENGTH - 29)

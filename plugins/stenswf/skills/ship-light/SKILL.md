@@ -490,7 +490,10 @@ decision-block steps below.
 `.stenswf/$ARGUMENTS/pr-evidence.md` using [pr-body.md](pr-body.md),
 within the [PR body budget](../../references/pr-ci-merge.md#pr-body-budget):
 one line per finding, test or check, and nothing that repeats the diff.
-Plain sentences, no brevity compression. Then Load `visual-pr` in body-only mode
+Plain sentences, no brevity compression. A check you could not run (on a device, by
+hand) is a
+[pending check](../../references/behavior-change-signal.md#a-check-still-to-be-run):
+record it, and add it with the commands there. Then Load `visual-pr` in body-only mode
 with these inputs:
 
 - issue context: `/tmp/slice-$ARGUMENTS.md`

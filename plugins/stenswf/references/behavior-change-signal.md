@@ -152,6 +152,53 @@ evidence is written whatever `publishPrBody` says (it gates only the
 [PRD-scope](pr-ci-merge.md#prd-scope) PR appends its own. Completion follows
 [Behavioral completion](#behavioral-completion).
 
+### A check still to be run
+
+Some checks cannot be run before the PR opens: on a device, by hand, with
+something this environment lacks. Never report one as passed or done, in no
+report, commit, plan or PR. It is a **pending check**, an
+[unverified claim](pr-conversation-loop.md#needs-a-human) on the PR from the
+moment that exists. Record it as soon as you know, one call for each:
+
+```bash
+source "{plugin}/scripts/pr-threads.sh"
+pending_check "$ARGUMENTS" "<what is to be checked>" "<what it needs>" >> ".stenswf/$ARGUMENTS/pending-checks.md"
+```
+
+When the evidence is written, and only then, add what is still pending to it, so
+that the PR opens with it. This is the same in every run, coordinated or not. A
+check that was run meanwhile has its two lines deleted from that file first and
+its result under `## Validation`:
+
+```bash
+P=".stenswf/$ARGUMENTS/pending-checks.md"
+[ ! -s "$P" ] || { printf '\n## Not run yet\n\n'; cat "$P"; } >> ".stenswf/$ARGUMENTS/pr-evidence.md"
+```
+
+Each is two lines, the claim and its marker; keep both as they are, and shorten
+other evidence when the [budget](pr-ci-merge.md#pr-body-budget) is short.
+
+- **A later commit makes an earlier check stale**, one that passed or one that
+  was cleared: `note_pending <pr> <issue> <check> <what it needs>` records it
+  again, before that commit is pushed.
+- **Run, and passed:** `check_verified <pr> <fp> "<who ran what, at which commit, with what result>"`
+  clears it, on the PR that carries it. Only whoever ran the check, or whom the
+  owner told its result, calls it. The owner can also dismiss it, by deleting its
+  two lines or its comment. Nothing else clears it, a review that does not raise it
+  least of all.
+- **Run, and failed:** it is a defect to fix, and the check stays pending.
+
+It does not hold a slice's merge into a
+[feature branch](pr-ci-merge.md#feature-branch), which can be undone: the final PR
+lists it and is not approved while it is live.
+
+**When the check must come before the merge**, because an acceptance criterion or
+the owner says so, it is no pending check but an open question. Open no PR:
+ASK, or PARK when unattended ([decision-escalation.md](decision-escalation.md)).
+**[Coordinated](coordination.md):** `Kind: approval`, `Tier: human`; the open
+checkpoint [holds the slice](coordination-route.md#ready-to-integrate). On a PR
+that is open, the owner holds it with a review that requests changes.
+
 ---
 
 ## Behavioral completion

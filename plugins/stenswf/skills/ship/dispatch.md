@@ -169,9 +169,11 @@ recovered lines, no other output):
   BEHAVIOR_CHANGE_OVERRIDE: <ac> <old>→<new> <one-sentence reason>
   adapted: <one line>
   recovered: <ac> <test> fails at <sha>^, passes at HEAD
+  pending: <check> — needs <what it needs>
 
 Name an applicable check that runs only in CI as `deferred:` on the
-tests line, never as passed. Emit one `BEHAVIOR_CHANGE_OVERRIDE` line
+tests line, never as passed, and a check you cannot run at all (on a device,
+by hand) on a `pending:` line of its own. Emit one `BEHAVIOR_CHANGE_OVERRIDE` line
 per AC where re-evaluation disagreed with the manifest's tag, and one
 `adapted:` line per DRIFT RULE adaptation. Omit both when none fire —
 the 3 fixed lines remain the silent-success default. When the base
@@ -331,6 +333,8 @@ It prints one of:
   one reaches the same result.
 - [ ] Collect the report's `adapted:` lines, joined with `; `, into
   `ADAPTED` (empty when none).
+- [ ] Record each `pending:` line of the report as a
+  [pending check](../../references/behavior-change-signal.md#a-check-still-to-be-run).
 - [ ] On `BLOCKED`, or with no `TASK_SHA`: post `TASK_BLOCKER` (template
   below) and stop. Log `tool_failure`.
 - [ ] On `DECISION_NEEDED`: the subagent hit a heavy fork (no commit

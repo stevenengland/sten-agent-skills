@@ -349,17 +349,25 @@ something is not a finding ([review-proof.md](review-proof.md#when-the-environme
 it gets no thread and nothing fixes it. `note_unverified <pr> <fp> <claim>`
 records it as a plain PR comment ending in
 `<!-- stenswf-unverified: <fp> -->`, once while it is live.
-`list_unverified <pr>` prints `<fp>\t<claim>` for each **live** claim:
-noted, not cleared since, and its comment still present. A claim stops
-being live in one of two ways:
+A shipper's [pending check](behavior-change-signal.md#a-check-still-to-be-run)
+is such a claim too. Its text starts
+`Unverified (environment): pending check:`, and it stands in the PR's body, in the
+same two lines. `list_unverified <pr>` reads both, each claim once, and prints
+`<fp>\t<claim>` for each **live** one: noted, not cleared since, and its text still
+present. A claim stops being live in one of three ways:
 
 - **Proven.** A later pass that proves it posts the finding as a thread
   under the same fingerprint, and `clear_unverified <pr> <fp>` posts
   `<!-- stenswf-unverified-cleared: <fp> -->`. It clears only when a thread
   with that fingerprint exists on the PR, so a thread GitHub rejected never
   clears a claim, and a pass that finds the thread already posted retries a
-  clearing an earlier pass missed. Noted again later, it is live again.
-- **Dismissed.** A human deletes the claim's comment.
+  clearing an earlier pass missed. Noted again later, it is live again. It never
+  clears a pending check.
+- **Verified.** The check was run and passed: `check_verified <pr> <fp> <result>`
+  posts the result and the same marker. For a pending check this is the only way
+  besides the next.
+- **Dismissed.** A human deletes the claim's comment, or its two lines in the PR's
+  body.
 
 On a PRD's final PR `needs_a_human` also lists the live claims of every slice PR
 merged into its branch, naming the PR: delivering them unverified is the
@@ -593,7 +601,9 @@ between them on identity; see
 reviewer's only reply: the body ends in `<!-- stenswf-reraise: <fp> -->`.
 
 **Unverified claims** — `note_unverified <pr> <fp> <claim>`,
-`clear_unverified <pr> <fp>`, `list_unverified <pr>`, `needs_a_human <pr>`
+`clear_unverified <pr> <fp>`, `list_unverified <pr>`, `needs_a_human <pr>`,
+`pending_check <issue> <check> <needs>`, `note_pending <pr> <issue> <check> <needs>`,
+`check_verified <pr> <fp> <result>`
 and `converge_or_hold <pr> <head-sha>`; see [Needs a human](#needs-a-human).
 
 The next two are **implementer-side** (`apply-loop`) — the sole writer.

@@ -200,6 +200,8 @@ checkpoint listing every claim.
 **Routing in `review-loop`.** Each claim is a comment on the PR. A pass that
 would otherwise converge converges **without approval** and lists the claims
 under `Needs a human`. A claim leaves the list when a later pass proves it
-(it becomes a finding thread and its note is cleared) or when a human deletes
-its comment; see
+(it becomes a finding thread and its note is cleared), when its check was run and
+passed (`check_verified`), or when a human deletes it. A claim that starts
+`pending check:` is the shipper's: leave it, also when you have nothing to add to
+it; see
 [pr-conversation-loop.md](pr-conversation-loop.md#needs-a-human).

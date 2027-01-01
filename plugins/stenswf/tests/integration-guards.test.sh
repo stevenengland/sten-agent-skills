@@ -173,5 +173,24 @@ setst --arg n "$N71" '.pulls[$n].threads[].comments[].created_at = "2099-01-01T0
 assert_eq "what stenswf wrote is not: $(get ".pulls[\"$N71\"] | \"\(.comments | length) comments, \(.reviews | length) reviews, 4 inline\"")" \
   "$(get ".pulls[\"$N71\"].comments | length"):$(feature_summary "$(delivery_state 70)" | sed '1,/^## Written/d')" "8:"$'\n'"Nothing."
 
+# --- a check that was still to be run when the slice PR opened --------------------------------------------
+prd 80; slice 81 80; slice 82 80; ig feature_start 80 >/dev/null; P81=$(ship 81); N81=${P81##*/}
+C81=$(pending_check 81 "rotates on a device" "a phone"); F81=$(sed -n 's/.*unverified: \(.*\) -->$/\1/p' <<<"$C81")
+L81="Unverified (environment): pending check: rotates on a device — needs a phone"
+# The shipper died right after opening the PR: all there is, is its body.
+setst --arg n "$N81" --arg c "$C81" '.pulls[$n].body += "\n## Not run yet\n\n\($c)\n"'
+checks "$P81" test:SUCCESS; converge "$P81"
+assert_match "it does not hold the merge into the feature branch" "$(go 80)" "MERGE_SLICE $P81 "
+merge_api "$P81"; ig feature_close 81 "$P81" >/dev/null; P82=$(ship 82); merge_api "$P82"; ig feature_close 82 "$P82" >/dev/null
+git fetch -q origin; F80=$(ig feature_final 80 | cut -d' ' -f1)
+assert_match "the final PR says it was not verified, and where" "$(forge pr_get body "$F80")" "- #81 ([PR #$N81]($P81)): not verified: \`$L81\`"
+H80=$(head_of "$F80")
+# The reviewer may approve: another identity than the PR's author.
+rev() { ( export GH_FAKE_USER=reviewer; converge_or_hold "${F80##*/}" "$H80" ); }
+assert_eq "and is not approved" "$(rev):$(needs_a_human "${F80##*/}" | tail -1)" "needs-human 1:- $L81 ([PR #$N81]($P81))"
+check_verified "$N81" "$F81" "turned it on a Pixel 8: the menu follows" >/dev/null
+assert_eq "verified, on the slice PR: the hold on the final PR is gone" "$(needs_a_human "${F80##*/}"):$(rev)" ":approved-route"
+assert_eq "…and its summary no longer lists it" "$(ig feature_final 80 | cut -d' ' -f2):$(forge pr_get body "$F80" | grep -c "pending check")" "changed:0"
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

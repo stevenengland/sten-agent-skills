@@ -294,13 +294,13 @@ def version: reduce explode[] as $c (7; (. * 31 + $c) % 4294967291);
 # marker and do not count, nor does a comment that only commands a bot. Texts
 # have no bound here, so they go to jq on a file, never as an argument.
 feature_summary() {
-  local st=$1 final done="" n url at s o t c f pr att="" fb="" slices cap
+  local st=$1 final done="" n url at s o b t c f pr att="" fb="" slices cap
   final=$(jq -r '.parent.feature.final.number // empty' <<<"$st")
   [ -z "$final" ] || done=$(_feedback_done "$final") || return 1
   while IFS=$'\t' read -r n url at s; do
     [ -n "$n" ] || continue
-    o=$(forge pr_conversation "$n") && t=$(jq -c '.threads[]' <<<"$o") && t=$(_thread_shapes <<<"$t") \
-      && c=$(jq -c '[.feedback[] | select(.source == "comment" and .trusted) | .body]' <<<"$o") && c=$(_live_claims <<<"$c") || return 1
+    o=$(forge pr_conversation "$n") && b=$(forge pr_get body "$n") && t=$(jq -c '.threads[]' <<<"$o") && t=$(_thread_shapes <<<"$t") \
+      && c=$(jq -c '[.feedback[] | select(.source == "comment" and .trusted) | .body]' <<<"$o") && c=$(_live_claims "$b" <<<"$c") || return 1
     f=$(jq -c --arg at "$at" "$_FT_JQ"' .feedback | map(select(.trusted and (.source != "inline" or .created_at >= $at or .updated_at >= $at)
       and ((generated or (.body | bot_command)) | not)))' <<<"$o") || return 1
     pr=$(jq -nc --arg n "$n" --arg url "$url" --arg s "$s" '{n: ($n | tonumber), pr: "[PR #\($n)](\($url))", at: "\($s) ([PR #\($n)](\($url)))"}')

@@ -277,6 +277,9 @@ With these substitutions:
   - F8 title: already addressed in slice #<N>
   ```
 
+  A check this run cannot do goes in as a
+  [pending check](../../references/behavior-change-signal.md#a-check-still-to-be-run).
+
   Then Load `visual-pr` in body-only mode with these inputs:
 
   - issue context: `.stenswf/$ARGUMENTS/concept.md`

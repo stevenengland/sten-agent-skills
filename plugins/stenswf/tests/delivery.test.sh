@@ -312,6 +312,20 @@ ships_own() { tree 46; (cd "$R" && PARENT=$1 ARGUMENTS=46 PATH="$WORK/bin:$PATH"
 rm -rf "$R/.stenswf/.archive"
 assert_eq "ship archives its own tree by name only when it has no PRD" "$(ships_own 40):$(ships_own "")" "live:archived"
 
+# --- 3c. a check still to be run reaches the PR's body (#165) ----------------------
+# The documented commands, as written: a shipper records the check, then adds it
+# to the evidence, which visual-pr puts into the body byte for byte.
+BCS="$HERE/../references/behavior-change-signal.md"
+PEND=$(fenced_bash '### A check still to be run' "$BCS")$'\n'$(fenced_bash 'its result under `## Validation`:' "$BCS"); PEND=${PEND//<what is to be checked>/rotates on a device}; PEND=${PEND//<what it needs>/a phone}
+mkdir -p "$R/.stenswf/47"; printf '## Validation\n- suite: 4 passed\n' > "$R/.stenswf/47/pr-evidence.md"
+(cd "$R" && ARGUMENTS=47 bash -c "${PEND//\{plugin\}/\$1}" _ "$HERE/..")
+assert_eq "the evidence holds the claim as the readers take it" \
+  "$(source "$HERE/../scripts/pr-threads.sh"; _live_claims "$(cat "$R/.stenswf/47/pr-evidence.md")" <<<'[]' | cut -f2)" "Unverified (environment): pending check: rotates on a device — needs a phone"
+assert_eq "…below what was there" "$(grep '^## ' "$R/.stenswf/47/pr-evidence.md" | paste -sd, -)" "## Validation,## Not run yet"
+for f in ship/post-dispatch.md ship/dispatch.md ship-light/SKILL.md apply-loop/SKILL.md apply/prd.md review-loop/SKILL.md; do
+  assert_match "$f knows a pending check" "$(cat "$HERE/../skills/$f")" "behavior-change-signal.md#a-check-still-to-be-run"
+done
+
 # The last slice of a PRD prompts its review, whichever shipper ships it (#86 K4).
 for f in skills/ship/post-dispatch.md skills/ship-light/SKILL.md; do
   assert_match "$f runs the last-slice check" "$(cat "$HERE/../$f")" "pr-ci-merge.md#last-slice-of-a-prd"
