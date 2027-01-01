@@ -209,7 +209,7 @@ feature_sync() {
 }
 
 feature_final() {
-  local p=${1:?usage: feature_final <prd>} st b def url sum f body title how=opened req
+  local p=${1:?usage: feature_final <prd>} st b def url sum f body title how=opened req pair
   st=$(_ig_state "$p") && b=$(_ig_branch "$st") || { printf '%s\n' "${b:-$st}"; return 1; }
   def=$(jq -r .default_branch <<<"$st"); url=$(jq -r '.parent.feature.final | values | .url' <<<"$st"); req=$(jq -r '.parent.request // empty' <<<"$st")
   f=$(jq -r 'if any(.slices[]; .member and .state == "open") then "slices are still open"
@@ -218,12 +218,16 @@ feature_final() {
   [ -z "$f" ] || { _ig_blocked "$b: $f"; return 1; }
   sum=$(feature_summary "$st" 2>/dev/null) || { _ig_blocked "cannot read what the slice PRs of #$p left open"; return 1; }
   body=""; [ -z "$url" ] || body=$(forge pr_get body "$url" 2>/dev/null) || { _ig_blocked "cannot read $url"; return 1; }
+  body=${body//$'\r'/}   # a browser saves CRLF
   [ -z "$url" ] || { how=changed; [ "$sum" != "$(feature_region <<<"$body")" ] || how=unchanged; }
   f=$(mktemp) || return 1
   # What others wrote around the region stays.
   { printf '%s\n' "$FT_START" "$sum" "_Slice pull requests last read: $(date -u +%FT%TZ)_" "$FT_END"; } > "$f.r"
-  if grep -qxF -- "$FT_START" <<<"$body" && grep -qxF -- "$FT_END" <<<"$body"; then
-    awk -v r="$f.r" -v s="$FT_START" -v e="$FT_END" '{ sub(/\r$/, "") } $0 == s { while ((getline l < r) > 0) print l; skip = 1 } !skip { print } $0 == e { skip = 0 }' <<<"$body" > "$f"
+  printf '%s\n' "$body" > "$f.b"
+  pair=$(bash "$IG_HOME/../skills/visual-pr/scripts/pr-body.sh" span "$FT_START" "$FT_END" "$f.b") \
+    || { rm -f "$f" "$f.r" "$f.b"; _ig_blocked "the summary markers in $url are malformed: leave one \`$FT_START\` line and, below it, one \`$FT_END\`, or none"; return 1; }
+  if [ -n "$pair" ]; then
+    { awk -v n="${pair% *}" 'NR < n' "$f.b"; cat "$f.r"; awk -v n="${pair#* }" 'NR > n' "$f.b"; } > "$f"
   else
     { [ -n "$body" ] && printf '%s\n\n' "$body" || printf 'The whole of #%s, every slice reviewed on its own pull request and this one as a whole. It is the only one to merge.\n\n' "$p"; cat "$f.r"; } > "$f"
   fi
@@ -232,7 +236,7 @@ feature_final() {
   else
     title=$(forge issue_get title "$p" 2>/dev/null) && url=$(forge pr_create "$b" "$def" "feat: ${title#PRD: } (#$p)" "$f" 2>/dev/null) || url=""
   fi
-  rm -f "$f" "$f.r"
+  rm -f "$f" "$f.r" "$f.b"
   [ -n "$url" ] || { _ig_blocked "cannot write the final PR of $b"; return 1; }
   echo "$url $how"
 }

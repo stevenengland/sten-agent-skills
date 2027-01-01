@@ -95,6 +95,14 @@ assert_match "and when the slice PRs were read" "$BODY" "_Slice pull requests la
 assert_eq "it closes the PRD and its request, and nothing a comment says" "$(forge pr_closes "$FURL" | paste -sd' ' -)" "10 5"
 assert_eq "until it merges both are open, and the default branch holds no slice" "$(istate 10):$(istate 5):$(git ls-tree -r --name-only origin/master | grep -c 'src/s1')" "open::open::0"
 assert_eq "asked again, clean: the same hand-back, no second pair" "$(go 10)" "$OUT"
+# A browser saves the body with CRLF.
+sum() { forge pr_get body "$FURL" | tr -d '\r' | grep -cE "$1"; }
+setst --arg n "$FINAL" '.pulls[$n].body |= gsub("\n"; "\r\n")'
+assert_eq "a body with CRLF: one region, its closing lines once, and unchanged" \
+  "$(ig feature_final 10):$(ig feature_final 10):$(sum '^<!-- stenswf:feature:start'):$(sum '^Closes #10$'):$(sum '^Closes #5$')" "$FURL unchanged:$FURL unchanged:1:1:1"
+GOOD=$(forge pr_get body "$FURL"); setst --arg n "$FINAL" '.pulls[$n].body += "\n<!-- stenswf:feature:start -->\nmine\n"'; BAD=$(forge pr_get body "$FURL")
+assert_match "malformed markers: refused, the body left alone" "$(ig feature_final 10 2>/dev/null)" "BLOCKED: the summary markers in $FURL are malformed"
+assert_eq "…as it was" "$(forge pr_get body "$FURL")" "$BAD"; printf '%s\n' "$GOOD" | forge pr_edit_body "$FURL" - >/dev/null
 # Feedback edited after it was answered, at an unmoved head.
 H=$(head_of "$FURL"); : > "$WORK/fed"
 setst --arg n "${PA##*/}" '(.pulls[$n].comments[] | select(.body | startswith("Please"))) |= (.body = "Please log the theme and the time" | .updated_at = "2099-01-03T00:00:00Z")'

@@ -126,6 +126,12 @@ cp "$BODY" "$WORK/transport-first"
 ( cd "$WORK" && bash "$PRBODY" pr 77 "$REGION" "$DESC" ) >/dev/null
 assert_eq "repeated refreshes do not grow the body" "$(same "$BODY" "$WORK/transport-first")" "same"
 
+# 1b'. span: the same pair test, for another writer's markers
+printf 'a\r\nS\r\nb\r\nE\r\n' > "$WORK/span"; printf 'E\nS\n' > "$WORK/span.bad"
+assert_eq "span: the region's lines, CRLF or not" "$(bash "$ROOT/skills/visual-pr/scripts/pr-body.sh" span S E "$WORK/span")" "2 4"
+assert_eq "span: none prints nothing" "$(bash "$ROOT/skills/visual-pr/scripts/pr-body.sh" span X Y "$WORK/span"; echo $?)" "0"
+assert_eq "span: one marker alone, or out of order, fails" "$(bash "$ROOT/skills/visual-pr/scripts/pr-body.sh" span S Y "$WORK/span" 2>/dev/null; echo $?):$(bash "$ROOT/skills/visual-pr/scripts/pr-body.sh" span S E "$WORK/span.bad" 2>/dev/null; echo $?)" "1:1"
+
 # 1c. malformed markers: nothing is written anywhere
 printf 'Closes #7\n\n%s\n## Why the change\nhalf a region\n' "$START" > "$WORK/half.md"
 OUT=$(bash "$PRBODY" file "$WORK/half.md" "$REGION" 2>"$WORK/err"); RC=$?
