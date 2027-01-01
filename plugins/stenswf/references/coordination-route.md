@@ -235,6 +235,7 @@ after one of them changed merges nothing:
 | Dropped since (the slice closed or its PRD closed), or no longer the slice's one open PR into the feature branch | No merge: for a closed PRD the slice is held, else `feature_merge` says `RETRY` |
 | CI red or unconfirmed, a conflict, a settled verdict (capped or blocked), or changes requested by a reviewer | The slice is held; independent slices go on |
 | A question still open: a checkpoint of a worker on the slice or its PRD that is pending, parked or not. The driver's own do not count, nor an effect `run_effect` opened and marked as one; any other does, whatever its title, or its tier, which the record does not hold | Attended, its worker resumes; unattended, the slice is held. Independent slices go on |
+| A blocker that is not done as it stands now: added to the slice after its PR was opened, or reopened | The slice is held, naming the blocker; independent slices go on |
 | An unhandled thread, or a check still running | The pair, or `WAIT checks`; then again |
 | A thread left open on purpose, or an unverified claim | No reason to hold: the final PR lists it, with its source |
 | Checks are missing that PRs into the default branch have | Held, naming them: run that CI for PRs into `prd/**` too, or merge the PR by hand. Checks that are only starting get `STENSWF_CHECKS_TRIES` reads (3), `STENSWF_CHECKS_WAIT` seconds apart (20) |

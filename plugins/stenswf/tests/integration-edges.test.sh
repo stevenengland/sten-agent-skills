@@ -226,6 +226,25 @@ assert_eq "an earlier version's closing lines are taken over, and only they" \
 body_set "$F80" 'sub("\nSigned off by me"; "")'; front 80 'sub("request_ref: 4"; "request_ref: 5")'; earlier ""
 assert_match "…one for a request that was corrected since is held, since it may be the owner's" "$(ig feature_final 80)" "BLOCKED: $F80: it also closes #4, which is neither"
 
+# --- a blocker that is open again, or new, holds a slice PR that is ready ----------------------------
+raw 6; prd 90; slice 91 90; slice 92 90; ig feature_start 90 >/dev/null; planned 91 92
+P91=$(ship 91); converge "$P91"; H91=$(head_of "$P91"); MERGE="MERGE_SLICE $P91 $H91 prd/90-integration"
+assert_eq "no blocker: to be merged" "$(go 90)" "$MERGE"
+# waits <name>: #91 is not merged for #6, by the route nor a replayed line; #92 goes on.
+waits() {
+  assert_eq "$1: held, independent work goes on" "$(go 90)" "DISPATCH ship-light 92 @prd/90-integration"
+  assert_eq "$1: the replayed line merges nothing" "$(ig feature_merge "$P91" "$H91" prd/90-integration; echo "rc $?"):$(forge pr_get state "$P91"):$(istate 91)" \
+    "BLOCKED: #91 is blocked by #6, which is not done"$'\n'"rc 1:OPEN:open:"
+}
+front 91 'sub("blocked_by: "; "blocked_by: 6")'; waits "a blocker added since"
+setst '.issues["92"] |= (.state = "closed" | .state_reason = "not_planned")'
+assert_eq "nothing else to do: handed back, the report naming it" "$(go 90):$(grep '^#91 ' "$WORK/report")" \
+  "HANDBACK blocked $W/issues/90 — 1 PR blocked:#91 $P91 at $H91: blocked — #91 is blocked by #6, which is not done"
+setst '.issues["92"] |= (.state = "open" | .state_reason = null)'
+forge issue_close 6 completed; assert_eq "it is done: to be merged" "$(go 90)" "$MERGE"
+forge issue_reopen 6; waits "the blocker was reopened"
+forge issue_close 6 completed; assert_match "done again: merged" "$(ig feature_merge "$P91" "$H91" prd/90-integration)" "merged $P91"
+
 # --- a loop's question that nobody has parked yet, before a PR is handed to the owner ----------------
 # asks <issue> <skill>: that worker stopped right after it opened a question there.
 asks() { ASKS=$(bash "$RR" run_start "$2"); C=$(bash "$RR" checkpoint_open "$ASKS" "Drop the clause?" "$1"); }

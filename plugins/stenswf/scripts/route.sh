@@ -854,7 +854,8 @@ _route_merges() {
 # MERGE_SLICE and feature_merge (integration.sh) asks again: the verdict of a
 # slice PR at <head>, `ready` only when the driver may merge it there. Beside
 # _route_gate's verdicts: `held`, a park on the slice, on what it waits for
-# (<held-slices>, _route_hold) or on the PRD, and `asked — <ids>`
+# (<held-slices>, _route_hold) or on the PRD; `blocked`, a blocker as it is now is
+# not done, added or reopened since the slice started; and `asked — <ids>`
 # (_route_unasked) for the slice and its PRD. The caller reads the run state first, into
 # _ROUTE_SETTLED (_route_settled); without it nothing is ready.
 # First comes what the merge is for: an open PRD, and an open slice of it whose one
@@ -862,7 +863,7 @@ _route_merges() {
 # `moved` for what only a replayed line can meet.
 #   _route_eligible <slice> <prd> <pr-url> <head> <default> <held-slices>
 _route_eligible() {
-  local v
+  local v b
   [ -n "${_ROUTE_SETTLED+x}" ] || { echo "blocked — the driver's settled verdicts were not read"; return 0; }
   v=$(_route_s --argjson s "$1" --arg u "$3" --arg h "$4" '
     (.parent.feature | if .state == "open" then .branch else null end) as $b
@@ -874,6 +875,8 @@ _route_eligible() {
   [ "$v" = ok ] || { printf '%s\n' "${v:-blocked — cannot tell whether the merge is still wanted}"; return 0; }
   ! grep -qxF -- "$1" <<<"$6" && [ -z "$(_route_parks "$2")" ] || { echo held; return 0; }
   v=$(_route_gate "$3" "$4" "$(_route_verdict "$3" "$4")" "$5")
+  b=$(_route_unmet "$1" | sed 's/^/#/' | paste -sd' ' -)
+  [[ $v != ready* ]] || [ -z "$b" ] || v="blocked — #$1 is blocked by ${b// /, }, which is not done"
   _route_unasked "$v" "$1" "$2"
 }
 
