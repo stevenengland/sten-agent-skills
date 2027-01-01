@@ -267,6 +267,7 @@ parent session invokes them — no separate routing.
 | `/stenswf:lint-escape` | Tiered protocol for unresolvable lint/type errors |
 | `/stenswf:architecture` | Architectural decision guidance |
 | `/stenswf:codebase-design` | Deep-module vocabulary (module, interface, depth, seam, adapter, leverage, locality), deletion test, design-it-twice |
+| [`/stenswf:review-10x`](skills/review-10x/SKILL.md) | Find how to make a named code path 10× better (speed unless you name reliability, memory use or cost) and plan the change most worth adopting; user-invoked only |
 | `/stenswf:show-me` | Views (trees, pseudocode, Mermaid, focused HTML asides) where they clarify a decision |
 | `/stenswf:visual-pr` | PR description: why, special things to note, change outline |
 | `/stenswf:deliberate` | Work a blocking tension out with a peer agent (agent A) |
@@ -533,6 +534,7 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   ├── plan-light/
 │       │   ├── ship-light/
 │       │   ├── review/
+│       │   ├── review-10x/
 │       │   ├── apply/
 │       │   ├── deliberate/
 │       │   ├── deliberate-peer/
