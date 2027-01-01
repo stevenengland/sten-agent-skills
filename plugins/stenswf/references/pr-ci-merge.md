@@ -208,7 +208,7 @@ merges into one.
 - **Closing.** GitHub closes an issue only for a merge into the default
   branch. A slice PR still says `Closes #<slice>`, which is how every reader
   finds its slice; `integration.sh` closes the slice, and that slice only,
-  once its PR has merged: the driver at once, `feature_reconcile` at a manual
+  once its PR has merged, and then says so on it: the driver at once, `feature_reconcile` at a manual
   shipper's next start for a merge nobody waited for.
 - **Dependencies** (`blocker_met`). A blocker in the same PRD counts once its
   PR has merged into the feature branch. A slice of another PRD counts only
