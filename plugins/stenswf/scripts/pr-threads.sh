@@ -461,7 +461,11 @@ _DISPOSITION_JQ='def disposition: .disposition = (
 # posted finding (#43).
 _threads_json() {
   local t
-  t=$(forge threads "$1") || return 1
+  t=$(forge threads "$1") && _thread_shapes <<<"$t"
+}
+
+# The forge's threads, on stdin, as those objects.
+_thread_shapes() {
   # One compact JSON object per line (NDJSON), not a TSV row wrapping the
   # object in a JSON *string*: `tojson | @tsv` double-escapes a body's
   # backslashes (#17).
@@ -473,7 +477,7 @@ _threads_json() {
       reason: ([$c[1:][].body | scan("<!-- stenswf-left-open: (.*?) -->") | .[0]] | last // ""),
       replies: ($c[1:] | length),
       body: $c[0].body
-    } | disposition' <<<"$t"
+    } | disposition'
 }
 
 # The threads that pass the jq condition <cond>, as thread TSV rows.
@@ -555,7 +559,7 @@ post_findings() {
     || { echo "post_findings: unreadable findings queue $queue" >&2; return 1; }
   n=$(jq length <<<"$uniq")
   [ "$n" -gt 0 ] || return 0
-  out=$(forge review_post "$pr" "review-loop: new findings on this pass." - <<<"$uniq") \
+  out=$(forge review_post "$pr" "$(_marked "review-loop: new findings on this pass." stenswf-review)" - <<<"$uniq") \
     || { echo "post_findings: could not confirm that the review was published with its $n threads" >&2; return 1; }
   read -r st count <<<"$out"
   [ "$st" = COMMENTED ] && [ "$count" = "$n" ] || {
@@ -582,7 +586,7 @@ reraise_thread() {
 # Submit a PR approval — the cross-harness "nothing more to say" signal
 # (PRD #12, D5). Optional review body.
 submit_approval() {
-  forge pr_approve "$1" "${2:-}"
+  forge pr_approve "$1" "$(_marked "${2:-}" stenswf-review)"
 }
 
 # The PR's review summary: APPROVED, CHANGES_REQUESTED or empty. It is not
@@ -645,6 +649,15 @@ signal_convergence() {
 
 $(_converged_marker "$sha")"
 }
+
+# <text> ending in a marker of its own. Every text stenswf posts on a PR has
+# one: a PRD's final PR carries along what has none, as a person's
+# (feature_summary).
+_marked() { printf '%s\n\n<!-- %s -->' "$1" "$2"; }
+
+# The cap summary comment of either loop (LOOP_CAPPED).
+#   note_capped <pr> <text>
+note_capped() { _pr_say "$1" "$(_marked "$2" stenswf-capped)"; }
 
 # Post <text> as a comment on the PR.
 _pr_say() { printf '%s' "$2" | forge comment pr "$1" -; }
@@ -713,8 +726,12 @@ clear_unverified() {
 #   list_unverified <pr>
 list_unverified() {
   local bodies
-  bodies=$(_trusted_bodies "$1") || return 1
-  jq -r '.[]' <<<"$bodies" | awk '
+  bodies=$(_trusted_bodies "$1") && _live_claims <<<"$bodies"
+}
+
+# Those of a JSON array of comment bodies, on stdin.
+_live_claims() {
+  jq -r '.[]' | awk '
     /^Unverified \(environment\):/ { claim = $0 }
     match($0, /<!-- stenswf-unverified: [0-9a-f]+ -->/) {
       fp = substr($0, RSTART + 25, RLENGTH - 29)

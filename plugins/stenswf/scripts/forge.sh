@@ -79,6 +79,7 @@ pr_edit_body <pr> <file>
 pr_approve <pr> [<text>]
 pr_merge <pr> <head-sha> [<base-branch>]
 pr_feedback <pr>
+pr_conversation <pr>
 pr_review_decision <pr>
 pr_checks [<pr>]
 pr_checks_wait [<pr>] [required]
@@ -113,6 +114,8 @@ review_post <pr> <text> <file>
 #                       repository that allows only rebase merges
 #   pr_feedback         what people wrote on the PR, a JSON array, oldest first;
 #                       reviews and comments without text are left out
+#   pr_conversation     {feedback, threads}: what pr_feedback prints and what
+#                       `threads` prints, as an array, from one read of each
 #   required_checks     the names of the checks a PR into <branch> needs, as JSON
 #   pr_review_decision  a review summary, not the host's merge decision:
 #                       APPROVED or CHANGES_REQUESTED by the latest review of

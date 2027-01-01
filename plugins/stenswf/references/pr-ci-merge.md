@@ -444,7 +444,8 @@ Cycle 2+ runs in a fresh session where possible — reload only the log,
 
 ## CI cap reached
 
-Post a `CI_BLOCKER` comment on the PR and stop. Schema:
+Post a `CI_BLOCKER` comment on the PR, ending in the line
+`<!-- stenswf:ci-blocker -->`, and stop. Schema:
 
 ```
 CI_BLOCKER (<skill-name> cap reached)

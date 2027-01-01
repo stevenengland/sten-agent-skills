@@ -417,7 +417,7 @@ loop forever.
   source "{plugin}/scripts/pr-threads.sh"
   ISSUE=<issue number> PR=<PR number> HEAD_SHA=<the head SHA this pass fetched>
   STATE=".stenswf/$ISSUE/pr-$PR/loop-state.reviewer.json"
-  loop_cycle_bump "$STATE" || { <post cap summary comment, then LOOP_CAPPED>; exit 0; }
+  loop_cycle_bump "$STATE" || { <post the cap summary with note_capped, then LOOP_CAPPED>; exit 0; }
   wait_for_implementer "$PR" "$HEAD_SHA"   # head-advanced <sha> | threads-changed | timeout
   ```
 
@@ -429,7 +429,8 @@ loop forever.
 
 **Cap.** `loop_cycle_bump` enforces `LOOP_MAX_CYCLES` (default 5)
 and returns non-zero once it is passed; on that signal post a summary
-comment listing `list_open_threads "$PR"` and then `needs_a_human "$PR"`,
+comment with `note_capped "$PR" "<text>"`, listing `list_open_threads "$PR"` and
+then `needs_a_human "$PR"`,
 and stop with `LOOP_CAPPED <pr-url> <head-sha>` — never loop forever. When
 either read fails, post nothing: stop without a terminal line and report it.
 

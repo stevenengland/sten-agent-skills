@@ -340,7 +340,7 @@ moved yet.
   source "{plugin}/scripts/pr-threads.sh"
   ISSUE=<issue number> PR=<PR number>
   STATE=".stenswf/$ISSUE/pr-$PR/loop-state.implementer.json"
-  loop_cycle_bump "$STATE" || { <post cap summary comment, then the end-of-session summary>; exit 0; }
+  loop_cycle_bump "$STATE" || { <post the cap summary with note_capped, then the end-of-session summary>; exit 0; }
   wait_for_change "$PR" "$(git rev-parse HEAD)"
   ```
 
@@ -351,7 +351,7 @@ moved yet.
 
 **Cap.** `loop_cycle_bump` enforces `LOOP_MAX_CYCLES` (default 5) and
 returns non-zero once it is passed; on that signal post a summary comment
-listing still-open threads, then print the end-of-session summary and stop —
+listing still-open threads with `note_capped "$PR" "<text>"`, then print the end-of-session summary and stop —
 never loop forever.
 
 ## End-of-session summary

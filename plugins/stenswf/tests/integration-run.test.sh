@@ -66,9 +66,18 @@ M0=$(git rev-parse origin/master)
 assert_match "A is planned, shipped and reviewed on the feature branch" "$(drive 10 MERGE_SLICE)" "MERGE_SLICE $W/pull/"
 assert_eq "…which was started first, once" "$(head -3 "$LOG")" $'START_FEATURE 10\nDISPATCH plan-light 11\nDISPATCH ship-light 11 @prd/10-integration'
 cp "$LOG" "$WORK/log1"; PA=$(sed -n 's/^MERGE_SLICE \([^ ]*\) .*/\1/p' "$LOG")
+GH_FAKE_USER=test-peer submit_approval "${PA##*/}" "reviewer loop: nothing more to say"
+note_capped "${PA##*/}" "Capped once: one thread was open" >/dev/null
 # The driver dies right after GitHub merged A, before A's issue is closed.
 forge pr_merge "$PA" "$(head_of "$PA")" >/dev/null
 assert_eq "crash after A's merge: merged, its issue still open" "$(forge pr_get state "$PA"):$(istate 11)" "MERGED:open:"
+# The owner wrote on A before it merged too, and commanded a bot; an approval and
+# a cap summary are stenswf's own.
+owner gh api -X POST "repos/{owner}/{repo}/issues/${PA##*/}/comments" -f body="the colour is wrong, do not merge yet" >/dev/null
+owner gh api -X POST "repos/{owner}/{repo}/issues/${PA##*/}/comments" -f body="@coderabbitai full review" >/dev/null
+setst --arg n "${PA##*/}" '(.pulls[$n].comments[] | select(.body | test("colour|coderabbit"))) |= (.created_at = "2026-01-01T00:00:00Z" | .updated_at = .created_at)
+  | .pulls[$n].reviews += [{id: 70, author: "test-owner", state: "COMMENTED", body: "early review text", submitted_at: "2026-01-01T00:00:00Z", commit_id: "x"}]'
+thread "$PA" "early inline, resolved by the pair"; resolve_all "$PA"
 # The owner writes on A after it merged, in all three places; the device check is deferred on B.
 sleep 1
 owner gh api -X POST "repos/{owner}/{repo}/issues/${PA##*/}/comments" -f body="Please also log the theme. Closes #10" >/dev/null
@@ -86,11 +95,13 @@ assert_eq "the default branch moved during B: taken in once, before the final PR
 assert_eq "no separate capstone review, apply or cleanup PR" "$(grep -cE 'DISPATCH (review|apply) ' "$LOG")" "0"
 assert_eq "thermo ran once, on the final PR, with security" "$(grep -l thermo "$WORK/specialists" | wc -l):$(grep thermo "$WORK/specialists")" "1:$FINAL security thermo"
 assert_eq "every slice PR had the rest" "$(grep -c 'deepening rubric security' "$WORK/specialists")" "3"
-assert_eq "the owner's late comments on A reached the pair, all three" "$(wc -l < "$WORK/fed")" "3"
+assert_eq "what the owner wrote on A reached the pair, before the merge and after it" "$(wc -l < "$WORK/fed"):$(grep -cE 'the colour is wrong|early review text' "$WORK/fed")" "5:2"
 BODY=$(forge pr_get body "$FURL")
 assert_match "the final PR names each slice's PR" "$BODY" "- #11: [PR #${PA##*/}]($PA)"
 assert_match "the deferred device check, never called passed" "$BODY" "not verified: \`Unverified (environment): looks right on a phone"
 assert_match "the feedback, with its answer" "$BODY" "- [x] #11 ([PR #${PA##*/}]($PA)), test-owner: \`Please also log the theme. Closes #10\`"
+assert_match "under its heading" "$BODY" "## Written on the slice pull requests"
+assert_nomatch "no command to a bot" "$BODY" "coderabbitai"
 assert_match "and when the slice PRs were read" "$BODY" "_Slice pull requests last read: 20"
 assert_eq "it closes the PRD and its request, and nothing a comment says" "$(forge pr_closes "$FURL" | paste -sd' ' -)" "10 5"
 assert_eq "until it merges both are open, and the default branch holds no slice" "$(istate 10):$(istate 5):$(git ls-tree -r --name-only origin/master | grep -c 'src/s1')" "open::open::0"
@@ -103,6 +114,15 @@ assert_eq "a body with CRLF: one region, its closing lines once, and unchanged" 
 GOOD=$(forge pr_get body "$FURL"); setst --arg n "$FINAL" '.pulls[$n].body += "\n<!-- stenswf:feature:start -->\nmine\n"'; BAD=$(forge pr_get body "$FURL")
 assert_match "malformed markers: refused, the body left alone" "$(ig feature_final 10 2>/dev/null)" "BLOCKED: the summary markers in $FURL are malformed"
 assert_eq "…as it was" "$(forge pr_get body "$FURL")" "$BAD"; printf '%s\n' "$GOOD" | forge pr_edit_body "$FURL" - >/dev/null
+# One scan reads each collection of a slice PR once.
+: > "$GH_FAKE_LOG"; feature_summary "$(delivery_state 10 | jq -c --arg n "${PA##*/}" '.parent.feature |= (.final = null | .merged |= map(select(.number == ($n | tonumber))))')" >/dev/null
+assert_eq "one scan of a slice PR: comments, reviews and inline comments once, one viewer" \
+  "$(jq -r '.argv | join(" ")' "$GH_FAKE_LOG" | grep -oE "(issues|pulls)/${PA##*/}/(comments|reviews)|api user" | sort | uniq -c | awk '{ printf "%s ", $1 }')" "1 1 1 1 "
+# Comments too long for a command line.
+cp "$S" "$WORK/keep.json"; head -c 180000 /dev/zero | tr '\0' x > "$WORK/big"
+setst --rawfile b "$WORK/big" --arg n "${PA##*/}" '.pulls[$n].comments += [{id: 88, author: "test-owner", body: ("long " + $b), created_at: "2099-01-01T00:00:00Z", updated_at: "2099-01-01T00:00:00Z"}]'
+assert_match "very long comments are carried" "$(feature_summary "$(delivery_state 10)" 2>&1)" '`long xxx'
+mv "$WORK/keep.json" "$S"
 # Feedback edited after it was answered, at an unmoved head.
 H=$(head_of "$FURL"); : > "$WORK/fed"
 setst --arg n "${PA##*/}" '(.pulls[$n].comments[] | select(.body | startswith("Please"))) |= (.body = "Please log the theme and the time" | .updated_at = "2099-01-03T00:00:00Z")'

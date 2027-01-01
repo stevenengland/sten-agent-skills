@@ -410,8 +410,22 @@ backend_pr_merge() {
 }
 
 backend_pr_feedback() {
-  local p c r i me=""
+  local p c r i
   p=$(_gh_pull_path "$1") && c=$(_gh_all "${p/\/pulls\///issues/}/comments") && r=$(_gh_all "$p/reviews") && i=$(_gh_all "$p/comments") || return 1
+  _gh_feedback "$c" "$r" "$i"
+}
+
+# The same, and the threads, from one read of each collection.
+backend_pr_conversation() {
+  local p c r i t
+  p=$(_gh_pull_path "$1") && c=$(_gh_all "${p/\/pulls\///issues/}/comments") && r=$(_gh_all "$p/reviews") && i=$(_gh_all "$p/comments") || return 1
+  c=$(_gh_feedback "$c" "$r" "$i") && t=$(_gh_threads "$p" "$i" "$r") || return 1
+  jq -c --slurpfile t <(printf '%s' "$t") '{feedback: ., threads: $t}' <<<"$c"
+}
+
+# feedback, from a PR's raw comments, reviews and inline comments.
+_gh_feedback() {
+  local c=$1 r=$2 i=$3 me=""
   [ "$c$r$i" = '[][][]' ] || me=$(backend_viewer) || return 1
   jq -sc --arg me "$me" "$_GH_JQ"' . as [$c, $r, $i]
     | [($c[] | .source = "comment"), ($r[] | select(.state != "PENDING") | .source = "review"), ($i[] | .source = "inline")]
@@ -571,17 +585,24 @@ _gh_resolved() {
   esac
 }
 
-# This account's draft reviews on a PR, one ID per line. GitHub shows a draft
-# to its author only.
+# This account's draft reviews on a PR, one ID per line; [<reviews>] saves the
+# read. GitHub shows a draft to its author only.
 _gh_drafts() {
-  local j
-  j=$(_gh_all "$1/reviews") && jq -r '.[] | select(.state == "PENDING") | .id' <<<"$j"
+  local j=${2:-}
+  [ -n "$j" ] || j=$(_gh_all "$1/reviews") || return 1
+  jq -r '.[] | select(.state == "PENDING") | .id' <<<"$j"
 }
 
 # A thread is a comment and its replies; its ID is that comment's.
 backend_threads() {
-  local p comments id n resolved out
-  p=$(_gh_pull_path "$1") && comments=$(_gh_all "$p/comments") && id=$(_gh_drafts "$p") || return 1
+  local p comments
+  p=$(_gh_pull_path "$1") && comments=$(_gh_all "$p/comments") && _gh_threads "$p" "$comments"
+}
+
+# _gh_threads <pull path> <inline comments> [<reviews>]
+_gh_threads() {
+  local p=$1 comments=$2 id n resolved out
+  id=$(_gh_drafts "$p" "${3:-}") || return 1
   for id in $id; do
     n=$(_gh_all "$p/reviews/$id/comments") || return 1
     [ "$n" = '[]' ] || {

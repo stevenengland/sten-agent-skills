@@ -337,7 +337,8 @@ ignored one, and the protocol never converges.
   by `loop_cycle_bump <state-file>`: it increments the counter and
   **returns non-zero** once the cap is passed. The bound is an exit
   status to handle, not a rule to remember. On reaching it, post a
-  summary comment listing still-open threads and stop.
+  summary comment listing still-open threads (`note_capped <pr> <text>`) and
+  stop.
 - Each loop **self-paces** within its own session — the user launches it
   once per harness (D10). It does not wrap `/loop`.
 
@@ -373,9 +374,17 @@ before merging. The terminal line is still `LOOP_CONVERGED`.
 
 ### Feedback on merged slice PRs
 
-A PRD's [final PR](coordination-route.md#the-final-pr) lists, in its summary,
-what people wrote on the slice PRs after those merged. Each item is work for
-the pair like a thread, whoever wrote it, until it is answered on the final PR:
+Nobody else reads a slice PR before the driver merges it. So a PRD's
+[final PR](coordination-route.md#the-final-pr) lists, in its summary, what
+people wrote there: conversation comments and review texts from the slice PR's
+whole life, and inline comments written or changed after it merged (the pair
+handled the earlier ones as threads). Only an owner's, member's or
+collaborator's text, or this account's own, is carried; a comment by anyone
+else, an outside reviewer bot included, needs to be read on the slice PR.
+Left out are a comment that only commands a bot (`@coderabbitai full review`)
+and stenswf's own texts, known by their `<!-- stenswf` marker: whatever a worker
+posts on a PR must carry one. Each item is work for the pair like a thread,
+until it is answered on the final PR:
 
 - `feedback_open <pr>` prints what is not answered yet, one
   `<key>\t<version>\t<line>` per line, its link in the line; nothing on any other

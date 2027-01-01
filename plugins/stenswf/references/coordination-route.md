@@ -270,9 +270,9 @@ The pair reviews the whole feature in
 [PR scope](../skills/review/prd.md#pr-scope-review-loop), with the thermo pass
 the slice PRs deferred. Its summary, which `feature_final` keeps between two
 markers and nobody edits, lists the slices and their PRs, what those PRs left
-open or could not verify, and what people wrote on them after they merged. That
-last part is work for the pair: `feedback_open <pr>` lists what is not answered
-yet, and `feedback_handled` answers it
+open or could not verify, and what people wrote on them. That last part is work
+for the pair: `feedback_open <pr>` lists what is not answered yet, and
+`feedback_handled` answers it
 ([pr-conversation-loop.md](pr-conversation-loop.md#feedback-on-merged-slice-prs)).
 The route reads the slice PRs again on each call: something new, or a changed
 text, gives `FINAL_PR` and then the pair, at an unchanged head too. Between two

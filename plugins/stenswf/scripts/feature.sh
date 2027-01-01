@@ -176,28 +176,35 @@ feature_region() { awk -v s="$FT_START" -v e="$FT_END" '{ sub(/\r$/, "") } $0 ==
 _FT_JQ='
 def shown: gsub("<!--[\\s\\S]*?-->"; "") | split("\n") | map(select(test("\\S"))) | (first // "") | gsub("[`\r\t]"; " ") | gsub("^ +| +$"; "")
   | if length > 160 then .[:157] + "..." else . end | "`\(.)`";
+def bot_command: gsub("<!--[\\s\\S]*?-->"; "")
+  | test("\\A\\s*[@/][a-z0-9_-]+(\\[bot\\])?[ \t]+(((full|incremental)[ \t]+)?(re-?)?review([ \t]+(again|this pr))?|pause|resume|resolve|summary|configuration|help)[.!]?\\s*\\z"; "i");
 def version: reduce explode[] as $c (7; (. * 31 + $c) % 4294967291);
 '
 
 # Read from every PR merged into the branch: threads not resolved and live
-# unverified claims are carried along; a comment, review or inline reply that a
-# trusted person wrote or changed after the merge is feedback, which the final
-# PR lists by its ID and text version until someone answers it there. stenswf's own
-# comments carry a marker and do not count.
+# unverified claims are carried along. What a trusted person wrote is feedback,
+# which the final PR lists by its ID and text version until someone answers it
+# there: a comment or a review's text from any time, since nobody else reads it
+# before the driver merges, and an inline comment written or changed after the
+# merge, since the pair handled the earlier ones. stenswf's own texts carry a
+# marker and do not count, nor does a comment that only commands a bot. Texts
+# have no bound here, so they go to jq on a file, never as an argument.
 feature_summary() {
-  local st=$1 final done="" n url at s t c f att="" fb=""
+  local st=$1 final done="" n url at s o t c f att="" fb=""
   final=$(jq -r '.parent.feature.final.number // empty' <<<"$st")
   [ -z "$final" ] || done=$(_feedback_done "$final") || return 1
   while IFS=$'\t' read -r n url at s; do
     [ -n "$n" ] || continue
-    f=$(forge pr_feedback "$n") && t=$(_threads_json "$n") && c=$(list_unverified "$n") || return 1
-    f=$(jq -c --arg at "$at" 'map(select(.trusted and (.created_at > $at or .updated_at > $at) and (.body | contains("<!-- stenswf") | not)))' <<<"$f") || return 1
-    att+=$(jq -rs --arg at "$s ([PR #$n]($url))" --argjson f "$f" "$_FT_JQ"' .[] | select(.disposition != "resolved")
-      | select("inline-\(.id)" as $k | any($f[]; .key == $k) | not)
+    o=$(forge pr_conversation "$n") && t=$(jq -c '.threads[]' <<<"$o") && t=$(_thread_shapes <<<"$t") \
+      && c=$(jq -c '[.feedback[] | select(.source == "comment" and .trusted) | .body]' <<<"$o") && c=$(_live_claims <<<"$c") || return 1
+    f=$(jq -c --arg at "$at" "$_FT_JQ"' .feedback | map(select(.trusted and (.source != "inline" or .created_at > $at or .updated_at > $at)
+      and (.body | (contains("<!-- stenswf") or bot_command) | not)))' <<<"$o") || return 1
+    att+=$(jq -rs --arg at "$s ([PR #$n]($url))" --slurpfile f <(printf '%s' "$f") "$_FT_JQ"' .[] | select(.disposition != "resolved")
+      | select("inline-\(.id)" as $k | any($f[0][]; .key == $k) | not)
       | "- \($at): \({"left-open": "left open on purpose", disputed: "left open, disputed", none: "not handled when it merged"}[.disposition]): \(.body | shown)"
         + (if .reason != "" then ", reason \(.reason | shown)" else "" end)' <<<"$t")$'\n' || return 1
     att+=$(cut -f2- <<<"$c" | jq -Rr --arg at "$s ([PR #$n]($url))" "$_FT_JQ"' select(test("\\S")) | "- \($at): not verified: \(shown)"')$'\n' || return 1
-    fb+=$(jq -r --arg at "$s ([PR #$n]($url))" --arg done "$done" "$_FT_JQ"' ($done | split("\n") | map(split(" ") | {key: "\(.[0]) \(.[1])", value: .[2]}) | from_entries) as $d
+    fb+=$(jq -r --arg at "$s ([PR #$n]($url))" --rawfile done <(printf '%s' "$done") "$_FT_JQ"' ($done | split("\n") | map(split(" ") | {key: "\(.[0]) \(.[1])", value: .[2]}) | from_entries) as $d
       | .[] | (.body | version) as $v | $d["\(.key) \($v)"] as $o
       | "- [\(if $o then "x" else " " end)] \($at), \(.author): \(.body | shown) ([\(.source)](\(.url)))\(if $o then ", \($o)" else "" end) <!-- stenswf-fb: \(.key) \($v) -->"' <<<"$f")$'\n' || return 1
   done < <(jq -r '.slices as $all | .parent.feature.merged | sort_by(.number)[] | "\(.number)\t\(.url)\t\(.merged_at)\t\(.closes | map("#\(.)") | join(", "))"' <<<"$st")
@@ -206,7 +213,7 @@ feature_summary() {
     elif .state_reason == "completed" then "closed by hand, no pull request merged here" else "not planned" end)' <<<"$st" || return 1
   printf '\n## For your attention\n\n'
   awk 'NF { n = 1; print } END { if (!n) print "Nothing was left open on the slice pull requests." }' <<<"$att"
-  printf '\n## Written after a slice merged\n\n'
+  printf '\n## Written on the slice pull requests\n\n'
   awk 'NF { n = 1; print } END { if (!n) print "Nothing." }' <<<"$fb"
 }
 
