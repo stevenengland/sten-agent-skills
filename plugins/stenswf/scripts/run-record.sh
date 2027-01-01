@@ -32,6 +32,12 @@
 #                                        action's type, key and arguments if any,
 #                                        tab-separated; exit 1 when the runs or a
 #                                        run's record cannot be read
+#   run_asked <issue>...                 print each decision a worker still waits for
+#                                        on any <issue>, `<id>\t<issue>` per line: a
+#                                        pending checkpoint of any run but a driver's
+#                                        own, on the issue its anchor names, else on
+#                                        each of its run's; exit 1 when the runs or a
+#                                        run's record cannot be read
 #   run_close <run>                      record phase `done`; exit 1, naming each
 #                                        checkpoint not applied (`open:`) or applied
 #                                        but its anchor not finalized (`unfinalized:`)
@@ -288,6 +294,23 @@ run_applied() {
       printf '%s\t%s' "$id" "$(head -n1 "$c.md" 2>/dev/null)"
       [ ! -f "$c.action" ] || while IFS= read -r l; do printf '\t%s' "$l"; done < "$c.action"
       printf '\n'
+    done
+  done <<<"$dirs"
+}
+
+# Pending is what counts, posted to the owner or not. The record does not hold a
+# checkpoint's tier: the worker waits for its answer whoever gives it. An
+# effect that was opened and never run is no decision.
+run_asked() {
+  local d dirs id n at
+  : "${1:?usage: run_asked <issue>...}"
+  dirs=$(_rr_open_runs '[a-z-]*' all) || return 1
+  while IFS= read -r d; do
+    [ -n "$d" ] && [[ ${d##*/} != coordinate-* ]] || continue
+    for id in $(sed -n 's/^pending: \([^ ]*\).*/\1/p' "$d/state.md"); do
+      case $(head -n1 "$d/${id##*/}.md" 2>/dev/null) in "effect: "*|"effect of "*) continue ;; esac
+      at=$(awk '{ print $1 }' "$d/${id##*/}.anchor" 2>/dev/null) || at=$(_rr_issues "$d/state.md")
+      for n in $at; do [[ " $* " != *" $n "* ]] || printf '%s\t%s\n' "$id" "$n"; done
     done
   done <<<"$dirs"
 }
@@ -643,7 +666,7 @@ run_evidence() {
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    run_start|run_phase|run_issues|run_find|run_goal|run_find_goal|run_applied|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled|run_evidence) "$@" ;;
-    *) echo "usage: run-record.sh run_start|run_phase|run_issues|run_find|run_goal|run_find_goal|run_applied|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled|run_evidence <args>" >&2; exit 2 ;;
+    run_start|run_phase|run_issues|run_find|run_goal|run_find_goal|run_applied|run_asked|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled|run_evidence) "$@" ;;
+    *) echo "usage: run-record.sh run_start|run_phase|run_issues|run_find|run_goal|run_find_goal|run_applied|run_asked|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled|run_evidence <args>" >&2; exit 2 ;;
   esac
 fi

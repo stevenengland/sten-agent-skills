@@ -88,6 +88,20 @@ checks "$P11"; held "skip, no check reported" "no checks reported at $H11, thoug
 checks "$P11" test:SUCCESS; assert_eq "skip, checks green: merge" "$(go 10)" "MERGE_SLICE $P11 $H11 $FB"
 unset STENSWF_CI_MODE
 
+# --- whose merge it is now ----------------------------------------------------------------------
+export STENSWF_OWNER_REVIEW=slice
+assert_eq "ownerReview=slice by now: the PR stays the owner's, the rest goes on" "$(go 10)" "DISPATCH ship-light 12 @$FB"
+mv .stenswf/12 .stenswf/12.off; setst '.issues["12"].state = "closed" | .issues["12"].state_reason = "not_planned"'
+assert_eq "nothing else to start: handed back with the counts" "$(go 10)" "HANDBACK merge $W/issues/10 — 1 PR ready, 1 slice waits"
+mv .stenswf/12.off .stenswf/12; setst '.issues["12"].state = "open" | .issues["12"].state_reason = null'
+assert_eq "…and feature_merge refuses" "$(ig feature_merge "$P11" "$H11" "$FB")" "BLOCKED: ownerReview is slice: merging $P11 is the owner's"
+assert_eq "its target stays the feature branch" "$(slice_base 11)" "$FB"
+export STENSWF_OWNER_REVIEW=both
+assert_match "an invalid setting: no merge" "$(go 10)" "HANDBACK blocked $W/issues/10 — stenswf_config: invalid ownerReview 'both'"
+assert_match "…by either" "$(ig feature_merge "$P11" "$H11" "$FB")" "BLOCKED: stenswf_config: invalid ownerReview 'both'"
+unset STENSWF_OWNER_REVIEW
+assert_eq "nothing was merged" "$(forge pr_get state "$P11"):$(istate 11)" "OPEN:open:"
+
 # --- threads, claims, people -------------------------------------------------------------
 thread "$P11" "please rename"
 assert_eq "an unhandled thread: the pair again" "$(go 10)" "DISPATCH review-loop+apply-loop $P11 @impl/11-x"
@@ -99,11 +113,44 @@ setst --arg n "${P11##*/}" '.pulls[$n].reviews += [{id: 1, author: "test-owner",
 held "a human hold" "a reviewer asks for changes"
 setst --arg n "${P11##*/}" '.pulls[$n].reviews = []'
 RR="$ROOT/scripts/run-record.sh"; R=$(bash "$RR" run_start ship-light); C=$(bash "$RR" checkpoint_open "$R" "Which colour?" 11)
+# Open, and not parked yet: pending is what counts.
+assert_eq "attended, an open question on a ready slice: its worker resumes" "$(go 10)" "DISPATCH ship-light 11 @impl/11-x"
+assert_eq "unattended, it holds" "$(STENSWF_UNATTENDED=1 go 10)" "DISPATCH ship-light 12 @$FB"
+assert_eq "feature_merge merges nothing" "$(ig feature_merge "$P11" "$H11" "$FB")" "RETRY: $P11 is not ready any more (asked — $C)"
+mv .stenswf/12 .stenswf/12.off; setst '.issues["12"].state = "closed" | .issues["12"].state_reason = "not_planned"'
+assert_eq "the hand-back names it" "$(STENSWF_UNATTENDED=1 go 10)" "HANDBACK parked $W/issues/10 — waiting on the owner: $C open on $W/issues/11"
+mv .stenswf/12.off .stenswf/12; setst '.issues["12"].state = "open" | .issues["12"].state_reason = null'
+mv ".stenswf/_runs/$R/state.md" "$WORK/state.md"; held "a worker's run record that cannot be read" "cannot read the workers' runs"; mv "$WORK/state.md" ".stenswf/_runs/$R/state.md"
 D=$(bash "$RR" run_start coordinate); echo "Parked" > "$WORK/c"; bash "$RR" run_effect "$D" issue_comment "park-$C" 11 "$WORK/c" >/dev/null 2>&1
 assert_eq "unattended, an open question to the owner: held, independent work goes on" "$(STENSWF_UNATTENDED=1 go 10)" "DISPATCH ship-light 12 @$FB"
 assert_eq "feature_merge refuses too" "$(ig feature_merge "$P11" "$H11" "$FB")" "BLOCKED: #11 waits for the owner's answer"
 bash "$RR" checkpoint_answer "$C" blue "Human (via coordinator): blue" >/dev/null
 bash "$RR" run_phase "$D" done >/dev/null
+R=$(bash "$RR" run_start review-loop); bash "$RR" run_phase "$R" step-3 11; C=$(bash "$RR" checkpoint_open "$R" "Drop the clause?")
+assert_eq "a question of the loop, with no anchor: the pair resumes on the PR" "$(go 10)" "DISPATCH review-loop+apply-loop $P11 @impl/11-x"
+bash "$RR" checkpoint_answer "$C" no >/dev/null
+R=$(bash "$RR" run_start prd-from-grill-me); C=$(bash "$RR" checkpoint_open "$R" "Who may see it?" 10)
+assert_eq "a question on the PRD holds each slice" "$(STENSWF_UNATTENDED=1 go 10):$(ig feature_merge "$P11" "$H11" "$FB")" \
+  "DISPATCH ship-light 12 @$FB:RETRY: $P11 is not ready any more (asked — $C)"
+bash "$RR" checkpoint_answer "$C" all >/dev/null
+bash "$RR" run_goal "$D" parent 10; C=$(bash "$RR" checkpoint_open "$D" "Re-route #11 to plan and ship" 11)
+assert_eq "the driver's own question is its to answer" "$(go 10)" "MERGE_SLICE $P11 $H11 $FB"
+bash "$RR" checkpoint_answer "$C" yes >/dev/null
+
+# --- a settled verdict, and a MERGE_SLICE replayed after it -------------------------------------
+D=$(bash "$RR" run_start coordinate); bash "$RR" run_goal "$D" parent 10
+bash "$RR" run_settled "$D" "$P11" "$H11" capped; held "a capped loop" "$P11 is capped at $H11"
+bash "$RR" run_settled "$D" "$P11" "$H11" blocked — CI_BLOCKER: spent; held "a blocked one" "CI_BLOCKER: spent"
+setst '.issues["10"].body |= sub("class:"; "request_ref: 9\nclass:")'; raw 9; bash "$RR" run_phase "$D" done
+D=$(bash "$RR" run_start coordinate); bash "$RR" run_goal "$D" parent 9; bash "$RR" run_settled "$D" "$P11" "$H11" capped
+assert_match "a driver started on the request, before it was the PRD" "$(ig feature_merge "$P11" "$H11" "$FB")" "BLOCKED: $P11 is capped"
+bash "$RR" run_settled "$D" -
+unread() { ( _route_settled() { return 1; }; "$@" ); }
+assert_eq "verdicts that cannot be read: no merge" "$(unread go 10)" "HANDBACK blocked $W/issues/10 — cannot read the driver's run"
+assert_eq "…by either" "$(unread feature_merge "$P11" "$H11" "$FB")" "BLOCKED: cannot read the driver's run"
+assert_match "the shared rule without them: never ready" "$(_route_eligible 11 10 "$P11" "$H11" master "")" "blocked — "
+assert_eq "cleared: merge" "$(go 10)" "MERGE_SLICE $P11 $H11 $FB"
+bash "$RR" run_phase "$D" done
 
 # --- the host, and what the function refuses by itself ------------------------------------------
 pr_set() { setst --arg n "${P11##*/}" ".pulls[\$n] |= ($1)"; }

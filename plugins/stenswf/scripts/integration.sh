@@ -90,12 +90,14 @@ feature_start() {
   printf '%s %s\n' "$b" "$sha"
 }
 
-# Everything MERGE_SLICE rests on is read again here, by the functions the
-# route used, and the merge itself is the forge's pr_merge, which refuses the
-# default branch and any head but <sha>.
+# Everything MERGE_SLICE rests on is read again here and judged by the route's
+# own rule (_route_merges, _route_eligible), so a line replayed after something
+# changed merges nothing. The merge itself is the forge's pr_merge, which
+# refuses the default branch, any base but the feature branch and any head but
+# <sha>.
 feature_merge() {
   local usage='usage: feature_merge <pr-url> <sha> <feature-branch>'
-  local url=${1:?$usage} sha=${2:?$usage} b=${3:?$usage} p st j why s v open def _ROUTE_OPEN_PARKS
+  local url=${1:?$usage} sha=${2:?$usage} b=${3:?$usage} p st j why s v open def _ROUTE_OPEN_PARKS _ROUTE_SETTLED _ROUTE_S
   [[ $b =~ ^prd/([0-9]+)-integration$ ]] || { _ig_blocked "$b is no feature branch"; return 1; }
   p=${BASH_REMATCH[1]}
   st=$(_ig_state "$p") || { printf '%s\n' "$st"; return 1; }
@@ -118,12 +120,18 @@ feature_merge() {
     *) _ig_blocked "$url is closed"; return 1 ;;
   esac
   [ "$(jq -r .headRefOid <<<"$j")" = "$sha" ] || { echo "RETRY: $url has a newer head than $sha"; return 3; }
+  why=$(_route_merges) || { _ig_blocked "$why"; return 1; }
+  [ -n "$why" ] || { _ig_blocked "ownerReview is slice: merging $url is the owner's"; return 1; }
   _ROUTE_OPEN_PARKS=$(_route_open_parks) || { _ig_blocked "cannot read the driver's parks"; return 1; }
-  [ -z "$(_route_parks "$s" "$p")" ] || { _ig_blocked "#$s waits for the owner's answer"; return 1; }
-  v=$(_route_gate "$url" "$sha" "$(_route_verdict "$url" "$sha")" "$def")
+  _ROUTE_SETTLED=$(_route_settled "$p" $(jq -r '.parent.request // empty' <<<"$st") ${STENSWF_ROUTE_ENTRY:-}) \
+    || { _ig_blocked "cannot read the driver's run"; return 1; }
+  _ROUTE_S=$st
+  v=$(_route_eligible "$s" "$p" "$url" "$sha" "$def" "$(_route_hold)")
   case $v in
     ready*) ;;
-    blocked*|capped*) _ig_blocked "${v#* — }"; return 1 ;;
+    held) _ig_blocked "#$s waits for the owner's answer"; return 1 ;;
+    capped*) _ig_blocked "$url is capped at $sha: its review loop spent its budget"; return 1 ;;
+    blocked*) _ig_blocked "${v#* — }"; return 1 ;;
     *) echo "RETRY: $url is not ready any more ($v)"; return 3 ;;
   esac
   why=$(forge pr_merge "$url" "$sha" "$b" 2>&1 >/dev/null) || {

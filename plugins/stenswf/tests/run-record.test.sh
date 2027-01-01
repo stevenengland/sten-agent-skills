@@ -559,6 +559,18 @@ assert_eq "run_applied: a record that cannot be read fails" "$(fr run_applied co
 assert_eq "run_applied --all: the same" "$(fr run_applied coordinate --all 2>/dev/null; echo "rc=$?")" "rc=1"
 rmdir "$F/.stenswf/_runs/coordinate-20991231T000000Z"
 
+# run_asked: what workers still wait for on an issue, parked or not.
+AW=$(fr run_start ship-light); fr run_phase "$AW" step-1 5; A1=$(fr checkpoint_open "$AW" "Which colour?")
+AX=$(fr run_start plan); fr run_phase "$AX" phase1 6; A2=$(fr checkpoint_open "$AX" "Which period?" 7)
+fr checkpoint_open "$AW" "effect: push impl/5-x" >/dev/null
+AD=$(fr run_start coordinate); fr run_phase "$AD" route 5; fr checkpoint_open "$AD" "Re-route #5 to plan and ship" 5 >/dev/null
+assert_eq "run_asked: by the run's issue; neither an effect nor the driver's own" "$(fr run_asked 5)" "$A1${TAB}5"
+assert_eq "run_asked: an anchor names the issue, not the run" "$(fr run_asked 6 7)" "$A2${TAB}7"
+fr checkpoint_answer "$A1" blue >/dev/null; assert_eq "run_asked: an answered one is none" "$(fr run_asked 5; echo "rc=$?")" "rc=0"
+mkdir -p "$F/.stenswf/_runs/ship-20991231T000000Z"
+assert_eq "run_asked: a record that cannot be read fails" "$(fr run_asked 5 2>/dev/null; echo "rc=$?")" "rc=1"
+rmdir "$F/.stenswf/_runs/ship-20991231T000000Z"; rm -rf "$F"/.stenswf/_runs/{"$AW","$AX","$AD"}
+
 # run_goal: what a driver run drives (#126 review, finding 4): a parent (its
 # PRD or bug brief, and the request it came from) or one slice. run_find_goal
 # finds the open run with the same goal, never one that only names the issue.
