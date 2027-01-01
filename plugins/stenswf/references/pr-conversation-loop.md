@@ -386,8 +386,9 @@ handled the earlier ones as threads). Only an owner's, member's or
 collaborator's text, or this account's own, is carried; a comment by anyone
 else, an outside reviewer bot included, needs to be read on the slice PR.
 Left out are a comment that only commands a bot (`@coderabbitai full review`)
-and stenswf's own texts, known by their `<!-- stenswf` marker: whatever a worker
-posts on a PR must carry one. Each item is work for the pair like a thread,
+and stenswf's own texts, known by the `<!-- stenswf… -->` marker on their last
+line: whatever a worker posts on a PR must end in one. A person's text that quotes
+a marker stays. Each item is work for the pair like a thread,
 until it is answered on the final PR:
 
 - `feedback_open <pr>` prints what is not answered yet, one

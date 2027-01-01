@@ -235,14 +235,19 @@ FT_START='<!-- stenswf:feature:start -->' FT_END='<!-- stenswf:feature:end -->'
 feature_region() { awk -v s="$FT_START" -v e="$FT_END" '{ sub(/\r$/, "") } $0 == e || /^_Slice pull requests last read: / { exit } on { print } $0 == s { on = 1 }'; }
 
 # jq: a comment's first line, and that line as a code span of at most $n
-# characters, in which neither a closing keyword nor a mention works; and a
-# number that changes with the text.
+# characters, in which neither a closing keyword nor a mention works; a number
+# that changes with the text; and whether stenswf wrote a text: its last line is the
+# marker that the writer ends it with (_marked, _pr_say's callers, park.sh, the
+# CI_BLOCKER comment). A reply on a thread may have its disposition marker at the
+# end of that line. Anywhere else, in a quotation or in code, a person mentions one.
 _FT_JQ='
 def line: gsub("<!--[\\s\\S]*?-->"; "") | split("\n") | map(select(test("\\S"))) | (first // "") | gsub("[`\r\t]"; " ") | gsub("^ +| +$"; "")
   | .[:161];
 def shown($n): if length > $n then .[:$n - 3] + "..." else . end | "`\(.)`";
 def bot_command: gsub("<!--[\\s\\S]*?-->"; "")
   | test("\\A\\s*[@/][a-z0-9_-]+(\\[bot\\])?[ \t]+(((full|incremental)[ \t]+)?(re-?)?review([ \t]+(again|this pr))?|pause|resume|resolve|summary|configuration|help)[.!]?\\s*\\z"; "i");
+def generated: .source as $s | .body | sub("\\s+\\z"; "") | split("\n") | last // ""
+  | test("^<!-- stenswf[-:].*-->$") or ($s == "inline" and test("^(?!\\s*>| {4}|\\t).*<!-- stenswf-(left-open|reraise|delib): .*-->$"));
 def version: reduce explode[] as $c (7; (. * 31 + $c) % 4294967291);
 '
 
@@ -251,7 +256,7 @@ def version: reduce explode[] as $c (7; (. * 31 + $c) % 4294967291);
 # which the final PR lists by its ID and text version until someone answers it
 # there: a comment or a review's text from any time, since nobody else reads it
 # before the driver merges, and an inline comment written or changed after the
-# merge or in the same second, since the pair handled the earlier ones. stenswf's own texts carry a
+# merge or in the same second, since the pair handled the earlier ones. stenswf's own texts end in a
 # marker and do not count, nor does a comment that only commands a bot. Texts
 # have no bound here, so they go to jq on a file, never as an argument.
 feature_summary() {
@@ -263,7 +268,7 @@ feature_summary() {
     o=$(forge pr_conversation "$n") && t=$(jq -c '.threads[]' <<<"$o") && t=$(_thread_shapes <<<"$t") \
       && c=$(jq -c '[.feedback[] | select(.source == "comment" and .trusted) | .body]' <<<"$o") && c=$(_live_claims <<<"$c") || return 1
     f=$(jq -c --arg at "$at" "$_FT_JQ"' .feedback | map(select(.trusted and (.source != "inline" or .created_at >= $at or .updated_at >= $at)
-      and (.body | (contains("<!-- stenswf") or bot_command) | not)))' <<<"$o") || return 1
+      and ((generated or (.body | bot_command)) | not)))' <<<"$o") || return 1
     pr=$(jq -nc --arg n "$n" --arg url "$url" --arg s "$s" '{n: ($n | tonumber), pr: "[PR #\($n)](\($url))", at: "\($s) ([PR #\($n)](\($url)))"}')
     att+=$(jq -cs --argjson pr "$pr" --slurpfile f <(printf '%s' "$f") "$_FT_JQ"' .[] | select(.disposition != "resolved")
       | select("inline-\(.id)" as $k | any($f[0][]; .key == $k) | not)

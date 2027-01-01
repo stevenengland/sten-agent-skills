@@ -122,5 +122,56 @@ prd 60; slice 61 60; slice 62 60; ig feature_start 60 >/dev/null; git fetch -q o
 F60=$(echo "Part of #60" | forge pr_create prd/60-integration master "T" -); merged_final "$F60"; issue_set 61 closed completed; issue_set 62 closed completed
 assert_eq "a final PR that took no slice along closes nothing" "$(go 60)" "HANDBACK blocked $W/issues/60 — every slice is closed, but none has merged into prd/60-integration"
 
+# --- a marker that a person quotes ----------------------------------------------------------------------
+prd 70; slice 71 70; slice 72 70; ig feature_start 70 >/dev/null; P71=$(ship 71); merge_api "$P71"; N71=${P71##*/}
+say() { printf '%s' "$1" | forge comment pr "$N71" - >/dev/null; }
+MARK='<!-- stenswf-converged: abc -->'
+say "Rerun the device check. The earlier comment ended with \`$MARK\`"
+say "> nothing more to say
+>
+> $MARK
+
+Please look again at the menu"
+say "See what it wrote:
+
+\`\`\`
+$MARK
+\`\`\`"
+say "$MARK
+Why does this say converged?"
+say "Is this right?
+> $MARK"
+assert_eq "a marker in a quotation, in code or before more text: the comment is carried" "$(feature_summary "$(delivery_state 70)" | grep -c 'stenswf-fb: comment-')" "5"
+assert_match "…with its text" "$(feature_summary "$(delivery_state 70)")" "Why does this say converged?"
+setst --arg n "$N71" '.pulls[$n].comments = []'
+# One text of every kind stenswf posts on a PR.
+H71=$(head_of "$P71"); echo '{"path": "src/base", "line": 1, "fp": "abc1", "body": "A finding\n\n<!-- stenswf-fp: abc1 -->"}' > "$WORK/q"
+( forge() { case "$1" in review_post) printf '%s' "$3" > "$WORK/review"; echo "COMMENTED 1" ;; pr_approve) printf '%s' "$3" > "$WORK/approval" ;; *) bash "$ROOT/scripts/forge.sh" "$@" ;; esac; }
+  post_findings "$N71" "$WORK/q" >/dev/null 2>&1; submit_approval "$N71" "Fine" )
+for f in review approval; do setst --arg n "$N71" --rawfile b "$WORK/$f" '.pulls[$n].reviews += [{id: (.pulls[$n].reviews | length + 1), author: "test-owner", state: "COMMENTED", body: $b, submitted_at: "2026-01-01T00:00:00Z", commit_id: "x"}]'; done
+converge "$P71"
+note_specialists "$N71" "$H71" "Specialists ran." security >/dev/null
+note_unverified "$N71" abc2 "Unverified (environment): a claim — needs a phone" >/dev/null
+note_capped "$N71" "The loop is capped." >/dev/null
+feedback_handled "$N71" comment-1 7 applied "Done." >/dev/null
+say "Proven on a later pass.
+
+<!-- stenswf-unverified-cleared: abc2 -->"
+printf 'DECISION_NEEDED\nDecision: blue or red\n' > "$WORK/park"; bash "$ROOT/scripts/park.sh" post pr "$N71" 71/D1 "$WORK/park" >/dev/null
+say "CI_BLOCKER (ship cap reached)
+Cycles: 3 of 3 exhausted.
+<!-- stenswf:ci-blocker -->
+"
+thread "$P71" "A finding
+
+<!-- stenswf-fp: abc1 -->" "a matter of taste: <!-- stenswf-left-open: house style -->" "Disputed.
+
+<!-- stenswf-reraise: abc1 -->" "Taken up.
+
+<!-- stenswf-delib: d1 -->"
+setst --arg n "$N71" '.pulls[$n].threads[].comments[].created_at = "2099-01-01T00:00:00Z"'
+assert_eq "what stenswf wrote is not: $(get ".pulls[\"$N71\"] | \"\(.comments | length) comments, \(.reviews | length) reviews, 4 inline\"")" \
+  "$(get ".pulls[\"$N71\"].comments | length"):$(feature_summary "$(delivery_state 70)" | sed '1,/^## Written/d')" "8:"$'\n'"Nothing."
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
