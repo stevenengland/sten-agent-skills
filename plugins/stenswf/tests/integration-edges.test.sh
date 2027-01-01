@@ -46,5 +46,38 @@ setst '.fail_rules = [{argv_regex: "issues/20/comments", stderr: "gh: Bad Gatewa
 assert_eq "a record that cannot be read is not 'none'" "$(go 20)" "HANDBACK blocked $W/issues/20 — cannot read the comments of #20"
 setst '.fail_rules = []'
 
+# --- a close interrupted at every point ---------------------------------------------------
+# left <n>: what a slice's issue says: its state, and how often the merge is recorded on it.
+left() { echo "$(istate "$1"):$(get ".issues[\"$1\"].comments | length")"; }
+# failing <forge operation> <command>...: that write fails, as after a crash before it.
+failing() { ( OP=$1; shift; forge() { [ "$1" != "$OP" ] || return 1; bash "$ROOT/scripts/forge.sh" "$@"; }; "$@" ) >/dev/null; }
+prd 30; slice 31 30; slice 32 30; slice 33 30; ig feature_start 30 >/dev/null; planned 32 33
+P31=$(ship 31); merge_api "$P31"
+failing comment feature_close 31 "$P31"
+assert_eq "stopped before the record: still open, so the route finds it" "$(left 31):$(go 30)" "open::0:CLOSE_SLICE 31 $P31"
+failing issue_close feature_close 31 "$P31"
+assert_eq "stopped before the close: recorded, open, found again" "$(left 31):$(go 30)" "open::1:CLOSE_SLICE 31 $P31"
+assert_eq "the next call closes it and records it no second time" "$(ig feature_close 31 "$P31"):$(left 31)" "closed #31: integrated by $P31:closed:completed:1"
+assert_eq "so a closed slice always has its record, and nothing is left to do" "$(go 30)" "DISPATCH ship-light 32 @prd/30-integration"
+forge issue_reopen 31
+go 30 >/dev/null; STENSWF_UNATTENDED=1 go 31 > "$WORK/out"
+assert_match "reopened by the owner: held" "$(cat "$WORK/out")" "HANDBACK blocked $P31 — #31 was reopened after that PR merged"
+assert_match "…and not closed again" "$(ig feature_close 31 "$P31"):$(istate 31)" "BLOCKED: #31 was reopened after $P31 merged; it stays open:open:reopened"
+setst '.issues["31"].comments = []'
+assert_match "…nor when the record is missing" "$(ig feature_close 31 "$P31")" "BLOCKED: #31 was reopened"
+setst '.fail_rules = [{argv_regex: "issues/31/events", stderr: "gh: Bad Gateway (HTTP 502)"}]'
+assert_match "a history that cannot be read: held" "$(go 31):$(ig feature_close 31 "$P31")" "HANDBACK blocked $P31 — cannot read when #31 was reopened:BLOCKED: cannot read when #31 was reopened"
+setst '.fail_rules = []'; forge issue_close 31 completed
+# Reopened before its PR merged: no word of the owner on that merge.
+forge issue_close 32 completed; forge issue_reopen 32; setst '.issues["32"].events[].created_at = "2026-01-01T00:00:00Z"'
+P32=$(ship 32); merge_api "$P32"
+assert_eq "reopened before the merge: to be closed" "$(istate 32):$(go 30)" "open:reopened:CLOSE_SLICE 32 $P32"
+failing issue_close feature_close 32 "$P32"
+assert_eq "…also when the close was interrupted after the record" "$(left 32):$(go 30):$(ig feature_close 32 "$P32"):$(left 32)" \
+  "open:reopened:1:CLOSE_SLICE 32 $P32:closed #32: integrated by $P32:closed:completed:1"
+forge issue_reopen 32
+assert_match "reopened again after it: held" "$(go 32)" "HANDBACK blocked $P32 — #32 was reopened after that PR merged"
+forge issue_close 32 completed
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

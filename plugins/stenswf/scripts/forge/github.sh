@@ -245,6 +245,12 @@ backend_issue_reopen() {
   p=$(_gh_path issues "$1") && _gh_api -X PATCH "$p" -f state=open >/dev/null
 }
 
+backend_issue_reopened_at() {
+  local p j
+  p=$(_gh_path issues "$1") && j=$(_gh_all "$p/events") \
+    && jq -r 'map(select(.event == "reopened") | .created_at) | max // empty' <<<"$j"
+}
+
 _gh_assignee() {
   local p me
   p=$(_gh_path issues "$2") && me=$(backend_viewer) && _gh_api -X "$1" "$p/assignees" -f "assignees[]=$me" >/dev/null

@@ -60,6 +60,7 @@ issue_create <title> <file>
 issue_edit_body <issue> <file>
 issue_close <issue> [<completed|not_planned>]
 issue_reopen <issue>
+issue_reopened_at <issue>
 issue_assign <issue>
 issue_unassign <issue>
 sub_issues <issue>
@@ -98,6 +99,7 @@ review_post <pr> <text> <file>
 #   pr_json, pr_get     exit 3 when the branch has no PR
 #   issue_search        issues whose title or body match the words or "phrase"
 #   issue_assign        to `viewer`; issue_unassign takes only `viewer` off
+#   issue_reopened_at   when it was last reopened, or nothing
 #   sub_issues          the parent's sub-issues, a JSON array of issues
 #   pr_closes           the closing issues' numbers, one per line
 #   pr_merged_closing   the merged PR into <base-branch> that closes <issue>,

@@ -356,6 +356,12 @@ assert_eq "merged ones only, up to the limit" "$(f pr_list_into merged prd/6-int
 rules unit lint; echo '{}' | serve "GET branches/main"; assert_eq "required_checks: the names a branch needs" "$(f required_checks main)" '["lint","unit"]'; rules
 broken "GET rules/branches/main" "502 Bad Gateway"; f required_checks main >/dev/null 2>&1; assert_eq "…and a failed read is no empty list" "$?" "1"; mended "GET rules/branches/main"
 : > "$CALLS"; f issue_reopen 7 >/dev/null 2>&1; assert_match "issue_reopen" "$(cat "$CALLS")" "PATCH issues/7 state=open"
+echo '[{"event": "closed", "created_at": "2026-01-01T00:00:00Z"}, {"event": "reopened", "created_at": "2026-01-02T00:00:00Z"}]' | serve "GET issues/7/events"
+echo '[{"event": "reopened", "created_at": "2026-01-04T00:00:00Z"}, {"event": "labeled", "created_at": "2026-01-05T00:00:00Z"}]' | serve "GET issues/7/events.2"
+assert_eq "issue_reopened_at: the last reopening, from every page" "$(f issue_reopened_at 7)" "2026-01-04T00:00:00Z"
+rm "$API/GET issues.7.events.2"; echo '[{"event": "closed", "created_at": "2026-01-01T00:00:00Z"}]' | serve "GET issues/7/events"
+assert_eq "…nothing when it never was" "$(f issue_reopened_at 7; echo "rc $?")" "rc 0"
+broken "GET issues/7/events" "502 Bad Gateway"; f issue_reopened_at 7 >/dev/null 2>&1; assert_eq "…and a failed read is no such answer" "$?" "1"; mended "GET issues/7/events"
 
 # --- what people wrote on a PR -------------------------------------------------------------------
 pull 9 x

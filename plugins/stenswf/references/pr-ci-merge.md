@@ -207,9 +207,12 @@ merges into one.
   lookup, naming why: work is never sent to the default branch instead.
 - **Closing.** GitHub closes an issue only for a merge into the default
   branch. A slice PR still says `Closes #<slice>`, which is how every reader
-  finds its slice; `integration.sh` closes the slice, and that slice only,
-  once its PR has merged, and then says so on it: the driver at once, `feature_reconcile` at a manual
-  shipper's next start for a merge nobody waited for.
+  finds its slice; `integration.sh` says on the slice that its PR has merged, and
+  then closes it, and that slice only: the driver at once, `feature_reconcile` at a manual
+  shipper's next start for a merge nobody waited for. The close comes last, so a
+  slice that is still open is not done, and one closed by `integration.sh` is. A
+  slice reopened after that merge, by the issue's history, stays open: the owner wants
+  more from it.
 - **Dependencies** (`blocker_met`). A blocker in the same PRD counts once its
   PR has merged into the feature branch. A slice of another PRD counts only
   once that PRD's final PR has merged, though its issue is closed already.

@@ -104,7 +104,7 @@ while one is there.
 `pr view|list|create|edit|checks|comment|review`, `repo view`,
 `run view <run-id> --log-failed|--log`, `api` (`user`, `repos/{o}/{r}`,
 `issues[/n]`, `issues/n/comments`, `issues/comments/<id>` GET/PATCH/DELETE,
-`issues/n/sub_issues` GET/POST, `issues/n/assignees`, `issues/n/parent`, `pulls[/n]`,
+`issues/n/sub_issues` GET/POST, `issues/n/assignees`, `issues/n/parent`, `issues/n/events` (reopenings only), `pulls[/n]`,
 `pulls/n/reviews`, `pulls/n/comments` and their replies, `commits/<sha>/check-runs|status|statuses`,
 `branches/<b>`, `rules/branches/<b>`, `actions/jobs/<id>/logs`, `search/issues`),
 and `api graphql` for exactly the review-thread calls `scripts/forge/github.sh`

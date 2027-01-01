@@ -84,14 +84,13 @@ assert_eq "feature_reconcile closes what merged, that slice only" "$(ig feature_
 assert_match "naming the PR on the issue" "$(get '.issues["11"].comments[-1].body')" "Integrated into \`prd/10-integration\` by $P11"
 assert_eq "run again: nothing, no second comment" "$(ig feature_reconcile 11):$(ig feature_close 11 "$P11"):$(get '.issues["11"].comments | length')" ":#11 is closed already:1"
 assert_eq "the next slice is planned on the integrated code" "$(go 10):$(git show "$(prd_read_ref 12)":src/s11)" "DISPATCH plan-light 12:slice 11"
-# Crash after the close, before the comment: the next call adds it.
 setst '.issues["11"].comments = []'
-assert_eq "interrupted between close and comment: recorded once" "$(ig feature_close 11 "$P11"):$(ig feature_close 11 "$P11"):$(get '.issues["11"].comments | length')" \
+assert_eq "closed without the comment, by hand: recorded once" "$(ig feature_close 11 "$P11"):$(ig feature_close 11 "$P11"):$(get '.issues["11"].comments | length')" \
   "recorded on #11: integrated by $P11:#11 is closed already:1"
 # Reopened before its PR merged, and the close fails once: no new decision of the owner.
 setst '.issues["11"] |= (.state = "open" | .state_reason = "reopened" | .comments = [])'
-assert_match "a failed close leaves no record" "$(forge() { [ "$1" != issue_close ] || return 1; bash "$ROOT/scripts/forge.sh" "$@"; }; feature_close 11 "$P11"):$(get '.issues["11"].comments | length')" "BLOCKED: cannot close #11:0"
-assert_eq "…so the next call closes it" "$(go 10):$(ig feature_close 11 "$P11"):$(get '.issues["11"].comments | length')" "CLOSE_SLICE 11 $P11:closed #11: integrated by $P11:1"
+assert_match "a failed close: the merge is recorded, the slice still open" "$(forge() { [ "$1" != issue_close ] || return 1; bash "$ROOT/scripts/forge.sh" "$@"; }; feature_close 11 "$P11"):$(get '.issues["11"].comments | length')" "BLOCKED: cannot close #11:1"
+assert_eq "…so the next call closes it, and records it no second time" "$(go 10):$(ig feature_close 11 "$P11"):$(get '.issues["11"].comments | length')" "CLOSE_SLICE 11 $P11:closed #11: integrated by $P11:1"
 forge issue_reopen 11
 assert_match "the owner reopened it after that: held, never closed again" "$(go 10 | head -1)" "HANDBACK blocked $W/issues/10 — 1 PR blocked"
 assert_match "…in the function too" "$(ig feature_close 11 "$P11")" "BLOCKED: #11 was reopened"

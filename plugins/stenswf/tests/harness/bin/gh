@@ -728,6 +728,10 @@ cmd_api() {
       else
         api_out "$(q -c --arg n "$n" '. as $S | [.issues[$n].sub_issues[] | tostring | $S.issues[.] | rest_issue($S)]')"
       fi ;;
+    "GET $R/issues/"*/events)
+      n=${path#"$R/issues/"}; n=${n%/events}; case $n in ''|*[!0-9]*) unsupported ;; esac
+      [ "$(kind_of "$n")" = issues ] || api_404
+      api_out "$(q -c --arg n "$n" '.issues[$n].events // []')" ;;
     "GET $R/issues/"*/parent)
       n=${path#"$R/issues/"}; n=${n%/parent}; case $n in ''|*[!0-9]*) unsupported ;; esac
       local p; p=$(q -r --arg n "$n" '.issues[$n].parent // empty')
@@ -744,6 +748,7 @@ cmd_api() {
               | (if $p.state == "closed" and .state != "closed" then .state = "closed" | .closed_at = $t
                    | .state_reason = ($p.state_reason // "completed")
                  elif $p.state == "open" and .state != "open" then .state = "open" | .closed_at = null | .state_reason = "reopened"
+                   | .events += [{event: "reopened", created_at: $t}]
                  else . end)
               | (if ($p | has("state_reason")) and .state == "closed" then .state_reason = $p.state_reason else . end)
               | .updated_at = $t)' --arg n "$n" --argjson p "$params" --arg t "$t"

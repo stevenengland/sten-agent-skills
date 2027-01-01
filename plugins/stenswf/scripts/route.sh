@@ -389,25 +389,26 @@ _route_survey() {
 # One open slice's survey record; fails after a `stop` record.
 #   _route_record <slice> <held-slices>
 _route_record() {
-  local s=$1 plans pr r b mpr f url at base
+  local s=$1 plans pr r b f url at base since
   r=$(_route_s --argjson s "$s" '.slices[] | select(.number == $s)
-    | [.plans, .hitl, .lite_eligible, ((.integrated_by // {}).number // 0), (if .several_prs then "stop\t#\($s) has several open PRs"
+    | [.plans, .hitl, .lite_eligible, (if .several_prs then "stop\t#\($s) has several open PRs"
        elif .unlinked_pr then "stop\t\(.unlinked_pr) is on #\($s)'"'"'s branch but does not close it: add \"Closes #\($s)\" to its body"
        elif .pr then "\(.pr.url)\t\(.pr.head)\t\(.pr.base)"
-       elif .integrated_by then "merged\t\(.integrated_by.url)\t\(.integrated_by.merge_sha)\t\(.state_reason // "")" else "-" end)] | join("\t")')
-  IFS=$'\t' read -r plans _ _ mpr pr <<<"$r"
+       elif .integrated_by then "merged\t\(.integrated_by.url)\t\(.integrated_by.merge_sha)\t\(.integrated_by.merged_at)\t\(.state_reason // "")" else "-" end)] | join("\t")')
+  IFS=$'\t' read -r plans _ _ pr <<<"$r"
   plans=$(_route_plans "$s" "$plans")
   [ "$plans" != both ] || { printf 'stop\t%s\n' "$(_route_both "$s")"; return 1; }
   if grep -qxF -- "$s" <<<"$2"; then printf 'held\t%s\n' "$s"
   elif [ "$(_route_scope)" = prd ]; then _route_met "$s" && printf 'pushed\t%s\n' "$s"
   elif [[ $pr == stop* ]]; then printf 'stop\t%s\n' "$(_route_handback blocked "$s" "${pr#*$'\t'}")"; return 1
   elif [[ $pr == merged* ]]; then
-    IFS=$'\t' read -r _ url at b <<<"$pr"
-    f=""   # closed once for that PR and open again: the owner wants more from it
-    if [ "$b" = reopened ]; then
-      if ! b=$(_ft_trusted_last "$s"); then f="cannot read the comments of #$s"
-      elif grep -qxF -- "$(_ft_integrated_marker "$mpr")" <<<"$b"; then f="#$s was reopened after that PR merged: close it again and add a slice for what is missing"; fi
-    fi
+    IFS=$'\t' read -r _ url at since b <<<"$pr"; r=1; f=""
+    [ "$b" != reopened ] || { r=0; _ft_reopened_since "$s" "$since" || r=$?; }
+    case $r in
+      0) f="#$s was reopened after that PR merged: close it again and add a slice for what is missing" ;;
+      1) ;;
+      *) f="cannot read when #$s was reopened" ;;
+    esac
     if [ -n "$f" ]; then printf 'pr\t%s\t%s\t%s\tblocked — %s\n' "$s" "$url" "$at" "$f"
     else printf 'close\t%s\t%s\n' "$s" "$url"; fi
   elif [ "$pr" != - ]; then

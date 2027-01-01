@@ -13,8 +13,8 @@
 #                                 branch and close its slice. `RETRY: <reason>`,
 #                                 exit 3, when things moved: route again
 #   feature_close <slice> <pr-url>
-#                                 CLOSE_SLICE: close the slice, then comment on it,
-#                                 naming its PR merged into the feature branch
+#                                 CLOSE_SLICE: comment on the slice, naming its PR
+#                                 merged into the feature branch, then close it
 #   feature_sync <prd> <command>  SYNC_FEATURE: merge the default branch into the
 #                                 feature branch, in the checkout, run <command>
 #                                 (the repo's checks and full suite) on the result
@@ -143,12 +143,13 @@ feature_merge() {
   feature_close "$s" "$(jq -r .url <<<"$j")" || { echo "RETRY: merged, but #$s is not closed yet"; return 3; }
 }
 
-# The comment means "closed once for that PR", so it comes after the close: a
-# slice open again with it was reopened by the owner since (also _route_record's
-# test), whatever had reopened it before the merge.
+# The comment comes first and the close last, so an interruption anywhere leaves
+# the slice open, which the route sees without a read per closed slice, and a
+# closed one is done. Whether the owner reopened it after the merge is the
+# host's to say (_ft_reopened_since, also _route_record's test), never the comment's.
 feature_close() {
   local usage='usage: feature_close <slice> <pr-url>'
-  local s=${1:?$usage} url=${2:?$usage} p st b pr said rec did
+  local s=${1:?$usage} url=${2:?$usage} p st b pr said rec did rc=1
   p=$(_ft_prd "$s") && [ -n "$p" ] || { _ig_blocked "#$s names no PRD"; return 1; }
   st=$(_ig_state "$p") && b=$(_ig_branch "$st") || { printf '%s\n' "${b:-$st}"; return 1; }
   rec=$(jq -c --argjson s "$s" --arg u "$url" '.slices[] | select(.number == $s and .member and .integrated_by.url == $u)' <<<"$st")
@@ -158,18 +159,22 @@ feature_close() {
     *:completed) did=recorded ;;
     *) echo "#$s is closed already"; return 0 ;;
   esac
+  [ "$(jq -r .state_reason <<<"$rec")" != reopened ] || { rc=0; _ft_reopened_since "$s" "$(jq -r .integrated_by.merged_at <<<"$rec")" || rc=$?; }
+  case $rc in
+    0) _ig_blocked "#$s was reopened after $url merged; it stays open"; return 1 ;;
+    1) ;;
+    *) _ig_blocked "cannot read when #$s was reopened"; return 1 ;;
+  esac
   pr=$(jq -r .integrated_by.number <<<"$rec")
   said=$(_ft_trusted_last "$s") || { _ig_blocked "cannot read the comments of #$s"; return 1; }
   if grep -qxF -- "$(_ft_integrated_marker "$pr")" <<<"$said"; then
     [ "$did" = closed ] || { echo "#$s is closed already"; return 0; }
-    [ "$(jq -r .state_reason <<<"$rec")" != reopened ] || { _ig_blocked "#$s was reopened after $url merged; it stays open"; return 1; }
-    forge issue_close "$s" completed || { _ig_blocked "cannot close #$s"; return 1; }
   else
-    [ "$did" = recorded ] || forge issue_close "$s" completed || { _ig_blocked "cannot close #$s"; return 1; }
     printf 'Integrated into `%s` by %s. It reaches `%s` with the one pull request that delivers #%s.\n\n%s' \
       "$b" "$url" "$(jq -r .default_branch <<<"$st")" "$p" "$(_ft_integrated_marker "$pr")" | forge comment issue "$s" - >/dev/null \
-      || { _ig_blocked "#$s is closed, but cannot comment on it: run feature_close again"; return 1; }
+      || { _ig_blocked "cannot comment on #$s: run feature_close again"; return 1; }
   fi
+  [ "$did" = recorded ] || forge issue_close "$s" completed || { _ig_blocked "cannot close #$s"; return 1; }
   if [ "$did" = closed ]; then echo "closed #$s: integrated by $url"; else echo "recorded on #$s: integrated by $url"; fi
 }
 

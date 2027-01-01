@@ -122,6 +122,18 @@ _ft_delivered() {
 _ft_abandoned_marker() { printf '<!-- stenswf:feature-abandoned: %s -->\n' "$1"; }
 _ft_integrated_marker() { printf '<!-- stenswf:integrated: %s -->\n' "$1"; }
 
+# Whether the open <issue>, `reopened` by its state, was reopened after its PR
+# merged at <merged-at>: 0 yes, so somebody wants more from it than that PR; 1
+# no, it is only not closed yet; 2 unreadable. The host's history tells, not our
+# record on the issue: that one cannot say what came after an interruption. In
+# the same second counts as after: held is what the owner can undo.
+#   _ft_reopened_since <issue> <merged-at>
+_ft_reopened_since() {
+  local at
+  at=$(forge issue_reopened_at "$1" 2>/dev/null) || return 2
+  [ -n "$at" ] && [[ ! $at < $2 ]]
+}
+
 # The last line of each comment a trusted author left on <issue>.
 _ft_trusted_last() {
   local c
