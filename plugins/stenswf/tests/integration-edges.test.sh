@@ -226,5 +226,44 @@ assert_eq "an earlier version's closing lines are taken over, and only they" \
 body_set "$F80" 'sub("\nSigned off by me"; "")'; front 80 'sub("request_ref: 4"; "request_ref: 5")'; earlier ""
 assert_match "…one for a request that was corrected since is held, since it may be the owner's" "$(ig feature_final 80)" "BLOCKED: $F80: it also closes #4, which is neither"
 
+# --- a loop's question that nobody has parked yet, before a PR is handed to the owner ----------------
+# asks <issue> <skill>: that worker stopped right after it opened a question there.
+asks() { ASKS=$(bash "$RR" run_start "$2"); C=$(bash "$RR" checkpoint_open "$ASKS" "Drop the clause?" "$1"); }
+# holds <name> <entry> <pr-url> <head-branch> <asked-on> <hand-back's issue>: the question, until its answer, stops the merge hand-back.
+holds() {
+  local m="HANDBACK merge $3 — no checks reported at $(head_of "$3")"
+  assert_eq "$1: converged" "$(go "$2")" "$m"
+  asks "$5" apply-loop
+  assert_eq "$1: a question still open, the pair resumes there" "$(go "$2")" "DISPATCH review-loop+apply-loop $3 @$4"
+  assert_eq "$1: …unattended, it holds" "$(STENSWF_UNATTENDED=1 go "$2")" "HANDBACK parked $W/issues/$6 — waiting on the owner: $C open on $W/issues/$5"
+  mv ".stenswf/_runs/$ASKS/state.md" "$WORK/state.md"
+  assert_match "$1: …a run record that cannot be read holds" "$(go "$2")" "HANDBACK blocked $3 — cannot read the workers' runs"
+  mv "$WORK/state.md" ".stenswf/_runs/$ASKS/state.md"
+  answered; assert_eq "$1: …answered, the owner's to merge" "$(go "$2")" "$m"
+}
+prd 100; slice 101 100; slice 102 100; ig feature_start 100 >/dev/null
+P=$(ship 101); merge_api "$P"; ig feature_close 101 "$P" >/dev/null; git fetch -q origin
+setst '.issues["102"] |= (.state = "closed" | .state_reason = "not_planned")'
+F100=$(ig feature_final 100 | cut -d' ' -f1); converge "$F100"
+holds "the final PR" 100 "$F100" prd/100-integration 100 100
+prd 110; slice 111 110; U=$(opened prd/110-cleanup 110); converge "$U"; setst '.issues["111"] |= (.state = "closed" | .state_reason = "not_planned")'
+holds "the cleanup PR" 110 "$U" prd/110-cleanup 110 110
+prd 120; slice 121 120; U=$(opened impl/120-x 120); setst --arg n "${U##*/}" '.pulls[$n].body += "\nCloses #121"'; converge "$U"
+export STENSWF_PR_SCOPE=prd; holds "the PRD-scope PR" 120 "$U" impl/120-x 121 120; unset STENSWF_PR_SCOPE
+prd 130; slice 131 130; slice 132 130 131; U=$(opened impl/131-x 131); converge "$U"
+holds "a slice driven alone" 131 "$U" impl/131-x 131 131
+printf 'done\nLOOP_CONVERGED %s %s\n' "$U" "$(head_of "$U")" > "$WORK/env"; asks 130 prd-from-grill-me
+assert_eq "…also when its loop has just converged" "$(STENSWF_UNATTENDED=1 go 131 "$WORK/env" review-loop)" "HANDBACK parked $W/issues/131 — waiting on the owner: $C open on $W/issues/130"
+answered; assert_match "…answered, the owner's to merge" "$(go 131 "$WORK/env" review-loop)" "HANDBACK merge $U"
+# The owner merges each slice: no feature branch, or ownerReview=slice by now.
+asks 131 apply-loop
+assert_eq "slices the owner merges: the pair resumes" "$(go 130)" "DISPATCH review-loop+apply-loop $U @impl/131-x"
+assert_eq "…unattended, held" "$(STENSWF_UNATTENDED=1 go 130)" "HANDBACK parked $W/issues/130 — waiting on the owner: $C open on $W/issues/131"
+answered; assert_eq "…answered, handed over" "$(go 130)" "HANDBACK merge $W/issues/130 — 1 PR ready, 1 slice waits"
+prd 140; slice 141 140; slice 142 140; ig feature_start 140 >/dev/null; P=$(ship 141); converge "$P"; asks 141 review-loop
+setst '.issues["142"] |= (.state = "closed" | .state_reason = "not_planned")'
+assert_eq "ownerReview=slice on a feature branch: the same" "$(STENSWF_OWNER_REVIEW=slice go 140):$(STENSWF_OWNER_REVIEW=slice STENSWF_UNATTENDED=1 go 140)" \
+  "DISPATCH review-loop+apply-loop $P @impl/141-x:HANDBACK parked $W/issues/140 — waiting on the owner: $C open on $W/issues/141"; answered
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

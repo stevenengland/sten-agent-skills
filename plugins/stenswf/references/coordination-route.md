@@ -527,6 +527,11 @@ After `LOOP_CONVERGED <pr-url> <sha>`, by
   evidence.
 - Otherwise, the [merge check](#merge-check) decides. With no checks at
   all, its `HANDBACK merge` says `no checks reported at <sha>`.
+- Before any `HANDBACK merge`, on re-entry and on the loop's own result, a question
+  a worker still waits for on the issue, its PRD or, in PRD scope, one of its
+  slices, parked or not: attended, that worker resumes; unattended,
+  `HANDBACK parked`. Runs that cannot be read: `HANDBACK blocked`. The final PR,
+  a cleanup PR and a slice PR the owner merges are no exception.
 
 ## Merge check
 
