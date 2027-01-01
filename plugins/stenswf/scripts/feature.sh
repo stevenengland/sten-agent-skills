@@ -14,7 +14,8 @@
 #                         something cannot be read, when origin has a branch of
 #                         that name that no driver started for this PRD, and when
 #                         the branch is gone though PRs merged into it, or no
-#                         longer holds the merge of one that closes an issue
+#                         longer holds the merge of one that closes an issue,
+#                         or when one of them names several of the PRD's slices
 #   feature_branch <prd>  the branch's name while it is open, else nothing
 #   feature_of <issue>    the same for a slice's PRD, in slice scope
 #   slice_base <issue>    the branch the slice's PR goes into: that one, else the
@@ -72,7 +73,8 @@ feature_state() {
       | map({number, url, headRefOid, state})' <<<"$final") || return 1   # no body: it may be too long for an argument
     if [ "$(jq -r '.[0].state // ""' <<<"$final")" = MERGED ]; then
       state=delivered
-      _ft_delivered "$b" "$(jq -r '.[0].number' <<<"$final")" "$(jq -r '.[0].headRefOid' <<<"$final")" "$merged" || return 1
+      _ft_delivered "$b" "$(jq -r '.[0].number' <<<"$final")" "$(jq -r '.[0].headRefOid' <<<"$final")" "$merged" \
+        && merged=$(_ft_credited "$p" "$b" "$merged" "") || return 1
     else
       gone=$(_ft_trusted_last "$p") || { _ft_fail "cannot read the comments of #$p"; return 1; }
       if grep -qxF -- "$(_ft_abandoned_marker "$b")" <<<"$gone"; then state=abandoned
@@ -82,6 +84,7 @@ feature_state() {
       else
         gone=$(_ft_lost "$sha" "$merged")
         [ -z "$gone" ] || { _ft_fail "$b no longer holds $gone, merged into it: restore the branch, or abandon it"; return 1; }
+        merged=$(_ft_credited "$p" "$b" "$merged" ", or abandon it") || return 1
       fi
     fi
   fi
@@ -96,6 +99,24 @@ _ft_started() {
   git fetch -q origin "+refs/heads/$2:refs/remotes/origin/$2" 2>/dev/null || { _ft_fail "cannot fetch origin/$2"; return 1; }
   [ -n "$(git log -1 --format=%H -E --grep="^Stenswf-Integration: #$1\$" "$3" 2>/dev/null)" ] \
     || _ft_fail "origin has a branch $2 that the driver did not start for #$1: rename or delete it"
+}
+
+# <merged-prs-json> with what each PR counts for: the one slice of the PRD that
+# its body names. This is the one place that decides it, for every reader of
+# `merged`. A body can be edited after the merge: one that names several slices
+# proves none of them shipped, and taking them for unshipped would ship one twice,
+# so it fails until the body is put right. An issue beside the slice that is none
+# of the PRD's is left out.
+#   _ft_credited <prd> <branch> <merged-prs-json> <other-way-out>
+_ft_credited() {
+  local own j
+  jq -e 'any(.[]; .closingIssuesReferences | length > 1)' <<<"$3" >/dev/null || { printf '%s\n' "$3"; return 0; }
+  own=$(bash "$_FT_HOME/delivery.sh" delivery_members "$1" 2>/dev/null) || { _ft_fail "cannot read the slices of #$1"; return 1; }
+  j=$(jq -c --argjson own "$(jq -sc . <<<"$own")" 'map(if .closingIssuesReferences | length > 1
+    then .closingIssuesReferences |= map(select(.number | IN($own[]))) else . end)' <<<"$3") || return 1
+  own=$(jq -r 'map(select(.closingIssuesReferences | length > 1) | "#\(.number) closes \(.closingIssuesReferences | map("#\(.number)") | join(" and "))") | join(", ")' <<<"$j")
+  [ -z "$own" ] || { _ft_fail "$own, merged into $2, but a PR there ships one slice: leave only that one's closing line in its body$4"; return 1; }
+  printf '%s\n' "$j"
 }
 
 # The PRs of <merged-prs-json> that close an issue and whose merge <sha> does not

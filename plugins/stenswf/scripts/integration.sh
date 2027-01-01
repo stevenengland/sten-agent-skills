@@ -269,7 +269,8 @@ _ig_archive() {
 
 # Which slices come back: the PRD's own, closed as completed or still open, that
 # a PR merged into the branch closes and none merged into the default branch
-# does. A PR's body can be edited to name any issue. All of it is undone work on
+# does. A PR's body can be edited to name any issue, or several slices: each of them
+# comes back, since none is known to have shipped. All of it is undone work on
 # a second run too, so an interruption anywhere before the record is finished.
 feature_abandon() {
   local usage='usage: feature_abandon <prd> <reason>'

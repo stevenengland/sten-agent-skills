@@ -210,6 +210,10 @@ merges into one.
   gone although PRs merged into it, one moved back so that it no longer holds
   the merge of a PR that closed a slice, or an origin that cannot be read fails the
   lookup, naming why: work is never sent to the default branch instead.
+- **What a merged PR counts for.** The one slice of the PRD that its body names,
+  read anew each time. An issue beside it that is no slice of the PRD is ignored. A
+  body that names several slices counts for none and fails the lookup until
+  only the one it shipped is left in it.
 - **Closing.** GitHub closes an issue only for a merge into the default
   branch. A slice PR still says `Closes #<slice>`, which is how every reader
   finds its slice; `integration.sh` says on the slice that its PR has merged, and

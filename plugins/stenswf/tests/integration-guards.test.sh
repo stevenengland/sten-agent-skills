@@ -52,5 +52,21 @@ issue_set 10 open ""; issue_set 12 open ""
 assert_eq "all as it was: merged" "$(ig feature_merge "$P11" "$H11" "$FB" | tail -1)" "closed #11: integrated by $P11"
 assert_eq "asked again, it is merged already" "$(ig feature_merge "$P11" "$H11" "$FB")" "#11 is closed already"
 
+# --- a merged PR whose body names two slices -------------------------------------------------
+prd 20; slice 21 20; slice 22 20; slice 23 20 22; ig feature_start 20 >/dev/null; planned 21 22 23; raw 4
+P21=$(ship 21); merge_api "$P21"
+pr_set "$P21" '.body = "Closes #21, closes #4"'
+assert_eq "an issue that is no slice, beside the slice: it counts for the slice" "$(feature_state 20 | jq -c '.merged[0].closes'):$(go 20)" "[21]:CLOSE_SLICE 21 $P21"
+pr_set "$P21" '.body = "Closes #21, closes #22"'
+TWO="#${P21##*/} closes #21 and #22, merged into prd/20-integration, but a PR there ships one slice: leave only that one's closing line in its body, or abandon it"
+assert_eq "two slices: a hold that says what to correct, nothing shipped or closed" "$(go 20)" "HANDBACK blocked $W/issues/20 — $TWO"
+assert_eq "…nor by the functions" "$(ig feature_close 22 "$P21"):$(ig feature_close 21 "$P21"):$(ig feature_reconcile 23)" "BLOCKED: $TWO:BLOCKED: $TWO:BLOCKED: $TWO"
+assert_eq "the sibling stays open and its dependent waits" "$(istate 22):$(blocker_met "$(forge issue_json 22)" 20 2>/dev/null; echo $?):$(blockers_unmet 23 22 2>/dev/null || echo unread)" "open::2:unread"
+assert_eq "a manual shipper is told too" "$(slice_base 22 2>&1)" "feature: $TWO"
+pr_set "$P21" '.body = "Closes #21"'
+assert_eq "corrected: it goes on" "$(go 20)" "CLOSE_SLICE 21 $P21"
+pr_set "$P21" '.body = "Closes #21, closes #22"'
+assert_eq "the owner can abandon the branch as it is" "$(ig feature_abandon 20 x 2>/dev/null)" "abandoned prd/20-integration; open again: #21 #22"
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
