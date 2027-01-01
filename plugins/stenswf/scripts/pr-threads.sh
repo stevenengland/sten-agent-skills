@@ -1156,7 +1156,9 @@ wait_for_change() {
 # same head (a restart at that SHA), and a reviewer that waits only after a
 # pass with findings or unhandled threads must not let it end the loop. The
 # reviewer converges only through its own zero-findings, handled-thread
-# check. Prints one line:
+# check. And it reports `threads-changed` at once when nothing is unhandled as it
+# starts: the answer came after the count that sent it here (converge_or_hold),
+# so no later change is to be expected. Prints one line:
 #   head-advanced <sha> | threads-changed | timeout
 #   wait_for_implementer <pr> <since-sha> [timeout-seconds] [interval-seconds]
 wait_for_implementer() {
@@ -1166,10 +1168,12 @@ wait_for_implementer() {
 #   _wait_for_pr marker|no-marker <pr> <since-sha> [timeout] [interval]
 _wait_for_pr() {
   local marker="$1" pr="$2" since="$3" timeout="${4:-600}" interval="${5:-20}"
-  local deadline base j body="" head digest
+  local deadline base j body="" head digest open=""
   deadline=$(( $(date +%s) + timeout ))
   j=$(forge pr_json "$pr") && body=$(jq -r .body <<<"$j") || j=""
   base=$(_thread_digest "$pr" "$body")
+  # After the digest: what is answered in between shows in one of the two.
+  [ "$marker" = marker ] || open=$(unhandled_count "$pr" 2>/dev/null) || open=""
   while :; do
     if head=$(jq -r '.headRefOid // empty' <<<"$j") && [ -n "$head" ]; then
       if [ "$head" != "$since" ]; then
@@ -1182,7 +1186,7 @@ _wait_for_pr() {
       fi
     fi
     digest=$(_thread_digest "$pr" "$body") || digest=$base
-    if [ "$digest" != "$base" ]; then
+    if [ "$digest" != "$base" ] || [ "$open" = 0 ]; then
       printf 'threads-changed\n'
       return 0
     fi

@@ -459,8 +459,11 @@ wait_for_implementer "$PR" "$LAST_SHA" "${WAIT_TIMEOUT:-600}" "${WAIT_INTERVAL:-
 ```
 
 It blocks on a **condition**, not a duration, and prints exactly one
-short line naming what woke it. Two properties matter:
+short line naming what woke it. Three properties matter:
 
+- **The reviewer does not wait for what has come already.** When nothing is
+  unhandled as `wait_for_implementer` starts, the answer came after
+  `converge_or_hold` counted, and it prints `threads-changed` at once.
 - **It does not wake for nothing.** A fixed sleep usually returns to find
   the other side has not moved; this returns the moment HEAD advances, the
   convergence marker for `$LAST_SHA` appears, a thread appears or changes, or,

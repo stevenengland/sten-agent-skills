@@ -1166,6 +1166,18 @@ printf '0\n' > "$PAGE0"; touch "$WORK/mutate-on-next-sweep"
 assert_eq "wait_for_implementer reports a new thread on a converged head (same-head restart)" \
   "$(wait_for_implementer 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" 0 1)" "threads-changed"
 rm -f "$WORK/mutate-on-next-sweep"
+# The answer came between the count that sent the reviewer here (converge_or_hold, 2)
+# and the wait's first look: it must not become what the wait compares with.
+cp "$THREADS" "$WORK/threads.before-wait"; H77=5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; : > "$PRCOMMENTS"
+WOPEN=$(unhandled_count 77)
+assert_eq "work is open: the reviewer's stop decision holds" "$(converge_or_hold 77 "$H77"; echo "rc $?")" "unhandled $WOPEN"$'\n'"rc 2"
+assert_eq "…and it waits" "$(wait_for_implementer 77 "$H77" 0 1)" "timeout"
+while IFS=$'\t' read -r t _ _ d _; do [ "$d" != none ] && [ "$d" != disputed ] || add_reply "$t" "no: <!-- stenswf-left-open: house style -->" >/dev/null; done < <(list_threads 77)
+assert_eq "all answered before its first look: it returns at once" "$(unhandled_count 77):$(sleep() { echo slept; exit; }; wait_for_implementer 77 "$H77" 600 1)" "0:threads-changed"
+assert_eq "…while the implementer, who waits for the reviewer, goes on waiting" "$(wait_for_change 77 "$H77" 0 1)" "timeout"
+touch "$WORK/threads-fail"
+assert_eq "threads that cannot be read are not 'nothing open'" "$(wait_for_implementer 77 "$H77" 0 1 2>/dev/null)" "timeout"
+rm -f "$WORK/threads-fail"; cp "$WORK/threads.before-wait" "$THREADS"
 assert_eq "wait_for_implementer reports an advanced HEAD" \
   "$(wait_for_implementer 77 "5eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" 0 1)" "head-advanced 5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 : > "$PRCOMMENTS"
