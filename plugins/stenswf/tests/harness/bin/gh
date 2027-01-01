@@ -10,7 +10,9 @@
 # owns the state dir, e.g. the host app polling from the source repo), refused
 # and failed calls included. Repository identity
 # test-owner/stenswf-it, default branch master; head/base SHAs are read from
-# the origin. Nothing merges here (merge.sh is the human's merge).
+# the origin. A PR into the default branch never merges here (merge.sh is the
+# human's merge); `PUT pulls/<n>/merge` merges one into any other branch, as the
+# driver does on a PRD's feature branch.
 # Refusals exit 2: `fake-gh: unsupported: <argv>` for surface it does not
 # implement, `fake-gh: foreign repo: <repo>` for any other repository.
 # Every state read and write happens under flock on <state dir>/.lock.
@@ -140,6 +142,7 @@ def rest_pull($S): {id: (2000000 + .number), node_id: "PR_fake\(.number)", numbe
   state: (if .state == "open" then "open" else "closed" end), title, body, draft,
   merged: (.state == "merged"), merged_at: (.merged_at // null), merge_commit_sha: (.merge_commit_sha // null),
   mergeable: ((.mergeable // "MERGEABLE") | if . == "MERGEABLE" then true elif . == "CONFLICTING" then false else null end),
+  mergeable_state: (.mergeable_state // (if .mergeable == "CONFLICTING" then "dirty" else "clean" end)),
   merged_by: (if .merged_by then ruser(.merged_by) else null end), user: ruser(.author),
   html_url: pull_url(.number), url: (API + "/pulls/\(.number)"),
   head: {ref: .head_ref, sha: .head_sha, label: "test-owner:\(.head_ref)", repo: {full_name: REPO}},
@@ -650,7 +653,8 @@ cmd_api() {
       api_out "$(jq -nc --arg l "$me" '{login: $l, id: 1, node_id: "U_fake1", type: "User", name: "stenswf IT", html_url: ("https://github.com/" + $l)}')" ;;
     "GET $R")
       api_out "$(q -c '{id: 1, node_id: "R_fake1", name: .repo.name, full_name: (.repo.owner + "/" + .repo.name), permissions: {push: true},
-                 owner: ruser(.repo.owner), private: true, default_branch: .repo.default_branch, html_url: WEB, url: API}')" ;;
+                 owner: ruser(.repo.owner), private: true, default_branch: .repo.default_branch, html_url: WEB, url: API}
+                 + (.repo | pick(["allow_merge_commit", "allow_squash_merge", "allow_rebase_merge"]) | with_entries(select(.value != null)))')" ;;
     "GET $R/issues")
       api_out "$(q -c --arg st "$(jq -r '.state // "open"' <<<"$params")" '. as $S
           | ([.issues[] | rest_issue($S)] + [.pulls[] | rest_pr_issue])
@@ -766,6 +770,9 @@ cmd_api() {
       n=$(cmd_pr create --head "$(jq -r .head <<<"$params")" --base "$(jq -r .base <<<"$params")" --title "$(jq -r .title <<<"$params")" \
         --body "$(jq -r '.body // ""' <<<"$params")") || exit $?
       api_out "$(q -c --arg n "${n##*/}" '. as $S | .pulls[$n] | rest_pull($S)')" ;;
+    "PUT $R/pulls/"*/merge)
+      n=${path#"$R/pulls/"}; n=${n%/merge}; [ "$(kind_of "$n")" = pulls ] || api_404
+      merge_pull "$n" "$params" "$me" ;;
     "PATCH $R/pulls/"*)
       n=${path#"$R/pulls/"}; case $n in ''|*[!0-9]*) unsupported ;; esac; [ "$(kind_of "$n")" = pulls ] || api_404
       jq -e '(keys - ["body", "title"]) == []' <<<"$params" >/dev/null || unsupported
@@ -795,7 +802,7 @@ cmd_api() {
       api_out '{"resolved": true}' ;;
     "GET $R/branches/"*)
       # A check marked `required` in state is one branch protection asks for.
-      n=${path#"$R/branches/"}; sha=$(origin_sha "$n") || api_404
+      n=${path#"$R/branches/"}; n=${n//%2F//}; sha=$(origin_sha "$n") || api_404
       api_out "$(q -c --arg b "$n" --arg sha "$sha" '{name: $b, commit: {sha: $sha}, protected: true, protection: {enabled: true,
         required_status_checks: {contexts: ([.checks_default, .checks_by_sha[], (.pulls[] | .checks // [])] | map(.[] | select(.required) | .name) | unique)}}}')" ;;
     "GET $R/rules/branches/"*) api_out '[]' ;;
@@ -910,6 +917,30 @@ merged() {
          | .closed_at = $t | .updated_at = $t))' \
     --arg n "$n" --arg m "$2" --arg h "$3" --arg who "$4" --arg t "$(now)" --argjson c "$closes"
   printf '%s\n' "$closes"
+}
+
+# merge_pull <pr> <params> <login>: the API's merge, as a merge commit or a
+# squash, on the origin. Only into a branch that is not the default one.
+merge_pull() {
+  local n=$1 h b base m tree
+  base=$(q -r --arg n "$n" '.pulls[$n].base_ref')
+  [ "$base" != "$(q -r .repo.default_branch)" ] || die 2 "fake-gh: PR #$n: nothing but merge.sh merges into $base"
+  [ "$(q -r --arg n "$n" '.pulls[$n].state')" = open ] || die 1 "gh: Pull Request is not mergeable (HTTP 405)"
+  h=$(q -r --arg n "$n" '.pulls[$n].head_sha'); b=$(origin_sha "$base") || api_404
+  [ "$(jq -r '.sha // ""' <<<"$2")" = "$h" ] || die 1 "gh: Head branch was modified. Review and try the merge again. (HTTP 409)"
+  q -e --arg n "$n" '.pulls[$n].mergeable != "CONFLICTING" and (.pulls[$n].mergeable_state // "clean") != "blocked"' >/dev/null \
+    || die 1 "gh: Pull Request is not mergeable (HTTP 405)"
+  # In a throwaway worktree: merge-tree --write-tree needs a newer Git.
+  tree=$(mktemp -d)
+  m=$(git --git-dir="$ORIGIN" worktree add -q --detach "$tree/w" "$b" 2>/dev/null && cd "$tree/w" \
+    && export GIT_AUTHOR_NAME=fake GIT_AUTHOR_EMAIL=f@f.invalid GIT_COMMITTER_NAME=fake GIT_COMMITTER_EMAIL=f@f.invalid \
+    && if [ "$(jq -r '.merge_method // "merge"' <<<"$2")" = squash ]; then git merge -q --squash "$h" >/dev/null 2>&1 && git commit -q --no-gpg-sign -m "PR #$n (#$n)"
+       else git merge -q --no-ff --no-gpg-sign -m "Merge pull request #$n" "$h" >/dev/null 2>&1; fi && git rev-parse HEAD)
+  git --git-dir="$ORIGIN" worktree remove --force "$tree/w"; rm -rf "$tree"
+  [ -n "$m" ] || die 1 "gh: Pull Request is not mergeable (HTTP 405)"
+  git --git-dir="$ORIGIN" update-ref "refs/heads/$base" "$m" "$b"
+  merged "$n" "$m" "$h" "$3" >/dev/null
+  api_out "$(jq -nc --arg m "$m" '{sha: $m, merged: true, message: "Pull Request successfully merged"}')"
 }
 
 # ------------------------------------------------------------------- run

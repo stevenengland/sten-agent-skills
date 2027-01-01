@@ -117,7 +117,8 @@ only). [GAP-CHECK.md](GAP-CHECK.md) maps each skill call to this surface.
 Refused with exit 2, logged:
 
 - `fake-gh: unsupported: <argv>`: anything else, including `auth`,
-  `repo clone`, `pr merge`, `gh search`, `run list` and unknown flags.
+  `repo clone`, `pr merge` (`api -X PUT pulls/<n>/merge` merges into any
+  branch but the default one), `gh search`, `run list` and unknown flags.
 - `fake-gh: foreign repo: <repo>`: any repository other than
   `test-owner/stenswf-it`, by `-R`, `GH_REPO`, a URL, `repo view <repo>`, an
   `api repos/<owner>/<repo>/...` path or GraphQL `owner`/`name`.

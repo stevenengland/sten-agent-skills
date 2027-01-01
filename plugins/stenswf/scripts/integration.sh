@@ -1,0 +1,197 @@
+#!/usr/bin/env bash
+# What a driver does to a PRD's feature branch, one function per route action.
+# Run `integration.sh <function> <args>` from the repo root.
+# Contract: ../references/coordination-route.md#feature-branch.
+#
+#   feature_start <prd>           START_FEATURE: push prd/<N>-integration, cut from
+#                                 stenswf.baseRef when set, else from the freshly
+#                                 fetched default branch; prints
+#                                 `<branch> <starting-sha>`
+#   feature_merge <pr-url> <sha> <feature-branch>
+#                                 MERGE_SLICE: check again that the PR is a slice's,
+#                                 reviewed at <sha> and ready, merge it into that
+#                                 branch and close its slice. `RETRY: <reason>`,
+#                                 exit 3, when things moved: route again
+#   feature_close <slice> <pr-url>
+#                                 CLOSE_SLICE: comment on the slice, naming its PR
+#                                 merged into the feature branch, and close it
+#   feature_reconcile <issue>     feature_close for every slice of the issue's PRD
+#                                 that merged and is still open; nothing without
+#                                 an open feature branch
+#   feature_abandon <prd> <reason>
+#                                 on the owner's word only: open again each slice
+#                                 that is only on the feature branch, and record
+#                                 that the branch is out of use; removes nothing
+#
+# Every function reads the state it needs itself and does only what is still
+# undone, so after an interruption it is run again. A refusal prints
+# `BLOCKED: <reason>` and exits 1, having changed nothing unless it says so.
+# The default branch is never written.
+
+IG_HOME=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+. "$IG_HOME/route.sh" || return 1 2>/dev/null || exit 1
+. "$IG_HOME/base-ref.sh" || return 1 2>/dev/null || exit 1
+
+_ig_blocked() { printf 'BLOCKED: %s\n' "$1"; return 1; }
+
+# The PRD's observation, or the refusal that it cannot be read.
+_ig_state() {
+  local e s
+  e=$(mktemp) || return 1
+  s=$(delivery_state "$1" 2>"$e") || { _ig_blocked "$(sed -n '$s/^[a-z]*: //p' "$e")"; rm -f "$e"; return 1; }
+  rm -f "$e"; printf '%s\n' "$s"
+}
+
+# The feature branch of an observation while it is open, else the refusal.
+_ig_branch() {
+  jq -er '.parent.feature | select(.state == "open") | .branch' <<<"$1" \
+    || _ig_blocked "$(jq -r '"#\(.parent.number) has no open feature branch"' <<<"$1")"
+}
+
+# Whether origin is the repository the forge reads: a push to a fork's origin
+# would start a branch no PR of the PRD can go into. A local path names none.
+_ig_same_repo() {
+  local o w
+  o=$(git remote get-url origin 2>/dev/null) || { _ig_blocked "there is no remote named origin"; return 1; }
+  [[ $o =~ (://|@).*[:/]([^/:]+/[^/]+)$ ]] || return 0
+  o=${BASH_REMATCH[2]%.git}
+  w=$(forge issue_get url "$1" 2>/dev/null) || { _ig_blocked "cannot read #$1"; return 1; }
+  w=${w%/issues/*}; w=${w#*://*/}
+  [ "${o,,}" = "${w,,}" ] || _ig_blocked "origin is $o, but the PRD is in $w"
+}
+
+feature_start() {
+  local p=${1:?usage: feature_start <prd>} st b ref sha c
+  st=$(_ig_state "$p") || { printf '%s\n' "$st"; return 1; }
+  jq -e '.parent.type == "prd" and .parent.state == "open"' <<<"$st" >/dev/null || { _ig_blocked "#$p is no open PRD"; return 1; }
+  b=$(feature_name "$p")
+  case $(jq -r '.parent.feature.state // "none"' <<<"$st") in
+    none) ;;
+    open) printf '%s %s\n' "$b" "$(jq -r .parent.feature.sha <<<"$st")"; return 0 ;;
+    *) _ig_blocked "$b is $(jq -r .parent.feature.state <<<"$st")"; return 1 ;;
+  esac
+  _ig_same_repo "$p" || return 1
+  sha=$(base_ref "" 2>/dev/null) || { _ig_blocked "cannot read the starting commit (stenswf.baseRef, else the default branch)"; return 1; }
+  # Its first commit names the PRD, so any clone can tell the branch is ours.
+  c=$(git commit-tree "$sha^{tree}" -p "$sha" -m "chore(prd): start the feature branch of #$p" \
+      -m "Slice pull requests of #$p merge here; one pull request delivers them." -m "Stenswf-Integration: #$p") \
+    || { _ig_blocked "cannot create the first commit of $b"; return 1; }
+  # Only where origin has no such branch: another session may have been first.
+  git push -q --force-with-lease="refs/heads/$b:" origin "$c:refs/heads/$b" 2>/dev/null \
+    || { _ig_blocked "cannot push $b (network, branch protection, or another driver started it: run the driver again)"; return 1; }
+  git fetch -q origin "+refs/heads/$b:refs/remotes/origin/$b" 2>/dev/null
+  printf '%s %s\n' "$b" "$sha"
+}
+
+# Everything MERGE_SLICE rests on is read again here, by the functions the
+# route used, and the merge itself is the forge's pr_merge, which refuses the
+# default branch and any head but <sha>.
+feature_merge() {
+  local usage='usage: feature_merge <pr-url> <sha> <feature-branch>'
+  local url=${1:?$usage} sha=${2:?$usage} b=${3:?$usage} p st j why s v open def _ROUTE_OPEN_PARKS
+  [[ $b =~ ^prd/([0-9]+)-integration$ ]] || { _ig_blocked "$b is no feature branch"; return 1; }
+  p=${BASH_REMATCH[1]}
+  st=$(_ig_state "$p") || { printf '%s\n' "$st"; return 1; }
+  open=$(_ig_branch "$st") || { printf '%s\n' "$open"; return 1; }
+  def=$(jq -r .default_branch <<<"$st")
+  [ "$open" = "$b" ] && [ "$b" != "$def" ] || { _ig_blocked "$b is not the open feature branch of #$p"; return 1; }
+  j=$(forge pr_json "$url" 2>/dev/null) || { _ig_blocked "cannot read $url"; return 1; }
+  s=$(jq -r '[.closingIssuesReferences[].number] | if length == 1 then .[0] else "" end' <<<"$j")
+  why=$(jq -r --arg b "$b" --arg d "$def" --arg s "$s" --argjson own "$(jq -c '[.slices[] | select(.member) | .number]' <<<"$st")" '
+    if .baseRefName != $b then "it targets \(.baseRefName), not \($b)"
+    elif .isCrossRepository then "its head is in another repository"
+    elif .headRefName == $b or .headRefName == $d then "its head is \(.headRefName)"
+    elif $s == "" then "it does not close exactly one issue"
+    elif ($own | index($s | tonumber)) == null then "#\($s) is no slice of this PRD"
+    else empty end' <<<"$j") || return 1
+  [ -z "$why" ] || { _ig_blocked "$url is not #$p's to merge: $why"; return 1; }
+  case $(jq -r .state <<<"$j") in
+    MERGED) feature_close "$s" "$(jq -r .url <<<"$j")"; return ;;   # merged before an interruption
+    OPEN) ;;
+    *) _ig_blocked "$url is closed"; return 1 ;;
+  esac
+  [ "$(jq -r .headRefOid <<<"$j")" = "$sha" ] || { echo "RETRY: $url has a newer head than $sha"; return 3; }
+  _ROUTE_OPEN_PARKS=$(_route_open_parks) || { _ig_blocked "cannot read the driver's parks"; return 1; }
+  [ -z "$(_route_parks "$s" "$p")" ] || { _ig_blocked "#$s waits for the owner's answer"; return 1; }
+  v=$(_route_gate "$url" "$sha" "$(_route_verdict "$url" "$sha")" "$def")
+  case $v in
+    ready*) ;;
+    blocked*|capped*) _ig_blocked "${v#* — }"; return 1 ;;
+    *) echo "RETRY: $url is not ready any more ($v)"; return 3 ;;
+  esac
+  why=$(forge pr_merge "$url" "$sha" 2>&1 >/dev/null) || {
+    # An answer that got lost may have merged: GitHub's state decides.
+    [ "$(forge pr_get state "$url" 2>/dev/null)" = MERGED ] || { why=${why##*$'\n'}; _ig_blocked "${why#forge: }"; return 1; }; }
+  echo "merged $url into $b"
+  # Done is done: what is left of it, the next route finds again.
+  feature_close "$s" "$(jq -r .url <<<"$j")" || { echo "RETRY: merged, but #$s is not closed yet"; return 3; }
+}
+
+feature_close() {
+  local usage='usage: feature_close <slice> <pr-url>'
+  local s=${1:?$usage} url=${2:?$usage} p st b pr said rec
+  p=$(_ft_prd "$s") && [ -n "$p" ] || { _ig_blocked "#$s names no PRD"; return 1; }
+  st=$(_ig_state "$p") && b=$(_ig_branch "$st") || { printf '%s\n' "${b:-$st}"; return 1; }
+  rec=$(jq -c --argjson s "$s" --arg u "$url" '.slices[] | select(.number == $s and .member and .integrated_by.url == $u)' <<<"$st")
+  [ -n "$rec" ] || { _ig_blocked "$url is not the merged PR that closes slice #$s on $b"; return 1; }
+  [ "$(jq -r .state <<<"$rec")" = open ] || { echo "#$s is closed already"; return 0; }
+  pr=$(jq -r .integrated_by.number <<<"$rec")
+  said=$(_ft_trusted_last "$s") || { _ig_blocked "cannot read the comments of #$s"; return 1; }
+  if grep -qxF -- "$(_ft_integrated_marker "$pr")" <<<"$said"; then
+    [ "$(jq -r .state_reason <<<"$rec")" != reopened ] || { _ig_blocked "#$s was reopened after $url merged; it stays open"; return 1; }
+  else
+    printf 'Integrated into `%s` by %s. It reaches `%s` with the one pull request that delivers #%s.\n\n%s' \
+      "$b" "$url" "$(jq -r .default_branch <<<"$st")" "$p" "$(_ft_integrated_marker "$pr")" | forge comment issue "$s" - >/dev/null \
+      || { _ig_blocked "cannot comment on #$s; it stays open"; return 1; }
+  fi
+  forge issue_close "$s" completed || { _ig_blocked "cannot close #$s"; return 1; }
+  echo "closed #$s: integrated by $url"
+}
+
+feature_reconcile() {
+  local i=${1:?usage: feature_reconcile <issue>} p b st s url rc=0
+  p=$(_ft_prd "$i") || { _ig_blocked "cannot read #$i"; return 1; }
+  b=$(feature_branch "${p:-$i}" 2>&1) || { _ig_blocked "${b#feature: }"; return 1; }
+  [ -n "$b" ] || return 0
+  st=$(_ig_state "${p:-$i}") || { printf '%s\n' "$st"; return 1; }
+  while read -r s url; do
+    [ -z "$s" ] || feature_close "$s" "$url" || rc=1
+  done < <(jq -r '.slices[] | select(.member and .state == "open" and .integrated_by != null and .pr == null) | "\(.number) \(.integrated_by.url)"' <<<"$st")
+  return "$rc"
+}
+
+feature_abandon() {
+  local usage='usage: feature_abandon <prd> <reason>'
+  local p=${1:?$usage} why=${2:?$usage} b merged open last s j back="" f e
+  b=$(feature_name "$p")
+  merged=$(forge pr_list_into merged "$b" 2>/dev/null) && open=$(forge pr_list open 2>/dev/null) && last=$(_ft_trusted_last "$p") \
+    || { _ig_blocked "cannot read the PRs of $b"; return 1; }
+  ! grep -qxF -- "$(_ft_abandoned_marker "$b")" <<<"$last" || { echo "$b is abandoned already"; return 0; }
+  # A branch that is gone, or not ours, is abandoned the same way; any other
+  # failure of feature_state is a failed read.
+  e=$(feature_state "$p" 2>&1) || case $e in *"is gone from origin"*) e='{"state": "open"}' ;; *) _ig_blocked "${e#feature: }"; return 1 ;; esac
+  e=$(jq -r .state <<<"$e")
+  [ "$e" = open ] || { _ig_blocked "$b is $e: nothing to abandon"; return 1; }
+  open=$(jq -r --arg b "$b" 'map(select(.baseRefName == $b or .headRefName == $b) | .url) | join(", ")' <<<"$open")
+  [ -z "$open" ] || { _ig_blocked "close or retarget the PRs still open on $b first: $open"; return 1; }
+  for s in $(jq -r '[.[].closingIssuesReferences[].number] | unique[]' <<<"$merged"); do
+    j=$(forge issue_json "$s" 2>/dev/null) || { _ig_blocked "cannot read #$s; run it again"; return 1; }
+    jq -e '.state == "closed" and .state_reason == "completed"' <<<"$j" >/dev/null || continue   # not planned stays so
+    forge issue_reopen "$s" || { _ig_blocked "cannot reopen #$s; run it again"; return 1; }
+    back="$back #$s"
+    ! [ -d "$STENSWF_TOP/.stenswf/$s" ] || bash "$IG_HOME/archive-closed.sh" "$s" >&2 || :   # its plan was written for that branch
+  done
+  f=$(mktemp) || return 1
+  # The record comes last: until it is there, the next run does the rest.
+  printf 'The feature branch `%s` is abandoned: %s\n\nOpen again, since their code is only there:%s. Slices closed as not planned stay closed. Nothing was deleted; the slices now ship to the default branch. Before one ships again, remove its old `impl/<n>-*` branch.\n\n%s' \
+    "$b" "$why" "${back:- none}" "$(_ft_abandoned_marker "$b")" > "$f"
+  forge comment issue "$p" "$f" >/dev/null || { rm -f "$f"; _ig_blocked "cannot record it on #$p; run it again"; return 1; }
+  rm -f "$f"; echo "abandoned $b; open again:${back:- none}"
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  case "${1:-}" in
+    feature_start|feature_merge|feature_close|feature_reconcile|feature_abandon) "$@" ;;
+    *) echo "usage: integration.sh feature_start <prd>|feature_merge <pr-url> <sha> <feature-branch>|feature_close <slice> <pr-url>|feature_reconcile <issue>|feature_abandon <prd> <reason>" >&2; exit 2 ;;
+  esac
+fi
