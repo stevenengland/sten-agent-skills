@@ -399,7 +399,7 @@ because claims it could not prove need a human. The PR carries no GitHub
 approval, and anything gating on one (branch protection, merge
 automation, a human looking for the green check) still sees an unreviewed
 PR. Say that plainly rather than reporting it as approval. List every claim
-`list_unverified "$PR"` prints under `Needs a human`
+`needs_a_human "$PR"` prints
 ([pr-conversation-loop.md](../../references/pr-conversation-loop.md#needs-a-human));
 they are not threads, and this loop never fixes them.
 

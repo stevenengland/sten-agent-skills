@@ -745,12 +745,32 @@ _live_claims() {
             done[order[i]] = 1; printf "%s\t%s\n", order[i], text[order[i]] } }'
 }
 
-# The `## Needs a human` section listing every live claim, or nothing when
-# there is none. Retries a failed read once, then returns non-zero.
+# list_unverified, and on a PRD's final PR also the live claims of each slice PR
+# merged into its branch, naming that PR: what nobody could verify there is
+# delivered here. Read from the slice PRs, not from the summary, so clearing a
+# claim where it was noted releases it here too.
+#   _claims_carried <pr>
+_claims_carried() {
+  local out b m n url c
+  out=$(list_unverified "$1") && b=$(forge pr_get headRefName "$1") || return 1
+  if [[ $b =~ ^prd/[0-9]+-integration$ ]]; then
+    m=$(forge pr_list_into merged "$b") && m=$(jq -r 'sort_by(.number)[] | "\(.number) \(.url)"' <<<"$m") || return 1
+    while read -r n url; do
+      [ -n "$n" ] || continue
+      c=$(list_unverified "$n") || return 1
+      out+=$(sed "/./s|\$| ([PR #$n]($url))|; 1s/^/\n/" <<<"$c")
+    done <<<"$m"
+  fi
+  awk NF <<<"$out"
+}
+
+# The `## Needs a human` section listing every live claim, inherited ones
+# included (_claims_carried), or nothing when there is none. Retries a failed
+# read once, then returns non-zero.
 #   needs_a_human <pr>
 needs_a_human() {
   local live
-  live=$(_read_or_fail list_unverified "$1") || return 1
+  live=$(_read_or_fail _claims_carried "$1") || return 1
   [ -n "$live" ] || return 0
   printf '## Needs a human\n'
   printf '%s\n' "$live" | cut -f2- | sed 's/^/- /'

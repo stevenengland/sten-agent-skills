@@ -361,6 +361,10 @@ being live in one of two ways:
   clearing an earlier pass missed. Noted again later, it is live again.
 - **Dismissed.** A human deletes the claim's comment.
 
+On a PRD's final PR `needs_a_human` also lists the live claims of every slice PR
+merged into its branch, naming the PR: delivering them unverified is the
+owner's decision. Each is cleared where it was noted, on the slice PR.
+
 `converge_or_hold <pr> <head-sha>` makes the reviewer's stop decision. It
 reads the threads and the live claims, each retried once, and writes
 nothing when a read still fails: a failed read must never pass for "no

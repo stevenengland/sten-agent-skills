@@ -123,6 +123,15 @@ cp "$S" "$WORK/keep.json"; head -c 180000 /dev/zero | tr '\0' x > "$WORK/big"
 setst --rawfile b "$WORK/big" --arg n "${PA##*/}" '.pulls[$n].comments += [{id: 88, author: "test-owner", body: ("long " + $b), created_at: "2099-01-01T00:00:00Z", updated_at: "2099-01-01T00:00:00Z"}]'
 assert_match "very long comments are carried" "$(feature_summary "$(delivery_state 10)" 2>&1)" '`long xxx'
 mv "$WORK/keep.json" "$S"
+# A reviewer who may approve does not, while a slice PR's claim is live.
+CL=$(get '.pulls[] | select(.head_ref == "impl/12-x") | .number')
+held_by() { GH_FAKE_USER=test-peer converge_or_hold "$FINAL" "$(head_of "$FURL")"; }
+assert_eq "an inherited claim: converged, but not approved" "$(held_by):$(get ".pulls[\"$FINAL\"].reviews | length")" "needs-human 1:0"
+assert_match "listing it, with its PR" "$(get ".pulls[\"$FINAL\"].comments[-1].body")" "looks right on a phone — needs a device ([PR #$CL]($W/pull/$CL))"
+assert_eq "a slice PR that cannot be read is not 'no claims'" "$(list_unverified() { [ "$1" = "$FINAL" ]; }; held_by 2>/dev/null; echo "rc $?")" "rc 1"
+cp "$S" "$WORK/keep.json"; setst --arg n "$CL" '.pulls[$n].comments |= map(select(.body | contains("stenswf-unverified") | not))'
+assert_eq "its comment deleted: approved" "$(held_by):$(get ".pulls[\"$FINAL\"].reviews[-1].state")" "approved-route:APPROVED"
+mv "$WORK/keep.json" "$S"
 # Feedback edited after it was answered, at an unmoved head.
 H=$(head_of "$FURL"); : > "$WORK/fed"
 setst --arg n "${PA##*/}" '(.pulls[$n].comments[] | select(.body | startswith("Please"))) |= (.body = "Please log the theme and the time" | .updated_at = "2099-01-03T00:00:00Z")'
