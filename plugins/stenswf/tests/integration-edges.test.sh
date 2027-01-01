@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # A PRD's feature branch (#165), the cases at its edges: bodies saved with
 # CRLF, a branch abandoned while empty, a close that was interrupted, a question
-# parked on the PRD, and a required check that did not run. One small scene
+# parked on the PRD, a required check that did not run, and what an issue or a
+# merged PR says changed after the fact. One small scene
 # each, on a real git origin and the harness's fake GitHub; the whole run is in
 # integration.test.sh, integration-merge.test.sh and integration-run.test.sh.
 #
@@ -194,6 +195,36 @@ U=$(opened impl/72-again 72); merged "$U"
 assert_match "…until the new PR merges" "$(sweep 72)" "archived #72"
 merged "$FINAL"; redone 11
 assert_eq "merged into a delivered one: archived" "$(feature_state 10 | jq -r .state):$(sweep 11 | cut -d' ' -f1,2)" "delivered:archived #11"
+
+# --- the final PR closes the PRD and its request as they are now ------------------------------------
+# front <issue> <jq on its body>; closes <pr-url>: what it closes, as GitHub reads the body.
+front() { setst --arg n "$1" ".issues[\$n].body |= ($2)"; }
+closes() { forge pr_closes "$1" | paste -sd' ' -; }
+body_set() { setst --arg n "${1##*/}" ".pulls[\$n].body |= ($2)"; }
+# integrated <slice>...: each ships, merges into the feature branch and is closed there.
+integrated() { local s p; for s; do p=$(ship "$s"); merge_api "$p"; ig feature_close "$s" "$p" >/dev/null; done; git fetch -q origin; }
+raw 4; raw 5; prd 80 "request_ref: 4"; slice 81 80; slice 82 80; ig feature_start 80 >/dev/null; integrated 81 82
+F80=$(ig feature_final 80 | cut -d' ' -f1); converge "$F80"
+assert_eq "it closes the PRD and its request" "$(closes "$F80"):$(go 80 | cut -d' ' -f1-3)" "80 4:HANDBACK merge $F80"
+front 80 'sub("request_ref: 4"; "request_ref: 5")'
+assert_eq "the request was corrected, at an unchanged head: the PR is out of date" "$(go 80)" "FINAL_PR 80"
+assert_eq "brought up to date once: the old request is not closed any more" "$(ig feature_final 80):$(closes "$F80"):$(ig feature_final 80)" "$F80 changed:80 5:$F80 unchanged"
+assert_eq "…and the PR is about the PRD" "$(go 80 | cut -d' ' -f1-3):$(pr_context "${F80##*/}" | jq -c '[.mode, .target]')" "HANDBACK merge $F80:[\"prd\",80]"
+front 80 'sub("request_ref: 5\n"; "")'
+assert_eq "the request was removed: the same" "$(go 80):$(ig feature_final 80):$(closes "$F80"):$(ig feature_final 80)" "FINAL_PR 80:$F80 changed:80:$F80 unchanged"
+STRAY="it also closes #5, which is neither PRD #80 nor the request it came from: take that closing reference out of the PR's body"
+body_set "$F80" '. + "\nAlso fixes #5, I think."'
+assert_eq "another reference beside the summary: held, naming it" "$(go 80)" "HANDBACK blocked $F80 — $STRAY"
+assert_eq "…by the function too, which leaves the owner's text" "$(ig feature_final 80):$(forge pr_get body "$F80" | tail -1)" "BLOCKED: $F80: $STRAY:Also fixes #5, I think."
+body_set "$F80" 'sub("\nAlso fixes #5, I think."; "\nCloses #80, as agreed.")'
+assert_eq "one to the PRD itself is fine, and stays" "$(go 80 | cut -d' ' -f1-3):$(ig feature_final 80):$(forge pr_get body "$F80" | tail -1)" "HANDBACK merge $F80:$F80 unchanged:Closes #80, as agreed."
+# A final PR as the earlier version of this branch wrote it: the lines after the region.
+earlier() { setst --arg n "${F80##*/}" --arg more "$1" '.pulls[$n].body |= (sub("\nCloses #80, as agreed."; "") | sub("(?<s>feature:start -->\n)Closes #80\n(Closes #[0-9]+\n)?\n"; "\(.s)") | rtrimstr("\n") + "\n\nCloses #80\n\nCloses #4\n" + $more)'; }
+front 80 'sub("class:"; "request_ref: 4\nclass:")'; earlier $'\nSigned off by me\n'
+assert_eq "an earlier version's closing lines are taken over, and only they" \
+  "$(go 80):$(ig feature_final 80):$(closes "$F80"):$(forge pr_get body "$F80" | grep -c '^Closes #'):$(forge pr_get body "$F80" | tail -1)" "FINAL_PR 80:$F80 changed:80 4:2:Signed off by me"
+body_set "$F80" 'sub("\nSigned off by me"; "")'; front 80 'sub("request_ref: 4"; "request_ref: 5")'; earlier ""
+assert_match "…one for a request that was corrected since is held, since it may be the owner's" "$(ig feature_final 80)" "BLOCKED: $F80: it also closes #4, which is neither"
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

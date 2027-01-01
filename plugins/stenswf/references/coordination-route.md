@@ -275,14 +275,17 @@ find nothing: `review` and `apply` are not routed, and no cleanup PR follows.
 The pair reviews the whole feature in
 [PR scope](../skills/review/prd.md#pr-scope-review-loop), with the thermo pass
 the slice PRs deferred. Its summary, which `feature_final` keeps between two
-markers and nobody edits, lists the slices and their PRs, what those PRs left
+markers and nobody edits, holds the closing lines of the PRD and the request it
+names now (`request_ref`), and lists the slices and their PRs, what those PRs left
 open or could not verify, and what people wrote on them. That last part is work
 for the pair: `feedback_open <pr>` lists what is not answered yet, and
 `feedback_handled` answers it
 ([pr-conversation-loop.md](pr-conversation-loop.md#feedback-on-merged-slice-prs)).
-The route reads the slice PRs again on each call: something new, or a changed
-text, gives `FINAL_PR` and then the pair, at an unchanged head too. Between two
-runs of the driver nobody watches them.
+The route reads the PRD and the slice PRs again on each call: something new, a
+changed text, or another request, gives `FINAL_PR` and then the pair, at an unchanged head too. Between two
+runs of the driver nobody watches them. A closing reference that stands beside the
+summary and names any other issue gives `HANDBACK blocked`, naming it: whose
+text that is cannot be told, so the owner takes it out.
 
 Then `HANDBACK merge <final-pr-url>`. The owner merges it, which closes the PRD
 and its request. Closed without a merge, it gives `HANDBACK blocked`: the owner

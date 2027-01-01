@@ -229,8 +229,24 @@ feature_sync() {
   echo "$b holds $def at $(git rev-parse HEAD)"
 }
 
+# What stands below the summary (stdin), less the closing lines an earlier version
+# put right there: blank lines and `Closes #<issue>` of these issues, up to the first
+# other line, and only while the <summary> read from the PR has none itself. Later
+# ones, and one of any other issue, may be the owner's.
+#   _ig_taken_over <summary> <issue>...
+_ig_taken_over() {
+  case $1 in "Closes #"*) cat; return ;; esac; shift
+  awk -v own=" $* " '
+    !over && /^Closes #[0-9]+$/ && index(own, " " substr($0, 9) " ") { blank = ""; next }
+    !over && /^$/ { blank = blank "\n"; next }
+    { over = 1; printf "%s", blank; blank = ""; print }'
+}
+
+# The closing lines stand in the summary: they follow the PRD as it is now. Nothing is
+# taken out of what people wrote around it; what closes another issue there holds
+# the PR for its owner.
 feature_final() {
-  local p=${1:?usage: feature_final <prd>} st b def url sum f body title how=opened req pair rc=0
+  local p=${1:?usage: feature_final <prd>} st b def url sum f body title how=opened req pair have rc=0
   st=$(_ig_state "$p") && b=$(_ig_branch "$st") || { printf '%s\n' "${b:-$st}"; return 1; }
   def=$(jq -r .default_branch <<<"$st"); url=$(jq -r '.parent.feature.final | values | .url' <<<"$st"); req=$(jq -r '.parent.request // empty' <<<"$st")
   f=$(jq -r 'if any(.slices[]; .member and .state == "open") then "slices are still open"
@@ -241,7 +257,7 @@ feature_final() {
   case $rc in 0) ;; 3) _ig_blocked "$sum"; return 1 ;; *) _ig_blocked "cannot read what the slice PRs of #$p left open"; return 1 ;; esac
   body=""; [ -z "$url" ] || body=$(forge pr_get body "$url" 2>/dev/null) || { _ig_blocked "cannot read $url"; return 1; }
   body=${body//$'\r'/}   # a browser saves CRLF
-  [ -z "$url" ] || { how=changed; [ "$sum" != "$(feature_region <<<"$body")" ] || how=unchanged; }
+  have=$(feature_region <<<"$body"); [ -z "$url" ] || { how=changed; [ "$sum" != "$have" ] || how=unchanged; }
   f=$(mktemp) || return 1
   # What others wrote around the region stays.
   { printf '%s\n' "$FT_START" "$sum" "_Slice pull requests last read: $(date -u +%FT%TZ)_" "$FT_END"; } > "$f.r"
@@ -249,11 +265,10 @@ feature_final() {
   pair=$(bash "$IG_HOME/../skills/visual-pr/scripts/pr-body.sh" span "$FT_START" "$FT_END" "$f.b") \
     || { rm -f "$f" "$f.r" "$f.b"; _ig_blocked "the summary markers in $url are malformed: leave one \`$FT_START\` line and, below it, one \`$FT_END\`, or none"; return 1; }
   if [ -n "$pair" ]; then
-    { awk -v n="${pair% *}" 'NR < n' "$f.b"; cat "$f.r"; awk -v n="${pair#* }" 'NR > n' "$f.b"; } > "$f"
+    { awk -v n="${pair% *}" 'NR < n' "$f.b"; cat "$f.r"; awk -v n="${pair#* }" 'NR > n' "$f.b" | _ig_taken_over "$have" "$p" $req; } > "$f"
   else
     { [ -n "$body" ] && printf '%s\n\n' "$body" || printf 'The whole of #%s, every slice reviewed on its own pull request and this one as a whole. It is the only one to merge.\n\n' "$p"; cat "$f.r"; } > "$f"
   fi
-  for req in "$p" $req; do grep -qxF "Closes #$req" "$f" || printf '\nCloses #%s\n' "$req" >> "$f"; done
   req=$(jq -Rs length "$f")   # GitHub's limit is in characters
   [ "$req" -le 65536 ] || { rm -f "$f" "$f.r" "$f.b"; _ig_blocked "the body of ${url:-the final PR of $b} would have $req characters, and GitHub takes 65536: shorten what stands outside the summary"; return 1; }
   if [ -n "$url" ]; then forge pr_edit_body "$url" "$f" >/dev/null || url=""
@@ -262,6 +277,8 @@ feature_final() {
   fi
   rm -f "$f" "$f.r" "$f.b"
   [ -n "$url" ] || { _ig_blocked "cannot write the final PR of $b"; return 1; }
+  body=$(forge pr_json "$url" 2>/dev/null) && have=$(feature_strays "$st" "$body") || { _ig_blocked "cannot read which issues $url closes"; return 1; }
+  [ -z "$have" ] || { _ig_blocked "$url: $have"; return 1; }
   echo "$url $how"
 }
 

@@ -685,10 +685,11 @@ _route_finish() {
 # separate review or cleanup PR. What the PR says about its slices is made
 # again on every call (feature_summary): while it differs, FINAL_PR comes
 # first, so what somebody wrote on a merged slice PR is there before the pair
-# and before any hand-back.
+# and before any hand-back. A reference beside them that closes another issue
+# holds the PR (feature_strays).
 #   _route_final <prd>
 _route_final() {
-  local p=$1 f url want have rc=0
+  local p=$1 f url want have pr rc=0
   f=$(_route_s .parent.feature); url=$(jq -r '.final.url // empty' <<<"$f")
   if [ "$(_route_s '[.slices[] | select(.member and .integrated_by)] | length')" -eq 0 ]; then
     _route_handback blocked "$p" "every slice is closed, but none has merged into $(jq -r .branch <<<"$f")"
@@ -701,9 +702,10 @@ _route_final() {
   else
     want=$(feature_summary "$_ROUTE_S" 2>/dev/null) || rc=$?
     [ "$rc" -ne 3 ] || { printf 'HANDBACK blocked %s — %s\n' "$url" "$want"; return 0; }
-    [ "$rc" -eq 0 ] && have=$(forge pr_get body "$url" 2>/dev/null) \
+    [ "$rc" -eq 0 ] && pr=$(forge pr_json "$url" 2>/dev/null) && have=$(jq -r .body <<<"$pr") && f=$(feature_strays "$_ROUTE_S" "$pr") \
       || { printf 'HANDBACK blocked %s — cannot read what the slice PRs left open\n' "$url"; return 0; }
     if [ "$want" != "$(feature_region <<<"$have")" ]; then printf 'FINAL_PR %s\n' "$p"
+    elif [ -n "$f" ]; then printf 'HANDBACK blocked %s — %s\n' "$url" "$f"
     else _route_on_pr "$url"; fi
   fi
 }

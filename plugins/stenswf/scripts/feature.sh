@@ -23,7 +23,8 @@
 #                         default branch
 #   feature_summary <state-json>
 #                         what the final PR says about its slices, from an
-#                         observation (delivery_state): the slices and their PRs,
+#                         observation (delivery_state): the closing lines of the
+#                         PRD and its request, the slices and their PRs,
 #                         what those PRs left open, and what people wrote on them.
 #                         Shortened to pr-body.sh's `summary` cap; exit 3, with
 #                         the reason on stdout, when it cannot be
@@ -231,6 +232,15 @@ blocker_met() {
 
 FT_START='<!-- stenswf:feature:start -->' FT_END='<!-- stenswf:feature:end -->'
 
+# Why the final PR <pr-json> waits for its owner though its summary, which holds the
+# closing lines that are generated, is up to date: outside it, its body closes an
+# issue that is neither the PRD nor the request the PRD names now. Else nothing.
+#   feature_strays <state-json> <pr-json>
+feature_strays() {
+  jq -r --argjson p "$(jq -c '.parent | [.number, .request]' <<<"$1")" '[.closingIssuesReferences[].number | select(IN($p[]) | not) | "#\(.)"] | join(" and ")
+    | select(. != "") | "it also closes \(.), which is neither PRD #\($p[0]) nor the request it came from: take that closing reference out of the PR\u0027s body"' <<<"$2"
+}
+
 # The summary region of a final PR's body (on stdin), less the time it was read.
 feature_region() { awk -v s="$FT_START" -v e="$FT_END" '{ sub(/\r$/, "") } $0 == e || /^_Slice pull requests last read: / { exit } on { print } $0 == s { on = 1 }'; }
 
@@ -281,7 +291,7 @@ feature_summary() {
   slices=$(jq -r '.slices[] | select(.member) | "- #\(.number): " + (if .integrated_by then "[PR #\(.integrated_by.number)](\(.integrated_by.url))"
     elif .state_reason == "completed" then "closed by hand, no pull request merged here" else "not planned" end)' <<<"$st") \
     && cap=$(bash "$_FT_HOME/../skills/visual-pr/scripts/pr-body.sh" cap summary) || return 1
-  jq -nr --argjson cap "$cap" --arg final "$(jq -r '.parent.feature.final.url // empty' <<<"$st")" --rawfile slices <(printf '%s' "$slices") \
+  jq -nr --argjson cap "$cap" --arg closes "$(jq -r '.parent | .number, .request // empty | "Closes #\(.)"' <<<"$st")" --arg final "$(jq -r '.parent.feature.final.url // empty' <<<"$st")" --rawfile slices <(printf '%s' "$slices") \
     --slurpfile att <(printf '%s' "$att") --slurpfile fb <(printf '%s' "$fb") "$_FT_JQ$_FT_FIT"
 }
 
@@ -305,7 +315,7 @@ def or_none($t): if . == [] then $t else join("\n") end;
 | [ [160, true, true, $all], [160, false, true, $all], [40, false, true, $all], [0, false, true, $all], [0, false, false, $all],
     ($all | recurse(if . > 0 then . / 2 | floor else empty end) | select(. < $all) | [0, false, false, .]) ] as $forms
 | first($forms[] as [$n, $answered, $link, $keep]
-    | "## Slices\n\n\($slices)\n\n## For your attention\n\n\([$att | left_open($n; $keep)] | or_none("Nothing was left open on the slice pull requests."))"
+    | "\($closes)\n\n## Slices\n\n\($slices)\n\n## For your attention\n\n\([$att | left_open($n; $keep)] | or_none("Nothing was left open on the slice pull requests."))"
       + "\n\n## Written on the slice pull requests\n\n\([$fb | written($n; $answered; $link)] | or_none("Nothing."))"
     | select(utf8bytelength <= $cap))
   // ("what the final PR has to say about its slice PRs is over \($cap) bytes, with \([$fb[] | select(.out == null)] | length) comments there not answered: delete those that need no answer"
