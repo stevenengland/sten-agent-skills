@@ -176,5 +176,24 @@ cp "$WORK/keep.json" "$S"; many 3; setst --arg n "${F70##*/}" '.pulls[$n].body =
 assert_match "a body full of other text: refused, saying what to do" "$(ig feature_final 70)" "BLOCKED: the body of $F70 would have "
 cp "$WORK/keep.json" "$S"
 
+# --- the archive sweep, once the feature branch is abandoned -----------------------------------------
+sweep() { bash "$ROOT/scripts/archive-closed.sh" 2>&1 | grep "#$1\b"; }
+# redone <n>: a tree of <n> whose review is applied, its issue closed.
+redone() { mkdir -p ".stenswf/$1/review"; echo x > ".stenswf/$1/review/slice.md"; touch -d 2026-01-01 ".stenswf/$1/review/slice.md"; echo '{"entries": [{"status": "applied"}]}' > ".stenswf/$1/apply-state.json"
+  [ "$(istate "$1")" = closed:completed ] || forge issue_close "$1" completed; }
+redone 71
+assert_match "merged into an open feature branch: archived" "$(sweep 71)" "archived #71"
+redone 72; setst '.fail_rules = [{argv_regex: "issues/70/comments", stderr: "gh: Bad Gateway (HTTP 502)"}]'
+assert_match "the branch's state cannot be read: kept" "$(sweep 72)" "kept #72: holds review/ and its merged PR cannot be read"
+setst '.fail_rules = []'; setst --arg n "${F70##*/}" '.pulls[$n].state = "closed"'; rm -rf .stenswf/72
+ig feature_abandon 70 "one PR each" >/dev/null 2>&1; redone 72
+assert_match "abandoned: its old merge is no delivery, the new work's tree stays" "$(sweep 72)" "kept #72: holds review/ and no merged PR closes it"
+# merged <pr-url>: the owner merged it into the default branch.
+merged() { setst --arg n "${1##*/}" '.pulls[$n] |= (.state = "merged" | .merged_at = "2026-06-01T00:00:00Z" | .merge_commit_sha = .head_sha)'; }
+U=$(opened impl/72-again 72); merged "$U"
+assert_match "…until the new PR merges" "$(sweep 72)" "archived #72"
+merged "$FINAL"; redone 11
+assert_eq "merged into a delivered one: archived" "$(feature_state 10 | jq -r .state):$(sweep 11 | cut -d' ' -f1,2)" "delivered:archived #11"
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

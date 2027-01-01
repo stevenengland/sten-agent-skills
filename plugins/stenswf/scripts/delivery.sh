@@ -15,7 +15,8 @@
 #   delivery_merged_by <issue> <default-branch>    the merged PR that closes it,
 #                                                  as JSON, or null
 #   delivery_landed_by <issue> <default-branch>    the same, or the one into its
-#                                                  PRD's feature branch
+#                                                  PRD's feature branch, unless
+#                                                  that branch is abandoned
 #
 # One definition each. A slice PR is the open PR into the default branch
 # whose closing references include the slice (no PR is stacked on another).
@@ -113,13 +114,19 @@ delivery_merged_by() {
 }
 
 # The merged PR that closes <issue>: into <default>, else into its PRD's
-# feature branch, by name, also once that branch is gone.
+# feature branch, by name, also once a delivered one is gone. A merge into an
+# abandoned one delivered nothing: the issue ships again. Fails when that
+# branch's state cannot be read.
 delivery_landed_by() {
-  local m p
+  local m p st
   m=$(delivery_merged_by "$1" "$2") || return 1
   if [ "$m" = null ]; then
     p=$(_ft_prd "$1") || { echo "delivery: cannot read #$1" >&2; return 1; }
     [ -z "$p" ] || m=$(delivery_merged_by "$1" "$(feature_name "$p")") || return 1
+    if [ "$m" != null ]; then
+      st=$(feature_state "$p") || return 1
+      [ "$(jq -r .state <<<"$st")" != abandoned ] || m=null
+    fi
   fi
   printf '%s\n' "$m"
 }

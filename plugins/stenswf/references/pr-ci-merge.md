@@ -529,7 +529,7 @@ in `.stenswf/`.
 
 The sweep keeps a tree whose issue state cannot be read. A closed tree
 holding `review/` goes only when a merged PR into GitHub's default branch, or
-into its PRD's [feature branch](#feature-branch), closes its issue, and either
+into its PRD's [feature branch](#feature-branch) unless that one is abandoned, closes its issue, and either
 the review was written before that PR's `mergedAt` or its apply is finished: `apply-state.json` is newer than the
 review, and every entry is applied or skipped. On any doubt it stays, and
 stderr says why ([decision](../../../docs/stenswf/decisions/2026-12-22-reviewed-tree-sweep.md)).
