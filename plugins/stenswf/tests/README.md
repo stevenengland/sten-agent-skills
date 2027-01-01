@@ -260,7 +260,10 @@ Dev-only. Not packaged for end users.
   again and abandoned; what holds a slice PR back from the driver's merge, the
   five CI cases and the refusals of the merge itself; and the whole run, A → B →
   C to one owner merge with a crash, late comments and a moving default branch,
-  then eleven slices with a manual start and a real conflict.
+  then eleven slices with a manual start and a real conflict. `integration-edges`
+  has one small scene each: bodies saved with CRLF, a branch abandoned while
+  empty and deleted, a close interrupted at every point, a loop's question parked
+  on the PRD, and a check only the default branch requires.
 
   **Not covered:** that an agent follows `coordinate`'s instructions for these
   actions, or GitHub's own answers to a merge.

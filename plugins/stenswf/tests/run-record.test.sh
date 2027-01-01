@@ -562,10 +562,22 @@ rmdir "$F/.stenswf/_runs/coordinate-20991231T000000Z"
 # run_asked: what workers still wait for on an issue, parked or not.
 AW=$(fr run_start ship-light); fr run_phase "$AW" step-1 5; A1=$(fr checkpoint_open "$AW" "Which colour?")
 AX=$(fr run_start plan); fr run_phase "$AX" phase1 6; A2=$(fr checkpoint_open "$AX" "Which period?" 7)
-fr checkpoint_open "$AW" "effect: push impl/5-x" >/dev/null
+# crashed <run>|<id> <type> <key>: the effect as run_effect leaves it when it dies
+# before its answer: opened, pending, never run.
+crashed() { ( cd "$F" && . "$SCRIPT" && checkpoint_answer() { return 1; }; run_effect "$@" ); }
+E1=$(crashed "$AW" push impl/5-x; fr checkpoint_question "$AW/C2"); E2=$(crashed "$AW/C2" issue_close 5 completed; fr checkpoint_question "$AW/C3")
+assert_eq "run_effect, interrupted: both forms are left pending" "$E1:$E2:$(fr checkpoint_status "$AW/C2"):$(fr checkpoint_status "$AW/C3")" \
+  "effect: push impl/5-x:effect of $AW/C2: issue_close 5 completed:pending:pending"
 AD=$(fr run_start coordinate); fr run_phase "$AD" route 5; fr checkpoint_open "$AD" "Re-route #5 to plan and ship" 5 >/dev/null
 assert_eq "run_asked: by the run's issue; neither an effect nor the driver's own" "$(fr run_asked 5)" "$A1${TAB}5"
 assert_eq "run_asked: an anchor names the issue, not the run" "$(fr run_asked 6 7)" "$A2${TAB}7"
+# A worker's words may start like an effect's, and an ID may be used again after a crash.
+: > "$F/.stenswf/_runs/$AW/C4.effect"
+A3=$(fr checkpoint_open "$AW" "effect of removing the old endpoint"); A4=$(fr checkpoint_open "$AW" "effect: push now or later?")
+assert_eq "run_asked: a question that starts like an effect is a question" "$(fr run_asked 5)" "$A1${TAB}5"$'\n'"$A3${TAB}5"$'\n'"$A4${TAB}5"
+rm "$F/.stenswf/_runs/$AW/C2.effect"
+assert_eq "run_asked: an entry of an older version, which says nothing of its kind, counts as a question" "$(fr run_asked 5 | grep -cF "$AW/C2${TAB}")" "1"
+: > "$F/.stenswf/_runs/$AW/C2.effect"; fr checkpoint_answer "$A3" yes >/dev/null; fr checkpoint_answer "$A4" later >/dev/null
 fr checkpoint_answer "$A1" blue >/dev/null; assert_eq "run_asked: an answered one is none" "$(fr run_asked 5; echo "rc=$?")" "rc=0"
 mkdir -p "$F/.stenswf/_runs/ship-20991231T000000Z"
 assert_eq "run_asked: a record that cannot be read fails" "$(fr run_asked 5 2>/dev/null; echo "rc=$?")" "rc=1"

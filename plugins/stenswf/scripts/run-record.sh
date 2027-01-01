@@ -35,7 +35,8 @@
 #   run_asked <issue>...                 print each decision a worker still waits for
 #                                        on any <issue>, `<id>\t<issue>` per line: a
 #                                        pending checkpoint of any run but a driver's
-#                                        own, on the issue its anchor names, else on
+#                                        own and no run_effect, on the issue its
+#                                        anchor names, else on
 #                                        each of its run's; exit 1 when the runs or a
 #                                        run's record cannot be read
 #   run_close <run>                      record phase `done`; exit 1, naming each
@@ -106,7 +107,8 @@
 # (reasoning-effects.md#evidence-line); a `parked: <id> <answer>` line
 # replaces `answered:` when recovery refuses to replay. C<n>.md beside it holds
 # a checkpoint's question, C<n>.why its rationale, C<n>.action its external
-# action: type, key and arguments, one per line; C<n>.anchor `<issue> D<n>`, its
+# action: type, key and arguments, one per line; C<n>.effect, an empty file, marks
+# one that run_effect opened; C<n>.anchor `<issue> D<n>`, its
 # pending anchor. An anchored checkpoint is finalized once the digest of the
 # decisions.md holding it, live or archived, lists it; never while it is lost.
 # Every write holds the run's lock and fails loudly.
@@ -300,7 +302,9 @@ run_applied() {
 
 # Pending is what counts, posted to the owner or not. The record does not hold a
 # checkpoint's tier: the worker waits for its answer whoever gives it. An
-# effect that was opened and never run is no decision.
+# effect that was opened and never run is no decision. Only run_effect's mark
+# says so, never the title, which a worker may have worded alike: an entry without
+# it, as older versions left them, counts as a question.
 run_asked() {
   local d dirs id n at
   : "${1:?usage: run_asked <issue>...}"
@@ -308,7 +312,7 @@ run_asked() {
   while IFS= read -r d; do
     [ -n "$d" ] && [[ ${d##*/} != coordinate-* ]] || continue
     for id in $(sed -n 's/^pending: \([^ ]*\).*/\1/p' "$d/state.md"); do
-      case $(head -n1 "$d/${id##*/}.md" 2>/dev/null) in "effect: "*|"effect of "*) continue ;; esac
+      [ ! -e "$d/${id##*/}.effect" ] || continue
       at=$(awk '{ print $1 }' "$d/${id##*/}.anchor" 2>/dev/null) || at=$(_rr_issues "$d/state.md")
       for n in $at; do [[ " $* " != *" $n "* ]] || printf '%s\t%s\n' "$id" "$n"; done
     done
@@ -362,10 +366,15 @@ _rr_anchor() {
     && printf '%s D%s\n' "$3" "$n" > "${f%/*}/${id##*/}.anchor"
 }
 
+# <effect>, when given, marks the checkpoint as run_effect's. The mark comes before
+# the entry, and an ID that a crash left unrecorded loses an old one.
+#   _rr_open <state-file> <run> <question> [<effect>]
 _rr_open() {
-  local id
+  local id m
   id="$2/C$(( $(grep -cE '^(pending|answered|applied|parked): ' "$1") + 1 ))"
-  printf '%s\n' "$3" > "${1%/*}/${id##*/}.md" \
+  m="${1%/*}/${id##*/}.effect"
+  if [ -n "${4:-}" ]; then : > "$m"; else rm -f "$m"; fi \
+    && printf '%s\n' "$3" > "${1%/*}/${id##*/}.md" \
     && _rr_edit "$1" '{ print } END { print "pending: " ENVIRON["V1"] }' "$id" "" \
     && printf '%s\n' "$id"
 }
@@ -603,14 +612,14 @@ checkpoint_replay() {
 }
 
 run_effect() {
-  local run=${1:?usage: run_effect <run>|<id>|- <type> <key> [<arg>...]} id what=effect; shift
+  local f run=${1:?usage: run_effect <run>|<id>|- <type> <key> [<arg>...]} id what=effect; shift
   [ $# -ge 2 ] || { echo "usage: run_effect <run>|<id>|- <type> <key> [<arg>...]" >&2; return 2; }
   # Every effect writes to Git or GitHub: refuse inside the plugin or outside a repo first.
   _rr_root >/dev/null || return 1
   [ -n "$(_rr_kind "$1")" ] || { echo "refused: $1 has no handler; act by hand" >&2; return 3; }
   if [ "$run" = - ]; then _rr_do "$@"; return; fi
   case $run in */C[0-9]*) what="effect of $run"; run=${run%/C*} ;; esac
-  id=$(checkpoint_open "$run" "$what: $*") || return 1
+  f=$(_rr_file "$run") && id=$(_rr_locked "$f" _rr_open "$f" "$run" "$what: $*" effect) || return 1
   checkpoint_answer "$id" effect "" "$@" >/dev/null && checkpoint_act "$id"
 }
 
