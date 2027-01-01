@@ -202,7 +202,7 @@ def version: reduce explode[] as $c (7; (. * 31 + $c) % 4294967291);
 # which the final PR lists by its ID and text version until someone answers it
 # there: a comment or a review's text from any time, since nobody else reads it
 # before the driver merges, and an inline comment written or changed after the
-# merge, since the pair handled the earlier ones. stenswf's own texts carry a
+# merge or in the same second, since the pair handled the earlier ones. stenswf's own texts carry a
 # marker and do not count, nor does a comment that only commands a bot. Texts
 # have no bound here, so they go to jq on a file, never as an argument.
 feature_summary() {
@@ -213,7 +213,7 @@ feature_summary() {
     [ -n "$n" ] || continue
     o=$(forge pr_conversation "$n") && t=$(jq -c '.threads[]' <<<"$o") && t=$(_thread_shapes <<<"$t") \
       && c=$(jq -c '[.feedback[] | select(.source == "comment" and .trusted) | .body]' <<<"$o") && c=$(_live_claims <<<"$c") || return 1
-    f=$(jq -c --arg at "$at" "$_FT_JQ"' .feedback | map(select(.trusted and (.source != "inline" or .created_at > $at or .updated_at > $at)
+    f=$(jq -c --arg at "$at" "$_FT_JQ"' .feedback | map(select(.trusted and (.source != "inline" or .created_at >= $at or .updated_at >= $at)
       and (.body | (contains("<!-- stenswf") or bot_command) | not)))' <<<"$o") || return 1
     att+=$(jq -rs --arg at "$s ([PR #$n]($url))" --slurpfile f <(printf '%s' "$f") "$_FT_JQ"' .[] | select(.disposition != "resolved")
       | select("inline-\(.id)" as $k | any($f[0][]; .key == $k) | not)

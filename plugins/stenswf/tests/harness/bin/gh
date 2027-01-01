@@ -155,7 +155,7 @@ def rest_review_comments($n): . as $p | (.threads // [])[] | . as $th | .comment
   | {id, node_id: "PRRC_fake\(.id)", body, path: $th.path, line: $th.line, commit_id: $th.commit_id,
      pull_request_review_id: $th.review_id, pull_request_url: (API + "/pulls/\($n)"),
      draft: any($p.reviews[]; .id == $th.review_id and .state == "PENDING"),
-     user: ruser(.author), author_association: "OWNER", created_at, updated_at: .created_at,
+     user: ruser(.author), author_association: "OWNER", created_at, updated_at: (.updated_at // .created_at),
      in_reply_to_id: (if $k == 0 then null else $th.comments[0].id end),
      html_url: (pull_url($n) + "#discussion_r\(.id)")};
 def rest_review($n): {id, node_id: "PRR_fake\(.id)", user: ruser(.author), author_association: "MEMBER", body, state,

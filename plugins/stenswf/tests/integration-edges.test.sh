@@ -126,5 +126,15 @@ setst '.fail_rules = [{argv_regex: "issues/71/events", stderr: "gh: Bad Gateway 
 assert_eq "…but a history that cannot be read fails" "$(ig feature_reconcile 72; echo "rc $?")" "BLOCKED: cannot read when #71 was reopened"$'\n'"rc 1"
 setst '.fail_rules = []'; forge issue_close 71 completed
 
+# --- a reply in the second of the merge -----------------------------------------------------------
+# summary <prd>: what its final PR says now.
+summary() { feature_summary "$(delivery_state "$1")"; }
+M71=$(get ".pulls[\"${P71##*/}\"].merged_at")
+thread "$P71" "Same second"; thread "$P71" "Second before"; thread "$P71" "Edited in that second"; resolve_all "$P71"
+setst --arg n "${P71##*/}" --arg at "$M71" '.pulls[$n].threads[].comments[] |= if .body == "Same second" then .created_at = $at elif .body == "Edited in that second" then .updated_at = $at else . end'
+assert_eq "inline comments written or edited in the second of the merge are carried, earlier ones are not" \
+  "$(summary 70 | grep -oE 'Same second|Second before|Edited in that second' | sort | paste -sd, -)" "Edited in that second,Same second"
+setst --arg n "${P71##*/}" '.pulls[$n].threads = []'
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
