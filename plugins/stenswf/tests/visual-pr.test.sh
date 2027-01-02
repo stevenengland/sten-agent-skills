@@ -126,6 +126,12 @@ cp "$BODY" "$WORK/transport-first"
 ( cd "$WORK" && bash "$PRBODY" pr 77 "$REGION" "$DESC" ) >/dev/null
 assert_eq "repeated refreshes do not grow the body" "$(same "$BODY" "$WORK/transport-first")" "same"
 
+# 1b'. span: the same pair test, for another writer's markers
+printf 'a\r\nS\r\nb\r\nE\r\n' > "$WORK/span"; printf 'E\nS\n' > "$WORK/span.bad"
+assert_eq "span: the region's lines, CRLF or not" "$(bash "$ROOT/skills/visual-pr/scripts/pr-body.sh" span S E "$WORK/span")" "2 4"
+assert_eq "span: none prints nothing" "$(bash "$ROOT/skills/visual-pr/scripts/pr-body.sh" span X Y "$WORK/span"; echo $?)" "0"
+assert_eq "span: one marker alone, or out of order, fails" "$(bash "$ROOT/skills/visual-pr/scripts/pr-body.sh" span S Y "$WORK/span" 2>/dev/null; echo $?):$(bash "$ROOT/skills/visual-pr/scripts/pr-body.sh" span S E "$WORK/span.bad" 2>/dev/null; echo $?)" "1:1"
+
 # 1c. malformed markers: nothing is written anywhere
 printf 'Closes #7\n\n%s\n## Why the change\nhalf a region\n' "$START" > "$WORK/half.md"
 OUT=$(bash "$PRBODY" file "$WORK/half.md" "$REGION" 2>"$WORK/err"); RC=$?
@@ -480,20 +486,20 @@ rm -rf "$HNOGIT" "$HTMP"
 # --- 4. Wiring: the three shippers build their PR body with visual-pr ----------
 # One row per shipper: file | issue context | closing line. The other inputs,
 # PR_BODY_FILE and the decisions render are the same for all three.
-while IFS='|' read -r F CONTEXT CLOSING; do
+while IFS='|' read -r F CONTEXT CLOSING BASE; do
   C=$(cat "$ROOT/$F")
   assert_match "$F loads visual-pr in body-only mode" "$C" 'Load `visual-pr` in body-only mode'
   assert_match "$F passes the issue context" "$C" "- issue context: \`$CONTEXT\`"
-  assert_match "$F compares against the PR target" "$C" '- base ref: `origin/$DEFAULT`'
+  assert_match "$F compares against the PR target" "$C" "- base ref: \`origin/\$$BASE\`"
   assert_match "$F passes its evidence file" "$C" '- evidence: `.stenswf/$ARGUMENTS/pr-evidence.md`'
   assert_match "$F passes the closing line" "$C" "- closing line: \`$CLOSING\`"
   assert_match "$F passes the output path" "$C" '- output: `.stenswf/$ARGUMENTS/pr-description.md`'
   assert_match "$F points PR_BODY_FILE at the visual-pr output" "$C" 'PR_BODY_FILE=".stenswf/$ARGUMENTS/pr-description.md"'
   assert_match "$F still appends the decisions block" "$C" 'publish-decisions.sh" pr-body "$ARGUMENTS" >> "$PR_BODY_FILE"'
 done <<'EOF'
-skills/ship-light/SKILL.md|/tmp/slice-$ARGUMENTS.md|Closes #$ARGUMENTS
-skills/ship/post-dispatch.md|.stenswf/$ARGUMENTS/concept.md|Closes #$ARGUMENTS
-skills/apply/prd.md|.stenswf/$ARGUMENTS/concept.md|Closes #$ARGUMENTS (capstone cleanup).
+skills/ship-light/SKILL.md|/tmp/slice-$ARGUMENTS.md|Closes #$ARGUMENTS|TARGET
+skills/ship/post-dispatch.md|.stenswf/$ARGUMENTS/concept.md|Closes #$ARGUMENTS|TARGET
+skills/apply/prd.md|.stenswf/$ARGUMENTS/concept.md|Closes #$ARGUMENTS (capstone cleanup).|DEFAULT
 EOF
 
 # Per-shipper evidence and extras.
@@ -506,7 +512,7 @@ assert_match "pr-body.md keeps the assumptions-vs-decisions paragraph" "$PB" 'is
 assert_match "pr-body.md names the evidence file" "$PB" '.stenswf/$ARGUMENTS/pr-evidence.md'
 assert_nomatch "pr-body.md drops the superseded Summary template" "$PB" '## Summary'
 SH=$(cat "$ROOT/skills/ship/post-dispatch.md")
-assert_match "ship's base ref is the PR target, not the manifest checkpoint" "$SH" '- base ref: `origin/$DEFAULT` — the PR'"'"'s target'
+assert_match "ship's base ref is the PR target, not the manifest checkpoint" "$SH" '- base ref: `origin/$TARGET` — the PR'"'"'s target'
 assert_match "ship hands over lint escapes as evidence" "$SH" '## Lint escapes'
 assert_match "ship hands over review-step absences as evidence" "$SH" '## Review-step absences'
 AP=$(cat "$ROOT/skills/apply/prd.md")

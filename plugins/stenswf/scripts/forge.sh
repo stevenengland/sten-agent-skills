@@ -27,15 +27,24 @@
 #            or collaborator
 #   pr       {number, url, title, body, state: OPEN|CLOSED|MERGED,
 #            author, headRefName, headRefOid, baseRefName, baseRefOid,
+#            isCrossRepository (the head is in another repository, or gone),
+#            merge_sha, merged_at (null until merged),
 #            mergeable: MERGEABLE|CONFLICTING|UNKNOWN (UNKNOWN in a list),
 #            closingIssuesReferences: [{number}]}
-#            Closing issues are those the body closes by keyword (`Closes #n`)
-#            in the same repository, for a PR into the default branch only.
-#   checks   {req: [{name, state}], all: [{name, state}]}: the required ones
-#            and all that reported. A required check that has not reported,
+#            Closing issues are those the body names by closing keyword
+#            (`Closes #n`) in the same repository, whatever the PR's base: what
+#            the PR is about. The host closes them only when it merges into the
+#            default branch, so a reader that asks what was delivered checks
+#            baseRefName too, as pr_merged_closing does
+#   checks   {req: [{name, state}], all: [{name, state, app}]}: the required ones
+#            and all that reported; app is the slug of the app whose check
+#            run it is, null for a commit status. A required check that has not reported,
 #            or not from the app its rule names, is in req as EXPECTED. State
 #            is the conclusion once finished, else the run's status, in
 #            capitals.
+#   feedback {key, source: comment|review|inline, id, url, author, body,
+#            created_at, updated_at, mine, trusted}: a conversation comment, a
+#            review's own text or an inline comment; key is `<source>-<id>`
 #   thread   {id, resolved, comments: [{author, body}]}, one per line
 #
 # Operations; [<x>] is optional
@@ -50,6 +59,8 @@ issue_search <text> [<limit>]
 issue_create <title> <file>
 issue_edit_body <issue> <file>
 issue_close <issue> [<completed|not_planned>]
+issue_reopen <issue>
+issue_reopened_at <issue>
 issue_assign <issue>
 issue_unassign <issue>
 sub_issues <issue>
@@ -62,13 +73,18 @@ pr_json [<pr>]
 pr_get <field> [<pr>]
 pr_closes [<pr>]
 pr_list <open|closed|merged|all> [<head-branch>]
+pr_list_into <open|closed|merged|all> <base-branch> [<limit>]
 pr_merged_closing <issue> <base-branch>
 pr_create <head> <base> <title> <file>
 pr_edit_body <pr> <file>
 pr_approve <pr> [<text>]
+pr_merge <pr> <head-sha> [<base-branch>]
+pr_feedback <pr>
+pr_conversation <pr>
 pr_review_decision <pr>
 pr_checks [<pr>]
 pr_checks_wait [<pr>] [required]
+required_checks <branch>
 pr_failed_logs [<pr>]
 threads <pr>
 thread_reply <thread-id> <file>
@@ -83,11 +99,27 @@ review_post <pr> <text> <file>
 #   pr_json, pr_get     exit 3 when the branch has no PR
 #   issue_search        issues whose title or body match the words or "phrase"
 #   issue_assign        to `viewer`; issue_unassign takes only `viewer` off
+#   issue_reopened_at   when it was last reopened, or nothing
 #   sub_issues          the parent's sub-issues, a JSON array of issues
 #   pr_closes           the closing issues' numbers, one per line
 #   pr_merged_closing   the merged PR into <base-branch> that closes <issue>,
 #                       {number, url, merge_sha, merged_at}, or `null`; exit 3
 #                       when the host lists more candidates than it can search
+#   pr_list_into        the PRs into <base-branch>, newest first
+#   pr_merge            merge now, a merge commit where the repository allows
+#                       one, else a squash, and only while the head is
+#                       <head-sha> and, when one is given, the base
+#                       <base-branch>; prints the merge commit's SHA. Refuses,
+#                       merging nothing: the default branch as the base, a fork's
+#                       PR, a draft, a PR the host's rules hold back (an admin's
+#                       right to override them is never used), and a
+#                       repository that allows only rebase merges
+#   pr_feedback         what people wrote on the PR, a JSON array, oldest first;
+#                       reviews and comments without text are left out
+#   pr_conversation     {feedback, threads}: what pr_feedback prints and what
+#                       `threads` prints, as an array, from one read of each
+#   required_checks     the checks a PR into <branch> needs, as JSON [{name, app}]:
+#                       app, the ID of the one that must report it, or null
 #   pr_review_decision  a review summary, not the host's merge decision:
 #                       APPROVED or CHANGES_REQUESTED by the latest review of
 #                       each owner, member or collaborator, else nothing
@@ -105,6 +137,10 @@ review_post <pr> <text> <file>
 #
 # Another host is another backend file here, defining backend_<operation>
 # for each line above.
+
+# jq, for every reader of check states: whether a check, {name, app_id}, is the one
+# that <r>, {name, app}, requires.
+FORGE_CHECK_JQ='def meets($r): .name == $r.name and ($r.app == null or .app_id == $r.app);'
 
 ! declare -F forge >/dev/null || return 0 2>/dev/null
 _FORGE_HOME=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)

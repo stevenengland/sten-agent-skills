@@ -29,6 +29,9 @@ trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
 printf '[user]\n\tname = Route Test\n\temail = route@test.invalid\n' > "$GIT_CONFIG_GLOBAL"
 export STENSWF_PR_SCOPE=prd
+# One owner merge per slice: the route of a PRD without a feature branch. The
+# other one is integration*.test.sh's.
+export STENSWF_OWNER_REVIEW=slice
 
 . "$HERE/lib/fake-gh.sh"
 # The sandbox repo is the driver's checkout; prd_target reads its origin,
@@ -224,6 +227,27 @@ assert_eq "no checks at all, nothing to confirm in watch mode: the merge hand-ba
 # Mergeability: GitHub runs no pull_request CI on a conflicting PR and cannot
 # merge it, so green or no checks never hand it back for merge.
 pr "$H" lint:SUCCESS:req
+# The head has not moved since the pair converged, but the threads may have
+# (#163 A1): they are read again, whichever way the route got here.
+T_NEW='[{"id": 1100, "comments": [{"body": "please rename this"}]}]'
+T_LEFT='[{"id": 1100, "comments": [{"body": "x"}, {"body": "no: <!-- stenswf-left-open: out of scope -->"}]}]'
+T_DISPUTED='[{"id": 1100, "comments": [{"body": "x"}, {"body": "<!-- stenswf-left-open: y -->"}, {"body": "<!-- stenswf-reraise: ab -->"}]}]'
+threads 130 "$T_NEW"
+assert_eq "converged and green, but a new review thread is open: the pair again, never merge" \
+  "$(route_next 108 "$CONV" review-loop)" "DISPATCH review-loop+apply-loop $PR @impl/130-x"
+assert_eq "skip: CI is not read, the threads are" "$(STENSWF_CI_MODE=skip route_next 108 "$CONV" review-loop)" \
+  "DISPATCH review-loop+apply-loop $PR @impl/130-x"
+threads 130 "$T_DISPUTED"
+assert_eq "a disputed thread: the pair again" "$(route_next 108 "$CONV" review-loop)" "DISPATCH review-loop+apply-loop $PR @impl/130-x"
+threads 130 "$T_LEFT"
+assert_eq "a thread left open on purpose is handled: the merge hand-back, no second pair" \
+  "$(route_next 108 "$CONV" review-loop)" "HANDBACK merge $PR"
+threads 130 '[{"id": 1100, "resolved": true, "comments": [{"body": "x"}]}]'
+assert_eq "a resolved one too" "$(route_next 108 "$CONV" review-loop)" "HANDBACK merge $PR"
+touch "$WORK/threads-fail"
+assert_eq "threads that cannot be read: blocked, never taken for none" "$(route_next 108 "$CONV" review-loop 2>/dev/null)" \
+  "HANDBACK blocked $PR — cannot read the review threads at $H"
+rm "$WORK/threads-fail"; threads 130 '[]'
 set_pr() { jq --arg u "${PR##*/}" ".pulls[\$u] |= ($1)" "$GH" > "$GH.t" && mv "$GH.t" "$GH"; }
 set_pr '.mergeable = "CONFLICTING" | .baseRefName = "master" | .headRefName = "impl/107-dark-mode"'
 assert_eq "green checks on a PR that conflicts with its base: blocked, naming the fix, never merge" "$(route_next 108 "$CONV" review-loop)" \
@@ -237,7 +261,7 @@ pr "$H" lint:SUCCESS:req
 set_pr '.mergeable = "MERGEABLE"'
 assert_eq "green checks on a mergeable PR: the merge hand-back" "$(route_next 108 "$CONV" review-loop)" "HANDBACK merge $PR"
 export STENSWF_MERGEABLE_WAIT=0
-CI_READS=3   # reading the checks reads the PR three times before the merge check does
+CI_READS=4   # before the merge check does, the checks read the PR three times and the threads' test once
 echo $((CI_READS + 2)) > "$WORK/mergeable-unknown"
 assert_eq "mergeability not computed yet (UNKNOWN): read again, then the merge hand-back" "$(route_next 108 "$CONV" review-loop)" "HANDBACK merge $PR"
 assert_eq "the reads again used the UNKNOWN answers up" "$(cat "$WORK/mergeable-unknown")" "0"
@@ -776,6 +800,11 @@ converged 611 "$HA" test:SUCCESS
 assert_eq "the first PR ready: the next independent slice ships" "$(drive 600)" "DISPATCH ship-light 602 @master"
 assert_eq "LOOP_CONVERGED of a driven slice: the PRD's route, not a hand-back" \
   "$(drive 601 "$(env_file "LOOP_CONVERGED $PA $HA")" review-loop)" "DISPATCH ship-light 602 @master"
+threads 611 "$T_NEW"
+assert_eq "re-entry after the owner opened a thread on a converged PR: its pair, before the next slice ships" \
+  "$(drive 600)" "DISPATCH review-loop+apply-loop $PA @impl/601-x"
+threads 611 "$T_LEFT"
+assert_eq "once it is left open on purpose, the route goes on" "$(drive 600)" "DISPATCH ship-light 602 @master"
 slicepr 612 602 "$HB"; converged 612 "$HB" test:SUCCESS
 assert_eq "nothing else can start: one merge hand-back for the PRD, with counts" "$(drive 600)" \
   "HANDBACK merge $U/600 — 2 PRs ready, 1 slice waits"
@@ -1285,7 +1314,7 @@ assert_eq "ship-light: an unresolved default branch ends BLOCKED" \
 echo master > "$WORK/default-branch"; git -C "$SHIP" branch impl/108-route-test
 assert_match "ship-light: a failed branch creation ends BLOCKED" \
   "$(run_block "$BRANCH_BLOCK" ARGUMENTS=108)" "BLOCKED: branch creation failed"
-GATE_BLOCK=$(given "$(fenced_bash "## Phase 1 exit gate — HARD INVARIANT" "$SL")" BR DEFAULT)
+GATE_BLOCK=$(given "$(fenced_bash "## Phase 1 exit gate — HARD INVARIANT" "$SL")" BR)
 # replay <issue> <skill> <output>: a worker's output through route_next, as the driver passes it.
 replay() { printf '%s\n' "$3" > "$WORK/replay.txt"; route_next "$1" "$WORK/replay.txt" "$2"; }
 # The whole output of a block, run as run_block runs it.
@@ -1293,7 +1322,7 @@ out_block() { local b=$1; shift
   b=${b//\/tmp\//$WORK/}; b=${b//\{plugin\}\/scripts\//$ROOT/scripts/}; b=${b//@SPACED@/$WORK/plug in}
   (cd "$SHIP" && env "$@" bash -c "$b" 2>&1); }
 assert_eq "ship-light: a failed phase-1 gate, replayed, hands back blocked (its hint comes first)" \
-  "$(replay 108 ship-light "$(out_block "$GATE_BLOCK" BR=impl/108-route-test DEFAULT=master)")" \
+  "$(replay 108 ship-light "$(out_block "$GATE_BLOCK" BR=impl/108-route-test ARGUMENTS=108)")" \
   "HANDBACK blocked $U/108 — phase 1 gate failed (on=master, ahead=0) — recover with the command above"
 PUSH_BLOCK=$(given "$(fenced_bash 'When `$PR_URL` is still empty:' "$ROOT/references/pr-ci-merge.md")" RUN PR_TITLE PR_BODY_FILE)
 assert_match "the shared push block is found" "$PUSH_BLOCK" 'bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" push "$BR"'

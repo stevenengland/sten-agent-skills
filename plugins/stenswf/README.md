@@ -124,7 +124,8 @@ idea already fits one PRD interview.
                                  fragments, stable-prefix for caching)
 /stenswf:ship <issue-num>      → TDD + clean code + PR + CI + merge,
                                  driven off the local plan tree; archives
-                                 to `.stenswf/.archive/` on merge
+                                 to `.stenswf/.archive/` on merge, a PRD's
+                                 slice once its PRD is closed
 /stenswf:plan-light <issue>    → lightweight plan; single `plan-light.md`
                                  plus a 5-field identity stub under
                                  `.stenswf/<issue>/`; no interview, no
@@ -672,14 +673,15 @@ Claude Code discovers and loads it automatically. Reload if already running:
         manifest, per-task fragments, pre-assembled `stable-prefix.md`.
      2. `/stenswf:ship <slice-N>` → dispatches one subagent per task
         (`cat tasks/T<id>.md`), updates manifest as it goes, watches
-        CI, archives `.stenswf/<slice-N>/` to `.archive/` on merge.
+        CI. `.stenswf/<slice-N>/` goes to `.archive/` once the PRD is closed.
    - *(optional, all paths)* `/stenswf:review <slice-N>` → slice-mode
      suggestions at `.stenswf/<slice-N>/review/slice.md`.
    - *(optional, all paths)* `/stenswf:apply <slice-N>` → interactive
      apply + close.
 5. **When all slices are shipped (or closed as abandoned), in slice scope:**
    In PRD scope (`prScope=prd`) the one PR closes the PRD and no capstone
-   runs.
+   runs. On a PRD with a feature branch, `/stenswf:coordinate <PRD-N>` opens the
+   final PR instead of both steps.
    1. `/stenswf:review <PRD-N>` → PRD-mode 5-axis capstone review,
       written to `.stenswf/<PRD-N>/review/prd-review.xml`.
    2. `/stenswf:apply <PRD-N>` → PRD-mode themed cleanup PR; posts a
@@ -717,7 +719,7 @@ Claude Code discovers and loads it automatically. Reload if already running:
 │   └── apply-state.json
 ├── .show-me/                  (show-me HTML asides when no issue is in play)
 ├── pr-<number>/               (standalone visual-pr on a non-stenswf PR: description.md, region.md)
-└── .archive/<issue>-<date>/   (cold storage after merge)
+└── .archive/<issue>-<date>/   (cold storage; a slice's tree once its PRD is closed)
 ```
 
 Outside a stenswf workflow (no `bootstrap`), `scripts/ensure-stenswf-dir.sh` creates these folders and adds `.stenswf/` to the clone's `git rev-parse --git-path info/exclude` before the first write. Outside a git repo, or inside the plugin itself, it refuses and writes nothing; `show-me` and `improve-codebase-architecture` then write their HTML to `${TMPDIR:-/tmp}/stenswf-show-me/`.
@@ -778,7 +780,8 @@ demand; tiers:
 rationale: [decision record](../../docs/stenswf/decisions/2026-12-13-coordinated-runs.md).
 
 With an issue argument, `/stenswf:coordinate N` drives N, attended, to
-reviewed PRs that are conflict-free at the reviewed SHA. It never merges.
+reviewed PRs that are conflict-free at the reviewed SHA. It never merges into
+the default branch: that merge is always yours.
 Branch protection (required reviews, an up-to-date rule) is still the
 owner's to check, and a PR GitHub reports as conflicting comes back blocked. N may be a raw request, a PRD, a bug brief
 or a slice at any step. The driver reads `prScope` like every other skill
@@ -786,7 +789,24 @@ or a slice at any step. The driver reads `prScope` like every other skill
 ([Brief](skills/coordinate/SKILL.md#brief)).
 
 In slice scope, the default, each slice of a PRD ships on its own PR, and
-each PR goes through the review loops, the checks and the merge check. One
+each PR goes through the review loops, the checks and the merge check. A new
+PRD of two or more slices then needs **one merge from you**: the driver starts a feature branch,
+`prd/<N>-integration`, merges each slice PR there once it is ready, closes that
+slice, takes in the default branch when all are done, and opens the one final
+PR. That PR's review loop covers the whole feature and is the capstone; it also
+lists what the slice PRs left open and works in what you wrote on them, before
+or after they merged. A slice PR that is red, in conflict, capped or waits for an
+answer is held, and the rest goes on; `ciMode=skip` does not let a red one
+through. To take the slice merges back at any time, set
+`git config stenswf.ownerReview slice`: the PRD keeps its feature branch, and the
+driver hands its ready slice PRs to you. If your CI runs only for PRs into the
+default branch, let it run for `prd/**` too, or the driver holds the slices
+([rules](references/coordination-route.md#feature-branch)). Give a feature branch
+up by telling the driver so. A manual `ship` or `ship-light` joins a feature
+branch that exists, and its merge is yours; it never starts one.
+
+Everything else, `ownerReview=slice`, a PRD already on its way (a slice has a branch or PR, or is done), a single slice
+and a bug brief, ships into the default branch, and you merge each PR. One
 run ships every slice that can start, then hands back once for the PRD,
 listing each PR's verdict and what waits; a slice whose blocker is not
 merged waits. Merge what is ready and re-run the same command: the next run
@@ -818,7 +838,9 @@ rationale: [decision record](../../docs/stenswf/decisions/2026-12-16-coordinate-
 Personal settings live in git config section `stenswf` (the clone's, then
 your global one), never in a committed file. A non-empty `STENSWF_<KEY>`
 env var overrides both; with nothing set, stenswf behaves as before, apart
-from the [corrections](../../docs/stenswf/decisions/2026-12-13-coordinated-runs.md#corrections).
+from the [corrections](../../docs/stenswf/decisions/2026-12-13-coordinated-runs.md#corrections)
+and `ownerReview`: set `git config stenswf.ownerReview slice` to merge each
+slice of a coordinated PRD yourself.
 Read them with `stenswf_config <key>` from [scripts/config.sh](scripts/config.sh).
 
 | Key | Values | Default | Env override |
@@ -830,6 +852,7 @@ Read them with `stenswf_config <key>` from [scripts/config.sh](scripts/config.sh
 | `ciMode` | `watch`, `final-only`, `skip` | `watch` | `STENSWF_CI_MODE` |
 | `baseRef` | any ref ([Base ref](references/coordination.md#base-ref)) | unset (read the working tree) | `STENSWF_BASE_REF` |
 | `prScope` | `slice`, `prd` | `slice` | `STENSWF_PR_SCOPE` |
+| `ownerReview` | `capstone`: one PR to merge per PRD; `slice`: one per slice. Read when the driver starts a PRD, and again before it merges a slice PR ([feature branch](references/coordination-route.md#feature-branch)) | `capstone` | `STENSWF_OWNER_REVIEW` |
 | `tiers` | `role=class/effort` entries ([Overrides](references/subagent-tiers.md#overrides)) | unset (starting points) | `STENSWF_TIERS` |
 | `batchSize` | a positive whole number: the most tasks one coordinated `ship` worker works ([batches](skills/ship/dispatch.md#batches)) | `10` | `STENSWF_BATCH_SIZE` |
 
@@ -1090,7 +1113,7 @@ The PR body does **not** reach `git log`. A squash commit's default body is
 the concatenated commit messages, a merge commit's is the PR title, and a
 rebase merge has neither; only a repo configured with
 `squash_merge_commit_message = PR_BODY` would carry it, and only for squash.
-stenswf never runs the merge — `references/pr-ci-merge.md` waits for a human
+stenswf never runs the merge into the default branch — `references/pr-ci-merge.md` waits for a human
 — so it can neither pass `--body` nor pin the method. The commits are the
 only surface stenswf controls that ends up in the repository.
 

@@ -14,6 +14,9 @@
 #   thermo_waits [<parent>] [yes|no]               yes|no: thermo waits for it
 #   delivery_merged_by <issue> <default-branch>    the merged PR that closes it,
 #                                                  as JSON, or null
+#   delivery_landed_by <issue> <default-branch>    the same, or the one into its
+#                                                  PRD's feature branch, unless
+#                                                  that branch is abandoned
 #
 # One definition each. A slice PR is the open PR into the default branch
 # whose closing references include the slice (no PR is stacked on another).
@@ -22,6 +25,9 @@
 # prd/<N>-cleanup PR that closes the parent. A slice's merged_by is the
 # merged PR into the default branch that closes it, found by searching
 # merged PRs for its number and keeping those that close it; a slice closed as completed by hand has none.
+# On a PRD with a feature branch (feature.sh) a slice's PR goes there. One that
+# merged is its integrated_by: the code is on the feature branch, and the slice
+# is delivered only when the final PR merges that branch into the default one.
 #
 # A read that fails fails the whole call, naming it on stderr: callers hand
 # back `blocked`, never act on a partial view. Nothing is stored.
@@ -40,7 +46,8 @@ delivery_members() {
   all=$({ awk '{ print $1 }' <<<"$subs"; printf '%s\n' "$ms"; } | awk NF | sort -nu)
   for n in $all; do
     if [ -n "$want" ]; then
-      st=$(forge issue_get state "$n" 2>/dev/null) \
+      st=$(awk -v n="$n" '$1 == n { print $2; exit }' <<<"$subs")
+      [ -n "$st" ] || st=$(forge issue_get state "$n" 2>/dev/null) \
         || { echo "delivery: cannot read slice #$n" >&2; return 1; }
       [ "$st" = "$want" ] || continue
     fi
@@ -51,8 +58,13 @@ delivery_members() {
 # One issue, in the forge's shape. The caller names a failure.
 _dl_issue() { forge issue_json "$1" 2>/dev/null; }
 
+# Whether <slice>'s tree is only kept for the slices after it: its issue was
+# closed (archive-closed.sh). Reopened, it has no plan and no branch yet.
+_dl_spent() { [ -e "$STENSWF_TOP/.stenswf/$1/spent" ]; }
+
 # The plans a slice has on disk: none, lite, heavy or both.
 _dl_plans() {
+  ! _dl_spent "$1" || { echo none; return 0; }
   local d="$STENSWF_TOP/.stenswf/$1" l="" h=""
   [ ! -e "$d/plan-light.md" ] || l=lite
   [ ! -e "$d/manifest.json" ] || h=heavy
@@ -62,7 +74,7 @@ _dl_plans() {
 # The branch <slice>'s manifest records (ship's first run), or nothing.
 delivery_recorded_branch() {
   local m="$STENSWF_TOP/.stenswf/${1:?usage: delivery_recorded_branch <slice>}/manifest.json"
-  [ ! -f "$m" ] || jq -r '.branch // empty' "$m" 2>/dev/null
+  [ ! -f "$m" ] || _dl_spent "$1" || jq -r '.branch // empty' "$m" 2>/dev/null
 }
 
 # The one local or origin branch matching <pattern>, or nothing.
@@ -107,14 +119,50 @@ delivery_merged_by() {
   esac
 }
 
+# The merged PR that closes <issue>: into <default>, else into its PRD's
+# feature branch, by name, also once a delivered one is gone. A merge into an
+# abandoned one delivered nothing: the issue ships again. Fails when that
+# branch's state cannot be read.
+delivery_landed_by() {
+  local m p st
+  m=$(delivery_merged_by "$1" "$2") || return 1
+  if [ "$m" = null ]; then
+    p=$(_ft_prd "$1") || { echo "delivery: cannot read #$1" >&2; return 1; }
+    [ -z "$p" ] || m=$(delivery_merged_by "$1" "$(feature_name "$p")") || return 1
+    if [ "$m" != null ]; then
+      st=$(feature_state "$p") || return 1
+      [ "$(jq -r .state <<<"$st")" != abandoned ] || m=null
+    fi
+  fi
+  printf '%s\n' "$m"
+}
+
+# The feature branch of <prd> for an observation: feature_state's JSON plus
+# `synced`, whether it holds all of <default>; null when it has none.
+_dl_feature() {
+  local s e
+  e=$(mktemp) || return 1
+  s=$(feature_state "$1" 2>"$e") || { sed -n '$s/^feature: /delivery: /p' "$e" >&2; rm -f "$e"; return 1; }
+  rm -f "$e"
+  case $(jq -r .state <<<"$s") in
+    none) echo null ;;
+    open)
+      git fetch -q origin "+refs/heads/$2:refs/remotes/origin/$2" 2>/dev/null || { echo "delivery: cannot fetch origin/$2" >&2; return 1; }
+      if git merge-base --is-ancestor "origin/$2" "$(jq -r .sha <<<"$s")"; then jq -c '.synced = true' <<<"$s"; else jq -c '.synced = false' <<<"$s"; fi ;;
+    *) printf '%s\n' "$s" ;;
+  esac
+}
+
 # One observation of GitHub and .stenswf/ as JSON: {parent, slices, others,
 # default_branch}; each open slice's branch is the one its manifest records,
 # else its PR's, else the one impl/<N>-* branch a run left (the parent's
 # cleanup_branch likewise). For a slice, its parent and every member, the
 # slice itself included; a slice with no PRD is its own view, parent null.
+# parent.feature is _dl_feature's; one of others that is closed as completed
+# but only on another PRD's feature branch is `undelivered` (blocker_met).
 delivery_state() {
-  local n=${1:?usage: delivery_state <issue>} j f TYPE MODE SLICE_TYPE p="" pj="null" members list s sj
-  local slices="" others="" prs def b mb
+  local n=${1:?usage: delivery_state <issue>} j f TYPE MODE SLICE_TYPE p="" pj="null" members list s sj req="" type base
+  local slices="" others="" prs def b mb feat=null met why
   j=$(_dl_issue "$n") || { echo "delivery: cannot read #$n" >&2; return 1; }
   f=$(mktemp) || return 1
   jq -r '.body // ""' <<<"$j" > "$f"; TYPE=$(get_fm type "$f"); p=$(get_fm prd_ref "$f"); rm -f "$f"
@@ -133,33 +181,48 @@ delivery_state() {
   def=$(forge default_branch 2>/dev/null) \
     || { echo "delivery: cannot resolve the default branch" >&2; return 1; }
   prs=$(forge pr_list open 2>/dev/null) || { echo "delivery: cannot read the open PRs" >&2; return 1; }
+  b=$(jq -r '.body // ""' <<<"$pj" 2>/dev/null)
+  type=$(get_fm type /dev/stdin <<<"$b"); base=$(get_fm prd_base_sha /dev/stdin <<<"$b"); req=$(get_fm request_ref /dev/stdin <<<"$b")
+  [[ $req =~ ^[1-9][0-9]*$ ]] || req=null
+  pj=$(jq -c 'if . then del(.body) else . end' <<<"$pj") || return 1   # a body may be too long for an argument
+  if [ "$type" = PRD ]; then feat=$(_dl_feature "$p" "$def") || return 1; fi
   for s in $list; do
     if [ "$s" = "$n" ]; then sj=$j
     else sj=$(_dl_issue "$s") || { echo "delivery: cannot read slice #$s" >&2; return 1; }; fi
     sj=$(_dl_slice "$sj" "$(grep -qxF -- "$s" <<<"$members" && echo true || echo false)") || return 1
-    if [ "$(jq -r '.state + ":" + (.state_reason // "")' <<<"$sj")" = closed:completed ]; then
+    mb=$(jq -c --argjson s "$s" 'if .state? == "open" or .state? == "delivered" then first(.merged[] | select(.closes | index($s))) // empty else empty end' <<<"$feat") || return 1
+    if [ -n "$mb" ]; then sj=$(jq -c --argjson m "$mb" '.integrated_by = $m' <<<"$sj") || return 1
+    elif [ "$(jq -r '.state + ":" + (.state_reason // "")' <<<"$sj")" = closed:completed ]; then
       mb=$(delivery_merged_by "$s" "$def") && sj=$(jq -c --argjson m "$mb" '.merged_by = $m' <<<"$sj") || return 1
     fi
     slices+="$sj"$'\n'
   done
   for b in $(jq -r '.blocked_by[]' <<<"$slices" | sort -nu); do
     grep -qxF -- "$b" <<<"$list" && continue
-    sj=$(_dl_issue "$b") && sj=$(jq -c '{number, state, state_reason}' <<<"$sj") \
-      || { echo "delivery: cannot read #$b" >&2; return 1; }
+    sj=$(_dl_issue "$b") || { echo "delivery: cannot read #$b" >&2; return 1; }
+    met=0; why=$(blocker_met "$sj" "$p" 2>&1) || met=$?
+    [ "$met" -le 1 ] || { why=${why##*$'\n'}; echo "delivery: cannot tell whether #$b has been delivered: ${why#feature: }" >&2; return 1; }
+    sj=$(jq -c --argjson met "$met" '{number, state, state_reason}
+      + if $met == 1 and .state == "closed" and .state_reason == "completed" then {undelivered: true} else {} end' <<<"$sj") || return 1
     others+="$sj"$'\n'
   done
-  jq -n --argjson pj "$pj" --slurpfile open <(printf '%s' "$prs") --arg default_branch "$def" --arg cl "$(_dl_left "prd/$p-cleanup")" \
+  jq -n --argjson pj "$pj" --slurpfile open <(printf '%s' "$prs") --arg default_branch "$def" --arg cl "$(_dl_left "prd/$p-cleanup")" --argjson feat "$feat" --argjson req "$req" --arg type "$type" --arg base "$base" \
     --slurpfile slices <(printf '%s' "$slices") --slurpfile others <(printf '%s' "$others") '
     def pr: {number, url, branch: .headRefName, head: .headRefOid, base: .baseRefName,
              closes: [.closingIssuesReferences[].number]};
     def closes($n): any(.closingIssuesReferences[]; .number == $n);
     ($open[0] | map(select(.baseRefName == $default_branch))) as $into
+    | (if $feat.state? == "open" then $feat.branch else null end) as $fb
+    | ($open[0] | map(select(.baseRefName == $default_branch or .baseRefName == $fb))) as $ships
+    | (if $feat.state? == "abandoned" then [$feat.merged[].head] else [] end) as $spent
     | ([$slices[] | select(.member) | .number]) as $own
     | {default_branch: $default_branch,
        parent: (if $pj == null then null else ($pj.number) as $p | {
          number: $p, html_url: $pj.url, state: $pj.state, state_reason: $pj.state_reason,
-         prd_base_sha: (($pj.body // "") | capture("(?m)^prd_base_sha: *(?<s>[0-9a-f]+)").s // null),
-         type: (($pj.body // "") | capture("(?m)^type: *(?<t>.*)$").t // "" | gsub(" +$"; "")
+         request: $req,
+         prd_base_sha: ($base | capture("^(?<s>[0-9a-f]+)").s // null),
+         feature: $feat,
+         type: ($type | gsub(" +$"; "")
                 | if . == "PRD" then "prd" elif . == "bug-brief" then "bug-brief" else . end),
          prd_scope_prs: [$into[] | select((.headRefName | startswith("impl/\($p)-"))
                           and any(.closingIssuesReferences[].number; . as $x | $x == $p or ($own | index($x)))) | pr],
@@ -168,12 +231,13 @@ delivery_state() {
          | .prd_scope_pr = (if (.prd_scope_prs | length) == 1 then .prd_scope_prs[0] else null end)
          | . + (if (.prd_scope_prs | length) > 1 then {several_prd_scope_prs: [.prd_scope_prs[].url]} else {} end)
          | del(.prd_scope_prs) end),
-       slices: [$slices[] | . as $s | ([$into[] | select(closes($s.number))]) as $mine
+       slices: [$slices[] | . as $s | ([$ships[] | select(closes($s.number))]) as $mine
          | . + {pr: (if ($mine | length) == 1 then ($mine[0] | pr) else null end),
-                merged_by: (.merged_by // null)}
-         | .branch = (.recorded_branch // .pr.branch // .left_branch) | del(.recorded_branch, .left_branch)
+                merged_by: (.merged_by // null), integrated_by: (.integrated_by // null)}
+         | .branch = ([.recorded_branch, .pr.branch, .left_branch] | map(select(. != null and (. as $b | $spent | index([$b]) | not))) | first)
+         | del(.recorded_branch, .left_branch)
          + (if ($mine | length) > 1 then {several_prs: [$mine[].url]} else {} end)
-         + (if $mine == [] then {unlinked_pr: ([$into[] | select(.headRefName | startswith("impl/\($s.number)-")) | .url] | first)} else {} end)],
+         + (if $mine == [] then {unlinked_pr: ([$ships[] | select(.headRefName | startswith("impl/\($s.number)-")) | .url] | first)} else {} end)],
        others: $others}'
 }
 
@@ -299,7 +363,7 @@ thermo_waits() {
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    delivery_members|delivery_state|capstone_fresh|delivery_eligible|delivery_count|capstone_due|capstone_started|thermo_waits|delivery_merged_by) "$@" ;;
-    *) echo "usage: delivery.sh delivery_members <parent> [open|closed]|delivery_state <issue>|capstone_fresh <prd> <review-xml>|delivery_eligible <parent>|delivery_count <parent>|capstone_due <parent>|capstone_started <bug-brief>|thermo_waits <parent> [yes|no]|delivery_merged_by <issue> <default-branch>" >&2; exit 2 ;;
+    delivery_members|delivery_state|capstone_fresh|delivery_eligible|delivery_count|capstone_due|capstone_started|thermo_waits|delivery_merged_by|delivery_landed_by) "$@" ;;
+    *) echo "usage: delivery.sh delivery_members <parent> [open|closed]|delivery_state <issue>|capstone_fresh <prd> <review-xml>|delivery_eligible <parent>|delivery_count <parent>|capstone_due <parent>|capstone_started <bug-brief>|thermo_waits <parent> [yes|no]|delivery_merged_by <issue> <default-branch>|delivery_landed_by <issue> <default-branch>" >&2; exit 2 ;;
   esac
 fi

@@ -122,7 +122,9 @@ def pull: {number, url: .html_url, title, body: text,
   author: (.user.login // "ghost"),
   headRefName: .head.ref, headRefOid: .head.sha, baseRefName: .base.ref, baseRefOid: .base.sha,
   mergeable: (if .mergeable == true then "MERGEABLE" elif .mergeable == false then "CONFLICTING" else "UNKNOWN" end),
-  closingIssuesReferences: [if .base.ref == .base.repo.default_branch then closing[] else empty end | {number: .}]};
+  isCrossRepository: (.head.repo.full_name != .base.repo.full_name),
+  merge_sha: (if .merged_at then .merge_commit_sha else null end), merged_at: (.merged_at // null),
+  closingIssuesReferences: [closing[] | {number: .}]};
 def issue: {number, url: .html_url, title, body: text, state, state_reason, author: login,
   assignees: [.assignees[]?.login], parent: (((.parent_issue_url // "") | capture("/(?<n>[0-9]+)$").n | tonumber) // null)};
 def members_only: select(.author_association | IN("OWNER", "MEMBER", "COLLABORATOR"));
@@ -238,6 +240,17 @@ backend_issue_close() {
   p=$(_gh_path issues "$1") && _gh_api -X PATCH "$p" -f state=closed -f state_reason="${why// /_}" >/dev/null
 }
 
+backend_issue_reopen() {
+  local p
+  p=$(_gh_path issues "$1") && _gh_api -X PATCH "$p" -f state=open >/dev/null
+}
+
+backend_issue_reopened_at() {
+  local p j
+  p=$(_gh_path issues "$1") && j=$(_gh_all "$p/events") \
+    && jq -r 'map(select(.event == "reopened") | .created_at) | max // empty' <<<"$j"
+}
+
 _gh_assignee() {
   local p me
   p=$(_gh_path issues "$2") && me=$(backend_viewer) && _gh_api -X "$1" "$p/assignees" -f "assignees[]=$me" >/dev/null
@@ -329,6 +342,15 @@ backend_pr_list() {
     && jq -c --arg st "$1" "$_GH_JQ"' map(pull | select($st != "merged" or .state == "MERGED"))' <<<"$j"
 }
 
+# Without a limit every page is read.
+backend_pr_list_into() {
+  local j st=$1 keep
+  keep=".base.ref == $(jq -n --arg b "$2" '$b')"
+  [ "$st" != merged ] || { st=closed; keep+=' and .merged_at != null'; }
+  j=$(_gh_first "${3:-1000000}" . "$keep" 'repos/{owner}/{repo}/pulls' -f state="$st" -f base="$2") \
+    && jq -c "$_GH_JQ map(pull)" <<<"$j"
+}
+
 # The search finds the number anywhere in a PR, and gives no base and no merge
 # commit: keep the hits whose body closes the issue, then read each, newest
 # first. A full page of hits without one may hide it past the page.
@@ -359,6 +381,65 @@ backend_pr_edit_body() {
 backend_pr_approve() {
   local p
   p=$(_gh_pull_path "$1") && _gh_api -X POST "$p/reviews" -f event=APPROVE -f body="${2:-}" >/dev/null
+}
+
+# GitHub lets an administrator's merge request pass rules it would hold
+# another's back for, so mergeable_state is asked first: `blocked` and `behind`
+# are rules not met. `sha` makes GitHub refuse a head that moved meanwhile. It
+# has no such guard for the base, so that is compared on the read right before
+# the merge, from the PR itself, in the repository it is merged in.
+backend_pr_merge() {
+  local p j why repo how out i=0
+  p=$(_gh_pull_path "$1") && repo=$(_gh_api 'repos/{owner}/{repo}') || return 1
+  while :; do   # GitHub computes mergeable_state after a push
+    j=$(_gh_api "$p") || return 1
+    [ "$(jq -r '.mergeable_state // "unknown"' <<<"$j")" = unknown ] && [ "$i" -lt "${STENSWF_MERGEABLE_TRIES:-3}" ] || break
+    i=$((i + 1)); sleep "${STENSWF_MERGEABLE_WAIT:-5}"
+  done
+  why=$(jq -r --arg sha "$2" --arg base "${3:-}" '
+    if (.base.repo.default_branch // "") == "" then "GitHub does not say which branch is the default"
+    elif .base.ref == .base.repo.default_branch then "its base is \(.base.ref), the default branch: that merge is the owner\u0027s"
+    elif $base != "" and .base.ref != $base then "its base is \(.base.ref), not \($base)"
+    elif .state != "open" then "it is \(if .merged_at then "merged" else "closed" end)"
+    elif .head.repo.full_name != .base.repo.full_name then "its head is in another repository"
+    elif .head.sha != $sha then "its head is \(.head.sha), not \($sha)"
+    elif .draft then "it is a draft"
+    else (.mergeable_state // "unknown") as $s | if $s | IN("clean", "unstable", "has_hooks") then empty
+      elif $s == "dirty" then "it conflicts with \(.base.ref)"
+      elif $s == "behind" then "a rule wants it up to date with \(.base.ref)"
+      elif $s == "blocked" then "a rule of \(.base.ref) is not met (a review or a check it requires)"
+      else "GitHub has not said whether it can merge (\($s))" end end' <<<"$j") || return 1
+  [ -z "$why" ] || { echo "forge: PR ${p##*/} not merged: $why" >&2; return 1; }
+  how=$(jq -r 'if .allow_merge_commit != false then "merge" elif .allow_squash_merge != false then "squash" else empty end' <<<"$repo") || return 1
+  [ -n "$how" ] || { echo "forge: PR ${p##*/} not merged: this repository allows only rebase merges, whose result cannot be told from the PR; merge it by hand" >&2; return 1; }
+  out=$(_gh_api -X PUT "$p/merge" -f sha="$2" -f merge_method="$how") && jq -er 'select(.merged) | .sha' <<<"$out" || return 1
+}
+
+backend_pr_feedback() {
+  local p c r i
+  p=$(_gh_pull_path "$1") && c=$(_gh_all "${p/\/pulls\///issues/}/comments") && r=$(_gh_all "$p/reviews") && i=$(_gh_all "$p/comments") || return 1
+  _gh_feedback "$c" "$r" "$i"
+}
+
+# The same, and the threads, from one read of each collection.
+backend_pr_conversation() {
+  local p c r i t
+  p=$(_gh_pull_path "$1") && c=$(_gh_all "${p/\/pulls\///issues/}/comments") && r=$(_gh_all "$p/reviews") && i=$(_gh_all "$p/comments") || return 1
+  c=$(_gh_feedback "$c" "$r" "$i") && t=$(_gh_threads "$p" "$i" "$r") || return 1
+  jq -c --slurpfile t <(printf '%s' "$t") '{feedback: ., threads: $t}' <<<"$c"
+}
+
+# feedback, from a PR's raw comments, reviews and inline comments.
+_gh_feedback() {
+  local c=$1 r=$2 i=$3 me=""
+  [ "$c$r$i" = '[][][]' ] || me=$(backend_viewer) || return 1
+  jq -sc --arg me "$me" "$_GH_JQ"' . as [$c, $r, $i]
+    | [($c[] | .source = "comment"), ($r[] | select(.state != "PENDING") | .source = "review"), ($i[] | .source = "inline")]
+    | map(select((.body // "") | test("\\S"))
+      | (.user.login == $me) as $mine | (.created_at // .submitted_at) as $at
+      | {key: "\(.source)-\(.id)", source, id, url: .html_url, author: login, body, created_at: $at,
+         updated_at: (.updated_at // $at), mine: $mine, trusted: ($mine or ([members_only] != []))})
+    | sort_by(.created_at)' <<<"$c$r$i"
 }
 
 # Anyone may review on a public repository: only those who could merge count.
@@ -415,13 +496,18 @@ _gh_reported() {
           app_id: ((.avatar_url // "" | capture("/in/(?<n>[0-9]+)").n | tonumber) // null), url: .target_url}))' <<<"$runs$st$wf"
 }
 
+backend_required_checks() {
+  local r
+  r=$(_gh_required 'repos/{owner}/{repo}/pulls/0' "$1") && jq -c unique <<<"$r"
+}
+
 backend_pr_checks() {
   local p j req all
   p=$(_gh_pull_path "${1:-}") && j=$(_gh_api "$p") || return 1
   req=$(_gh_required "$p" "$(jq -r .base.ref <<<"$j")") || return 1
   all=$(_gh_reported "$p" "$(jq -r .head.sha <<<"$j")") || return 1
-  jq -c --argjson req "$req" '. as $all | map({name, state}) as $shown
-    | {req: [$req[] as $r | [$all[] | select(.name == $r.name and ($r.app == null or .app_id == $r.app)) | {name, state}]
+  jq -c --argjson req "$req" "$FORGE_CHECK_JQ"' . as $all | map({name, state, app, app_id}) as $shown
+    | {req: [$req[] as $r | [$all[] | select(meets($r)) | {name, state}]
          | if . == [] then {name: $r.name, state: "EXPECTED"} else .[] end], all: $shown}' <<<"$all"
 }
 
@@ -505,17 +591,24 @@ _gh_resolved() {
   esac
 }
 
-# This account's draft reviews on a PR, one ID per line. GitHub shows a draft
-# to its author only.
+# This account's draft reviews on a PR, one ID per line; [<reviews>] saves the
+# read. GitHub shows a draft to its author only.
 _gh_drafts() {
-  local j
-  j=$(_gh_all "$1/reviews") && jq -r '.[] | select(.state == "PENDING") | .id' <<<"$j"
+  local j=${2:-}
+  [ -n "$j" ] || j=$(_gh_all "$1/reviews") || return 1
+  jq -r '.[] | select(.state == "PENDING") | .id' <<<"$j"
 }
 
 # A thread is a comment and its replies; its ID is that comment's.
 backend_threads() {
-  local p comments id n resolved out
-  p=$(_gh_pull_path "$1") && comments=$(_gh_all "$p/comments") && id=$(_gh_drafts "$p") || return 1
+  local p comments
+  p=$(_gh_pull_path "$1") && comments=$(_gh_all "$p/comments") && _gh_threads "$p" "$comments"
+}
+
+# _gh_threads <pull path> <inline comments> [<reviews>]
+_gh_threads() {
+  local p=$1 comments=$2 id n resolved out
+  id=$(_gh_drafts "$p" "${3:-}") || return 1
   for id in $id; do
     n=$(_gh_all "$p/reviews/$id/comments") || return 1
     [ "$n" = '[]' ] || {

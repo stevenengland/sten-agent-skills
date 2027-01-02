@@ -18,8 +18,9 @@
 #                     the run, so an explicit <ref> re-pins it; exit 1 naming
 #                     a missing ref or a failed fetch
 #   prd_read_ref <slice>
-#                     print origin/<branch> of the open PR of the slice's PRD
-#                     (prScope=prd), fetched; nothing without one
+#                     print origin/<branch> of the code the slice ships onto,
+#                     fetched: the PRD's feature branch or, with prScope=prd,
+#                     its open PR's; nothing without one
 #   base_tree <sha>   print an export of <sha>, cached per SHA under
 #                     ${TMPDIR:-/tmp}; writes no git state
 
@@ -72,6 +73,7 @@ prd_read_ref() {
   declare -F prd_scope >/dev/null || . "$BR_HOME/pr-threads.sh" || return 1
   t=$(prd_scope "${1:?usage: prd_read_ref <slice>}") || return 1
   br=$(jq -r 'select(.pr != null) | .branch' <<<"${t:-null}") || return 1
+  [ -n "$br" ] || br=$(feature_of "$1") || return 1
   [ -n "$br" ] || return 0
   git fetch -q origin "$br" || return 1
   printf 'origin/%s\n' "$br"

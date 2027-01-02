@@ -15,7 +15,8 @@
 #   pr-body.sh pr <pr> <region> <description-path>   # refresh a PR in place
 #   pr-body.sh check <region|evidence|comment|park> <file> # exit 1 when over its cap
 #   pr-body.sh decisions <park write-up>             # its Decision: values
-#   pr-body.sh cap <region|evidence|comment|park>    # the section's cap, in bytes
+#   pr-body.sh cap <region|evidence|comment|park|summary> # the section's cap, in bytes
+#   pr-body.sh span <start> <end> <body>             # the lines of a marked region
 #
 # compose  header, closing line, region block and evidence, one blank line
 #          apart; absent parts are omitted. The evidence is appended byte for
@@ -40,8 +41,12 @@
 # decisions each `Decision:` value of a write-up, one per line, in order. The
 #          one parser of that line: `check park` measures the first, and
 #          park.sh shows the same first one in the body.
-# cap      print a section's cap, for a writer that splits its output to fit
-#          (scripts/capstone-summary.sh).
+# span     `<first line> <last line>` of the region between two marker lines, for
+#          another writer's markers (the final PR's summary): nothing without
+#          one, exit 1 when it is malformed, as for `file`. CRLF matches too.
+# cap      print a section's cap, for a writer that makes its output fit
+#          (scripts/capstone-summary.sh; `summary`, what the final PR of a
+#          feature branch says about its slices: scripts/feature.sh).
 #
 # Every mode refuses a region that contains a marker line, and writes nothing.
 # Every mode refuses a region or evidence over its cap the same way, before
@@ -60,9 +65,10 @@ EVIDENCE_CAP=2500
 COMMENT_CAP=20000
 PARK_CAP=6000
 PARK_DECISION_CAP=200
+SUMMARY_CAP=45000
 
 usage() {
-  echo "usage: pr-body.sh compose --out <path> --region <file> [--header <file>] [--closing <line>] [--evidence <file>] | file <body> <region> | pr <pr> <region> <description-path> | check <region|evidence|comment|park> <file> | decisions <file> | cap <section>" >&2
+  echo "usage: pr-body.sh compose --out <path> --region <file> [--header <file>] [--closing <line>] [--evidence <file>] | file <body> <region> | pr <pr> <region> <description-path> | check <region|evidence|comment|park> <file> | decisions <file> | cap <section> | span <start> <end> <body>" >&2
   exit 2
 }
 
@@ -91,13 +97,14 @@ no_markers() {
   fi
 }
 
-# cap_of <region|evidence|comment|park>: the section's cap, in bytes.
+# cap_of <region|evidence|comment|park|summary>: the section's cap, in bytes.
 cap_of() {
   case "$1" in
     region)   echo "$REGION_CAP" ;;
     evidence) echo "$EVIDENCE_CAP" ;;
     comment)  echo "$COMMENT_CAP" ;;
     park)     echo "$PARK_CAP" ;;
+    summary)  echo "$SUMMARY_CAP" ;;
     *) usage ;;
   esac
 }
@@ -231,11 +238,27 @@ legacy_span() {
 # Normalise to LF, as publish-decisions.sh does.
 lf() { tr -d '\r' < "${1:-/dev/stdin}"; }
 
+# span <start> <end> <body>: see above; the one test of a marker pair.
+span() {
+  _starts=$(grep -cxF -- "$1" "$3" || true)
+  _ends=$(grep -cxF -- "$2" "$3" || true)
+  [ "$_starts$_ends" != 00 ] || return 0
+  if [ "$_starts" -eq 1 ] && [ "$_ends" -eq 1 ]; then
+    _s=$(grep -nxF -- "$1" "$3" | cut -d: -f1)
+    _e=$(grep -nxF -- "$2" "$3" | cut -d: -f1)
+    [ "$_s" -ge "$_e" ] || { echo "$_s $_e"; return 0; }
+  fi
+  echo "pr-body: malformed markers: not one $1 before one $2" >&2
+  return 1
+}
+
 # merge <body> <region>: merged body on stdout, or exit 1 on malformed markers.
 merge() {
-  _starts=$(grep -cxF "$MARK_START" "$1" || true)
-  _ends=$(grep -cxF "$MARK_END" "$1" || true)
-  if [ "$_starts" -eq 0 ] && [ "$_ends" -eq 0 ]; then
+  _pair=$(span "$MARK_START" "$MARK_END" "$1" 2>/dev/null) || {
+    echo "pr-body: malformed visual-pr markers" >&2
+    return 1
+  }
+  if [ -z "$_pair" ]; then
     _span=$(legacy_span "$1")
     if [ -n "$_span" ]; then
       _w=${_span% *}; _last=${_span#* }
@@ -249,18 +272,17 @@ merge() {
     fi
     return 0
   fi
-  if [ "$_starts" -eq 1 ] && [ "$_ends" -eq 1 ]; then
-    _s=$(grep -nxF "$MARK_START" "$1" | cut -d: -f1)
-    _e=$(grep -nxF "$MARK_END" "$1" | cut -d: -f1)
-    if [ "$_s" -lt "$_e" ]; then
-      awk -v n=$((_s - 1)) 'NR <= n' "$1"
-      block "$2"
-      tail -n +$((_e + 1)) "$1"
-      return 0
-    fi
-  fi
-  echo "pr-body: malformed visual-pr markers" >&2
-  return 1
+  awk -v n=$((${_pair% *} - 1)) 'NR <= n' "$1"
+  block "$2"
+  tail -n +$((${_pair#* } + 1)) "$1"
+}
+
+span_of() {
+  readable "$3"
+  _tmp=$(mktemp)
+  trap 'rm -f "$_tmp"' EXIT
+  lf "$3" > "$_tmp"
+  span "$1" "$2" "$_tmp"
 }
 
 merge_file() {
@@ -305,5 +327,6 @@ case "$CMD" in
   check)   [ $# -eq 2 ] || usage; within_cap "$@" ;;
   decisions) [ $# -eq 1 ] || usage; decisions "$1" ;;
   cap)     [ $# -eq 1 ] || usage; cap_of "$1" ;;
+  span)    [ $# -eq 3 ] || usage; span_of "$@" ;;
   *)       usage ;;
 esac

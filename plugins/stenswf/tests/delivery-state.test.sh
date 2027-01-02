@@ -54,6 +54,14 @@ assert_eq "a blocker of another PRD is read too, its state only" "$(st 10 '.othe
 assert_eq "no PR yet: none" "$(st 10 '[.slices[].pr, .parent.prd_scope_pr, .parent.cleanup_pr]')" '[null,null,null,null,null]'
 assert_eq "the default branch" "$(st 10 '.default_branch')" '"master"'
 
+# --- the request a PRD came from ---------------------------------------------------------
+# req <front-matter line> [<text after it>]: what PRD 25 says it came from.
+req() { prd 25; set_issue 25 ".body = $(printf '<!-- stenswf:v1\ntype: PRD\n%s\n-->\n\n%s\n' "$1" "${2:-}" | jq -Rs .)"; st 25 .parent.request; }
+assert_eq "request_ref in the front-matter" "$(req 'request_ref: 4')" "4"
+assert_eq "…saved with CRLF" "$(req $'request_ref: 4\r')" "4"
+assert_eq "a fenced example is not read" "$(req 'class: capability' $'```\nrequest_ref: 4\n```'):$(req 'class: capability' $'```\n<!-- stenswf:v1\nrequest_ref: 4\n-->\n```')" "null:null"
+assert_eq "only a whole, positive issue number" "$(req 'request_ref: 4abc'):$(req 'request_ref: 0'):$(req 'request_ref: 4 5')" "null:null:null"
+
 # --- PR identity -----------------------------------------------------------------------
 # A slice PR: the open PR into the default branch that closes the slice.
 H=5a11aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa

@@ -39,12 +39,19 @@ ABORT_NOT_SLICE: route to prd-to-issues
 
 A failing tool or environment ends `BLOCKED: <reason>`, never `ROUTE_HEAVY` ([NEXT_STEP](../../references/coordination.md#next_step)).
 
-**Coordinated:** follow [coordination](../../references/coordination.md). [Read-only](../../references/coordination.md#single-git-writer); reads code at the [base ref](../../references/coordination.md#base-ref) (also uncoordinated, when one is set).
+**Coordinated:** follow [coordination](../../references/coordination.md). [Read-only](../../references/coordination.md#single-git-writer); reads code at the [base ref](../../references/coordination.md#base-ref) (also uncoordinated, when one is set or the slice's PRD has a [feature branch](../../references/pr-ci-merge.md#feature-branch)).
 Explore via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request). Heartbeat as `planner` (waits: Explore subagents, a requested plan review).
 
 ---
 
 ## Phase 0 — Preflight
+
+On a slice that was closed and reopened, put its spent plan away
+([Archive](../../references/pr-ci-merge.md#archive)); stop if that fails:
+
+```bash
+[ ! -e ".stenswf/$ARGUMENTS/spent" ] || bash "{plugin}/scripts/archive-closed.sh" "$ARGUMENTS"
+```
 
 Fetch the issue body and read front-matter via
 [../../references/extractors.md](../../references/extractors.md)

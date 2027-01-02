@@ -76,6 +76,23 @@ Once it opens or pushes a PR it runs
   bash "{plugin}/scripts/archive-closed.sh"
   ```
 
+- [ ] Not [coordinated](../../references/coordination.md): close the slices of
+  this PRD whose PR has merged into its
+  [feature branch](../../references/pr-ci-merge.md#feature-branch), which GitHub
+  leaves open. It does nothing for a PRD without one; pass a `BLOCKED:` line on:
+
+  ```bash
+  bash "{plugin}/scripts/integration.sh" feature_reconcile "$ARGUMENTS"
+  ```
+
+- [ ] Put a spent plan away: one of a slice that was closed, and reopened since
+  ([Archive](../../references/pr-ci-merge.md#archive)). It needs a new plan; stop
+  if this fails:
+
+  ```bash
+  [ ! -e ".stenswf/$ARGUMENTS/spent" ] || bash "{plugin}/scripts/archive-closed.sh" "$ARGUMENTS"
+  ```
+
 - [ ] Confirm the local plan tree exists:
 
   ```bash
@@ -90,8 +107,10 @@ Once it opens or pushes a PR it runs
   `decisions.md` and log `user_override`.
 
 - [ ] **Establish the feature branch** (adopt-or-create, resume-safe). On a
-  non-default branch, adopt it; on the default branch, create
-  `impl/$ARGUMENTS-$SLUG` off `origin/$DEFAULT`. With `prScope=prd`, a first
+  branch of your own, adopt it; on the default branch or the PRD's
+  [feature branch](../../references/pr-ci-merge.md#feature-branch), create
+  `impl/$ARGUMENTS-$SLUG` off `origin/$TARGET`, the branch the slice's PR goes
+  into. With `prScope=prd`, a first
   run establishes the branch per
   [PRD scope](../../references/pr-ci-merge.md#prd-scope) in place of
   adopt-or-create, then records it below. Never dispatch tasks onto
@@ -114,19 +133,21 @@ Once it opens or pushes a PR it runs
       echo "ERROR: cannot resume on recorded branch $SAVED_BR"; exit 1; }
   else
     # First run — adopt-or-create.
-    if [ -n "$CUR" ] && [ "$CUR" != "$DEFAULT" ]; then
+    TARGET=$(bash "{plugin}/scripts/feature.sh" slice_base "$ARGUMENTS") || {
+      echo "ERROR: cannot tell which branch #$ARGUMENTS ships into"; exit 1; }
+    if [ -n "$CUR" ] && [ "$CUR" != "$DEFAULT" ] && [ "$CUR" != "$TARGET" ]; then
       # Adopt the current branch — but refuse a stale branch from another
       # issue (e.g. left on impl/42-* after shipping #42, now shipping #43).
       case "$CUR" in
         "impl/$ARGUMENTS"|"impl/$ARGUMENTS-"*) BR="$CUR" ;;  # our own — adopt
-        impl/*) echo "ERROR: on $CUR — looks like another issue's branch; switch to $DEFAULT and re-run"; exit 1 ;;
+        impl/*|prd/*-integration) echo "ERROR: on $CUR — looks like another issue's branch; switch to $DEFAULT and re-run"; exit 1 ;;
         *) BR="$CUR" ;;                                      # user's own named branch — adopt
       esac
     else
-      git fetch origin "$DEFAULT"
+      git fetch origin "$TARGET"
       SLUG=$(bash "{plugin}/scripts/forge.sh" issue_get title $ARGUMENTS | bash "{plugin}/scripts/branch-slug.sh")
       BR="impl/$ARGUMENTS-$SLUG"
-      git checkout -b "$BR" "origin/$DEFAULT" || {
+      git checkout -b "$BR" "origin/$TARGET" || {
         echo "ERROR: branch creation failed (stale $BR from a prior run? delete or check it out, then re-run)"
         exit 1; }
     fi

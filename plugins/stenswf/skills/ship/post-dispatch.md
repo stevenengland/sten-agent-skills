@@ -175,7 +175,7 @@ decision-block steps below.
 
 **Nothing to propose.** Without that PR, when every task is
 already on the base and HEAD has no
-commit over `origin/$DEFAULT`, open no PR. List the delivering commits,
+commit over `origin/$TARGET`, open no PR. List the delivering commits,
 one `T<id> — <sha>` line each, and end with
 `BLOCKED: nothing to propose — #$ARGUMENTS is already on the base in <shas>; close it as completed`.
 A driver hands that back with its reason
@@ -202,10 +202,14 @@ one line per item, and nothing that repeats the diff.
     | "\(.id) — \(.sha)"' .stenswf/$ARGUMENTS/manifest.json
   ```
 
+- `## Not run yet` — each [pending check](../../references/behavior-change-signal.md#a-check-still-to-be-run),
+  added with the command there: the refactor pass and the review step may have
+  made an earlier check stale.
+
 Then Load `visual-pr` in body-only mode with these inputs:
 
 - issue context: `.stenswf/$ARGUMENTS/concept.md`
-- base ref: `origin/$DEFAULT` — the PR's target (`DEFAULT` is the repository's default branch, as in pr-ci-merge.md), never the execution checkpoint in `manifest.json`
+- base ref: `origin/$TARGET` — the PR's target (`TARGET` is what `feature.sh slice_base` prints, as in pr-ci-merge.md), never the execution checkpoint in `manifest.json`
 - evidence: `.stenswf/$ARGUMENTS/pr-evidence.md`
 - closing line: `Closes #$ARGUMENTS`; in
   [PRD scope](../../references/pr-ci-merge.md#prd-scope) one per `.closes[]`
@@ -258,6 +262,14 @@ wrap-up would go stale the moment an entry is superseded. Run it either
 side of the archive below — the script resolves the anchor
 live-or-archived.
 
+After a merge wait, close the slice when its PR merged into the PRD's
+[feature branch](../../references/pr-ci-merge.md#feature-branch), where GitHub
+closes nothing (it does nothing otherwise):
+
+```bash
+bash "{plugin}/scripts/integration.sh" feature_reconcile "$ARGUMENTS"
+```
+
 Read the parent PRD before the archive moves the manifest:
 
 ```bash
@@ -266,13 +278,15 @@ echo "PARENT=$PARENT"
 ```
 
 Archive the local plan tree by name, then sweep every other closed one, per
-[Archive](../../references/pr-ci-merge.md#archive). When the
+[Archive](../../references/pr-ci-merge.md#archive). A slice of a PRD or bug brief
+is left to the sweep, which keeps its tree while that one is open. When the
 [merge wait](../../references/pr-ci-merge.md#merge-wait-wait_for_mergeyes-only)
 was deferred, skip this block: a later sweep archives the tree after the
 merge ([Archive](../../references/pr-ci-merge.md#archive)).
 
 ```bash
-bash "{plugin}/scripts/archive-closed.sh" "$ARGUMENTS"
+PARENT=<the PARENT printed above, empty when none>
+[ -n "$PARENT" ] || bash "{plugin}/scripts/archive-closed.sh" "$ARGUMENTS"
 bash "{plugin}/scripts/archive-closed.sh"
 ```
 
@@ -284,7 +298,8 @@ with that `PARENT`, deferred merge wait or not.
 Emit the feedback boundary ping per
 [../../references/feedback-session.md](../../references/feedback-session.md).
 
-Tell the user the issue shipped and where the archive lives, or, when the
+Tell the user the issue shipped and where its plan tree is (archived, or kept
+until its PRD is closed), or, when the
 merge wait was deferred, that the PR is open. End with the
 [envelope](../../references/pr-ci-merge.md#envelope-when-dispatched-as-a-subagent)
 (coordinated: as [SKILL.md](SKILL.md) says).

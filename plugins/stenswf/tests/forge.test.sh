@@ -22,7 +22,7 @@ all=""; case " \$* " in *" --paginate "*) all=1 ;; esac
 gh_api "\$@"
 f="\$API/\$METHOD \${P//\//.}"
 { printf '%s %s' "\$METHOD" "\$P"
-  for k in q state head event body title base state_reason 'assignees[]' sub_issue_id id; do
+  for k in q state head event body title base state_reason 'assignees[]' sub_issue_id id sha merge_method; do
     [ -z "\${PARAM[\$k]+x}" ] || printf ' %s=%s' "\$k" "\${PARAM[\$k]}"; done; echo "\${INPUT:+ \$INPUT}"; } >> "\$CALLS"
 [ ! -f "\$f.fail" ] || { read -r c m < "\$f.fail"; http "\$c" "\$m"; }
 n=\$(param page); n=\${n:-1}; [ "\$n" = 1 ] || f="\$f.\$n"
@@ -99,7 +99,10 @@ done <<TABLE
 8|${T}<!--${T} Closes #8 ${T}-->${T}
 TABLE
 assert_eq "an empty body closes nothing" "$(closes "" '.body = null')" ""
-assert_eq "a PR stacked on another branch closes nothing, as on GitHub" "$(closes "Closes #7" '.base.ref = "impl/6-y"')" ""
+# What a PR is about does not depend on its base (#165): a PR into a PRD's
+# feature branch is reviewed for its slice. What was delivered does: below,
+# pr_merged_closing counts only the base it is asked for.
+assert_eq "a PR into another branch names its issues too" "$(closes "Closes #7" '.base.ref = "prd/6-integration"')" "7"
 
 # --- one PR ----------------------------------------------------------------------
 for c in true:MERGEABLE false:CONFLICTING null:UNKNOWN; do
@@ -226,6 +229,7 @@ pull 20 "Closes #7" "$M"; pull 21 "Closes #7" "$M | .base.ref = \"impl/6-y\""
 assert_eq "it is the one into the base that closes the issue" "$(f pr_merged_closing 7 main)" \
   '{"number":20,"url":"https://github.com/o/r/pull/20","merge_sha":"m20","merged_at":"2026-01-02T00:00:00Z"}'
 assert_nomatch "a PR that only mentions it is not read" "$(cat "$CALLS")" "pulls/22"
+assert_eq "asked for another base, the one merged there" "$(f pr_merged_closing 7 impl/6-y | jq .number)" "21"
 hit 22 "mentions 7" | hits; assert_eq "none closes it: null" "$(f pr_merged_closing 7 main)" "null"
 for i in $(seq 100 199); do hit "$i" "7"; done | hits
 OUT=$(f pr_merged_closing 7 main 2>&1); assert_eq "a full page without it: refused, never null" "$?:${OUT##*: }" "3:the search found 100 or more"
@@ -244,12 +248,13 @@ rules unit; echo '{"protection": {"required_status_checks": {"contexts": ["deplo
 OUT=$(f pr_checks 9)
 assert_eq "every check with its state, commit statuses included" "$(jq -r '.all | map("\(.name) \(.state)") | sort | join(", ")' <<<"$OUT")" \
   "deploy PENDING, e2e IN_PROGRESS, lint SKIPPED, old FAILURE, unit SUCCESS"
+assert_eq "a check run names its app, a commit status none" "$(jq -r '.all[] | select(.name | IN("unit", "deploy")) | "\(.name) \(.app)"' <<<"$OUT" | sort | paste -sd, -)" "deploy null,unit github-actions"
 assert_eq "required by protection or ruleset; one that never ran is EXPECTED, not missing" \
   "$(jq -r '.req | map("\(.name) \(.state)") | join(", ")' <<<"$OUT")" "deploy PENDING, never EXPECTED, unit SUCCESS"
 echo '{"statuses": []}' | serve "GET commits/h9/status"; echo '{}' | serve "GET branches/main"
 jq -n '{workflow_runs: [{check_suite_id: 1, workflow_id: 50, event: "push"}, {check_suite_id: 2, workflow_id: 50, event: "push"},
   {check_suite_id: 3, workflow_id: 60, event: "push"}]}' | serve "GET actions/runs"
-{ run unit failure 1 1; run unit success 2 2; } | runs; assert_eq "a rerun replaces the older run" "$(f pr_checks 9 | jq -c .all)" '[{"name":"unit","state":"SUCCESS"}]'
+{ run unit failure 1 1; run unit success 2 2; } | runs; assert_eq "a rerun replaces the older run" "$(f pr_checks 9 | jq -c .all)" '[{"name":"unit","state":"SUCCESS","app":"github-actions","app_id":15368}]'
 { run unit failure 1 1; run unit success 3 3; } | runs
 assert_eq "a job of the same name in another workflow does not hide a failure" "$(f pr_checks 9 | jq -c '[.all[].state] | sort')" '["FAILURE","SUCCESS"]'
 broken "GET rules/branches/main" "403 Upgrade to GitHub Pro or make this repository public"; f pr_checks 9 >/dev/null; assert_eq "a plan without rulesets has none" "$?" "0"
@@ -262,6 +267,7 @@ echo '{}' | serve "GET branches/main"; { run build success 1; run lint success 2
 pin() { jq -n --argjson a "$1" '[{type: "required_status_checks", parameters: {required_status_checks: [{context: "build", integration_id: $a}]}}]' | serve "GET rules/branches/main"; }
 req() { f pr_checks 9 | jq -c '[.req[] | "\(.name) \(.state)"] | sort'; }
 pin 15368; assert_eq "a check of the app a ruleset pins counts" "$(req)" '["build SUCCESS"]'
+assert_eq "required_checks names that app" "$(f required_checks main)" '[{"name":"build","app":15368}]'
 pin 99; assert_eq "another app's check of that name does not" "$(req)" '["build EXPECTED"]'
 echo '{"statuses": [{"context": "build", "state": "failure", "avatar_url": "https://avatars.githubusercontent.com/in/99?v=4"}]}' | serve "GET commits/h9/status"
 assert_eq "the pinned app's commit status does" "$(req)" '["build FAILURE"]'; echo '{"statuses": []}' | serve "GET commits/h9/status"
@@ -305,6 +311,69 @@ assert_eq "one reviewer's change request outweighs another's approval" "$( { rev
 assert_eq "their later approval lifts it" "$( { rev a CHANGES_REQUESTED; rev a APPROVED; } | dec)" "APPROVED"
 assert_eq "a dismissed approval is none" "$( { rev a APPROVED; rev a DISMISSED; } | dec)" ""
 assert_eq "a stranger's approval does not count" "$(rev x APPROVED CONTRIBUTOR | dec)" ""
+
+# --- merging -----------------------------------------------------------------------------------
+# A merge is refused in the operation itself, so no caller can merge into the
+# default branch, past a rule, or at a head nobody reviewed.
+merging() { jq -n --arg w "$W" --argjson m "$1" '{html_url: $w, full_name: "o/r", default_branch: "main"} + $m' | serve "GET "; }
+slice() { pull 9 "Closes #7" '.base.ref = "prd/6-integration" | .mergeable_state = "clean" | .head.repo.full_name = "o/r" | .base.repo.full_name = "o/r" | '"${1:-.}"; }
+merge() { : > "$CALLS"; OUT=$(STENSWF_MERGEABLE_WAIT=0 f pr_merge 9 "${1:-h9}" 2>&1); RC=$?; PUT=$(grep '^PUT' "$CALLS"); }
+echo '{"sha": "m9", "merged": true}' | serve "PUT pulls/9/merge"
+merging '{"allow_merge_commit": true, "allow_squash_merge": true}'
+slice; merge; assert_eq "pr_merge: a merge commit, only while the head is the one named" "$RC:$OUT:$PUT" "0:m9:PUT pulls/9/merge sha=h9 merge_method=merge"
+merging '{"allow_merge_commit": false, "allow_squash_merge": true}'; merge; assert_match "merge commits disabled: a squash" "$PUT" "merge_method=squash"
+merging '{"allow_merge_commit": false, "allow_squash_merge": false, "allow_rebase_merge": true}'; merge
+assert_eq "only rebase allowed: refused, nothing sent" "$RC:$PUT" "1:"; assert_match "…handing it back" "$OUT" "merge it by hand"
+merging '{}'
+while IFS='|' read -r edit why; do
+  slice "$edit"; merge; assert_eq "pr_merge refuses, sending nothing: $why" "$RC:$PUT" "1:"; assert_match "…saying so" "$OUT" "$why"
+done <<'TABLE'
+.base.ref = "main"|its base is main, the default branch
+.base.repo.default_branch = "prd/6-integration"|the default branch
+.base.repo.default_branch = null|does not say which branch is the default
+.head.sha = "h8"|its head is h8, not h9
+.head.repo.full_name = "x/r"|its head is in another repository
+.head.repo = null|its head is in another repository
+.state = "closed"|it is closed
+.draft = true|it is a draft
+.mergeable_state = "blocked"|a rule of prd/6-integration is not met
+.mergeable_state = "behind"|up to date with prd/6-integration
+.mergeable_state = "dirty"|it conflicts with prd/6-integration
+.mergeable_state = "unknown"|has not said whether it can merge
+TABLE
+into() { slice "$1"; : > "$CALLS"; OUT=$(f pr_merge 9 h9 "$2" 2>&1); RC=$?; }
+into . prd/6-integration; assert_eq "the base named is the PR's: merged" "$RC:$OUT" "0:m9"
+assert_eq "…compared on the last read before the write" "$(tail -n 2 "$CALLS" | cut -d' ' -f1,2 | paste -sd,)" "GET pulls/9,PUT pulls/9/merge"
+into '.base.ref = "other"' prd/6-integration
+assert_eq "the base changed to another branch, not the default one: refused, zero writes" "$RC:$(grep -vc '^GET ' "$CALLS")" "1:0"
+assert_match "…saying so" "$OUT" "its base is other, not prd/6-integration"
+slice; broken "PUT pulls/9/merge" "409 Head branch was modified"; merge; assert_eq "a merge GitHub refuses fails" "$RC" "1"; mended "PUT pulls/9/merge"
+echo '{"merged": false}' | serve "PUT pulls/9/merge"; merge; assert_eq "an answer that says it did not merge is no merge" "$RC" "1"
+repo
+echo '[]' | serve "GET pulls"; : > "$CALLS"; f pr_list_into merged prd/6-integration >/dev/null
+assert_match "pr_list_into asks for that base" "$(cat "$CALLS")" "state=closed base=prd/6-integration"
+jq -s '[.[0] | (.number = 1), (.number = 2 | .merged_at = "t"), (.number = 3 | .merged_at = "t"), (.number = 4 | .merged_at = "t")]' "$API/GET pulls.9" | serve "GET pulls"
+assert_eq "merged ones only, up to the limit" "$(f pr_list_into merged prd/6-integration 2 | jq -c 'map(.number)')" "[2,3]"
+rules unit lint; echo '{}' | serve "GET branches/main"; assert_eq "required_checks: what a branch needs" "$(f required_checks main)" '[{"name":"lint","app":null},{"name":"unit","app":null}]'; rules
+broken "GET rules/branches/main" "502 Bad Gateway"; f required_checks main >/dev/null 2>&1; assert_eq "…and a failed read is no empty list" "$?" "1"; mended "GET rules/branches/main"
+: > "$CALLS"; f issue_reopen 7 >/dev/null 2>&1; assert_match "issue_reopen" "$(cat "$CALLS")" "PATCH issues/7 state=open"
+echo '[{"event": "closed", "created_at": "2026-01-01T00:00:00Z"}, {"event": "reopened", "created_at": "2026-01-02T00:00:00Z"}]' | serve "GET issues/7/events"
+echo '[{"event": "reopened", "created_at": "2026-01-04T00:00:00Z"}, {"event": "labeled", "created_at": "2026-01-05T00:00:00Z"}]' | serve "GET issues/7/events.2"
+assert_eq "issue_reopened_at: the last reopening, from every page" "$(f issue_reopened_at 7)" "2026-01-04T00:00:00Z"
+rm "$API/GET issues.7.events.2"; echo '[{"event": "closed", "created_at": "2026-01-01T00:00:00Z"}]' | serve "GET issues/7/events"
+assert_eq "…nothing when it never was" "$(f issue_reopened_at 7; echo "rc $?")" "rc 0"
+broken "GET issues/7/events" "502 Bad Gateway"; f issue_reopened_at 7 >/dev/null 2>&1; assert_eq "…and a failed read is no such answer" "$?" "1"; mended "GET issues/7/events"
+
+# --- what people wrote on a PR -------------------------------------------------------------------
+pull 9 x
+said() { jq -n --argjson id "$1" --arg b "$2" --arg at "$3" --arg u "${4:-owner}" '{id: $id, body: $b, html_url: "l\($id)", user: {login: $u}, author_association: (if $u == "x" then "NONE" else "OWNER" end)}
+  + if $at | startswith("s") then {submitted_at: $at[1:], state: "COMMENTED"} else {created_at: $at, updated_at: "\($at)u"} end'; }
+said 1 "late" 3 | jq -s . | serve "GET issues/9/comments"
+{ said 2 "a review" s2; said 3 "" s4; } | jq -s . | serve "GET pulls/9/reviews"; said 4 "inline" 1 x | jq -s . | serve "GET pulls/9/comments"
+assert_eq "pr_feedback: comments, reviews and inline comments, oldest first, empty ones left out" \
+  "$(f pr_feedback 9 | jq -r '.[] | "\(.key) \(.trusted) \(.updated_at) \(.body)"')" $'inline-4 false 1u inline\nreview-2 true 2 a review\ncomment-1 true 3u late'
+broken "GET pulls/9/reviews" "502 Bad Gateway"; f pr_feedback 9 >/dev/null 2>&1; assert_eq "one failed read fails it" "$?" "1"; mended "GET pulls/9/reviews"
+echo '[]' | tee "$API/GET pulls.9.reviews" "$API/GET pulls.9.comments" > "$API/GET issues.9.comments"
 
 # --- review threads, over both transports ------------------------------------------------------
 rc() { jq -n --argjson id "$1" --argjson r "$2" --arg u "$3" --arg b "$4" '{id: $id, in_reply_to_id: $r, user: {login: $u}, body: $b,

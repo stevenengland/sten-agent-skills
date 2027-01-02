@@ -337,7 +337,8 @@ ignored one, and the protocol never converges.
   by `loop_cycle_bump <state-file>`: it increments the counter and
   **returns non-zero** once the cap is passed. The bound is an exit
   status to handle, not a rule to remember. On reaching it, post a
-  summary comment listing still-open threads and stop.
+  summary comment listing still-open threads (`note_capped <pr> <text>`) and
+  stop.
 - Each loop **self-paces** within its own session — the user launches it
   once per harness (D10). It does not wrap `/loop`.
 
@@ -348,17 +349,29 @@ something is not a finding ([review-proof.md](review-proof.md#when-the-environme
 it gets no thread and nothing fixes it. `note_unverified <pr> <fp> <claim>`
 records it as a plain PR comment ending in
 `<!-- stenswf-unverified: <fp> -->`, once while it is live.
-`list_unverified <pr>` prints `<fp>\t<claim>` for each **live** claim:
-noted, not cleared since, and its comment still present. A claim stops
-being live in one of two ways:
+A shipper's [pending check](behavior-change-signal.md#a-check-still-to-be-run)
+is such a claim too. Its text starts
+`Unverified (environment): pending check:`, and it stands in the PR's body, in the
+same two lines. `list_unverified <pr>` reads both, each claim once, and prints
+`<fp>\t<claim>` for each **live** one: noted, not cleared since, and its text still
+present. A claim stops being live in one of three ways:
 
 - **Proven.** A later pass that proves it posts the finding as a thread
   under the same fingerprint, and `clear_unverified <pr> <fp>` posts
   `<!-- stenswf-unverified-cleared: <fp> -->`. It clears only when a thread
   with that fingerprint exists on the PR, so a thread GitHub rejected never
   clears a claim, and a pass that finds the thread already posted retries a
-  clearing an earlier pass missed. Noted again later, it is live again.
-- **Dismissed.** A human deletes the claim's comment.
+  clearing an earlier pass missed. Noted again later, it is live again. It never
+  clears a pending check.
+- **Verified.** The check was run and passed: `check_verified <pr> <fp> <result>`
+  posts the result and the same marker. For a pending check this is the only way
+  besides the next.
+- **Dismissed.** A human deletes the claim's comment, or its two lines in the PR's
+  body.
+
+On a PRD's final PR `needs_a_human` also lists the live claims of every slice PR
+merged into its branch, naming the PR: delivering them unverified is the
+owner's decision. Each is cleared where it was noted, on the slice PR.
 
 `converge_or_hold <pr> <head-sha>` makes the reviewer's stop decision. It
 reads the threads and the live claims, each retried once, and writes
@@ -370,6 +383,35 @@ calls `signal_convergence`; with live claims it calls
 that could give one. `apply-loop` reads `converged`, stops, and repeats the
 claims in its summary. The PR stays unapproved, so a person must look
 before merging. The terminal line is still `LOOP_CONVERGED`.
+
+### Feedback on merged slice PRs
+
+Nobody else reads a slice PR before the driver merges it. So a PRD's
+[final PR](coordination-route.md#the-final-pr) lists, in its summary, what
+people wrote there: conversation comments and review texts from the slice PR's
+whole life, and inline comments written or changed after it merged (the pair
+handled the earlier ones as threads). Only an owner's, member's or
+collaborator's text, or this account's own, is carried; a comment by anyone
+else, an outside reviewer bot included, needs to be read on the slice PR.
+Left out are a comment that only commands a bot (`@coderabbitai full review`)
+and stenswf's own texts, known by the `<!-- stenswf… -->` marker on their last
+line: whatever a worker posts on a PR must end in one. A person's text that quotes
+a marker stays. Each item is work for the pair like a thread,
+until it is answered on the final PR:
+
+- `feedback_open <pr>` prints what is not answered yet, one
+  `<key>\t<version>\t<line>` per line, its link in the line (when there is very
+  much of it only the slice PR's number; `<key>` is the source and its ID);
+  nothing on any other PR. An edited text has a new version, so it is open again.
+- `feedback_handled <pr> <key> <version> <applied|declined|answered> <text>`
+  posts the answer, a comment ending in
+  `<!-- stenswf-feedback: <key> <version> <outcome> -->`. `<text>` says what was
+  changed, in which commit, or why nothing was. The implementer's, as
+  `add_reply` is.
+
+`unhandled_count` counts an open item like an unhandled thread, so the reviewer
+does not converge over it, and an answer ends its wait like a changed thread. Nobody edits the summary itself: the driver writes
+it, with the answers, on its next route.
 
 ### Review specialists
 
@@ -388,7 +430,9 @@ the names every marker lists, and fails when the comments cannot be read.
 `specialists_due <ctx> <scope>` prints what a pass runs: none once a marker
 lists it; only `security` on a delta pass or the cleanup PR (new code
 `apply` wrote for capstone findings), gated by `SECURE_HIT` over the whole
-PR; and no thermo when `delivery.sh thermo_waits` leaves it to the capstone.
+PR; and no thermo when `delivery.sh thermo_waits` leaves it to the capstone. A
+PRD's final PR is that capstone: security, and thermo unless every slice PR
+ran it (`capstone_specialists`), on the whole feature.
 
 ### Terminal line
 
@@ -423,12 +467,16 @@ wait_for_implementer "$PR" "$LAST_SHA" "${WAIT_TIMEOUT:-600}" "${WAIT_INTERVAL:-
 ```
 
 It blocks on a **condition**, not a duration, and prints exactly one
-short line naming what woke it. Two properties matter:
+short line naming what woke it. Three properties matter:
 
+- **The reviewer does not wait for what has come already.** When nothing is
+  unhandled as `wait_for_implementer` starts, the answer came after
+  `converge_or_hold` counted, and it prints `threads-changed` at once.
 - **It does not wake for nothing.** A fixed sleep usually returns to find
   the other side has not moved; this returns the moment HEAD advances, the
-  convergence marker for `$LAST_SHA` appears, or a thread appears or
-  changes, and only falls back to `timeout` when the PR has genuinely been
+  convergence marker for `$LAST_SHA` appears, a thread appears or changes, or,
+  on a PRD's final PR, its open
+  [feedback](#feedback-on-merged-slice-prs) does, and only falls back to `timeout` when the PR has genuinely been
   quiet. The marker is a plain PR comment, not a thread, so it needs its
   own check; `converged` is what ends the implementer's last wait. It is
   accepted only when a successful head read in the same poll shows
@@ -475,8 +523,10 @@ Emitted as TSV:
 **Resolve the linked issue** — `resolve_issue <pr>` prints the one issue the
 PR closes: every closing keyword counts, before `#123`, the qualified
 `owner/repo#123` or the issue's URL, but only in the PR's body, never in code
-or a comment, and only for a PR into the default branch. An issue linked only
-in GitHub's sidebar does not count: add `Closes #<n>`. Zero or several matches
+or a comment, and whatever the PR's base: a PR into another
+branch is about its slice too. That GitHub will close the issue is another
+question: it does so only for a merge into the default branch. An issue
+linked only in GitHub's sidebar does not count: add `Closes #<n>`. Zero or several matches
 are **errors** — the function fails loudly rather than picking one and writing
 to the wrong issue.
 
@@ -501,6 +551,9 @@ one JSON object both loops read:
 - `mode` is the PR's: the parent's (`prd` or `bug-brief`) when it closes
   several issues, else the closed issue's. A PR that closes a bug brief
   alone is its cleanup PR and takes `prd`. The target never changes it.
+- The request a PRD came from (`request_ref`) is closed by the same PR and
+  left out here. `final: true` marks the PRD's
+  [final PR](coordination-route.md#the-final-pr), told by its branch.
 - `slices` lists the parent's sub-issues: closed as not planned is
   `abandoned`, other closed is `delivered`, open and in scope is
   `proposed`, other open is `not-in-pr`. It is `null` when the parent has
@@ -548,7 +601,9 @@ between them on identity; see
 reviewer's only reply: the body ends in `<!-- stenswf-reraise: <fp> -->`.
 
 **Unverified claims** — `note_unverified <pr> <fp> <claim>`,
-`clear_unverified <pr> <fp>`, `list_unverified <pr>`, `needs_a_human <pr>`
+`clear_unverified <pr> <fp>`, `list_unverified <pr>`, `needs_a_human <pr>`,
+`pending_check <issue> <check> <needs>`, `note_pending <pr> <issue> <check> <needs>`,
+`check_verified <pr> <fp> <result>`
 and `converge_or_hold <pr> <head-sha>`; see [Needs a human](#needs-a-human).
 
 The next two are **implementer-side** (`apply-loop`) — the sole writer.

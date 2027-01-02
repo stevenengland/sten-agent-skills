@@ -20,6 +20,8 @@
 . "$(dirname -- "${BASH_SOURCE[0]}")/repo-root.sh" || return 1
 . "$(dirname -- "${BASH_SOURCE[0]}")/extractors.sh" || return 1
 . "$(dirname -- "${BASH_SOURCE[0]}")/config.sh" || return 1
+. "$(dirname -- "${BASH_SOURCE[0]}")/feature.sh" || return 1
+
 # Stable fingerprint for a finding. Deliberately excludes the line
 # number so the same finding survives a line-shifting diff and is not
 # reposted on a later pass (PRD #12, D6). Inputs are the file path, a
@@ -124,12 +126,30 @@ _shared_parent() {
   printf '%s\n' "$parent"
 }
 
+# The given issues less the request a PRD among them came from (its
+# `request_ref`): the PR that delivers the PRD closes it too, but is not about
+# it. A lone issue costs no read.
+#   _without_requests <issue>...
+_without_requests() {
+  local n b drop=""
+  if [ $# -gt 1 ]; then
+    for n in "$@"; do
+      b=$(forge issue_get body "$n") || return 1
+      [ "$(get_fm type /dev/stdin <<<"$b")" != PRD ] || drop+=$(get_fm request_ref /dev/stdin <<<"$b")$'\n'
+    done
+  fi
+  printf '%s\n' "$@" | grep -vxF -f <(printf '%s' "$drop" | awk NF)
+}
+
 # The PR's one context, {pr, base, head, target, mode, parent, in_scope,
-# slices}, per ../references/pr-conversation-loop.md#pr-context.
+# slices}, per ../references/pr-conversation-loop.md#pr-context. A PRD's
+# final PR (../references/pr-ci-merge.md#feature-branch) adds `final: true`.
 #   pr_context <pr>
 pr_context() {
-  local pr="$1" nums count base head target mode parent mp refs slices="[]"
-  nums=$(_closing_issues "$pr") && refs=$(_pr_refs "$pr") || return 1
+  local pr="$1" nums count base head from target mode parent mp refs slices="[]" final=""
+  nums=$(_closing_issues "$pr") && refs=$(_pr_refs "$pr") && nums=$(_without_requests $nums) || return 1
+  read -r base head from <<<"$refs"
+  [[ ! $from =~ ^prd/([0-9]+)-integration$ ]] || [ "$nums" != "${BASH_REMATCH[1]}" ] || final=1
   count=$(grep -c . <<<"$nums")
   parent=$(_shared_parent "$pr" $nums) || return 1
   target=$parent; [ "$count" -gt 1 ] || target=$nums
@@ -149,7 +169,6 @@ pr_context() {
     fi
     target=$STENSWF_LOOP_TARGET
   fi
-  read -r base head <<<"$refs"
   if [ -n "$parent" ]; then
     slices=$(forge sub_issues "$parent") || return 1
     slices=$(jq -c --argjson scope "$(printf '%s\n' $nums | jq -sc .)" '
@@ -159,12 +178,12 @@ pr_context() {
             elif (.number as $n | $scope | index($n)) then "proposed"
             else "not-in-pr" end)}) end' <<<"$slices") || return 1
   fi
-  jq -nc --argjson pr "$pr" --arg base "$base" --arg head "$head" \
+  jq -nc --argjson pr "$pr" --arg base "$base" --arg head "$head" --arg final "$final" \
     --argjson target "$target" --arg mode "$mode" --arg parent "$parent" \
     --argjson scope "$(printf '%s\n' $nums | jq -sc .)" --argjson slices "$slices" \
     '{pr: $pr, base: $base, head: $head, target: $target, mode: $mode,
       parent: ($parent | if . == "" then null else tonumber end),
-      in_scope: $scope, slices: $slices}'
+      in_scope: $scope, slices: $slices} + if $final == "" then {} else {final: true} end'
 }
 
 # The branch and PR a slice ships on with prScope=prd, {prd, branch, pr,
@@ -173,7 +192,7 @@ pr_context() {
 # a failed read would leave an empty value and, without pipefail, no error.
 #   prd_target <slice>
 prd_target() {
-  local n="$1" body title prd cur base def prs cands pr="" head="" have="" subs left br="" k=2 closes rc
+  local n="$1" body title prd cur base def prs cands pr="" head="" have="" subs left br="" k=2 closes rc feat
   body=$(forge issue_get body "$n") || return 1
   prd=$(get_fm prd_ref /dev/stdin <<<"$body")
   [ -n "$prd" ] || return 0
@@ -184,6 +203,8 @@ prd_target() {
       "$n" "$prd" "$cur" "${BASH_REMATCH[1]}" >&2
     return 1
   fi
+  feat=$(feature_branch "$prd") || return 1
+  [ -z "$feat" ] || { printf 'BLOCKED: PRD #%s ships into %s; finish it with prScope=slice\n' "$prd" "$feat" >&2; return 1; }
   title=$(forge issue_get title "$prd") || return 1
   base="impl/$prd-$(bash "$(dirname -- "${BASH_SOURCE[0]}")/branch-slug.sh" <<<"$title")" || return 1
   subs=$(_sub_issues "$prd") || return 1
@@ -249,9 +270,11 @@ _sub_issues() {
 # delivers the PRD (PRD scope): no capstone, so nothing is printed. Membership
 # must be known: a failed lookup, a PRD without sub-issues or a <slice> missing
 # from them prints a diagnostic on stderr instead, and returns 1. No PRD (empty
-# or null), nothing to check.
+# or null), nothing to check. A PR into the PRD's feature branch delivers
+# nothing yet: its last slice points to the driver, which opens the final PR. A
+# base that cannot be read is a diagnostic too, which names neither command.
 last_slice_hint() {
-  local prd=$1 slice=$2 pr=${3:-} subs in left url
+  local prd=$1 slice=$2 pr=${3:-} subs in left url base
   case $prd in ''|null) return 0 ;; esac
   in=$(forge pr_closes "$pr") \
     || { _slices_unknown "$prd" "the PR's closing references could not be read"; return 1; }
@@ -263,6 +286,13 @@ last_slice_hint() {
   left=$(awk '$2 == "open" { print $1 }' <<<"$subs" | grep -vxF -f <(printf '%s\n' $in))
   [ -z "$left" ] || return 0
   url=$(forge pr_get url "$pr") || url="the PR"
+  base=$(forge pr_get baseRefName "$pr" 2>/dev/null) || {
+    printf 'PRD #%s has no slice left to ship, but the branch its PR goes into could not be read, so what delivers the PRD is unknown: look at the base of %s.\n' "$prd" "$url" >&2
+    return 1; }
+  if [ "$base" = "$(feature_name "$prd")" ]; then
+    printf 'PRD #%s has no slice left to ship. Once %s is merged, run /stenswf:coordinate %s: it opens the one PR that delivers the PRD.\n' "$prd" "$url" "$prd"
+    return 0
+  fi
   printf 'PRD #%s has no slice left to ship. Once %s is merged, run /stenswf:review %s.\n' "$prd" "$url" "$prd"
 }
 
@@ -328,16 +358,20 @@ prd_scope() {
 
 # blockers_unmet <slice> <blocker>...: print each blocker not yet met. A
 # blocker is met when closed as completed or, with prScope=prd, closed by the
-# open PR of the slice's PRD (prd_scope already checks it shares the parent).
+# open PR of the slice's PRD (prd_scope already checks it shares the parent);
+# on a PRD's feature branch, as blocker_met says.
 blockers_unmet() {
-  local n=$1 t pr in="" b j; shift
+  local n=$1 t pr in="" b j p rc; shift
   [ $# -gt 0 ] || return 0
   t=$(prd_scope "$n") || return 1
   pr=$(jq -r '.pr // empty' <<<"${t:-null}") || return 1
   [ -z "$pr" ] || in=$(_closing_issues "$pr") || return 1
+  p=$(_ft_prd "$n") || return 1
   for b; do
+    ! grep -qx -- "$b" <<<"$in" || continue
     j=$(forge issue_json "$b") || return 1
-    jq -e '.state == "closed" and .state_reason == "completed"' <<<"$j" >/dev/null || grep -qx -- "$b" <<<"$in" || printf '%s\n' "$b"
+    rc=0; blocker_met "$j" "$p" || rc=$?
+    case $rc in 0) ;; 1) printf '%s\n' "$b" ;; *) return 1 ;; esac
   done
 }
 
@@ -419,7 +453,7 @@ _DISPOSITION_JQ='def disposition: .disposition = (
 '
 
 # Every review thread on a PR as one compact JSON object per line:
-#   {id, resolved, author, fp, marker, disposition, replies, body}
+#   {id, resolved, author, fp, marker, disposition, reason, replies, body}
 # `marker` is the kind of the thread's LATEST stenswf marker (`left-open`,
 # `reraise`, `delib`, or empty) in its replies, however many came after it, and
 # `disposition` follows from it: resolved | left-open | disputed | none — the
@@ -431,7 +465,11 @@ _DISPOSITION_JQ='def disposition: .disposition = (
 # posted finding (#43).
 _threads_json() {
   local t
-  t=$(forge threads "$1") || return 1
+  t=$(forge threads "$1") && _thread_shapes <<<"$t"
+}
+
+# The forge's threads, on stdin, as those objects.
+_thread_shapes() {
   # One compact JSON object per line (NDJSON), not a TSV row wrapping the
   # object in a JSON *string*: `tojson | @tsv` double-escapes a body's
   # backslashes (#17).
@@ -440,9 +478,10 @@ _threads_json() {
       id, resolved, author: $c[0].author,
       fp: ([$c[0].body | scan("<!-- stenswf-fp: ([0-9a-f]+) -->")] | flatten | first // ""),
       marker: ([$c[1:][].body | scan($re) | .[0]] | last // ""),
+      reason: ([$c[1:][].body | scan("<!-- stenswf-left-open: (.*?) -->") | .[0]] | last // ""),
       replies: ($c[1:] | length),
       body: $c[0].body
-    } | disposition' <<<"$t"
+    } | disposition'
 }
 
 # The threads that pass the jq condition <cond>, as thread TSV rows.
@@ -524,7 +563,7 @@ post_findings() {
     || { echo "post_findings: unreadable findings queue $queue" >&2; return 1; }
   n=$(jq length <<<"$uniq")
   [ "$n" -gt 0 ] || return 0
-  out=$(forge review_post "$pr" "review-loop: new findings on this pass." - <<<"$uniq") \
+  out=$(forge review_post "$pr" "$(_marked "review-loop: new findings on this pass." stenswf-review)" - <<<"$uniq") \
     || { echo "post_findings: could not confirm that the review was published with its $n threads" >&2; return 1; }
   read -r st count <<<"$out"
   [ "$st" = COMMENTED ] && [ "$count" = "$n" ] || {
@@ -551,7 +590,7 @@ reraise_thread() {
 # Submit a PR approval — the cross-harness "nothing more to say" signal
 # (PRD #12, D5). Optional review body.
 submit_approval() {
-  forge pr_approve "$1" "${2:-}"
+  forge pr_approve "$1" "$(_marked "${2:-}" stenswf-review)"
 }
 
 # The PR's review summary: APPROVED, CHANGES_REQUESTED or empty. It is not
@@ -615,6 +654,15 @@ signal_convergence() {
 $(_converged_marker "$sha")"
 }
 
+# <text> ending in a marker of its own. Every text stenswf posts on a PR has
+# one: a PRD's final PR carries along what has none, as a person's
+# (feature_summary).
+_marked() { printf '%s\n\n<!-- %s -->' "$1" "$2"; }
+
+# The cap summary comment of either loop (LOOP_CAPPED).
+#   note_capped <pr> <text>
+note_capped() { _pr_say "$1" "$(_marked "$2" stenswf-capped)"; }
+
 # Post <text> as a comment on the PR.
 _pr_say() { printf '%s' "$2" | forge comment pr "$1" -; }
 
@@ -659,13 +707,14 @@ note_unverified() {
 # under the same fingerprint, only while the claim is live AND a review
 # thread with that fingerprint exists, so a thread GitHub rejected can never
 # release the hold on approval. A no-op otherwise, so a pass may call it
-# again for a thread an earlier pass posted but failed to clear. Fails,
-# posting nothing, when the PR's comments or threads cannot be read.
+# again for a thread an earlier pass posted but failed to clear. Never clears a
+# pending check (pending_check): check_verified does. Fails, posting nothing, when the PR's comments or threads cannot be read.
 #   clear_unverified <pr> <fingerprint>
 clear_unverified() {
   local pr="$1" fp="$2" live fps
   live=$(_read_or_fail list_unverified "$pr") || return 1
-  printf '%s\n' "$live" | cut -f1 | grep -xF "$fp" >/dev/null || return 0
+  # A pending check is its shipper's: a finding beside it is no run of that check.
+  grep -F "$fp"$'\t' <<<"$live" | grep -vF "$_PENDING" >/dev/null || return 0
   # Only a thread that exists on the PR may release the hold on approval.
   fps=$(_read_or_fail list_fingerprints "$pr") || return 1
   printf '%s\n' "$fps" | grep -xF "$fp" >/dev/null || return 0
@@ -674,16 +723,63 @@ clear_unverified() {
 <!-- stenswf-unverified-cleared: $fp -->"
 }
 
-# Print each LIVE claim in the trusted comments as `<fp>\t<claim-line>`, the
+# A verification that is still to be run when a PR opens: a device check, a manual
+# check, whatever this environment cannot do. Prints it as a claim, two lines,
+# which the shipper puts into the PR's body (pr-evidence.md): so it is there from
+# the moment the PR exists, and a slice never merges without it.
+#   pending_check <issue> <check> <what-it-needs>
+_PENDING='Unverified (environment): pending check: '
+pending_check() {
+  local what needs t
+  what=$(tr -s '[:space:]' ' ' <<<"${2:-}" | sed 's/^ //; s/ $//'); needs=$(tr -s '[:space:]' ' ' <<<"${3:-}" | sed 's/^ //; s/ $//')
+  [ -n "${1:-}" ] && [ -n "$what" ] && [ -n "$needs" ] || { echo "usage: pending_check <issue> <check> <what-it-needs>" >&2; return 2; }
+  t="$_PENDING$what — needs $needs"
+  printf '%s\n<!-- stenswf-unverified: %s -->\n' "$t" "$(fingerprint "#$1" pending "$t")"
+}
+
+# The same on a PR that is open, as a comment, for a check that a later commit
+# made stale: run or cleared before, it is live again.
+#   note_pending <pr> <issue> <check> <what-it-needs>
+note_pending() {
+  local c
+  c=$(pending_check "${2:-}" "${3:-}" "${4:-}") || return 1
+  note_unverified "$1" "$(sed -n 's/^<!-- .*: \(.*\) -->$/\1/p' <<<"$c")" "${c%%$'\n'*}"
+}
+
+# The verification behind a live claim was run and passed: say how and with what
+# result, and clear it. The one way besides the owner's hand to clear a pending
+# check. Fails, posting nothing, without a result, when <fp> is no live claim of
+# the PR, or when the PR cannot be read.
+#   check_verified <pr> <fingerprint> <result>
+check_verified() {
+  local usage='usage: check_verified <pr> <fingerprint> <result>' live
+  [ -n "${1:-}" ] && [ -n "${2:-}" ] && [[ ${3:-} =~ [^[:space:]] ]] || { echo "$usage" >&2; return 2; }
+  live=$(_read_or_fail list_unverified "$1") || return 1
+  cut -f1 <<<"$live" | grep -xF -- "$2" >/dev/null || { echo "check_verified: $2 is no live claim on PR $1" >&2; return 1; }
+  _pr_say "$1" "Verified: $3
+
+<!-- stenswf-unverified-cleared: $2 -->"
+}
+
+# Print each LIVE claim in the PR's body and its trusted comments as `<fp>\t<claim-line>`, the
 # claim being the line that starts `Unverified (environment):` before the
-# marker. Live means noted, not cleared since, and its comment still exists: a human dismisses
-# a claim by deleting the comment. Comments are read in order, so a claim
-# noted again after clearing is live again. Non-zero when the read fails.
+# marker. Live means noted, not cleared since, and its text still there: a human dismisses
+# a claim by deleting the comment, or its two lines in the body. The body is read
+# first and the comments in order, so a claim in both counts once, and one
+# noted again after clearing is live again. A body can only add a claim, so
+# whose it is does not matter. Non-zero when a read fails.
 #   list_unverified <pr>
 list_unverified() {
-  local bodies
-  bodies=$(_trusted_bodies "$1") || return 1
-  jq -r '.[]' <<<"$bodies" | awk '
+  local bodies b
+  bodies=$(_trusted_bodies "$1") && b=$(forge pr_get body "$1") && _live_claims "$b" <<<"$bodies"
+}
+
+# Those of a PR's body and, on stdin, a JSON array of its comments' bodies. In the
+# PR's body only the two lines pending_check prints count, so no quoted marker does.
+#   _live_claims <pr-body>
+_live_claims() {
+  { awk '{ sub(/\r$/, "") } /^<!-- stenswf-unverified: [0-9a-f]+ -->$/ && claim != "" { print claim; print }
+      { claim = /^Unverified \(environment\):/ ? $0 : "" }' <<<"$1"; jq -r '.[]'; } | awk '
     /^Unverified \(environment\):/ { claim = $0 }
     match($0, /<!-- stenswf-unverified: [0-9a-f]+ -->/) {
       fp = substr($0, RSTART + 25, RLENGTH - 29)
@@ -697,15 +793,48 @@ list_unverified() {
             done[order[i]] = 1; printf "%s\t%s\n", order[i], text[order[i]] } }'
 }
 
-# The `## Needs a human` section listing every live claim, or nothing when
-# there is none. Retries a failed read once, then returns non-zero.
+# list_unverified, and on a PRD's final PR also the live claims of each slice PR
+# merged into its branch, naming that PR: what nobody could verify there is
+# delivered here. Read from the slice PRs, not from the summary, so clearing a
+# claim where it was noted releases it here too.
+#   _claims_carried <pr>
+_claims_carried() {
+  local out b m n url c
+  out=$(list_unverified "$1") && b=$(forge pr_get headRefName "$1") || return 1
+  if [[ $b =~ ^prd/[0-9]+-integration$ ]]; then
+    m=$(forge pr_list_into merged "$b") && m=$(jq -r 'sort_by(.number)[] | "\(.number) \(.url)"' <<<"$m") || return 1
+    while read -r n url; do
+      [ -n "$n" ] || continue
+      c=$(list_unverified "$n") || return 1
+      out+=$(sed "/./s|\$| ([PR #$n]($url))|; 1s/^/\n/" <<<"$c")
+    done <<<"$m"
+  fi
+  awk NF <<<"$out"
+}
+
+# The `## Needs a human` section listing every live claim, inherited ones
+# included (_claims_carried), or nothing when there is none. Retries a failed
+# read once, then returns non-zero.
 #   needs_a_human <pr>
 needs_a_human() {
   local live
-  live=$(_read_or_fail list_unverified "$1") || return 1
+  live=$(_read_or_fail _claims_carried "$1") || return 1
   [ -n "$live" ] || return 0
   printf '## Needs a human\n'
   printf '%s\n' "$live" | cut -f2- | sed 's/^/- /'
+}
+
+# How many of the PR's threads are not handled, disposition `none` or
+# `disputed`; on a PRD's final PR also the feedback on its slice PRs nobody
+# has answered yet (feature.sh feedback_open). The one test of the reviewer's
+# stop (converge_or_hold) and of the driver's route, which asks again once the pair has converged: a thread
+# can arrive at an unmoved head. Retries a failed read once, then returns
+# non-zero.
+#   unhandled_count <pr>
+unhandled_count() {
+  local rows fb
+  rows=$(_read_or_fail list_threads "$1") && fb=$(_read_or_fail feedback_open "$1") || return 1
+  { printf '%s\n' "$rows"; sed '/./s/.*/\t\t\tnone/' <<<"$fb"; } | awk -F'\t' '$4 == "none" || $4 == "disputed" { n++ } END { print n + 0 }'
 }
 
 # The reviewer's stop decision, for a pass that raised no new finding.
@@ -719,11 +848,10 @@ needs_a_human() {
 #   2  not converged — threads still unhandled; prints `unhandled <n>`.
 #   converge_or_hold <pr> <head-sha>
 converge_or_hold() {
-  local pr="$1" sha="$2" threads open needs
+  local pr="$1" sha="$2" open needs
   [ -n "$sha" ] || { echo "CONVERGE: no head SHA for PR $pr" >&2; return 1; }
-  threads=$(_read_or_fail list_threads "$pr") \
+  open=$(unhandled_count "$pr") \
     || { echo "CONVERGE: could not read the review threads of PR $pr; nothing posted" >&2; return 1; }
-  open=$(printf '%s\n' "$threads" | awk -F'\t' '$4=="none" || $4=="disputed"' | grep -c .)
   [ "$open" -eq 0 ] || { printf 'unhandled %s\n' "$open"; return 2; }
   needs=$(needs_a_human "$pr") \
     || { echo "CONVERGE: could not read the unverified claims of PR $pr; nothing posted" >&2; return 1; }
@@ -864,6 +992,9 @@ specialists_ran() {
 #   - A delta pass runs only security, until a marker lists it: a fix-up
 #     commit can add the PR's first code. The others read a whole PR on a
 #     full pass.
+#   - A PRD's final PR (ctx.final) gets, on its full pass, security and, by the
+#     evidence capstone_specialists asks for, thermo: the whole feature is
+#     reviewed there, and the slice PRs, which ran the others, deferred it.
 #   - The cleanup PR runs only security: in slice scope, a PR that closes
 #     the parent alone once its members are known and none is open. The
 #     capstone ran the others; apply's fixes there are new code. No known
@@ -876,12 +1007,13 @@ specialists_ran() {
 # list keeps the names due and warns on stderr, returning 0.
 #   specialists_due <ctx> <scope>
 specialists_due() {
-  local ctx="$1" scope="$2" prscope due ran pr p closes all open waits dl cleanup=""
+  local ctx="$1" scope="$2" prscope due ran pr p closes all open waits dl cleanup="" final
   prscope=$(stenswf_config prScope) || return 1
   dl="$(dirname -- "${BASH_SOURCE[0]}")/delivery.sh"
   p=$(jq -r '.parent // empty' <<<"$ctx") || return 1
   closes=$(jq -r '.parent as $p | if $p != null and any(.in_scope[]; . == $p) then "yes" else "no" end' <<<"$ctx") || return 1
-  if [ "$prscope" = slice ] && [ "$(jq -c '[.parent] == .in_scope' <<<"$ctx")" = true ]; then
+  final=$(jq -r '.final // empty' <<<"$ctx") || return 1
+  if [ -z "$final" ] && [ "$prscope" = slice ] && [ "$(jq -c '[.parent] == .in_scope' <<<"$ctx")" = true ]; then
     if all=$(bash "$dl" delivery_members "$p") && open=$(bash "$dl" delivery_members "$p" open); then
       [ -z "$all" ] || [ -n "$open" ] || cleanup=yes
     else
@@ -891,6 +1023,12 @@ specialists_due() {
   due="deepening rubric security thermo"
   if [ "$scope" != full ] || [ -n "$cleanup" ]; then
     due=security
+  elif [ -n "$final" ]; then
+    if ! all=$(forge pr_list_into merged "$(feature_name "$p")"); then
+      printf 'specialists_due: could not read the slice PRs of #%s; thermo stays due\n' "$p" >&2; all='[]'
+    fi
+    # shellcheck disable=SC2046  # one argument per PR
+    due="security $(capstone_specialists $(jq -r '.[].number' <<<"$all"))"
   elif ! waits=$(bash "$dl" thermo_waits "$p" "$closes"); then
     printf 'specialists_due: could not tell whether thermo waits for #%s; thermo stays due\n' "$p" >&2
   elif [ "$waits" = yes ]; then
@@ -925,10 +1063,10 @@ capstone_specialists() {
   done
 }
 
-# A PR's base and head SHAs, from one read. Internal helper.
+# A PR's base and head SHAs and its head branch, from one read. Internal helper.
 _pr_refs() {
   local j
-  j=$(forge pr_json "$1") && jq -r '.baseRefOid + " " + .headRefOid' <<<"$j"
+  j=$(forge pr_json "$1") && jq -r '.baseRefOid + " " + .headRefOid + " " + .headRefName' <<<"$j"
 }
 
 # Fetch the PR's head from the remote and print its SHA.
@@ -955,7 +1093,7 @@ _pr_refs() {
 fetch_pr_head() {
   local pr="$1" refs base oid got
   refs=$(_pr_refs "$pr") || return 1
-  read -r base oid <<<"$refs"
+  read -r base oid _ <<<"$refs"
   [ -n "$oid" ] || { printf 'PR_HEAD: PR %s reports no head\n' "$pr" >&2; return 1; }
   git fetch --quiet origin "refs/pull/$pr/head" || return 1
   got=$(git rev-parse FETCH_HEAD 2>/dev/null)
@@ -1022,11 +1160,15 @@ sync_to_pr_head() {
 }
 
 # A short hash over the thread list's shape — ids, resolution, disposition,
-# and reply counts. Cheap change detector for `wait_for_change`; never
-# printed on its own.
+# and reply counts — and, with a PRD's final PR's <body>, over the feedback it
+# lists and nobody has answered: an answer is a comment, not a thread. Cheap
+# change detector for `wait_for_change`; never printed on its own. Only such a
+# body costs another read. Fails when a read does.
+#   _thread_digest <pr> [<body>]
 _thread_digest() {
-  _threads_json "$1" \
-    | jq -r '[.id, (.resolved | tostring), .disposition, (.replies | tostring)] | @tsv' \
+  local t fb
+  t=$(_threads_json "$1") && fb=$(feedback_open "$1" "${2:-}") || return 1
+  { jq -r '[.id, (.resolved | tostring), .disposition, (.replies | tostring)] | @tsv' <<<"$t"; cut -f1,2 <<<"$fb"; } \
     | sha256sum | cut -c1-16
 }
 
@@ -1058,7 +1200,9 @@ wait_for_change() {
 # same head (a restart at that SHA), and a reviewer that waits only after a
 # pass with findings or unhandled threads must not let it end the loop. The
 # reviewer converges only through its own zero-findings, handled-thread
-# check. Prints one line:
+# check. And it reports `threads-changed` at once when nothing is unhandled as it
+# starts: the answer came after the count that sent it here (converge_or_hold),
+# so no later change is to be expected. Prints one line:
 #   head-advanced <sha> | threads-changed | timeout
 #   wait_for_implementer <pr> <since-sha> [timeout-seconds] [interval-seconds]
 wait_for_implementer() {
@@ -1068,11 +1212,14 @@ wait_for_implementer() {
 #   _wait_for_pr marker|no-marker <pr> <since-sha> [timeout] [interval]
 _wait_for_pr() {
   local marker="$1" pr="$2" since="$3" timeout="${4:-600}" interval="${5:-20}"
-  local deadline base head digest
+  local deadline base j body="" head digest open=""
   deadline=$(( $(date +%s) + timeout ))
-  base=$(_thread_digest "$pr")
+  j=$(forge pr_json "$pr") && body=$(jq -r .body <<<"$j") || j=""
+  base=$(_thread_digest "$pr" "$body")
+  # After the digest: what is answered in between shows in one of the two.
+  [ "$marker" = marker ] || open=$(unhandled_count "$pr" 2>/dev/null) || open=""
   while :; do
-    if head=$(forge pr_get headRefOid "$pr") && [ -n "$head" ]; then
+    if head=$(jq -r '.headRefOid // empty' <<<"$j") && [ -n "$head" ]; then
       if [ "$head" != "$since" ]; then
         printf 'head-advanced %s\n' "$head"
         return 0
@@ -1082,8 +1229,8 @@ _wait_for_pr() {
         return 0
       fi
     fi
-    digest=$(_thread_digest "$pr")
-    if [ "$digest" != "$base" ]; then
+    digest=$(_thread_digest "$pr" "$body") || digest=$base
+    if [ "$digest" != "$base" ] || [ "$open" = 0 ]; then
       printf 'threads-changed\n'
       return 0
     fi
@@ -1092,14 +1239,16 @@ _wait_for_pr() {
       return 0
     fi
     sleep "$interval"
+    j=$(forge pr_json "$pr") && body=$(jq -r .body <<<"$j") || j=""
   done
 }
 
 # jq definitions every reader of check states shares.
-CI_JQ_DEFS='
+CI_JQ_DEFS=$FORGE_CHECK_JQ'
   def uniq: reduce .[] as $x ([]; if index([$x]) then . else . + [$x] end);
   def failed: .state | IN("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE");
-  def pending: .state | IN("PENDING", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED", "EXPECTED");'
+  def pending: .state | IN("PENDING", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED", "EXPECTED");
+  def unconfirmed: map(select(.state != "SUCCESS") | "\(.name): \(.state | ascii_downcase)") | uniq | join(", ");'
 
 # One read of a PR's checks, made between two reads of its head that must
 # both name <sha>, so checks from a newer head never count for <sha>. Never
@@ -1144,8 +1293,7 @@ final_checks() {
       | if . == [] then {name: $n, state: "MISSING"} else .[] end]) as $c
     | if $c == [] then "5"
       elif any($c[]; failed) then "1 " + ([$c[] | select(failed) | .name] | uniq | join(", "))
-      elif any($c[]; .state != "SUCCESS") then
-        "4 " + ([$c[] | select(.state != "SUCCESS") | "\(.name): \(.state | ascii_downcase)"] | uniq | join(", "))
+      elif ($c | unconfirmed) != "" then "4 " + ($c | unconfirmed)
       else "0" end' --args "$@") || { printf 'ci-unknown %s unreadable check list\n' "$sha"; return 3; }
   case $out in
     0)   printf 'ci-green %s\n' "$sha"; return 0 ;;

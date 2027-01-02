@@ -31,6 +31,8 @@ assert_eq "publishTrailers defaults to true"     "$(cfg publishTrailers)" "true"
 assert_eq "idLabels defaults to true"            "$(cfg idLabels)" "true"
 assert_eq "ciMode defaults to watch"             "$(cfg ciMode)" "watch"
 assert_eq "prScope defaults to slice"            "$(cfg prScope)" "slice"
+assert_eq "ownerReview defaults to capstone"     "$(cfg ownerReview)" "capstone"
+assert_eq "ownerReview maps to STENSWF_OWNER_REVIEW" "$(STENSWF_OWNER_REVIEW=slice cfg ownerReview)" "slice"
 assert_eq "baseRef defaults to empty (read the working tree)" "$(cfg baseRef)" ""
 assert_eq "an unset baseRef still exits 0" "$(cfg baseRef >/dev/null; echo $?)" "0"
 
@@ -71,7 +73,7 @@ git -C "$WORK/clone" config --unset stenswf.batchSize
 # --- Invalid input -------------------------------------------------------------
 ERR=$(cfg noSuchKey 2>&1); RC=$?
 assert_eq "an unknown key exits non-zero" "$RC" "1"
-assert_match "an unknown key names the allowed keys" "$ERR" "publishPrBody publishIssueComment publishTrailers idLabels ciMode baseRef prScope tiers"
+assert_match "an unknown key names the allowed keys" "$ERR" "publishPrBody publishIssueComment publishTrailers idLabels ciMode baseRef prScope ownerReview tiers"
 
 ERR=$(STENSWF_CI_MODE=foo cfg ciMode 2>&1); RC=$?
 assert_eq "ciMode=foo exits non-zero" "$RC" "1"
@@ -88,8 +90,8 @@ assert_match "prScope=repo names the allowed values" "$ERR" "slice prd"
 
 # Membership is exact: a value holding two allowed words is not one of them.
 for kv in publishPrBody:PUBLISH_PR_BODY publishIssueComment:PUBLISH_ISSUE_COMMENT \
-  publishTrailers:PUBLISH_TRAILERS idLabels:ID_LABELS ciMode:CI_MODE prScope:PR_SCOPE; do
-  case ${kv%%:*} in ciMode) v='watch final-only' ;; prScope) v='slice prd' ;; *) v='true false' ;; esac
+  publishTrailers:PUBLISH_TRAILERS idLabels:ID_LABELS ciMode:CI_MODE prScope:PR_SCOPE ownerReview:OWNER_REVIEW; do
+  case ${kv%%:*} in ciMode) v='watch final-only' ;; prScope) v='slice prd' ;; ownerReview) v='capstone slice' ;; *) v='true false' ;; esac
   ( export "STENSWF_${kv#*:}=$v"; cfg "${kv%%:*}" ) >/dev/null 2>&1
   assert_eq "${kv%%:*}='$v' exits non-zero" "$?" "1"
 done

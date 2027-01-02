@@ -219,7 +219,8 @@ checkpoint to the human, never lower it.
 | Apply gate, per-suggestion approval, which decisions to persist | coordinator, never for a rollback |
 | Drift: continue or re-plan | coordinator |
 | `LINT_BLOCKER`, or a suppression or config change a plan proposes | coordinator, unless the fix changes repo-wide lint rules (then human). From a plan its `Refs:` name its [conflict record](../skills/lint-escape/SKILL.md#plan-time); without one, send it back to Tier 1 |
-| Merge | human, never automated (unchanged) |
+| Merge into the default branch | human, never automated (unchanged) |
+| A driver's merge on a PRD's [feature branch](coordination-route.md#feature-branch) | automated: a slice PR that is ready, and the default branch without conflicts; anything else is held or handed back |
 | Skill and coordinator disagree | one counter-argument round, then human |
 
 **Human-tier content outranks the checkpoint's kind.** A checkpoint whose

@@ -559,6 +559,47 @@ assert_eq "run_applied: a record that cannot be read fails" "$(fr run_applied co
 assert_eq "run_applied --all: the same" "$(fr run_applied coordinate --all 2>/dev/null; echo "rc=$?")" "rc=1"
 rmdir "$F/.stenswf/_runs/coordinate-20991231T000000Z"
 
+# run_asked: what workers still wait for on an issue, parked or not.
+AW=$(fr run_start ship-light); fr run_phase "$AW" step-1 5; A1=$(fr checkpoint_open "$AW" "Which colour?")
+AX=$(fr run_start plan); fr run_phase "$AX" phase1 6; A2=$(fr checkpoint_open "$AX" "Which period?" 7)
+# crashed <run>|<id> <type> <key>: the effect as run_effect leaves it when it dies
+# before its answer: opened, pending, never run.
+crashed() { ( cd "$F" && . "$SCRIPT" && checkpoint_answer() { return 1; }; run_effect "$@" ); }
+E1=$(crashed "$AW" push impl/5-x; fr checkpoint_question "$AW/C2"); E2=$(crashed "$AW/C2" issue_close 5 completed; fr checkpoint_question "$AW/C3")
+assert_eq "run_effect, interrupted: both forms are left pending" "$E1:$E2:$(fr checkpoint_status "$AW/C2"):$(fr checkpoint_status "$AW/C3")" \
+  "effect: push impl/5-x:effect of $AW/C2: issue_close 5 completed:pending:pending"
+AD=$(fr run_start coordinate); fr run_phase "$AD" route 5; fr checkpoint_open "$AD" "Re-route #5 to plan and ship" 5 >/dev/null
+assert_eq "run_asked: by the run's issue; neither an effect nor the driver's own" "$(fr run_asked 5)" "$A1${TAB}5"
+assert_eq "run_asked: an anchor names the issue, not the run" "$(fr run_asked 6 7)" "$A2${TAB}7"
+# A crash while the anchor was written leaves it empty.
+cp "$F/.stenswf/_runs/$AX/C1.anchor" "$WORK/anchor"; : > "$F/.stenswf/_runs/$AX/C1.anchor"
+assert_eq "run_asked: an empty anchor: the run's issue" "$(fr run_asked 6 7)" "$A2${TAB}6"
+AY=$(fr run_start plan); fr checkpoint_open "$AY" "Which one?" >/dev/null
+assert_eq "run_asked: a question that never named an issue is about none" "$(fr run_asked 7; echo "rc=$?")" "rc=0"
+: > "$F/.stenswf/_runs/$AY/C1.anchor"
+assert_eq "run_asked: an empty anchor in a run without an issue fails, saying what to do" "$(fr run_asked 7 2>&1; echo "rc=$?")" \
+  "run-record: cannot tell which issue $AY/C1 asks about: name it with run_issues $AY <issue>"$'\n'"rc=1"
+fr run_issues "$AY" 7
+assert_eq "…and then finds it" "$(fr run_asked 7)" "$AY/C1${TAB}7"
+rm -rf "$F/.stenswf/_runs/$AY"; cp "$WORK/anchor" "$F/.stenswf/_runs/$AX/C1.anchor"
+# A worker's words may start like an effect's, and an ID may be used again after a crash.
+: > "$F/.stenswf/_runs/$AW/C4.effect"
+A3=$(fr checkpoint_open "$AW" "effect of removing the old endpoint"); A4=$(fr checkpoint_open "$AW" "effect: push now or later?")
+assert_eq "run_asked: a question that starts like an effect is a question" "$(fr run_asked 5)" "$A1${TAB}5"$'\n'"$A3${TAB}5"$'\n'"$A4${TAB}5"
+# old <text>...: how run_asked takes an unmarked entry, as older versions left them.
+old() { local t c; for t; do c=$(fr checkpoint_open "$AW" "$t"); rm -f "$F/.stenswf/_runs/$AW/${c##*/}".{effect,question}
+  if fr run_asked 5 | grep -qF "$c$TAB"; then echo question; else echo effect; fi; fr checkpoint_answer "$c" x >/dev/null; done | paste -sd' ' -; }
+assert_eq "run_asked: an older version's interrupted effect is no question" \
+  "$(old "effect: push impl/5-x" "effect of $AW/C2: issue_close 5 completed" "effect: pr_open impl/5-x master A title /tmp/b.md")" "effect effect effect"
+assert_eq "run_asked: any other entry of an older version is one" \
+  "$(old "Which colour?" "effect: push now or later?" "effect of removing the old endpoint" "effect: rename x" "effect: push" $'effect: push x\nor wait')" \
+  "question question question question question question"
+fr checkpoint_answer "$A3" yes >/dev/null; fr checkpoint_answer "$A4" later >/dev/null
+fr checkpoint_answer "$A1" blue >/dev/null; assert_eq "run_asked: an answered one is none" "$(fr run_asked 5; echo "rc=$?")" "rc=0"
+mkdir -p "$F/.stenswf/_runs/ship-20991231T000000Z"
+assert_eq "run_asked: a record that cannot be read fails" "$(fr run_asked 5 2>/dev/null; echo "rc=$?")" "rc=1"
+rmdir "$F/.stenswf/_runs/ship-20991231T000000Z"; rm -rf "$F"/.stenswf/_runs/{"$AW","$AX","$AD"}
+
 # run_goal: what a driver run drives (#126 review, finding 4): a parent (its
 # PRD or bug brief, and the request it came from) or one slice. run_find_goal
 # finds the open run with the same goal, never one that only names the issue.

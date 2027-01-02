@@ -112,7 +112,7 @@ pass; this wait is not a cycle. A convergence that cannot be read is not
 source "{plugin}/scripts/pr-threads.sh"
 PR=<PR number>
 CTX=$(pr_context "$PR") || exit 1
-[ -n "$(list_threads "$PR")" ] || {
+[ -n "$(list_threads "$PR")$(feedback_open "$PR")" ] || {
   CONV=$(read_convergence "$PR") || { echo "BLOCKED: cannot read whether PR $PR has converged"; exit 1; }
   [ "$CONV" != pending ] || wait_for_change "$PR" "$(jq -r .head <<<"$CTX")"
 }
@@ -193,6 +193,26 @@ For each remaining thread — **regardless of author** (the paired reviewer
    decides it, a missing safe remedy as a blocker.
    **[Coordinated](../../references/coordination.md):** `Kind: approval`, `Tier: human`.
 
+**Feedback on merged slice PRs.** On a PRD's final PR, take each line this
+prints as a thread too
+([rules](../../references/pr-conversation-loop.md#feedback-on-merged-slice-prs));
+it prints nothing on any other PR, and a failed read ends the run `BLOCKED:`:
+
+```bash
+source "{plugin}/scripts/pr-threads.sh"
+PR=<PR number>
+feedback_open "$PR" || { echo "BLOCKED: cannot read the feedback on PR $PR's slices"; exit 1; }
+```
+
+Read the whole text behind its link, verify it, and fix, decline or answer it
+by steps 1–4. Its reply goes out at *End of pass*, in place of `add_reply` and
+`resolve_thread`:
+
+```bash
+source "{plugin}/scripts/pr-threads.sh"
+feedback_handled <PR number> <key> <version> <applied|declined|answered> "<what changed, in which commit, or why not>"
+```
+
 A thread is **handled** when it is resolved OR its latest marker is a
 left-open reply — and `list_threads` reports that as its `disposition`, so
 the question is answered by reading the PR, never by trusting local memory.
@@ -264,8 +284,14 @@ You remain the **sole git writer** throughout. The peer argues; you commit.
 ### End of pass — one push, then resolve together
 
 Run this after every path that can produce a fix or a reply — steps 2–4
-and any deliberation outcome — and immediately before Phase 2. A decision
-recorded this pass that no commit carries yet (a "leave open" answer, say)
+and any deliberation outcome — and immediately before Phase 2. First, for each
+device, manual or other check that this run cannot do and that a commit of this
+pass makes stale, whether the PR's evidence or a `Verified:` comment reports it,
+record a [pending check](../../references/behavior-change-signal.md#a-check-still-to-be-run)
+again, before the push: `note_pending <pr> <issue> <check> <what it needs>`
+(`{plugin}/scripts/pr-threads.sh`); a failure ends the run `BLOCKED:`.
+
+A decision recorded this pass that no commit carries yet (a "leave open" answer, say)
 still needs its trailer, so an empty commit carries whatever the trailer
 command from step 2 still prints:
 
@@ -288,7 +314,7 @@ moved yet.
 
 ## Phase 2 — Converge or wait
 
-- **Stop** when every open thread is handled AND `read_convergence $PR`
+- **Stop** when every open thread is handled, `feedback_open` prints nothing AND `read_convergence $PR`
   is `approved` or `converged` (D5) — the first is a formal approval, the
   second the marker the reviewer must fall back to when it shares an
   identity with the PR author. Both are gated on the PR's **current head**,
@@ -320,7 +346,7 @@ moved yet.
   source "{plugin}/scripts/pr-threads.sh"
   ISSUE=<issue number> PR=<PR number>
   STATE=".stenswf/$ISSUE/pr-$PR/loop-state.implementer.json"
-  loop_cycle_bump "$STATE" || { <post cap summary comment, then the end-of-session summary>; exit 0; }
+  loop_cycle_bump "$STATE" || { <post the cap summary with note_capped, then the end-of-session summary>; exit 0; }
   wait_for_change "$PR" "$(git rev-parse HEAD)"
   ```
 
@@ -331,7 +357,7 @@ moved yet.
 
 **Cap.** `loop_cycle_bump` enforces `LOOP_MAX_CYCLES` (default 5) and
 returns non-zero once it is passed; on that signal post a summary comment
-listing still-open threads, then print the end-of-session summary and stop —
+listing still-open threads with `note_capped "$PR" "<text>"`, then print the end-of-session summary and stop —
 never loop forever.
 
 ## End-of-session summary
@@ -379,9 +405,10 @@ because claims it could not prove need a human. The PR carries no GitHub
 approval, and anything gating on one (branch protection, merge
 automation, a human looking for the green check) still sees an unreviewed
 PR. Say that plainly rather than reporting it as approval. List every claim
-`list_unverified "$PR"` prints under `Needs a human`
+`needs_a_human "$PR"` prints
 ([pr-conversation-loop.md](../../references/pr-conversation-loop.md#needs-a-human));
-they are not threads, and this loop never fixes them.
+they are not threads, and this loop never fixes them. Never say that a pending
+check passed.
 
 End with the [terminal line](../../references/pr-conversation-loop.md#terminal-line):
 `LOOP_CONVERGED <pr-url> <head-sha>` on the converged path,
@@ -391,7 +418,7 @@ End with the [terminal line](../../references/pr-conversation-loop.md#terminal-l
 
 No new review axes and no re-critique — findings come from the PR
 threads the reviewer (or a human) posted. No auto-merge; converging and
-resolving is the end state, merge stays a human/`ship` action.
+resolving is the end state, and this loop never merges.
 
 ## Feedback
 

@@ -34,7 +34,8 @@ a failure. A failing tool or environment now ends `BLOCKED: <reason>`, which
 goes back to the owner; `ROUTE_HEAVY` re-routes the slice to `plan`, as a
 coordinator-tier confirmation.
 
-**Why the driver never merges.** The merge is the owner's. The driver waits
+**Why the driver never merges.** (Since 2027-01-01 it does, on a PRD's feature
+branch only: [one owner merge per PRD](2027-01-01-owner-review-capstone.md).) The merge is the owner's. The driver waits
 for the checks on the converged head and hands back a red PR as blocked, so
 the owner is never told a red PR is ready, nor told a PR is ready on checks
 that belong to another head or could not be read.

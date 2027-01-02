@@ -31,7 +31,8 @@ It gains **no** other write power — it MUST NOT edit source/test files,
 `git add/commit/push`, or resolve threads. The implementer (`apply-loop`) is
 the **sole git writer** (D4). Restate before loading the engine sub-file:
 **reviewer is read-only against git; the only new writes are `post_findings`,
-`reraise_thread`, `note_unverified`, `clear_unverified`, `note_specialists`
+`reraise_thread`, `note_unverified`, `clear_unverified`, `note_specialists`,
+`check_verified` (only for a check you ran yourself)
 and `converge_or_hold` via
 [../../scripts/pr-threads.sh](../../scripts/pr-threads.sh), B's moves in a
 deliberation `apply-loop` opened, the disposable
@@ -197,7 +198,9 @@ For each finding it produces:
    spans several places takes its path, line and anchor from
    `cross_anchor` ([fingerprint scheme](../../references/pr-conversation-loop.md#fingerprint-scheme)).
    A finding that proves a claim `list_unverified` still lists takes that
-   claim's fingerprint.
+   claim's fingerprint, unless it is a shipper's
+   [pending check](../../references/behavior-change-signal.md#a-check-still-to-be-run):
+   that stays live until the check is run.
 2. Skip the finding if `fp` already appears in `list_fingerprints $PR`.
    That set spans **resolved** threads too, so a finding the implementer
    has already fixed and closed stays deduped rather than being posted
@@ -406,7 +409,9 @@ loop forever.
     `LOOP_CONVERGED <pr-url> $HEAD_SHA`. The signal is pinned to
     `$HEAD_SHA`, the commit this pass read, so a push made mid-pass is not
     blessed unseen.
-  - `RC=2`: a thread is still unhandled (`none` or `disputed`); go on below.
+  - `RC=2`: a thread is still unhandled (`none` or `disputed`), or, on a PRD's
+    final PR, [feedback](../../references/pr-conversation-loop.md#feedback-on-merged-slice-prs)
+    on a slice PR is not answered yet; go on below.
   - `RC=1`: a read failed twice, and nothing was posted. Stop without a
     terminal line and report the failed read; a restart retries.
 - Otherwise bump the cycle and wait for the implementer to move:
@@ -415,7 +420,7 @@ loop forever.
   source "{plugin}/scripts/pr-threads.sh"
   ISSUE=<issue number> PR=<PR number> HEAD_SHA=<the head SHA this pass fetched>
   STATE=".stenswf/$ISSUE/pr-$PR/loop-state.reviewer.json"
-  loop_cycle_bump "$STATE" || { <post cap summary comment, then LOOP_CAPPED>; exit 0; }
+  loop_cycle_bump "$STATE" || { <post the cap summary with note_capped, then LOOP_CAPPED>; exit 0; }
   wait_for_implementer "$PR" "$HEAD_SHA"   # head-advanced <sha> | threads-changed | timeout
   ```
 
@@ -427,7 +432,8 @@ loop forever.
 
 **Cap.** `loop_cycle_bump` enforces `LOOP_MAX_CYCLES` (default 5)
 and returns non-zero once it is passed; on that signal post a summary
-comment listing `list_open_threads "$PR"` and then `needs_a_human "$PR"`,
+comment with `note_capped "$PR" "<text>"`, listing `list_open_threads "$PR"` and
+then `needs_a_human "$PR"`,
 and stop with `LOOP_CAPPED <pr-url> <head-sha>` — never loop forever. When
 either read fails, post nothing: stop without a terminal line and report it.
 

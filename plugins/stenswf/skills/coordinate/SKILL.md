@@ -136,8 +136,12 @@ Log your own friction per
 With an issue argument, `$ARGUMENTS` names the issue you drive to a merge
 hand-back: a request, a PRD, a bug brief, a slice, or an issue whose PRD's PR
 is open. Without one, skip this section. You stay the coordinator
-above. In slice scope, the default, a PRD takes several invocations: each
-ships what can start and hands back; the owner merges and re-runs you. The actions and what each terminal line routes to:
+above. In slice scope, the default, a PRD of several slices is delivered by
+one final PR: you merge its reviewed slice PRs into a
+[feature branch](../../references/coordination-route.md#feature-branch) and
+hand back once. With `ownerReview=slice` it takes several invocations: each
+ships what can start and hands back; the owner merges and re-runs you. So it
+does when the owner sets it on a PRD already under way. The actions and what each terminal line routes to:
 [coordination-route.md](../../references/coordination-route.md).
 
 1. Find your run by its goal, or start one and record its goal
@@ -227,8 +231,8 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
      ([settled](../../references/coordination-route.md#settled)).
    - `CLOSE <N> — <reason>` — every slice of bug brief N has merged and no
      capstone is due (`capstone_due`,
-     [capstone](../../references/coordination-route.md#capstone)): the
-     driver posts the comment and closes the issue as run effects:
+     [capstone](../../references/coordination-route.md#capstone)), or N is the
+     request a delivered PRD came from: the driver posts the comment and closes the issue as run effects:
 
      ```bash
      RUN=<driver run ID>
@@ -236,8 +240,29 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
        && bash "{plugin}/scripts/run-record.sh" run_effect "$RUN" issue_close <N> completed >/dev/null
      ```
 
-     The comment names each slice and the PR that merged it, as the reason
-     lists them. Then `route_next <issue>` again, with no envelope.
+     The comment gives the reason: for a bug brief, each slice and the PR that
+     merged it, as the reason lists them. Then `route_next <issue>` again, with no envelope.
+   - `START_FEATURE <prd>`, `MERGE_SLICE <pr-url> <sha> <feature-branch>`,
+     `CLOSE_SLICE <slice> <pr-url>`, `SYNC_FEATURE <prd>`, `FINAL_PR <prd>` —
+     your own steps on the PRD's
+     [feature branch](../../references/coordination-route.md#feature-branch),
+     once no git writer runs. Run the line's function, then `route_next <issue>`
+     again, with no envelope:
+
+     ```bash
+     bash "{plugin}/scripts/integration.sh" feature_start <prd>
+     bash "{plugin}/scripts/integration.sh" feature_merge <pr-url> <sha> <feature-branch>
+     bash "{plugin}/scripts/integration.sh" feature_close <slice> <pr-url>
+     bash "{plugin}/scripts/integration.sh" feature_sync <prd> "<the repo's lint, checks and full suite>"
+     bash "{plugin}/scripts/integration.sh" feature_final <prd>
+     ```
+
+     `RETRY:` (exit 3) means that things moved: route again. A `BLOCKED:` line
+     from `feature_merge` holds that PR for this invocation: record it with
+     `run_settled "$RUN" <pr-url> <sha> blocked — <its reason>` and route again,
+     so independent slices go on. From any other function it is the hand-back:
+     `HANDBACK blocked <prd-url>` with its reason. Never merge, push or resolve
+     a conflict by other means.
    - `HANDBACK <kind> <url>` — stop routing and hand back (step 3). For
      `merge` and `done` the run closes once the summary is written; any
      other kind leaves the run open, so the re-run after the owner acts
@@ -284,6 +309,12 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
    ([hand-back](../../references/coordination-route.md#hand-back)), with the
    same blocks for `blocked` and `capped`.
 
+   For a PRD's final PR, run `feature_final <prd>` once more right before you
+   write: it reads the slice PRs again and records when. On `changed`, route
+   again instead of handing back. Then give, from the PR's summary, every item
+   under **For your attention** and each answered feedback, and which checks and
+   verifications passed at that head. Name one that is still pending as pending.
+
    For `done` (the issue is closed: a clean capstone, a merged cleanup PR,
    or a bug brief without a capstone whose slices have merged), the summary gives the
    reason and ends with the friction report.
@@ -299,4 +330,12 @@ ships what can start and hands back; the owner merges and re-runs you. The actio
    bash "{plugin}/scripts/run-record.sh" run_close "$RUN"
    ```
 
-   You never merge: the merge is the owner's.
+   You never merge into the default branch: that merge is the owner's, also
+   when the review found nothing. You merge in two places only, both on a
+   PRD's feature branch: a slice PR on `MERGE_SLICE`, only while `ownerReview` is
+   `capstone`, and the default branch on
+   `SYNC_FEATURE`.
+
+   When the owner says to give the feature branch up, and only then, run
+   `bash "{plugin}/scripts/integration.sh" feature_abandon <prd> "<reason>"`
+   ([what it does](../../references/pr-ci-merge.md#feature-branch)).

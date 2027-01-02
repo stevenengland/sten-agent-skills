@@ -7,7 +7,7 @@
 # Unknown keys and invalid values exit 1 and name what is allowed. `tiers`
 # resolves per entry, so only `stenswf_config_sources tiers` reads it.
 
-STENSWF_CONFIG_KEYS="publishPrBody publishIssueComment publishTrailers idLabels ciMode baseRef prScope tiers batchSize"
+STENSWF_CONFIG_KEYS="publishPrBody publishIssueComment publishTrailers idLabels ciMode baseRef prScope ownerReview tiers batchSize"
 
 stenswf_config() {
   local key="${1:-}" def allowed env val
@@ -16,6 +16,7 @@ stenswf_config() {
              def=true;  allowed="true false" ;;
     ciMode)  def=watch; allowed="watch final-only skip" ;;
     prScope) def=slice; allowed="slice prd" ;;
+    ownerReview) def=capstone; allowed="capstone slice" ;;
     baseRef) def="";    allowed="" ;;
     batchSize) def=10;  allowed="" ;;
     tiers)   echo "stenswf_config: read tiers with stenswf_config_sources tiers" >&2; return 1 ;;

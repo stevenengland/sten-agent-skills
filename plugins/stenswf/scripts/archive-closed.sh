@@ -9,6 +9,12 @@
 # The sweep prints one line per move, and says on stderr why it keeps a closed
 # issue's tree or one whose state it cannot read.
 #
+# The tree of a closed slice stays while its parent (`prd_ref`, a PRD or a bug
+# brief) is open, since a later slice may still use what lies there. Once the
+# other rules would have let it go it gets a file `spent`: its plan is done with,
+# so a slice that is reopened is planned anew. The route takes a spent plan for
+# none (delivery.sh), and the planners and shippers archive it by name first.
+#
 # The named mode reads no issue state and moves the tree, review/ and all.
 # Exit 0 moved, or no live tree (a re-run is a no-op); 3 kept, the archive name
 # taken (stderr names both paths); 2 usage; 1 any other failure.
@@ -22,7 +28,7 @@ fi
 
 HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd) || exit 1
 . "$HERE/repo-root.sh" && cd "$STENSWF_TOP" || exit 1
-. "$HERE/forge.sh"
+. "$HERE/extractors.sh"   # and forge.sh
 DATE=$(date +%Y-%m-%d)
 
 # archive <n>: move .stenswf/<n> to its dated archive; 3 when the name is taken.
@@ -46,7 +52,7 @@ reviewed() {
   default_branch=${default_branch:-$(forge default_branch 2>/dev/null || echo -)}
   if [ "$default_branch" = - ]; then
     why="holds review/ and the default branch cannot be read; archive it with archive-closed.sh $1"
-  elif ! mb=$(bash "$HERE/delivery.sh" delivery_merged_by "$1" "$default_branch"); then
+  elif ! mb=$(bash "$HERE/delivery.sh" delivery_landed_by "$1" "$default_branch"); then
     why="holds review/ and its merged PR cannot be read; archive it with archive-closed.sh $1"
   elif [ "$mb" = null ]; then
     why="holds review/ and no merged PR closes it; a later sweep takes it once its PR merges"
@@ -65,13 +71,35 @@ reviewed() {
   echo "archive-closed: kept #$1: $why" >&2; return 1
 }
 
+# parent_state <n>: open | closed | unreadable, in $parent; each is read once.
+parents="" parent=""
+parent_state() {
+  case $parents in
+    *" $1:"*) ;;
+    *) parents+=" $1:$(forge issue_get state "$1" 2>/dev/null || echo unreadable) " ;;
+  esac
+  parent=${parents##* "$1:"}; parent=${parent%% *}
+}
+
 for dir in .stenswf/[0-9]*/; do
   [ -d "$dir" ] || continue
   n=$(basename "$dir")
   case "$n" in *[!0-9]*) continue ;; esac
-  state=$(forge issue_get state "$n" 2>/dev/null) || {
+  issue=$(forge issue_json "$n" 2>/dev/null) || {
     echo "archive-closed: kept #$n: its state could not be read" >&2; continue; }
-  [ "$state" = closed ] || continue
+  [ "$(jq -r .state <<<"$issue")" = closed ] || continue
+  prd=$(jq -r '.body // ""' <<<"$issue" | get_fm prd_ref /dev/stdin); prd=${prd//[\"[:space:]]/}
+  if [[ $prd =~ ^[1-9][0-9]*$ ]]; then
+    parent_state "$prd"
+    case $parent in
+      closed) ;;
+      open)
+        echo "archive-closed: kept #$n: its PRD #$prd is still open" >&2
+        [ -e "$dir/spent" ] || { [ -d "$dir/review" ] && ! reviewed "$n" 2>/dev/null; } || : > "$dir/spent"
+        continue ;;
+      *) echo "archive-closed: kept #$n: the state of its PRD #$prd cannot be read; archive it with archive-closed.sh $n" >&2; continue ;;
+    esac
+  fi
   [ ! -d "$dir/review" ] || reviewed "$n" || continue
   archive "$n" || [ $? -eq 3 ]
 done

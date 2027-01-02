@@ -8,7 +8,10 @@
 #                          DISPATCH <skill> <args>[ @<branch>][ & ...], a
 #                          git writer's step naming the branch it starts on,
 #                          WAIT <what>, VERIFY <pr-url> <sha>, SETTLE <pr-url>
-#                          <sha> <kind> [— <reason>], CLOSE <issue> — <reason>
+#                          <sha> <kind> [— <reason>], CLOSE <issue> — <reason>,
+#                          START_FEATURE <prd>, CLOSE_SLICE <slice> <pr-url>,
+#                          MERGE_SLICE <pr-url> <reviewed-sha> <feature-branch>,
+#                          SYNC_FEATURE <prd>, FINAL_PR <prd>
 #                          or HANDBACK <kind> <url> [— <reason>].
 #                          STENSWF_ROUTE_ENTRY names the issue the driver was
 #                          started on (default <issue>). A hand-back for a
@@ -251,8 +254,10 @@ _route_slice() {
   fi
   IFS=$'\t' read -r -a rec <<<"$(_route_record "$n" "")"   # the survey's own rule, for one slice
   case ${rec[0]} in
+    close) printf 'CLOSE_SLICE %s %s\n' "$n" "${rec[2]}" ;;
     stop) printf '%s\n' "${rec[1]}" ;;
     pr)   _route_act "${rec[2]}" "${rec[4]}" ;;
+    resume|held) _route_ask_stop "$n" "$n" $p ;;   # a question holds its ready PR
     wait) b=${rec[2]%% *}
           if [ -n "$p" ] && [ "$scope" = prd ]; then _route_prd "$p"
           else _route_handback blocked "$n" "blocked by #$b: $(_route_retry "$n" "$b")"; fi ;;
@@ -267,10 +272,15 @@ _route_retry() {
 
 # A parent's PRD-scope PRs, from any entry. In slice scope one stops the
 # route: finish it with prScope=prd, or close it. In PRD scope several block
-# it, as prd_target does: which one delivers the PRD is ambiguous. Fails,
-# printing that hand-back.
+# it, as prd_target does: which one delivers the PRD is ambiguous; and an open
+# feature branch stops it, which only slice scope ships into. Fails, printing
+# that hand-back.
 _route_guard() {
   local u
+  u=$(_route_feature)
+  if [ -n "$u" ] && [ "$(_route_scope)" = prd ]; then
+    _route_handback stopped "$1" "#$1 ships into $u: finish it with prScope=slice"; return 1
+  fi
   u=$(_route_s '[.parent.prd_scope_pr.url // empty, (.parent.several_prd_scope_prs // [])[]] | join(", ")')
   if [ -z "$u" ]; then return 0
   elif [ "$(_route_scope)" = slice ]; then
@@ -281,14 +291,19 @@ _route_guard() {
   return 1
 }
 
+# The open feature branch of the observation's parent, or nothing
+# (pr-ci-merge.md#feature-branch).
+_route_feature() { _route_s '.parent.feature | values | select(.state == "open") | .branch'; }
+
 # The slices of the observation's parent, one per line.
 _route_members() { _route_s '.slices[] | select(.member) | .number'; }
 
 # Whether <issue> has pushed: closed as completed or, in PRD scope, closed
-# by the PRD's open PR (blockers_unmet's rule, from the observation).
+# by the PRD's open PR (blockers_unmet's rule, from the observation). A slice
+# of another PRD that is only on that PRD's feature branch has not.
 _route_met() {
   _route_s --argjson n "$1" --arg sc "$(_route_scope)" '
-    ([.slices[], .others[] | select(.number == $n) | .state + ":" + (.state_reason // "")] | first) == "closed:completed"
+    ([.slices[], .others[] | select(.number == $n and (.undelivered | not)) | .state + ":" + (.state_reason // "")] | first) == "closed:completed"
     or ($sc == "prd" and ((.parent.prd_scope_pr.closes // []) | index($n)) != null)' | grep -x true >/dev/null
 }
 
@@ -324,16 +339,46 @@ _route_prd() {
     _route_slice "$e"   # started on one slice: that slice alone
   elif ! _route_guard "$p"; then :
   elif [ "$(_route_scope)" = prd ]; then _route_prd_scope "$p" "$url"
+  elif ! _route_start "$p"; then :
   else _route_each "$p"; fi
+}
+
+# A new PRD of two or more slices starts its feature branch before anything is
+# planned, so planners and shippers read one commit (ownerReview=capstone).
+# One whose delivery has begun without it goes on as it began: a slice that is
+# closed as completed, has a PR into the default branch, or has a branch, here or
+# on origin. So does one whose feature branch was abandoned. Prints that action, or the
+# hand-back of a setting or an origin that cannot be read, and fails; else succeeds. feature_start asks it again
+# before it pushes.
+_route_start() {
+  local r n refs=()
+  [ "$(_route_scope)" = slice ] || return 0
+  _route_s "if .parent.type == \"prd\" and .parent.state == \"open\" and .parent.feature == null and .parent.cleanup_pr == null
+      and .parent.prd_scope_pr == null and .parent.several_prd_scope_prs == null
+      and ([.slices[] | select(.member) | select($_DL_COUNTS)] | length >= 2
+           and all(.[]; .state == \"open\" and .pr == null and .several_prs == null and .unlinked_pr == null and .branch == null))
+    then \"new\" else \"\" end" | grep -x new >/dev/null || return 0
+  r=$(stenswf_config ownerReview 2>&1) || { _route_handback blocked "$1" "$r"; return 1; }
+  [ "$r" = capstone ] || return 0
+  if git remote get-url origin >/dev/null 2>&1; then
+    for n in $(_route_s ".slices[] | select(.member) | select($_DL_COUNTS) | .number"); do refs+=("refs/heads/impl/$n-*"); done
+    r=$(git ls-remote --heads origin "${refs[@]}" 2>/dev/null) \
+      || { _route_handback blocked "$1" "cannot read whether origin has a branch of a slice of #$1"; return 1; }
+    [ -z "$r" ] || return 0
+  fi
+  printf 'START_FEATURE %s\n' "$1"; return 1
 }
 
 # What each slice of the observation's parent stands at, one tab-separated
 # record per line, in issue order:
 #   closed <slice> <state_reason>       closed, as completed or not planned
-#   resume <step>                       a parked worker resumes (attended)
-#   held <slice>                        a park holds it back
+#   resume <step>                       a parked worker, or one whose question
+#                                       holds a ready PR, resumes (attended)
+#   held <slice>                        a park, or that question, holds it back
 #   pushed <slice>                      in PRD scope, closed by the PRD's PR
 #   pr <slice> <url> <head> <verdict>   in slice scope, its own open PR
+#   close <slice> <url>                 that PR merged into the feature branch,
+#                                       its issue still open
 #   wait <slice> <blocker>...           blockers that have not pushed
 #   hitl <slice>                        an unresolved HITL slice, no plan
 #   step <slice> <step>                 its planner or shipper can start
@@ -354,18 +399,41 @@ _route_survey() {
 # One open slice's survey record; fails after a `stop` record.
 #   _route_record <slice> <held-slices>
 _route_record() {
-  local s=$1 plans pr r b
+  local s=$1 plans pr r b f url at base since
   r=$(_route_s --argjson s "$s" '.slices[] | select(.number == $s)
     | [.plans, .hitl, .lite_eligible, (if .several_prs then "stop\t#\($s) has several open PRs"
        elif .unlinked_pr then "stop\t\(.unlinked_pr) is on #\($s)'"'"'s branch but does not close it: add \"Closes #\($s)\" to its body"
-       elif .pr then "\(.pr.url)\t\(.pr.head)" else "-" end)] | join("\t")')
+       elif .pr then "\(.pr.url)\t\(.pr.head)\t\(.pr.base)"
+       elif .integrated_by then "merged\t\(.integrated_by.url)\t\(.integrated_by.merge_sha)\t\(.integrated_by.merged_at)\t\(.state_reason // "")" else "-" end)] | join("\t")')
   IFS=$'\t' read -r plans _ _ pr <<<"$r"
   plans=$(_route_plans "$s" "$plans")
   [ "$plans" != both ] || { printf 'stop\t%s\n' "$(_route_both "$s")"; return 1; }
   if grep -qxF -- "$s" <<<"$2"; then printf 'held\t%s\n' "$s"
   elif [ "$(_route_scope)" = prd ]; then _route_met "$s" && printf 'pushed\t%s\n' "$s"
   elif [[ $pr == stop* ]]; then printf 'stop\t%s\n' "$(_route_handback blocked "$s" "${pr#*$'\t'}")"; return 1
-  elif [ "$pr" != - ]; then printf 'pr\t%s\t%s\t%s\n' "$s" "$pr" "$(_route_verdict "${pr%%$'\t'*}" "${pr#*$'\t'}")"
+  elif [[ $pr == merged* ]]; then
+    IFS=$'\t' read -r _ url at since b <<<"$pr"; r=1; f=""
+    [ "$b" != reopened ] || { r=0; _ft_reopened_since "$s" "$since" || r=$?; }
+    case $r in
+      0) f="#$s was reopened after that PR merged: close it again and add a slice for what is missing" ;;
+      1) ;;
+      *) f="cannot read when #$s was reopened" ;;
+    esac
+    if [ -n "$f" ]; then printf 'pr\t%s\t%s\t%s\tblocked — %s\n' "$s" "$url" "$at" "$f"
+    else printf 'close\t%s\t%s\n' "$s" "$url"; fi
+  elif [ "$pr" != - ]; then
+    IFS=$'\t' read -r url at base <<<"$pr"; f=$(_route_feature)
+    if [ -n "$f" ] && [ "$base" != "$f" ]; then b="blocked — it targets $base, but the PRD ships into $f: change the PR's base to $f"
+    elif [ -z "${_ROUTE_MERGES:-}" ]; then b=$(_route_unasked "$(_route_verdict "$url" "$at")" "$s" $(_route_s '.parent.number // empty'))
+    else b=$(_route_eligible "$s" "$(_route_s .parent.number)" "$url" "$at" "$(_route_s .default_branch)" "$2"); fi
+    if [[ $b == asked* ]]; then
+      if [ -z "${STENSWF_UNATTENDED:-}" ]; then
+        b=$(_route_resume_asked "$s" $(_route_s '.parent.number // empty')) || { printf 'stop\t%s\n' "$b"; return 1; }
+        sed 's/^/resume\t/' <<<"$b"
+      fi
+      printf 'held\t%s\n' "$s"; return 0
+    fi
+    printf 'pr\t%s\t%s\t%s\t%s\n' "$s" "$url" "$at" "$b"
   else false; fi && return 0
   b=$(_route_unmet "$s" | paste -sd' ' -)
   if [ -n "$b" ]; then printf 'wait\t%s\t%s\n' "$s" "$b"
@@ -374,15 +442,17 @@ _route_record() {
   else printf 'stop\t%s\n' "$(_route_handback blocked "$s" "$b")"; return 1; fi
 }
 
-# The one DISPATCH line of a survey, or nothing: a parked worker's shipper
-# first, else the first ready shipper; then the resumed and planner steps.
+# The one DISPATCH line of a survey, or nothing: a parked worker's shipper or
+# loop pair first, else the first ready shipper; then the resumed and planner
+# steps, which never join the pair.
 _route_line() {
   awk -F '\t' '
-    $1 == "resume" && $2 ~ /^ship/ { if (rs == "") rs = $2; next }
+    $1 == "resume" && seen[$2]++ { next }
+    $1 == "resume" && $2 ~ /^(ship|review-loop)/ { if (rs == "") rs = $2; next }
     $1 == "resume" { line = line " & " $2 }
     $1 == "step" && $3 ~ /^ship/ { if (sh == "") sh = $3; next }
     $1 == "step" { line = line " & " $3 }
-    END { l = (rs != "" ? rs : sh) line; sub(/^ & /, "", l); if (l != "") print "DISPATCH " l }' <<<"$1"
+    END { if (rs ~ /^review-loop/) line = ""; l = (rs != "" ? rs : sh) line; sub(/^ & /, "", l); if (l != "") print "DISPATCH " l }' <<<"$1"
 }
 
 # PRD scope: every step that can start now is on the one DISPATCH line; once
@@ -404,7 +474,7 @@ _route_prd_scope() {
   if [ -n "$url" ]; then _route_dispatch review-loop "$url"; return 0; fi
   url=$(_route_s '.parent.prd_scope_pr.url // empty')
   [ -n "$url" ] || { _route_handback stopped "$p" "every slice of #$p has shipped and no PR is open"; return 0; }
-  _route_on_pr "$url"
+  _route_on_pr "$url" "$p" $(_route_members)
 }
 
 # What the parks hold back, pushed or not, one issue per line: each slice of
@@ -430,17 +500,50 @@ _route_hold() {
 # writer resumes only on its named branch: when that cannot be read, prints
 # the hand-back that says so and fails.
 _route_resume() {
-  local i c at out=""
+  local i c out=""
   for i; do
-    for c in $(_route_parks "$i"); do
-      c=${c%/C*}; c=${c%-*}
-      at=$(_route_at "$c" "$i") \
-        || { _route_handback blocked "$i" "cannot tell which branch $c $i resumes on"; return 1; }
-      out+="$c $i$at"$'\n'
-    done
+    for c in $(_route_parks "$i"); do c=$(_route_worker "$c" "$i") || { printf '%s\n' "$c"; return 1; }; out+=$c$'\n'; done
   done
   printf '%s' "$out" | awk '!seen[$0]++'
 }
+
+# The same for each question still open on <issue>..., posted or not.
+_route_resume_asked() {
+  local i c a out=""
+  a=$(_route_asked "$@") || { _route_handback blocked "$1" "cannot read the workers' runs"; return 1; }
+  while IFS=$'\t' read -r c i; do c=$(_route_worker "$c" "$i") || { printf '%s\n' "$c"; return 1; }; out+=$c$'\n'; done <<<"$a"
+  printf '%s' "$out" | awk '!seen[$0]++'
+}
+
+# A question still open on <issue>... stops a ready PR's hand-back at <n>:
+# unattended, HANDBACK parked; attended, its workers resume, one git writer.
+#   _route_ask_stop <n> <issue>...
+_route_ask_stop() {
+  local n=$1 r; shift
+  _route_load "$n" || { _route_handback blocked "$n" "$_ROUTE_ERR"; return 0; }
+  if [ -n "${STENSWF_UNATTENDED:-}" ]; then _ROUTE_ASKED=yes _route_parked "$n" "$@"; return 0; fi
+  if r=$(_route_resume_asked "$@"); then _route_line "$(sed 's/^/resume\t/' <<<"$r")"; else printf '%s\n' "$r"; fi
+}
+
+# The step of the worker that opened <checkpoint-id> on <issue>, or the
+# hand-back that its branch cannot be read. A loop's is the pair on the PR: the
+# slice's, or for a question on the parent its open final, cleanup or PRD-scope PR.
+_route_worker() {
+  local c=${1%/C*} i=$2 u at; c=${c%-*}
+  case $c in
+    review-loop|apply-loop)
+      u=$(_route_s --argjson n "$i" '
+        if .parent.number == $n then .parent | (.feature.final // empty | select(.state == "OPEN")) // .cleanup_pr // .prd_scope_pr
+        else .slices[] | select(.number == $n) | .pr end | .url // empty')
+      [ -z "$u" ] || { c=review-loop+apply-loop; i=$u; } ;;
+  esac
+  at=$(_route_at "$c" "$i") || { _route_handback blocked "$i" "cannot tell which branch $c $i resumes on"; return 1; }
+  printf '%s %s%s\n' "$c" "$i" "$at"
+}
+
+# The questions workers still wait for on <issue>..., `<checkpoint-id>\t<issue>`
+# per line; fails when a run record cannot be read.
+_route_asked() { bash "$ROUTE_HOME/run-record.sh" run_asked "$@"; }
 
 # A park on <issue>... stops the route at <n>: unattended, HANDBACK parked;
 # attended, its workers resume.
@@ -476,13 +579,18 @@ _route_open_parks() {
   done < <(awk -F '\t' '$3 == "issue_comment" && $4 ~ /\/park-/ { print $4 "\t" $5 }' <<<"$a")
 }
 
-# HANDBACK parked <issue>, listing each park on <issue>... and where it is posted.
+# HANDBACK parked <issue>, listing each park on <issue>... and where it is
+# posted, then, where an open question holds a merge (_ROUTE_ASKED), each one not
+# posted.
 #   _route_parked <issue> <parked-issue>...
 _route_parked() {
   local n=$1 i c list=""; shift
   for i in "$@"; do
     for c in $(_route_parks "$i"); do list="${list:+$list; }$c posted on $(_route_url "$i")"; done
   done
+  [ -z "${_ROUTE_ASKED:-}" ] || while IFS=$'\t' read -r c i; do
+    [ -z "$c" ] || [[ "$list; " == *"$c posted on "* ]] || list="${list:+$list; }$c open on $(_route_url "$i")"
+  done < <(_route_asked "$n" "$@" 2>/dev/null | sort -u)
   _route_handback parked "$n" "waiting on the owner: $list"
 }
 
@@ -498,12 +606,15 @@ _route_slicing() {
 }
 
 # A pushed PR with no envelope: the checks once the pair has converged on its
-# head, else the pair.
+# head, else the pair. It waits for the questions on <issue>..., the first of which
+# is the one the PR delivers.
+#   _route_on_pr <pr-url> <issue>...
 _route_on_pr() {
-  local head
-  head=$(forge pr_get headRefOid "$1" 2>/dev/null) \
-    || { printf "HANDBACK blocked %s — cannot read the PR's head\n" "$1"; return 0; }
-  _route_act "$1" "$(_route_verdict "$1" "$head")"
+  local url=$1 head v; shift
+  head=$(forge pr_get headRefOid "$url" 2>/dev/null) \
+    || { printf "HANDBACK blocked %s — cannot read the PR's head\n" "$url"; return 0; }
+  v=$(_route_unasked "$(_route_verdict "$url" "$head")" "$@")
+  if [[ $v == asked* ]]; then _route_ask_stop "$1" "$@"; else _route_act "$url" "$v"; fi
 }
 
 # --- slice scope: one PR per slice (coordination-route.md#a-prds-slices) -------
@@ -517,13 +628,21 @@ _route_on_pr() {
 # blocked, capped, then merge. Its detail goes to STENSWF_ROUTE_REPORT, from
 # the same survey.
 _route_each() {
-  local p=$1 sv w _ROUTE_SETTLED
+  local p=$1 sv w _ROUTE_SETTLED _ROUTE_MERGES=""
   _ROUTE_SETTLED=$(_route_settled) || { _route_handback blocked "$p" "cannot read the driver's run"; return 0; }
+  if [ -n "$(_route_feature)" ] && _route_s 'any(.slices[]; .member and .state == "open" and .pr != null)' | grep -x true >/dev/null; then
+    _ROUTE_MERGES=$(_route_merges) || { _route_handback blocked "$p" "$_ROUTE_MERGES"; return 0; }
+  fi
   sv=$(_route_survey)
   w=$(awk -F '\t' '$1 == "stop" { print $2; exit }' <<<"$sv")
   [ -z "$w" ] || { printf '%s\n' "$w"; _route_report_to "$p" "$sv" "$w"; return 0; }
-  w=$(awk -F '\t' '$1 == "resume" && $2 ~ /^ship/' <<<"$sv")
-  [ -z "$w" ] || { _route_line "$sv"; return 0; }   # a parked shipper resumes first
+  w=$(awk -F '\t' '$1 == "resume" && $2 ~ /^(ship|review-loop)/' <<<"$sv")
+  [ -z "$w" ] || { _route_line "$sv"; return 0; }   # a parked git writer resumes first
+  w=$(awk -F '\t' '$1 == "close" { print "CLOSE_SLICE " $2 " " $3; exit }' <<<"$sv")
+  [ -z "$w" ] || { printf '%s\n' "$w"; return 0; }   # its code is in: say so before anything waits for it
+  [ -z "$_ROUTE_MERGES" ] || w=$(_route_feature)
+  [ -z "$w" ] || w=$(awk -F '\t' -v f="$w" '$1 == "pr" && index($5, "ready") == 1 { print "MERGE_SLICE " $3 " " $4 " " f; exit }' <<<"$sv")
+  [ -z "$w" ] || { printf '%s\n' "$w"; return 0; }
   for w in pair wait verify; do   # depth first: an open slice PR that needs work
     w=$(awk -F '\t' -v w="$w" '$1 == "pr" && index($5, w) == 1 { print $3 "\t" $5; exit }' <<<"$sv")
     [ -z "$w" ] || { _route_act "${w%%$'\t'*}" "${w#*$'\t'}"; return 0; }
@@ -553,11 +672,18 @@ _route_report_to() {
 # apply run, once a fresh capstone review is on disk (capstone_fresh), else
 # review: a stale review is never applied. A bug brief without it:
 # _route_close_brief. A closed PRD or bug brief is done.
+# The request a delivered PRD came from is closed with it, if its PR did not.
 #   _route_finish <prd>
 _route_finish() {
   local p=$1 u x
+  if [ "$(_route_s '.parent.state + ":" + (.parent.state_reason // "")')" = closed:completed ] && [ -z "$(_route_feature)" ] && x=$(_route_s '.parent.request // empty') && [ -n "$x" ]; then
+    u=$(forge issue_get state "$x" 2>/dev/null) || { _route_handback blocked "$p" "cannot read #$x, the request #$p came from"; return 0; }
+    [ "$u" != open ] || { printf 'CLOSE %s — PRD #%s, which it became, has been delivered\n' "$x" "$p"; return 0; }
+  fi
+  ! _route_s 'if .parent.state == "open" then .parent.feature.state? // "" else "" end' | grep -xE 'open|delivered' >/dev/null \
+    || { _route_final "$p"; return 0; }
   u=$(_route_s '.parent.cleanup_pr.url // empty')
-  [ -z "$u" ] || { _route_on_pr "$u"; return 0; }
+  [ -z "$u" ] || { _route_on_pr "$u" "$p"; return 0; }
   [ "$(_route_s .parent.state)" != closed ] || { _route_handback done "$p" "#$p is closed, and every slice of it"; return 0; }
   case $(_route_s .parent.type) in
     bug-brief) u=$(capstone_due "$p" "$_ROUTE_S") \
@@ -572,6 +698,37 @@ _route_finish() {
   x="$STENSWF_TOP/.stenswf/$p/review/prd-review.xml"
   if capstone_fresh "$p" "$x" "$_ROUTE_S" 2>/dev/null; then _route_dispatch apply "$p"
   else printf 'DISPATCH review %s\n' "$p"; fi
+}
+
+# A PRD on its feature branch, every slice closed: the branch takes in the
+# default branch, then its one final PR is opened, and the loop pair, checks
+# and merge check on that PR are the capstone, also when it finds nothing. No
+# separate review or cleanup PR. What the PR says about its slices is made
+# again on every call (feature_summary): while it differs, FINAL_PR comes
+# first, so what somebody wrote on a merged slice PR is there before the pair
+# and before any hand-back. A reference beside them that closes another issue
+# holds the PR (feature_strays).
+#   _route_final <prd>
+_route_final() {
+  local p=$1 f url want have pr rc=0
+  f=$(_route_s .parent.feature); url=$(jq -r '.final.url // empty' <<<"$f")
+  if [ "$(_route_s '[.slices[] | select(.member and .integrated_by)] | length')" -eq 0 ]; then
+    _route_handback blocked "$p" "every slice is closed, but none has merged into $(jq -r .branch <<<"$f")"
+  elif [ "$(jq -r .state <<<"$f")" = delivered ]; then
+    printf 'CLOSE %s — its final PR %s has merged\n' "$p" "$url"
+  elif [ "$(jq -r .final.state <<<"$f")" = CLOSED ]; then
+    printf 'HANDBACK blocked %s — the final PR was closed without merging: reopen it, or say that the feature branch is to be abandoned\n' "$url"
+  elif [ "$(jq -r .synced <<<"$f")" != true ]; then printf 'SYNC_FEATURE %s\n' "$p"
+  elif [ -z "$url" ]; then printf 'FINAL_PR %s\n' "$p"
+  else
+    want=$(feature_summary "$_ROUTE_S" 2>/dev/null) || rc=$?
+    [ "$rc" -ne 3 ] || { printf 'HANDBACK blocked %s — %s\n' "$url" "$want"; return 0; }
+    [ "$rc" -eq 0 ] && pr=$(forge pr_json "$url" 2>/dev/null) && have=$(jq -r .body <<<"$pr") && f=$(feature_strays "$_ROUTE_S" "$pr") \
+      || { printf 'HANDBACK blocked %s — cannot read what the slice PRs left open\n' "$url"; return 0; }
+    if [ "$want" != "$(feature_region <<<"$have")" ]; then printf 'FINAL_PR %s\n' "$p"
+    elif [ -n "$f" ]; then printf 'HANDBACK blocked %s — %s\n' "$url" "$f"
+    else _route_on_pr "$url" "$p"; fi
+  fi
 }
 
 # A bug brief with no capstone due, every slice closed: CLOSE once every
@@ -613,7 +770,7 @@ _route_orphans() {
 _route_each_handback() {
   local p=$1 sv=$2 held orph hitl ready blk cap wait kind=merge why=""
   held=$(awk -F '\t' '$1 == "held" { print $2 }' <<<"$sv")
-  [ -z "$held" ] || { _route_parked "$p" $held; return 0; }
+  [ -z "$held" ] || { _ROUTE_ASKED=yes _route_parked "$p" $held; return 0; }
   orph=$(_route_orphans "$sv"); hitl=$(awk -F '\t' '$1 == "hitl" { print $2 }' <<<"$sv")
   if ! grep -q '^pr' <<<"$sv"; then   # nothing shipped: the reason itself
     if [ -n "$hitl" ]; then _route_hitl_open "${hitl%%$'\n'*}"
@@ -680,11 +837,69 @@ _route_driven() {
   [ "$MODE" = slice ] || printf '%s\n' "$e"
 }
 
-# The driver run's settled verdicts (run_settled), or nothing outside one.
+# The settled verdicts (run_settled) of the open driver run that drives the
+# first of <issue>... to have one, by default the entry; nothing outside a run.
 _route_settled() {
+  local i r
+  for i in "${@:-$_ROUTE_E}"; do
+    r=$(route_run "$i" 2>/dev/null) || return 1
+    [ -z "$r" ] || { bash "$ROUTE_HOME/run-record.sh" run_settled "$r"; return; }
+  done
+}
+
+# Whose merge a ready slice PR on the feature branch is, by the owner's setting
+# now, not when the PRD started: `yes` when the driver's (ownerReview=capstone),
+# nothing when the owner's. Prints why and fails for a setting that is invalid.
+_route_merges() {
   local r
-  r=$(route_run "$_ROUTE_E" 2>/dev/null) || return 1
-  [ -z "$r" ] || bash "$ROUTE_HOME/run-record.sh" run_settled "$r"
+  r=$(stenswf_config ownerReview 2>&1) || { printf '%s\n' "$r"; return 1; }
+  [ "$r" != capstone ] || echo yes
+}
+
+# The one rule for the driver's own merge, which the route asks before
+# MERGE_SLICE and feature_merge (integration.sh) asks again: the verdict of a
+# slice PR at <head>, `ready` only when the driver may merge it there. Beside
+# _route_gate's verdicts: `held`, a park on the slice, on what it waits for
+# (<held-slices>, _route_hold) or on the PRD; `blocked`, a blocker as it is now is
+# not done, added or reopened since the slice started; and `asked — <ids>`
+# (_route_unasked) for the slice and its PRD. The caller reads the run state first, into
+# _ROUTE_SETTLED (_route_settled); without it nothing is ready.
+# First comes what the merge is for: an open PRD, and an open slice of it whose one
+# open PR is this one, at this head, into the feature branch. Else `blocked`, or
+# `moved` for what only a replayed line can meet.
+#   _route_eligible <slice> <prd> <pr-url> <head> <default> <held-slices>
+_route_eligible() {
+  local v b _ROUTE_CI=""
+  [ -n "${_ROUTE_SETTLED+x}" ] || { echo "blocked — the driver's settled verdicts were not read"; return 0; }
+  v=$(_route_s --argjson s "$1" --arg u "$3" --arg h "$4" '
+    (.parent.feature | if .state == "open" then .branch else null end) as $b
+    | (.slices[] | select(.number == $s and .member)) as $x
+    | if .parent.state != "open" then "blocked — PRD #\(.parent.number) is closed: reopen it, or merge or close the PR yourself"
+      elif $x.state != "open" then "moved — #\($s) is closed"
+      elif $x.several_prs or $b == null or ($x.pr | .url != $u or .head != $h or .base != $b) then "moved — it is not the one open PR of #\($s) at \($h)"
+      else "ok" end')
+  [ "$v" = ok ] || { printf '%s\n' "${v:-blocked — cannot tell whether the merge is still wanted}"; return 0; }
+  ! grep -qxF -- "$1" <<<"$6" && [ -z "$(_route_parks "$2")" ] || { echo held; return 0; }
+  if v=$(_route_reviewed "$3" "$4"); then
+    _ROUTE_CI=$(_route_ci_read "$3" "$4")   # one read, for both judges of it
+    v=$(_route_gate "$3" "$4" "$(_route_ci_verdict "$3" "$4" "")" "$5")
+  fi
+  b=$(_route_unmet "$1" | sed 's/^/#/' | paste -sd' ' -)
+  [[ $v != ready* ]] || [ -z "$b" ] || v="blocked — #$1 is blocked by ${b// /, }, which is not done"
+  _route_unasked "$v" "$1" "$2"
+}
+
+# A PR's <verdict>, but no merge, the driver's or the owner's, over a question: a
+# `ready` one is `asked — <ids>` while a worker still waits for an answer on one
+# of <issue>..., parked or not, and blocked when that cannot be read.
+#   _route_unasked <verdict> <issue>...
+_route_unasked() {
+  local v=$1 a; shift
+  if [[ $v == ready* ]]; then
+    if ! a=$(_route_asked "$@" 2>/dev/null); then v="blocked — cannot read the workers' runs to tell whether a question is open"
+    elif [ -n "$a" ]; then v="asked — $(cut -f1 <<<"$a" | sort -u | paste -sd' ' -)"; fi
+  fi
+  printf '%s\n' "$v"
 }
 
 # The settled kind (and reason) of <pr-url> at <sha>, or nothing.
@@ -699,16 +914,88 @@ _route_settled_at() {
 # read are blocked, never the pair: the pair may have converged.
 #   _route_verdict <pr-url> <head> [<envelope>]
 _route_verdict() {
+  local v
+  if v=$(_route_reviewed "$1" "$2"); then _route_ci_verdict "$1" "$2" "${3:-}"; else printf '%s\n' "$v"; fi
+}
+
+# Whether the pair has converged on <head> and nothing is settled there; else
+# prints that part of the verdict and fails.
+#   _route_reviewed <pr-url> <head>
+_route_reviewed() {
   local v rc=0
   v=$(_route_settled_at "$1" "$2")
-  case $v in capped*|blocked*) printf '%s\n' "$v"; return 0 ;; esac
-  [ -n "$2" ] || { echo pair; return 0; }
+  case $v in capped*|blocked*) printf '%s\n' "$v"; return 1 ;; esac
+  [ -n "$2" ] || { echo pair; return 1; }
   _converged_on "$1" "$2" || rc=$?
   case $rc in
-    0) _route_ci_verdict "$1" "$2" "${3:-}" ;;
+    0) return 0 ;;
     1) echo pair ;;
     *) echo "blocked — cannot read the PR's comments to tell whether the pair converged" ;;
   esac
+  return 1
+}
+
+# The verdict of a slice PR that nobody but the driver looks at again before it
+# merges into the feature branch: `ready` also needs that no reviewer asks for
+# changes, and CI as it is at <head>, read here whatever ciMode says. What the
+# PRs into <default> have tells which checks were to be expected
+# (_route_ci_expected): a workflow limited to that branch never runs here.
+# Checks may only be starting, so the list is read STENSWF_CHECKS_TRIES times
+# (3), STENSWF_CHECKS_WAIT seconds apart (20), before a gap counts. The first
+# of them is the caller's, when it has one in _ROUTE_CI.
+#   _route_gate <pr-url> <head> <verdict> <default>
+_route_gate() {
+  local url=$1 sha=$2 v=$3 d want="" snap ci=${_ROUTE_CI:-} note gap i=1
+  [[ $v == ready* ]] || { printf '%s\n' "$v"; return 0; }
+  d=$(read_review_decision "$url" 2>/dev/null) || { echo "blocked — cannot read the PR's reviews"; return 0; }
+  [ "$d" != CHANGES_REQUESTED ] || { echo "blocked — a reviewer asks for changes"; return 0; }
+  while :; do
+    [ -n "$ci" ] || ci=$(_route_ci_read "$url" "$sha")
+    snap=${ci#*$'\n'}; ci=${ci%%$'\n'*}
+    case $ci in green|none) ;; *) printf '%s\n' "$ci"; return 0 ;; esac
+    note=""; [ "$ci" != none ] || note="no checks reported at $sha"
+    [ -n "$want" ] || want=$(_route_ci_expected "$4") \
+      || { printf 'blocked — %s, and cannot read which ones PRs into %s get\n' "${note:-checks green at $sha}" "$4"; return 0; }
+    gap=$(jq -rn --argjson s "$snap" --argjson w "$want" "$CI_JQ_DEFS"'
+      [$w.each[] as $r | select(any($s.all[]; meets($r)) | not) | $r.name + (if $r.app then " from app \($r.app)" else "" end)] + (if any($s.all[]; {name, app} | IN($w.any[])) then [] else [$w.any[].name] end) | unique | join(", ")') \
+      || { echo "blocked — CI unknown at $sha: malformed check list"; return 0; }
+    [ -n "$gap" ] || break
+    if [ "$i" -ge "${STENSWF_CHECKS_TRIES:-3}" ]; then
+      printf 'blocked — %s, though PRs into %s get %s: run that CI for PRs into this branch too, or merge the PR yourself\n' \
+        "${note:-CI incomplete at $sha}" "$4" "$gap"; return 0
+    fi
+    i=$((i + 1)); ci=""; sleep "${STENSWF_CHECKS_WAIT:-20}"
+  done
+  # As strict as a check this branch requires itself: skipped or neutral confirms nothing.
+  gap=$(jq -rn --argjson s "$snap" --argjson w "$want" "$CI_JQ_DEFS"' [$s.all[] as $c | select(any($w.each[]; . as $r | $c | meets($r))) | $c] | unconfirmed') \
+    || { echo "blocked — CI unknown at $sha: malformed check list"; return 0; }
+  [ -z "$gap" ] || { printf 'blocked — CI unconfirmed at %s: %s\n' "$sha" "$gap"; return 0; }
+  printf 'ready%s\n' "${note:+ — $note}"
+}
+
+# The checks a PR into <branch> can be expected to have, as JSON {each: [{name, app}],
+# any: [{name, app}]}: each of the first must succeed, and one of the second report.
+# `each` holds those the branch requires, with the app (its ID) that must report
+# them, null for any. The rest is habit: what each of its
+# last three merged PRs had (fewer prove none). A path filter may rightly leave
+# out one such check, so one is enough, but it must be CI: a review bot that
+# reports everywhere must not stand in for it. CI is what GitHub Actions ran;
+# without any, every app's check runs. A commit status names no app, so a habit
+# of statuses alone cannot be told from a bot's: each of them must be there. A
+# failed read fails, never "none".
+#   _route_ci_expected <branch>
+_route_ci_expected() {
+  local req prs n c all=""
+  req=$(forge required_checks "$1" 2>/dev/null) && prs=$(forge pr_list_into merged "$1" 3 2>/dev/null) || return 1
+  if [ "$(jq length <<<"$prs")" -eq 3 ]; then
+    for n in $(jq -r '.[].number' <<<"$prs"); do
+      c=$(forge pr_checks "$n" 2>/dev/null) || return 1
+      all+=$(jq -c '[.all[] | {name, app}] | unique' <<<"$c")$'\n' || return 1
+    done
+  fi
+  jq -cs --argjson req "$req" '(if length == 3 then . as [$a, $b, $c] | $a - ($a - $b) | . - (. - $c) else [] end)
+    | map(select(.app == "github-actions")) as $actions | map(select(.app != null)) as $runs
+    | {each: ($req + (if $runs == [] then map({name, app: null}) else [] end) | unique), any: (if $actions != [] then $actions else $runs end)}' <<<"$all"
 }
 
 # A verdict as the route's action on that PR: pair → the loop pair, wait →
@@ -787,7 +1074,7 @@ _route_terminal() {
       prd=$(_route_driven) || { _route_handback blocked "$n" "cannot read #$_ROUTE_E to tell what this run drives"; return 0; }
       if [ -n "$prd" ]; then _route_settle "$prd" "$last"; return 0; fi
       case $last in
-        LOOP_CONVERGED*) _route_checks "$url" "$sha" "$2" ;;
+        LOOP_CONVERGED*) _route_checks "$url" "$sha" "$2" "$n" ;;
         LOOP_CAPPED*)    printf 'HANDBACK capped %s\n' "$url" ;;
         *)               printf 'HANDBACK blocked %s\n' "$url" ;;
       esac ;;
@@ -897,44 +1184,42 @@ _route_body() {
 
 # After convergence: the checks at the converged head decide, read once by
 # ci_snapshot (pr-threads.sh) so a newer head's checks never count. A head
-# that moved past it was never reviewed, so the pair runs again. In
+# that moved past it was never reviewed, so the pair runs again, and so it does
+# over a review thread it has not handled (_route_threads). In
 # final-only, the writer's final_checks outcome for that head must be green
 # too: its line in the envelope, else the verification it kept
 # (final_checks_evidence); with neither, `verify <sha>` asks the driver to
 # regenerate it. Then _route_merge decides; with no checks at all, its
-# hand-back says so.
-_route_checks() { _route_act "$1" "$(_route_ci_verdict "$1" "$2" "$3")"; }
+# hand-back says so. A question still open on <issue>, its PRD or, in PRD scope,
+# a slice of it comes before a merge (_route_unasked).
+#   _route_checks <pr-url> <sha> <envelope> <issue>
+_route_checks() {
+  local n=$4 v p all
+  v=$(_route_ci_verdict "$1" "$2" "$3")
+  if [[ $v == ready* ]]; then
+    p=$(_route_parent "$n") && all=$([ "$(_route_scope)" != prd ] || delivery_members "${p:-$n}" 2>/dev/null) \
+      || { _route_handback blocked "$n" "cannot read #$n to tell whether a question is open"; return 0; }
+    v=$(_route_unasked "$v" "$n" $p $all)
+    [[ $v != asked* ]] || { _route_ask_stop "$n" "$n" $p $all; return 0; }
+  fi
+  _route_act "$1" "$v"
+}
 
 # The verdict behind _route_checks, one line: pair, wait, verify <sha>,
-# ready[ — <note>] or blocked — <reason>.
+# ready[ — <note>] or blocked — <reason>. It reads the checks unless the caller has
+# in _ROUTE_CI (_route_ci_read's output).
 #   _route_ci_verdict <pr-url> <sha> <envelope>
 _route_ci_verdict() {
-  local url=$1 sha=$2 env=$3 mode snap verdict writer none=""
+  local url=$1 sha=$2 env=$3 mode verdict writer none=""
   mode=$(stenswf_config ciMode) || { echo "blocked — cannot read ciMode"; return 0; }
   if [ "$mode" = skip ]; then
+    _route_threads "$url" "$sha" || return 0
     _route_merge "$url" "$sha" "CI not checked: ciMode=skip leaves it to the caller"; return 0
   fi
-  snap=$(ci_snapshot "$url" "$sha")
-  case $? in
-    0) ;;
-    2) echo pair; return 0 ;;
-    *) printf 'blocked — CI unknown at %s: %s\n' "$sha" "${snap#ci-unknown "$sha" }"; return 0 ;;
-  esac
-  verdict=$(jq -rn --argjson s "$snap" "$CI_JQ_DEFS"'
-    ([$s.all[] | select(failed) | .name] | uniq) as $red
-    | if $red != [] then "red " + ($red | join(", "))
-      elif any(($s.all + $s.req)[]; pending) then "pending"
-      elif any($s.req[]; .state != "SUCCESS") then
-        "unconfirmed " + ([$s.req[] | select(.state != "SUCCESS") | "\(.name): \(.state | ascii_downcase)"] | uniq | join(", "))
-      elif $s.all == [] then "none"
-      else "green" end') || verdict="unknown"
-  case $verdict in
-    "red "*)         printf 'blocked — CI red at %s: %s\n' "$sha" "${verdict#red }"; return 0 ;;
-    pending)         echo wait; return 0 ;;
-    "unconfirmed "*) printf 'blocked — CI unconfirmed at %s: %s\n' "$sha" "${verdict#unconfirmed }"; return 0 ;;
-    green|none) ;;
-    *)               printf 'blocked — CI unknown at %s: malformed check list\n' "$sha"; return 0 ;;
-  esac
+  verdict=${_ROUTE_CI:-$(_route_ci_read "$url" "$sha")}; verdict=${verdict%%$'\n'*}
+  case $verdict in "blocked — CI unknown"*|pair) printf '%s\n' "$verdict"; return 0 ;; esac
+  _route_threads "$url" "$sha" || return 0
+  case $verdict in green|none) ;; *) printf '%s\n' "$verdict"; return 0 ;; esac
   if [ "$mode" = final-only ]; then
     writer=$(_route_writer "$env")
     [ -n "$writer" ] || writer=$(final_checks_evidence "$url" "$sha") || writer=""
@@ -946,6 +1231,41 @@ _route_ci_verdict() {
   fi
   [ "$verdict" = green ] || none="no checks reported at $sha"
   _route_merge "$url" "$sha" "$none"
+}
+
+# The checks at <sha>, read once. First line, what they say: `green`; `none`,
+# read and there is none; `wait`, one is pending; `pair`, the head moved on; or
+# `blocked — <reason>`, a failed read included. After `green` or `none`, the
+# snapshot follows.
+#   _route_ci_read <pr-url> <sha>
+_route_ci_read() {
+  local sha=$2 snap rc=0 v
+  snap=$(ci_snapshot "$1" "$sha") || rc=$?
+  case $rc in
+    0) ;;
+    2) echo pair; return 0 ;;
+    *) printf 'blocked — CI unknown at %s: %s\n' "$sha" "${snap#ci-unknown "$sha" }"; return 0 ;;
+  esac
+  v=$(jq -rn --argjson s "$snap" --arg sha "$sha" "$CI_JQ_DEFS"'
+    ([$s.all[] | select(failed) | .name] | uniq) as $red
+    | if $red != [] then "blocked — CI red at \($sha): " + ($red | join(", "))
+      elif any(($s.all + $s.req)[]; pending) then "wait"
+      elif ($s.req | unconfirmed) != "" then "blocked — CI unconfirmed at \($sha): " + ($s.req | unconfirmed)
+      elif $s.all == [] then "none"
+      else "green" end' 2>/dev/null) && [ -n "$v" ] || v="blocked — CI unknown at $sha: malformed check list"
+  printf '%s\n' "$v"
+  case $v in green|none) printf '%s\n' "$snap" ;; esac
+}
+
+# Whether every review thread of the PR is handled (unhandled_count), read
+# again after convergence: one opened since, at the same head, gets the pair.
+# One left open on purpose is handled, so the pair is never sent for it again.
+# Else prints that verdict and fails; threads that cannot be read are blocked.
+#   _route_threads <pr-url> <sha>
+_route_threads() {
+  local n
+  n=$(unhandled_count "$1" 2>/dev/null) || { echo "blocked — cannot read the review threads at $2"; return 1; }
+  [ "$n" -eq 0 ] || { echo pair; return 1; }
 }
 
 # The writer's (apply-loop's) final_checks outcome line in <envelope>, or nothing.
@@ -996,15 +1316,15 @@ _route_dispatch() {
 # ` @<branch>`, the branch a git writer starts on, which the driver checks out
 # before it dispatches it (coordination-route.md#branch-transitions): for a
 # shipper its slice's branch, else (PRD scope) the PRD-scope PR's, else the
-# default branch; for the capstone's apply its cleanup branch, else the
+# PRD's open feature branch, else the default branch; for the capstone's apply its cleanup branch, else the
 # default branch; for the loop pair the PR's head branch. Nothing for a skill
 # that writes no git state. Fails when the branch cannot be read.
 #   _route_at <skill> <args>
 _route_at() {
   local n=${2%% *} b
   case $1 in
-    ship|ship-light) b=$(delivery_recorded_branch "$n"); [ -n "$b" ] || { _route_load "$n" && b=$(_route_s --argjson n "$n" --arg sc "$(_route_scope)" \
-      '(.slices[] | select(.number == $n) | .branch) // (if $sc == "prd" then .parent.prd_scope_pr.branch else null end) // .default_branch'); } ;;
+    ship|ship-light) b=$(delivery_recorded_branch "$n"); [ -n "$b" ] || { _route_load "$n" && b=$(_route_s --argjson n "$n" --arg sc "$(_route_scope)" --arg f "$(_route_feature)" \
+      '(.slices[] | select(.number == $n) | .branch) // (if $sc == "prd" then .parent.prd_scope_pr.branch else null end) // (if $f == "" then null else $f end) // .default_branch'); } ;;
     apply) _route_load "$n" && b=$(_route_s '.parent.cleanup_branch // .default_branch') ;;
     review-loop+apply-loop) b=$(forge pr_get headRefName "$n" 2>/dev/null) ;;
     *) return 0 ;;

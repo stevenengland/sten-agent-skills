@@ -26,6 +26,15 @@ threads, and `apply-loop` pushes. The parent PRD body is
 
 ## Step 0 — Strict gating (mirrors review/prd.md)
 
+Refuse to run on a PRD with a
+[feature branch](../../references/pr-ci-merge.md#feature-branch), which ends in
+its final PR:
+
+```bash
+F=$(bash "{plugin}/scripts/feature.sh" feature_branch "$ARGUMENTS") || exit 1
+[ -z "$F" ] || { echo "BLOCKED: #$ARGUMENTS ships into $F; /stenswf:coordinate $ARGUMENTS delivers it by its final PR"; exit 1; }
+```
+
 Refuse to run while any slice of this PRD is still open. The capstone
 review already enforces this gate, but `apply` may be invoked directly
 on an old PRD whose children have since drifted back to open
@@ -89,6 +98,17 @@ driver reviews again on its next route.
    If either effect fails, stop here and archive nothing: the PRD state stays
    where it is, so a re-run finds it. Coordinated, end
    `BLOCKED: PRD #<N> comment or close failed; nothing archived`.
+   Then close the request the PRD came from, when it names one (`request_ref`):
+   ```bash
+   RUN=<run ID, empty when uncoordinated>
+   source "{plugin}/scripts/extractors.sh"
+   REQ=$(get_fm request_ref ".stenswf/$ARGUMENTS/concept.md")
+   if [ -n "$REQ" ]; then
+     echo "Delivered by PRD #$ARGUMENTS." > /tmp/prd-$ARGUMENTS-request.md
+     bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_comment "prd-$ARGUMENTS-request" "$REQ" /tmp/prd-$ARGUMENTS-request.md >/dev/null \
+       && bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" issue_close "$REQ" completed >/dev/null
+   fi
+   ```
 2. Archive, only once both effects succeeded, by
    [name](../../references/pr-ci-merge.md#archive):
    ```bash
@@ -257,12 +277,17 @@ With these substitutions:
   - F8 title: already addressed in slice #<N>
   ```
 
+  A check this run cannot do goes in as a
+  [pending check](../../references/behavior-change-signal.md#a-check-still-to-be-run).
+
   Then Load `visual-pr` in body-only mode with these inputs:
 
   - issue context: `.stenswf/$ARGUMENTS/concept.md`
   - base ref: `origin/$DEFAULT`
   - evidence: `.stenswf/$ARGUMENTS/pr-evidence.md`
   - closing line: `Closes #$ARGUMENTS (capstone cleanup).`
+    When the PRD names the request it came from (`request_ref` in its
+    front-matter), add the line `Closes #<request>` to `PR_BODY_FILE`
   - output: `.stenswf/$ARGUMENTS/pr-description.md`
 
   Its **Why the change** says the PR addresses the capstone findings from

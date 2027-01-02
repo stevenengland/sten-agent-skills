@@ -60,6 +60,7 @@ Rules:
 | `blocked_by` | space-separated issue numbers | E.g. `123 456`. Absence = no blockers. |
 | `bug_ref` | issue number (int) | Slices only. Original raw bug-report issue this slice descends from. Informational; not a routing gate. |
 | `map_ref` | issue number (int) | On a **PRD/bug-brief**: the `wayfinder` map this artifact was born from (provenance). **Required** on `wayfinder-ticket` issues (see above); optional/informational elsewhere. |
+| `request_ref` | issue number (int) | PRD only. The raw request the PRD came from. In slice scope that issue stays open until the PRD is delivered: the PR that closes the PRD closes it too. |
 | `affects_prd` | issue number (int) | Bug-brief only. Linked feature PRD (defect discovered against its scope). Informational. |
 | `migration_mode` | `behavior-preserving` \| `contract-changing` | **Required** on slices whose parent has `class: migration`; absent everywhere else. Biases the behavior-change heuristic; see [behavior-change-signal.md](behavior-change-signal.md). |
 

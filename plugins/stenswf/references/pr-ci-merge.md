@@ -54,11 +54,16 @@ characters, and a PRD-scope PR collects up to ten slices in one body.
 | Evidence (`pr-evidence.md`), per slice | the shipper | 2,500 bytes |
 | `## Decisions` | `publish-decisions.sh` | one line per decision, by design |
 | `## Parked` | `scripts/park.sh` | one line per park; its `Decision:` is capped at 200 bytes |
+| The final PR's summary of its slices | `feature_final` | 45,000 bytes |
 | A PARK write-up (a comment, not the body) | `scripts/park.sh` | 6,000 bytes |
 
 Over a cap, `compose`, `file`, `pr`, `prd_pr_close` and `park.sh post`
 refuse before they read or write anything on GitHub: `pr-body: <section> is N
 bytes; the cap is M — shorten it`. Shorten the file and run the step again.
+The final PR's summary shortens itself: first what is answered, then the
+excerpts, then the links; last, open items become a number with their PRs. What
+nobody answered keeps its key and version. When even that is too long,
+`feature_final` and the route end in `blocked`, saying what to delete or answer.
 No body section spills into comments. A
 [PARK write-up](decision-escalation.md#park--heavy-decision-no-answer-obtainable)
 is a comment by design, so parks never grow the body. Check the evidence
@@ -88,13 +93,14 @@ Run it before every push, CI repairs included, and before reporting
 work complete, in whatever session does that. It checks the change
 that will actually ship:
 
-1. Establish the base. This holds in a fresh session and in every
-   caller:
+1. Establish the base: the branch the change goes into, a PRD's
+   [feature branch](#feature-branch) or the default one. This holds in a
+   fresh session and in every caller (`$ARGUMENTS` is the issue it ships):
 
    ```bash
-   DEFAULT=$(bash "{plugin}/scripts/forge.sh" default_branch)
-   git fetch origin "$DEFAULT"
-   BASE_SHA=$(git merge-base HEAD "origin/$DEFAULT")
+   TARGET=$(bash "{plugin}/scripts/feature.sh" slice_base "$ARGUMENTS") || exit 1
+   git fetch origin "$TARGET"
+   BASE_SHA=$(git merge-base HEAD "origin/$TARGET")
    echo "BASE_SHA=$BASE_SHA"
    ```
 
@@ -183,6 +189,62 @@ the caller has already built `$PR_BODY_FILE`, in it too, so the published
 body carries it: `slow-tests: <n> slow (<test> <t>s of <timeout>s, …)` or
 `slow-tests: skipped (no durations | no timeout)`. It never fails the
 checkpoint. Never raise a suite-wide timeout to quiet it.
+
+## Feature branch
+
+In slice scope, a PRD of two or more slices that
+[the driver](coordination-route.md#feature-branch) starts with
+`ownerReview=capstone` has a **feature branch** on origin,
+`prd/<PRD>-integration`. Its slices' PRs go into it, and one **final PR** takes
+it to the default branch. Nothing records it: `slice_base <issue>`
+([scripts/feature.sh](../scripts/feature.sh)) finds it on origin and prints the
+branch a slice's PR goes into, that one or else the default branch. Every step
+that needs the target asks it: the planner's read ref
+([base ref](coordination.md#base-ref)), the shipper's new branch, the delivery
+checkpoint, visual-pr's diff and the PR itself. So a manual `ship` or
+`ship-light` joins a feature branch that exists. Neither ever starts one or
+merges into one.
+
+- **Whose it is.** Its first commit carries the trailer
+  `Stenswf-Integration: #<PRD>`. A branch of that name without it, one that is
+  gone although PRs merged into it, one moved back so that it no longer holds
+  the merge of a PR that closed a slice, or an origin that cannot be read fails the
+  lookup, naming why: work is never sent to the default branch instead. A merged or
+  closed PR from an earlier, unrelated branch of that name, told by the same
+  trailer at its head, is not the PRD's final PR.
+- **What a merged PR counts for.** The one slice of the PRD that its body names,
+  read anew each time. An issue beside it that is no slice of the PRD is ignored. A
+  body that names several slices counts for none and fails the lookup until
+  only the one it shipped is left in it. So does one that no longer names the slice
+  it shipped, by the record `integration.sh` left on that closed slice, until its
+  closing line is back; abandoning the branch opens that slice again too. A slice
+  closed by hand has no such record.
+- **Closing.** GitHub closes an issue only for a merge into the default
+  branch. A slice PR still says `Closes #<slice>`, which is how every reader
+  finds its slice; `integration.sh` says on the slice that its PR has merged, and
+  then closes it, and that slice only: the driver at once, `feature_reconcile` at a manual
+  shipper's next start for a merge nobody waited for. The close comes last, so a
+  slice that is still open is not done, and one closed by `integration.sh` is. A
+  slice reopened after that merge, by the issue's history, stays open: the owner wants
+  more from it. `feature_reconcile` says so and goes on, without a failure.
+- **Dependencies** (`blocker_met`). A blocker in the same PRD counts once its
+  PR has merged into the feature branch. A slice of another PRD counts only
+  once that PRD's final PR has merged, though its issue is closed already.
+- **The PRD** and the request it came from (`request_ref`) stay open until the
+  final PR merges, which closes both.
+- **Abandoning it** is the owner's call alone:
+  `bash "{plugin}/scripts/integration.sh" feature_abandon <PRD> "<reason>"`
+  opens again each of the PRD's slices whose code is only there and archives its
+  plan, leaves those closed as not planned or delivered to the default branch,
+  and records it on the PRD. Until that record is there, the same call goes on
+  where it stopped. It deletes nothing. The slices then ship to the default branch.
+  The record counts also once the branch is deleted, whether or not anything had
+  merged into it: a PRD's feature branch is never started a second time.
+
+`ownerReview` decides how a PRD starts and, each time anew, who merges its slice
+PRs. One that has a feature branch keeps it, also with `ownerReview=slice`: the
+slice PRs still go there, but the owner merges them. One whose slices already
+ship to the default branch goes on there. `prScope=prd`, a slice without a PRD and bug briefs have none.
 
 ## PRD scope
 
@@ -285,11 +347,19 @@ BR=$(git branch --show-current)
   echo "BLOCKED: refusing to push to default branch ($DEFAULT)"
   exit 1
 }
+[[ $BR != prd/*-integration ]] || {
+  echo "BLOCKED: refusing to push to a feature branch ($BR)"
+  exit 1
+}
 bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" push "$BR" >/dev/null || {
   echo "BLOCKED: git push failed (network or branch protection rejected)"
   exit 1
 }
-bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" pr_open "$BR" "$DEFAULT" "$PR_TITLE" "$PR_BODY_FILE" >/dev/null || {
+TARGET=$(bash "{plugin}/scripts/feature.sh" slice_base "$ARGUMENTS") || {
+  echo "BLOCKED: cannot tell which branch #$ARGUMENTS ships into"
+  exit 1
+}
+bash "{plugin}/scripts/run-record.sh" run_effect "${RUN:--}" pr_open "$BR" "$TARGET" "$PR_TITLE" "$PR_BODY_FILE" >/dev/null || {
   echo "BLOCKED: creating the PR failed"
   exit 1
 }
@@ -393,7 +463,8 @@ Cycle 2+ runs in a fresh session where possible — reload only the log,
 
 ## CI cap reached
 
-Post a `CI_BLOCKER` comment on the PR and stop. Schema:
+Post a `CI_BLOCKER` comment on the PR, ending in the line
+`<!-- stenswf:ci-blocker -->`, and stop. Schema:
 
 ```
 CI_BLOCKER (<skill-name> cap reached)
@@ -457,18 +528,28 @@ A plan tree is archived once its issue is closed: `.stenswf/<n>/` moves to
 bash "{plugin}/scripts/archive-closed.sh"
 ```
 
-`ship` runs it after the merge wait, and `ship` and `ship-light` at their
+**A slice's tree stays until its PRD is done.** A later slice may still use what
+lies there, such as the scripts of a device check. So a closed slice with a
+`prd_ref` is kept while that PRD or bug brief is open, and also when its state
+cannot be read; `closed` lets the rules below decide. Once they would have let
+the tree go, the sweep puts an empty file `spent` into it: the files are there
+to read, but the plan is done with. The route takes a spent plan for none, and
+`plan`, `plan-light`, `ship` and `ship-light` archive it by name before they look
+for one, so a slice that is reopened is planned anew
+([decision](../../../docs/stenswf/decisions/2026-12-22-reviewed-tree-sweep.md#amendment-165)).
+
+`ship` runs the sweep after the merge wait, and `ship` and `ship-light` at their
 start. A tree whose merge no run waited for (a `ship-light` slice, a
-PRD-scope slice that did not wait) is therefore **deferred cleanup**: it
+PRD-scope slice that did not wait, a PRD's slices once it is closed) is therefore **deferred cleanup**: it
 stays live after the merge, until the next `ship` or `ship-light` starts and
 its sweep archives it. After a PRD's final merge with a light last slice,
 that is the next shipping run of any issue; until then the plan trees stay
 in `.stenswf/`.
 
 The sweep keeps a tree whose issue state cannot be read. A closed tree
-holding `review/` goes only when a merged PR into GitHub's default branch
-closes its issue, and either the review was written before that PR's
-`mergedAt` or its apply is finished: `apply-state.json` is newer than the
+holding `review/` goes only when a merged PR into GitHub's default branch, or
+into its PRD's [feature branch](#feature-branch) unless that one is abandoned, closes its issue, and either
+the review was written before that PR's `mergedAt` or its apply is finished: `apply-state.json` is newer than the
 review, and every entry is applied or skipped. On any doubt it stays, and
 stderr says why ([decision](../../../docs/stenswf/decisions/2026-12-22-reviewed-tree-sweep.md)).
 
@@ -477,8 +558,10 @@ still waits for the merge. The [merge-wait](#merge-wait-wait_for_mergeyes-only)
 block then skips the manifest, and `apply` writes its wrap-up before the
 wait; `ship` Phase 5 still reads the manifest after it, an accepted race.
 
-`ship` and `apply` archive their own tree by name, once they merged or
-closed its issue:
+`apply`, and `ship` for a slice with no PRD, archive their own tree by name, once
+they merged or closed its issue. `feature_abandon` does the same to each slice it
+opens again, the PRD open or not, since its plan was written for the abandoned
+branch:
 
 ```bash
 bash "{plugin}/scripts/archive-closed.sh" "$ARGUMENTS"
@@ -502,7 +585,8 @@ Once a shipping run has its PR, it checks whether its slice was the PRD's
 last: no open sub-issue of the PRD is left outside the PR's closing
 references. A PR whose closing references include the PRD delivers it (PRD
 scope): no capstone follows, so the check prints nothing. Then it prompts the
-capstone review, whose `apply` closes the PRD. Print the line before any
+capstone review, whose `apply` closes the PRD; for a PR into a
+[feature branch](#feature-branch), the driver, which opens the final PR. Print the line before any
 envelope. `<prd>` is the slice's PRD: `.prd` in `ship`'s manifest,
 `prd_ref` in `ship-light`'s front-matter; none, no check:
 
@@ -514,7 +598,7 @@ last_slice_hint <prd> "$ARGUMENTS" || true
 `last_slice_hint` (`{plugin}/scripts/pr-threads.sh`) reads the PRD's
 sub-issues, every page, as `prd_target` does. When it cannot know the
 membership (a failed lookup, a PRD without sub-issues, or this slice missing
-from them) it prints a diagnostic instead of the prompt; pass it on to the
+from them) or the branch the PR goes into, it prints a diagnostic instead of the prompt; pass it on to the
 user as it is. A slice still left prints nothing.
 
 ## Envelope (when dispatched as a subagent)

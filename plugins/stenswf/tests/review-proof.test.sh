@@ -211,7 +211,7 @@ has "validation" "$VAL" "\`rejected — not user-reachable\`" "\`confirmed — b
   "(review-proof.md#reachability-bar--real-actor-real-boundary)" "(review-proof.md#severity-floor)" \
   "(review-proof.md#when-the-environment-blocks-a-proof)"
 has "apply-loop" "$SK/apply-loop/SKILL.md" "\`rejected — not user-reachable\`" "\`below severity floor\`" \
-  'list_unverified "$PR"'
+  'needs_a_human "$PR"'
 for f in apply/slice.md apply/prd.md; do
   has "$f" "$SK/$f" "below-severity-floor"
 done

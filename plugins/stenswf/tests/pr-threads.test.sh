@@ -634,6 +634,53 @@ jq 'map(.isResolved = true)' "$THREADS" > "$THREADS.t" && mv "$THREADS.t" "$THRE
 OUT=$(converge_or_hold 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"); RC=$?
 assert_eq "then the loop converges on the approval route" "$OUT/$RC" "approved-route/0"
 
+# --- a check still to be run: the shipper's claim (#165) ---------------------
+# It stands in the PR's body, which exists with the PR, so no crash after
+# opening it loses the claim. PR 90 has a body of its own.
+reset_converge
+PC=$(pending_check 12 "rotates  on a device" "a phone"); PFP=$(sed -n 's/^<!-- stenswf-unverified: \(.*\) -->$/\1/p' <<<"$PC")
+PTEXT="Unverified (environment): pending check: rotates on a device — needs a phone"
+assert_eq "pending_check prints the claim and its marker" "$PC" "$PTEXT"$'\n'"<!-- stenswf-unverified: $PFP -->"
+assert_ne "the same check on another slice is another claim" "$PC" "$(pending_check 13 "rotates on a device" "a phone")"
+(pending_check 12 "rotates" "" >/dev/null 2>&1) && fail "a check that does not say what it needs is refused" || ok "a check that does not say what it needs is refused"
+printf 'Why: x\r\n\r\n## Validation\r\n- suite: 4 passed\r\n\r\n%s\r\n\r\nCloses #12\r\n' "${PC/$'\n'/$'\r\n'}" > "$WORK/pr-body"
+assert_eq "the PR's body alone makes it live, saved with CRLF too" "$(list_unverified 90)" "$PFP"$'\t'"$PTEXT"
+note_pending 90 12 "rotates on a device" "a phone"
+assert_eq "noting what is live posts nothing" "$(cat "$PRCOMMENTS")" ""
+_pr_say 90 "$PC" >/dev/null
+assert_eq "in the body and in a comment: once" "$(list_unverified 90)" "$PFP"$'\t'"$PTEXT"
+: > "$PRCOMMENTS"; cp "$WORK/pr-body" "$WORK/body.saved"
+printf 'It ends in `<!-- stenswf-unverified: abc1 -->`.\n\n<!-- stenswf-unverified: abc2 -->\n\nUnverified (environment): see above\n' > "$WORK/pr-body"
+assert_eq "a marker that the body only mentions is no claim" "$(list_unverified 90)" ""
+cp "$WORK/body.saved" "$WORK/pr-body"; touch "$WORK/body-read-fails"
+converge_or_hold 90 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" >/dev/null 2>&1; RC=$?
+rm -f "$WORK/body-read-fails"
+assert_eq "a body that cannot be read is not 'no claims'" "$RC:$(cat "$PRCOMMENTS" "$WORK/review-calls")" "1:"
+OUT=$(converge_or_hold 90 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+assert_eq "it withholds the approval" "$OUT:$(cat "$WORK/review-calls")" "needs-human 1:"
+assert_match "and is listed for the human" "$(cat "$PRCOMMENTS")" "## Needs a human
+- $PTEXT"
+# A finding on the same spot proves something about the code, not the check.
+cp "$THREADS" "$WORK/threads.pending"
+jq --arg fp "$PFP" '. + [{"id":"1800","isResolved":true,"author":"reviewer-bot","body":"x\n\n<!-- stenswf-fp: \($fp) -->","replies":[]}]' "$THREADS" > "$THREADS.t" && mv "$THREADS.t" "$THREADS"
+clear_unverified 90 "$PFP"; RC=$?
+assert_eq "a review pass never clears it, not even with a thread of that fingerprint" "$RC:$(list_unverified 90 | cut -f1)" "0:$PFP"
+cp "$WORK/threads.pending" "$THREADS"
+check_verified 90 "$PFP" " " 2>/dev/null; RC=$?
+assert_eq "cleared only with a result" "$RC:$(list_unverified 90 | cut -f1)" "2:$PFP"
+check_verified 90 "$PFP" "turned it on a Pixel 8 at 5bbbbbb: the menu follows"
+assert_eq "run, with its result: cleared, though the body still has the lines" "$?:$(list_unverified 90)" "0:"
+assert_match "the result is on the PR" "$(cat "$PRCOMMENTS")" "Verified: turned it on a Pixel 8 at 5bbbbbb: the menu follows"
+check_verified 90 "$PFP" "again" 2>"$WORK/err"; RC=$?
+assert_eq "what is no live claim is not reported as cleared" "$RC:$(cat "$WORK/err")" "1:check_verified: $PFP is no live claim on PR 90"
+: > "$WORK/review-calls"
+assert_eq "then the reviewer approves" "$(converge_or_hold 90 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")" "approved-route"
+note_pending 90 12 "rotates on a device" "a phone"
+assert_eq "a later commit made it stale: live again" "$(list_unverified 90 | cut -f1)" "$PFP"
+echo "Closes #12" > "$WORK/pr-body"; : > "$PRCOMMENTS"
+assert_eq "the owner takes its lines out of the body: dismissed" "$(list_unverified 90)" ""
+rm -f "$WORK/pr-body"
+
 reset_converge
 cp "$WORK/threads.saved" "$THREADS"
 OUT=$(converge_or_hold 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"); RC=$?
@@ -1048,6 +1095,15 @@ printf '54\n55\n58\n121\n' > "$CLOSES"
 assert_eq "a slice missing from the PRD's sub-issues: no recommendation, status 1" "$(lsh 53 121 91; echo "rc=$?")" "rc=1"
 assert_match "since the list is incomplete" "$(cat "$WORK/lsh.err")" "slice #121 is not among its sub-issues"
 assert_eq "no PRD: nothing to check" "$(lsh '' 121 91; lsh null 121 91; echo "rc=$?")" "rc=0"
+# The branch the PR goes into decides which command delivers the PRD.
+printf '54\n55\n58\n' > "$CLOSES"
+# lsh_into <base|"">: the hint for a PR into it; "" fails the read.
+lsh_into() { local B=$1; ( eval "real_$(declare -f forge)"; forge() { if [ "$1 $2" != "pr_get baseRefName" ]; then real_forge "$@"; elif [ -n "$B" ]; then echo "$B"; else return 1; fi; }; lsh 53 58 91; echo "rc=$?" ); }
+assert_match "a PR into the feature branch: the driver" "$(lsh_into prd/53-integration)" "run /stenswf:coordinate 53"
+assert_eq "a PR into the default branch: the review" "$(lsh_into main)" "$REC"$'\n'"rc=0"
+assert_eq "a target that cannot be read: no recommendation, status 1" "$(lsh_into "")" "rc=1"
+assert_match "and a diagnostic" "$(cat "$WORK/lsh.err")" "PRD #53 has no slice left to ship, but the branch its PR goes into could not be read"
+assert_nomatch "which names neither command" "$(cat "$WORK/lsh.err")" "/stenswf:"
 printf '121\n' > "$CLOSES"
 
 # prd_checkout, with real git: fast-forward a branch on origin, reuse a local
@@ -1157,6 +1213,18 @@ printf '0\n' > "$PAGE0"; touch "$WORK/mutate-on-next-sweep"
 assert_eq "wait_for_implementer reports a new thread on a converged head (same-head restart)" \
   "$(wait_for_implementer 77 "5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" 0 1)" "threads-changed"
 rm -f "$WORK/mutate-on-next-sweep"
+# The answer came between the count that sent the reviewer here (converge_or_hold, 2)
+# and the wait's first look: it must not become what the wait compares with.
+cp "$THREADS" "$WORK/threads.before-wait"; H77=5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; : > "$PRCOMMENTS"
+WOPEN=$(unhandled_count 77)
+assert_eq "work is open: the reviewer's stop decision holds" "$(converge_or_hold 77 "$H77"; echo "rc $?")" "unhandled $WOPEN"$'\n'"rc 2"
+assert_eq "…and it waits" "$(wait_for_implementer 77 "$H77" 0 1)" "timeout"
+while IFS=$'\t' read -r t _ _ d _; do [ "$d" != none ] && [ "$d" != disputed ] || add_reply "$t" "no: <!-- stenswf-left-open: house style -->" >/dev/null; done < <(list_threads 77)
+assert_eq "all answered before its first look: it returns at once" "$(unhandled_count 77):$(sleep() { echo slept; exit; }; wait_for_implementer 77 "$H77" 600 1)" "0:threads-changed"
+assert_eq "…while the implementer, who waits for the reviewer, goes on waiting" "$(wait_for_change 77 "$H77" 0 1)" "timeout"
+touch "$WORK/threads-fail"
+assert_eq "threads that cannot be read are not 'nothing open'" "$(wait_for_implementer 77 "$H77" 0 1 2>/dev/null)" "timeout"
+rm -f "$WORK/threads-fail"; cp "$WORK/threads.before-wait" "$THREADS"
 assert_eq "wait_for_implementer reports an advanced HEAD" \
   "$(wait_for_implementer 77 "5eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" 0 1)" "head-advanced 5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 : > "$PRCOMMENTS"
@@ -1221,7 +1289,9 @@ assert_match "and the deep re-raise is listed" "$(list_reraised 77)" "1400"
 # --- wiring: the reviewer will not converge over a dispute ----------------
 RL=$(cat "$HERE/../skills/review-loop/SKILL.md")
 assert_match "review-loop converges only through converge_or_hold" "$RL" 'converge_or_hold "$PR" "$HEAD_SHA"'
-assert_match "converge_or_hold counts disputed threads as unhandled" "$(declare -f converge_or_hold)" '$4=="disputed"'
+cp "$THREADS" "$WORK/threads.now"; jq 'map(select(.id == "1400"))' "$WORK/threads.now" > "$THREADS"
+assert_eq "converge_or_hold counts a disputed thread as unhandled" "$(converge_or_hold 77 "$(cat "$HEADOID")"):$?" "unhandled 1:2"
+cp "$WORK/threads.now" "$THREADS"
 assert_match "review-loop stops when post_findings fails, before any clear" "$RL" \
   '|| <stop: the review was not posted, so its claims stay live'
 assert_match "review-loop posts the pass's findings as one review" "$RL" 'post_findings "$PR" "$FINDINGS"'

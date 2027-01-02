@@ -9,6 +9,7 @@ front-matter has no field for it.
 type: PRD
 class: capability
 prd_base_sha: <PRD_BASE>
+request_ref: <the original request's issue number; omit the line without one>
 -->
 
 ## Problem Statement

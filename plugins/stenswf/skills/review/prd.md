@@ -52,13 +52,24 @@ findings otherwise run as written.
   `jq -r '.slices[] | select(.status == "delivered" or .status == "proposed") | .number'`.
 - **Specialists.** The thermo, deepening and security passes and the review
   rubric run only for the names in the loop's `DUE`: a PRD-scope PR gets all
-  four once, the cleanup PR security alone. The capstone's own rule below
+  four once, the cleanup PR security alone, a PRD's
+  [final PR](../../references/coordination-route.md#the-final-pr) security and
+  the thermo its slice PRs deferred. The capstone's own rule below
   does not apply.
 - **Security.** Run [slice.md's security trigger](slice.md#security-trigger-rule-based)
   with the loop's `PR_RANGE`; when it sets `SECURE_HIT` and `DUE` lists
   `security`, dispatch the pass per [Axis 5](#axis-5--ops-readiness).
 
 ## Step 0 — Strict gating
+
+Refuse to run on a PRD with a
+[feature branch](../../references/pr-ci-merge.md#feature-branch): its final PR's
+review is the capstone, and the default branch holds none of its slices yet.
+
+```bash
+F=$(bash "{plugin}/scripts/feature.sh" feature_branch "$ARGUMENTS") || exit 1
+[ -z "$F" ] || { echo "BLOCKED: #$ARGUMENTS ships into $F; /stenswf:coordinate $ARGUMENTS reviews it on its final PR"; exit 1; }
+```
 
 Refuse to run while any slice of this PRD is still open. Its slices are its
 sub-issues and the slices its manifest lists, as the driver counts them

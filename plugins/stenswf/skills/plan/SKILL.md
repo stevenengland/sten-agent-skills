@@ -22,7 +22,7 @@ on the PR if one exists, plus a pending
 The final plan approval parks the same way, at the same target, per
 [../../references/interview-lenses.md#unattended-runs](../../references/interview-lenses.md#unattended-runs).
 
-**Coordinated:** follow [coordination](../../references/coordination.md). [Read-only](../../references/coordination.md#single-git-writer); reads code at the [base ref](../../references/coordination.md#base-ref) (also uncoordinated, when one is set).
+**Coordinated:** follow [coordination](../../references/coordination.md). [Read-only](../../references/coordination.md#single-git-writer); reads code at the [base ref](../../references/coordination.md#base-ref) (also uncoordinated, when one is set or the slice's PRD has a [feature branch](../../references/pr-ci-merge.md#feature-branch)).
 Explore and lenses via [`SUBAGENT_REQUEST`](../../references/coordination.md#subagent_request). Heartbeat as `planner` (waits: Explore and lens subagents, a requested plan review).
 
 ## Audience
@@ -59,6 +59,13 @@ splitting via `prd-to-issues`.
 First capture the feedback baseline per
 [feedback-session.md](../../references/feedback-session.md#at-session-start-capture-baseline);
 the self-review ends with the boundary ping.
+
+On a slice that was closed and reopened, put its spent plan away, also with
+`--resume` ([Archive](../../references/pr-ci-merge.md#archive)); stop if that fails:
+
+```bash
+[ ! -e ".stenswf/$ARGUMENTS/spent" ] || bash "{plugin}/scripts/archive-closed.sh" "$ARGUMENTS"
+```
 
 Fetch the issue and read front-matter via
 [../../references/extractors.md](../../references/extractors.md)
