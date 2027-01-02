@@ -7,8 +7,8 @@
 # Plus plan-time lint conflicts (#140): `design-summary.md` carries a
 # `Prototype:` line, and each `evidence/lint-<conflict>.txt` record a decision
 # names holds one conflict with three failed checks or a structural reason.
-# And the stub prototype (#164): no patch in `evidence/`, no test results in
-# the `Prototype:` line.
+# And the stub prototype (#164): no patch in `evidence/`, and a `Prototype:`
+# line of fixed form, without test results.
 #
 # Run: bash plugins/stenswf/tests/plan-self-review.test.sh
 set -uo pipefail
@@ -79,19 +79,19 @@ assert_match "a documentation task without its unnumbered Done-when line fails" 
 seed
 printf 'x\n' > "$D/design-summary.md"
 assert_match "a design summary without its Prototype: line fails" \
-  "$(review)" "design-summary.md has no Prototype: line"
+  "$(review)" "Prototype: line must be"
 
 seed
 printf 'x\nPrototype: maybe\n' > "$D/design-summary.md"
 assert_match "a Prototype: line with no outcome and reason fails" \
-  "$(review)" "design-summary.md has no Prototype: line"
+  "$(review)" "Prototype: line must be"
 
 seed
-printf 'x\nPrototype: run (parse_order -> OrderRepo.save)\nPrototype: maybe\n' > "$D/design-summary.md"
+printf 'x\nPrototype: run (parse_order -> OrderRepo.save; pass mypy)\nPrototype: maybe\n' > "$D/design-summary.md"
 assert_match "an earlier valid Prototype: line does not mask an invalid last line" \
-  "$(review)" "design-summary.md has no Prototype: line"
+  "$(review)" "Prototype: line must be"
 
-for line in 'Prototype: run (parse_order -> OrderRepo.save)' 'Prototype: not run (mypy needs a private index)'; do
+for line in 'Prototype: run (parse_order -> OrderRepo.save; pass mypy)' 'Prototype: not run (mypy needs a private index)'; do
   seed
   printf 'x\n%s\n' "$line" > "$D/design-summary.md"
   assert_eq "a design summary with '${line%% (*}' passes" "$(review)" "plan self-review: OK"
@@ -243,38 +243,23 @@ fails_naming "a patch in a Markdown fence" "evidence/seam.md.txt"
 
 while IFS= read -r line; do
   seed; printf 'x\nPrototype: %s\n' "$line" > "$D/design-summary.md"
-  assert_match "'$line' reports test results and fails" "$(review)" "Prototype: line reports test results"
+  assert_match "'$line' is not the fixed form and fails" "$(review)" "Prototype: line must be"
 done <<'EOL'
-run (full slice; 1196 unit tests green)
-run (parse_order -> OrderRepo.save; ruff clean, 12 passed)
-run (parse_order; pytest: 12 passed in 3.1s)
+run (parse_order)
 run (parse_order; pytest -q: 1196 passed in 3.1s)
 run (parse_order; 1196 tests, 0 failures)
-run (parse_order; 1196 unit tests green and mypy clean)
-run (parse_order; 1196 tests failed)
-run (parse_order; 1 test passes)
-run (parse_order; 1196 tests green with mypy clean)
-run (checkout -> OrderRepo.save, checkout tests: 12 passed)
-run (parse_order; passes all 12 tests)
-run (parse_order; 34/34 tests pass)
-run (parse_order; all tests pass)
-run (parse_order; test suite is green, mypy clean)
-run (archive-closed.sh; # pass 16 fail 0)
+run (whole slice built and verified)
+run (whole slice built and verified; pass mypy)
+run (parse_order; pass mypy; all tests pass)
+run (parse_order; pass pytest)
 EOL
 
 while IFS= read -r line; do
   seed; printf 'x\nPrototype: %s\n' "$line" > "$D/design-summary.md"
   assert_eq "'$line' passes" "$(review)" "plan self-review: OK"
 done <<'EOL'
-run (parse_order -> OrderRepo.save; mypy and ruff pass)
-run (parse_order; ruff: All checks passed; mypy: no issues found in 14 source files)
-run (parse_order; mypy 1.11 passed, eslint 9 passed)
-run (parse_order; 3 test files pass mypy)
+run (parse_order -> OrderRepo.save, Order; pass mypy; fail ruff)
 run (parse_order; 3 tests pass mypy)
-run (parse_order; mypy and ruff pass, 0 errors)
-run (parse_order passes 2 ids to OrderRepo.save)
-not run (provisioning failed after 3 attempts)
-not needed (only 3 tests change)
 not needed (existing tests pass and no seam changes)
 not run (the tests and mypy need a private index)
 EOL

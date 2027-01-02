@@ -108,20 +108,13 @@ fi
 # a decision names holds one conflict and shows three failed checked attempts
 # or a structural reason with its tool constraint.
 if [ -s "$D/design-summary.md" ]; then
-  grep -v '^[[:space:]]*$' "$D/design-summary.md" | tail -n 1 \
-    | grep -qE '^Prototype: (run|not needed|not run) \(.+\)$' \
-    || fail "design-summary.md has no Prototype: line (run|not needed|not run (<reason>))"
-  # The prototype is a stub (#164): checker results are its outcome, test
-  # results mean the slice was built. Read the line clause by clause, and skip
-  # a clause that names a checker. This is a wording check: it misses an odd
-  # phrasing rather than refuse an honest plan.
-  grep -v '^[[:space:]]*$' "$D/design-summary.md" | tail -n 1 | grep '^Prototype: run ' \
-    | tr '[:upper:]' '[:lower:]' | sed -E 's/tests, ([0-9])/tests \1/g; s/ (and|with) /;/g' | tr ';,()' '\n\n\n\n' \
-    | grep -vE '(^|[^a-z])(mypy|pyright|ruff|[a-z]*lint|flake8|tsc|clippy|shellcheck|types?|typing|checks?)([^a-z]|$)' \
-    | grep -qE -e '(^|[^0-9.])[0-9]+ passed' -e 'tests [0-9]+ fail' -e 'pass:? [0-9]+ fail:? [0-9]+' \
-      -e '(tests?|suite) ((is|are|all|now|still) )*(green|ok|pass(ed|es|ing)?|fail(ed|s|ing)?)( (in|on) .*)?[. ]*$' \
-      -e '(pass(ed|es)?|ran) (all )?(the )?[0-9]+ ([a-z-]+ )?tests' \
-    && fail "Prototype: line reports test results: the prototype is a stub that only the repo's lint and type checks run on; build no slice and run no tests of it, and report the seams and the checker results instead"
+  SEAM='[^ ,;]+( -> [^ ,;]+)*'
+  RESULT='; ([0-9]+ [a-z]+ )?(pass|fail) [A-Za-z][^ ;]*'
+  P=$(grep -v '^[[:space:]]*$' "$D/design-summary.md" | tail -n 1)
+  if ! grep -qE "^Prototype: (run \($SEAM(, $SEAM)*($RESULT)+\)|(not needed|not run) \(.+\))\$" <<<"$P" \
+    || grep -qiE "^Prototype: run .*; ([0-9]+ [a-z]+ )?(pass|fail) [^ ;]*test" <<<"$P"; then
+    fail "design-summary.md: the Prototype: line must be 'run (<seam>[, <seam>]; pass|fail <checker>[; ...])', 'not needed (<reason>)' or 'not run (<reason>)'; run no tests on the prototype"
+  fi
 fi
 # The throwaway copy is not saved (#164). A patch is found by its name, or by
 # its content: diff hunks make up most of the file. A script that feeds a patch

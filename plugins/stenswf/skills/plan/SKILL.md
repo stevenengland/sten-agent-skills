@@ -309,9 +309,12 @@ lint or type conflict surfaces here and not in a `ship` task. Run it when the
 design adds or changes a signature, a type or an exported symbol used across
 a module boundary, or when you predict a conflict. Never run the slice's tests
 on it, and save no copy or patch of it. Record the outcome as the
-last line of `design-summary.md`: `Prototype: run (<seams>)`,
-`Prototype: not needed (<reason>)` or `Prototype: not run (<reason>)`. The validator checks the line, and refuses test
-results in it and a patch in `evidence/`.
+last line of `design-summary.md`, in one of these forms:
+
+- `Prototype: run (<seam>[, <seam>]; [<n> files] pass|fail <checker>[; ...])`:
+  a seam is a symbol or `a -> b`, a checker one word.
+- `Prototype: not needed (<reason>)`
+- `Prototype: not run (<reason>)`
 
 1. Export the code to a throwaway copy. Not under `.stenswf/`: files stored
    there end in `.txt` so linters skip them (#96). It holds the read SHA, or
