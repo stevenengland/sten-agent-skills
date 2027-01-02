@@ -762,5 +762,27 @@ assert_eq "an unquoted note is a usage error, never cut short" "$(rr run_note "$
 assert_eq "a refused note changes nothing" "$(cat "$NREC")" "$BEFORE"
 assert_eq "an unknown run fails, never prints no notes" "$(rr run_note coordinate-20000101T000000Z 2>/dev/null; echo "rc=$?")" "rc=1"
 
+# --- run_envelope, run_envelope_pair: each worker's own file (#163, #164) -----
+V=$(rr run_start coordinate); VD="$(git -C "$WORK/repo" rev-parse --show-toplevel)/.stenswf/_runs/$V"; mkdir -p "$WORK/repo/sub"
+echo "NEXT_STEP: /stenswf:ship 7" > "$VD/envelope-plan-7.txt"; echo half > "$VD/envelope-plan-7.txt.tmp"
+echo "the parallel planner's" > "$VD/envelope-plan-8.txt"
+assert_eq "run_envelope prints the brief's line, absolute, one file per skill and issue" \
+  "$( cd "$WORK/repo/sub" && bash "$SCRIPT" run_envelope "$V" plan 7 )" "Envelope: $VD/envelope-plan-7.txt"
+assert_eq "an earlier worker's file is gone, another worker's stays" "$(cd "$VD" && echo envelope-*)" "envelope-plan-8.txt"
+mkdir "$VD/envelope-plan-9.txt"
+assert_eq "a file it cannot remove: no line, and it fails" "$(rr run_envelope "$V" plan 9 2>/dev/null; echo "rc=$?")" "rc=1"
+rmdir "$VD/envelope-plan-9.txt"
+printf 'applied\nLOOP_CONVERGED u a' > "$VD/envelope-apply-loop-7.txt"   # no final newline
+PAIR="$VD/envelope-review-loop+apply-loop-7.txt"; echo "an earlier pair's" > "$PAIR"
+assert_eq "one loop's file missing: it is named, and it fails" "$(rr run_envelope_pair "$V" 7; echo "rc=$?")" "MISSING: review-loop"$'\n'"rc=1"
+[ ! -e "$PAIR" ] && ok "and no earlier pair's file is left" || fail "and no earlier pair's file is left"
+printf 'reviewed\nLOOP_CONVERGED u b\n' > "$VD/envelope-review-loop-7.txt"
+mkdir "$PAIR.tmp"
+assert_eq "a join that fails with both files there names none missing" "$(rr run_envelope_pair "$V" 7 2>/dev/null; echo "rc=$?")" "rc=1"
+rmdir "$PAIR.tmp"
+assert_eq "run_envelope_pair prints the joined file" "$(rr run_envelope_pair "$V" 7)" "$PAIR"
+assert_eq "apply-loop's output, then review-loop's" "$(grep . "$PAIR" | paste -sd'|' -)" \
+  "applied|LOOP_CONVERGED u a|reviewed|LOOP_CONVERGED u b"
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

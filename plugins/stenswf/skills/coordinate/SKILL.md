@@ -82,16 +82,10 @@ step names, which the driver checked out before it dispatched the writer.
 The worker checks it at [intake](../../references/coordination.md#intake).
 
 `Envelope:` is the driver's only too: the file this worker writes its
-[final output](../../references/coordination.md#final-output) to. This prints
-the line, one file per skill and issue, and first removes what an earlier
-worker left there. Run it once per worker, right before you dispatch it, a
-replacement included, and dispatch only when it prints the line:
-
-```bash
-RUN=<driver run ID>
-E=$(git rev-parse --show-toplevel)/.stenswf/_runs/$RUN/envelope-<skill>-<issue>.txt
-rm -f "$E" "$E.tmp" && echo "Envelope: $E"
-```
+[final output](../../references/coordination.md#final-output) to. Right before
+each dispatch, a replacement's included, this clears the file and prints the
+line; no line, no dispatch:
+`bash "{plugin}/scripts/run-record.sh" run_envelope "$RUN" <skill> <issue>`.
 
 `Trace:` is the driver's only too: its run ID. Every worker exports it as
 `STENSWF_TRACE` in every shell call that logs
@@ -259,22 +253,12 @@ does when the owner sets it on a PRD already under way. The actions and what eac
      dropped: the route gives it again once the running writer ends.
    - `DISPATCH review-loop+apply-loop <pr-url> @<branch>` — check out the
      PR's branch as above, then dispatch both loops, each with its own
-     `Envelope:` line. Once both have ended, join their files, `apply-loop`'s
-     first, and route the joined file with the skill `review-loop+apply-loop`.
-     A `MISSING:` line names a loop without a file: write that one as above,
-     then join again. Any other failure is not the reports': leave both as they
-     are and hand back `HANDBACK blocked <pr-url>` with the error.
-
-     ```bash
-     RUN=<driver run ID>
-     A=.stenswf/_runs/$RUN/envelope-apply-loop-<issue>.txt
-     R=.stenswf/_runs/$RUN/envelope-review-loop-<issue>.txt
-     E=.stenswf/_runs/$RUN/envelope-review-loop+apply-loop-<issue>.txt
-     rm -f "$E"
-     if [ ! -e "$A" ]; then echo "MISSING: apply-loop"; false
-     elif [ ! -e "$R" ]; then echo "MISSING: review-loop"; false
-     else { cat "$A" && echo && cat "$R"; } > "$E.tmp" && mv "$E.tmp" "$E"; fi
-     ```
+     `Envelope:` line. Once both have ended, join their files with
+     `bash "{plugin}/scripts/run-record.sh" run_envelope_pair "$RUN" <issue>` and
+     route the file it prints with the skill `review-loop+apply-loop`. A
+     `MISSING:` line names a loop without a file: write that one as above,
+     then join again. On any other failure hand back
+     `HANDBACK blocked <pr-url>` with the error.
    - `WAIT checks <pr-url>` — run `bash "{plugin}/scripts/forge.sh" pr_checks_wait <pr-url>`, then
      route the same envelope again, also when the wait failed. Hand back
      `HANDBACK blocked <pr-url>` with the reason it prints after its exit 3, a
