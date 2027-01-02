@@ -66,16 +66,29 @@ dropr 731
 prd 760; issue 761 "slice — AFK" true 760; issue 762 "slice — AFK" true 760 "blocked_by: 761"; set_issue 760 '.sub_issues = [761, 762]'
 E761="$PWD/.stenswf/_runs/$(driver_entry 760)/envelope-plan-light-761.txt"
 steps() { driver_step1 760 | grep -E '^(UNROUTED|DISPATCH|HANDBACK)'; }
-for l in "ROUTE_HEAVY: cross-module" "BLOCKED: no network"; do
-  rm -f "$E761.routed"; printf 'done\n%s\n' "$l" > "$E761"
-  assert_eq "${l%%:*} never routed: re-entry names it, and pays for no second worker" "$(steps)" "UNROUTED: 761 $E761 plan-light"
-  STENSWF_ROUTE_ENTRY=760 route_next 761 "$E761" plan-light > "$WORK/first"
-  assert_eq "once routed, re-entry goes on" "$(steps)" "DISPATCH plan-light 761"
+report() { rm -f "$E761.routed"; printf 'done\n%s\n\n' "$1" > "$E761"; }
+route761() { STENSWF_ROUTE_ENTRY=760 route_next 761 "$E761" plan-light; }
+for l in "ROUTE_HEAVY: cross-module" "  BLOCKED: no network"; do
+  report "$l"
+  assert_eq "'$l' never routed: re-entry names it, and pays for no second worker" "$(steps)" "UNROUTED: 761 $E761 plan-light"
 done
-assert_eq "its route hands the reason back" "$(cat "$WORK/first")" "HANDBACK blocked $U/761 — no network"
-cp "$E761" "${E761/plan-light/review-loop}"
-assert_eq "one loop's own file is never routed alone" "$(steps)" "DISPATCH plan-light 761"
-PAIR761="${E761/plan-light/review-loop+apply-loop}"; cp "$E761" "$PAIR761"
+assert_eq "its route hands the reason back" "$(route761)" "HANDBACK blocked $U/761 — no network"
+assert_eq "once routed, re-entry goes on" "$(steps)" "DISPATCH plan-light 761"
+chmod 000 "$E761"; rm "$E761.routed"
+[ -r "$E761" ] || assert_eq "a report that cannot be read: nothing is dispatched over it" "$(steps)" ""
+chmod 644 "$E761"
+report "ROUTE_HEAVY: cross-module"
+assert_eq "a HITL status that cannot be read hands back" "$(_route_load() { return 1; }; route761)" \
+  "HANDBACK blocked $U/761 — cannot read or validate the HITL status of #761"
+assert_eq "…and keeps the report" "$(steps)" "UNROUTED: 761 $E761 plan-light"
+assert_eq "ROUTE_HEAVY dispatches the full planner" "$(route761)" "DISPATCH plan 761"
+assert_eq "…and stays pending until the re-route is applied" "$(steps)" "UNROUTED: 761 $E761 plan-light"
+C761=$(bash "$RR" checkpoint_open "$(driver_entry 760)" "Re-route #761 to plan and ship" 761)
+bash "$RR" checkpoint_answer "$C761" "plan and ship" "x" >/dev/null; bash "$RR" checkpoint_applied "$C761" >/dev/null
+assert_eq "…then re-entry plans it heavy" "$(steps)" "DISPATCH plan 761"
+printf 'BLOCKED: x\n' > "${E761/plan-light/review-loop}"
+assert_eq "one loop's own file is never routed alone" "$(steps)" "DISPATCH plan 761"
+PAIR761="${E761/plan-light/review-loop+apply-loop}"; printf 'BLOCKED: x\n' > "$PAIR761"
 assert_eq "the pair's joined file is" "$(steps)" "UNROUTED: 761 $PAIR761 review-loop+apply-loop"
 
 # --- dependencies and recovery (#126 review, finding 2) -----------------------------

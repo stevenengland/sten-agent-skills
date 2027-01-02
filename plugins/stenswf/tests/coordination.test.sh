@@ -417,8 +417,13 @@ has "the worker's side of the envelope file" "$(between '^### Final output' "$CO
   '`Envelope: <path>`' '`<path>.tmp`' '`DECISION_NEEDED`' '`SUBAGENT_REQUEST`' "NEXT_STEP"
 has "a missing report is read from the file first" "$(read_file "$ROOT/references/coordination-monitor.md")" "## A report that does not arrive" "envelope file"
 assert_nomatch "no envelope file is shared by every worker" "$(read_file "$CO")" '$RUN/envelope.txt'
-has "the brief's Envelope line comes from the run record" "$BRIEF" 'run-record.sh" run_envelope "$RUN" <skill> <issue>'
-has "the loop pair's files are joined by the run record" "$DRIVER" 'run-record.sh" run_envelope_pair "$RUN" <issue>' '`MISSING:`'
+# Each documented call, run as written in a shell of its own: no RUN is left from step 1.
+ENVW=$(mktemp -d); git init -q "$ENVW"; ENVR=$(cd "$ENVW" && bash "$ROOT/scripts/run-record.sh" run_start coordinate)
+envcall() { local c; c=$(tr '\n' ' ' < "$CO" | tr -s ' ' | grep -oE "bash \"[^\"]*run-record.sh\" $1 [^\`]*")
+  c=${c//\{plugin\}/$ROOT}; c=${c//<driver run ID>/$ENVR}; c=${c//<skill>/$2}; c=${c//<issue>/7}; ( cd "$ENVW" && env -u RUN bash -c "$c" 2>&1 ); }
+assert_match "the brief's Envelope line comes from the run record" "$(envcall run_envelope plan)" "/_runs/$ENVR/envelope-plan-7.txt"
+assert_eq "the loop pair's files are joined by the run record" "$(envcall run_envelope_pair -)" "MISSING: apply-loop"
+rm -rf "$ENVW"
 has "the loop outcome is read from the PR, not from a past pass" "$HB3" 'read_convergence "$PR"' 'needs_a_human "$PR"' 'open_thread_summary "$PR"'
 assert_match "a merge is handed back only when the route, asked last, says so again" \
   "$(block "$HB3" 'open_thread_summary' | tail -n1)" "route_next <issue>"

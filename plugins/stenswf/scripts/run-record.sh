@@ -104,9 +104,6 @@
 #   run_envelope_pair <run> <issue>      join the loop pair's files, apply-loop's
 #                                        first, and print the joined one's path;
 #                                        exit 1, a missing one as `MISSING: <loop>`
-#   run_unrouted <run>                   print `UNROUTED: <issue> <file> <skill>` per
-#                                        ROUTE_HEAVY or BLOCKED report route_next has
-#                                        not read yet: nothing else shows those results
 #
 # The record is .stenswf/_runs/<run>/state.md at the repo root of the working
 # directory: `phase:`, `issue:`, `issues:` once a route names more, `restart: <step>`
@@ -729,26 +726,14 @@ run_envelope_pair() {
   local f e l u="usage: run_envelope_pair <run> <issue>"
   f=$(_rr_file "${1:?$u}") || return 1
   f="${f%/*}/envelope-" e="${f}review-loop+apply-loop-${2:?$u}.txt"
-  rm -f "$e" || return 1
+  rm -f "$e" "$e.routed" || return 1
   for l in apply-loop review-loop; do [ -e "$f$l-$2.txt" ] || { echo "MISSING: $l"; return 1; }; done
   { cat "${f}apply-loop-$2.txt" && echo && cat "${f}review-loop-$2.txt"; } > "$e.tmp" && mv "$e.tmp" "$e" && echo "$e"
 }
 
-run_unrouted() {
-  local f e n
-  f=$(_rr_file "${1:?usage: run_unrouted <run>}") || return 1
-  for e in "${f%/*}"/envelope-*.txt; do
-    case $e in */envelope-apply-loop-*|*/envelope-review-loop-*) continue ;; esac   # routed joined
-    [ -e "$e" ] && [ ! -e "$e.routed" ] || continue
-    [[ $(grep '[^[:space:]]' "$e" | tail -n1) == @(ROUTE_HEAVY|BLOCKED):* ]] || continue
-    n=${e##*/envelope-} n=${n%.txt}
-    echo "UNROUTED: ${n##*-} $e ${n%-*}"
-  done
-}
-
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    run_start|run_phase|run_issues|run_find|run_goal|run_find_goal|run_applied|run_asked|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled|run_evidence|run_note|run_envelope|run_envelope_pair|run_unrouted) "$@" ;;
-    *) echo "usage: run-record.sh run_start|run_phase|run_issues|run_find|run_goal|run_find_goal|run_applied|run_asked|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled|run_evidence|run_note|run_envelope|run_envelope_pair|run_unrouted <args>" >&2; exit 2 ;;
+    run_start|run_phase|run_issues|run_find|run_goal|run_find_goal|run_applied|run_asked|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled|run_evidence|run_note|run_envelope|run_envelope_pair) "$@" ;;
+    *) echo "usage: run-record.sh run_start|run_phase|run_issues|run_find|run_goal|run_find_goal|run_applied|run_asked|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled|run_evidence|run_note|run_envelope|run_envelope_pair <args>" >&2; exit 2 ;;
   esac
 fi

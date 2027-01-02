@@ -45,7 +45,7 @@ The route reads a run's applied checkpoints only through `run_applied`, so
 the record's format stays in [scripts/run-record.sh](../scripts/run-record.sh).
 Where the route stands is worked out again
 ([coordination-route.md](coordination-route.md)), never read from the run, once
-its `run_unrouted` reports are routed.
+its `route_unrouted` reports are routed.
 
 The driver's steps on a PRD's
 [feature branch](coordination-route.md#feature-branch) are not recorded as

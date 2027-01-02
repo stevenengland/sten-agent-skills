@@ -85,7 +85,7 @@ The worker checks it at [intake](../../references/coordination.md#intake).
 [final output](../../references/coordination.md#final-output) to. Right before
 each dispatch, a replacement's included, this clears the file and prints the
 line; no line, no dispatch:
-`bash "{plugin}/scripts/run-record.sh" run_envelope "$RUN" <skill> <issue>`.
+`bash "{plugin}/scripts/run-record.sh" run_envelope <driver run ID> <skill> <issue>`.
 
 `Trace:` is the driver's only too: its run ID. Every worker exports it as
 `STENSWF_TRACE` in every shell call that logs
@@ -114,8 +114,8 @@ worker's brief adds `Run ID: <run>`.
   context. Retrieve missing evidence from the worker before asking or
   parking. Include the explanation and side effects in the visible question,
   even in a standalone dialog or when reopening a checkpoint.
-  While a worker runs, hold independent questions until the next one returns,
-  then ask all at once.
+  While another worker is still working, hold independent questions until the
+  next one returns, then ask all at once.
   Keep the checkpoint ID to record the answer. You may raise a tier, never lower it.
   With `STENSWF_UNATTENDED` set when the owner started you, PARK it instead
   ([decision-escalation](../../references/decision-escalation.md#park--heavy-decision-no-answer-obtainable));
@@ -192,12 +192,13 @@ does when the owner sets it on a PRD already under way. The actions and what eac
    echo "RUN=$RUN STENSWF_PR_SCOPE=$SCOPE"
    NOTES=$(bash "{plugin}/scripts/run-record.sh" run_note "$RUN") || exit 1
    [ -z "$NOTES" ] || printf 'Notes of this run:\n%s\n' "$NOTES"
-   bash "{plugin}/scripts/run-record.sh" run_unrouted "$RUN" | grep . || route_next <issue>
+   PENDING=$(route_unrouted "$RUN") || exit 1
+   if [ -n "$PENDING" ]; then echo "$PENDING"; else route_next <issue>; fi
    ```
 
    An `UNROUTED: <issue> <file> <skill>` line is a report an earlier session
-   never routed: route each as step 2 does, one at a time, and act on any
-   `HANDBACK` last.
+   left pending. Route all of them as step 2 does before you act on any action
+   line, a `HANDBACK` last.
 
    Use the notes as if you had just learned them. Keep a fact the moment you
    learn that a later brief needs it: the [owner context](#arguments), the
@@ -259,7 +260,7 @@ does when the owner sets it on a PRD already under way. The actions and what eac
    - `DISPATCH review-loop+apply-loop <pr-url> @<branch>` — check out the
      PR's branch as above, then dispatch both loops, each with its own
      `Envelope:` line. Once both have ended, join their files with
-     `bash "{plugin}/scripts/run-record.sh" run_envelope_pair "$RUN" <issue>` and
+     `bash "{plugin}/scripts/run-record.sh" run_envelope_pair <driver run ID> <issue>` and
      route the file it prints with the skill `review-loop+apply-loop`. A
      `MISSING:` line names a loop without a file: write that one as above,
      then join again. On any other failure hand back
