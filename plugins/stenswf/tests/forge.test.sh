@@ -429,9 +429,9 @@ assert_match "submitted at once, on the head" "$(grep 'POST pulls/9/reviews' "$C
   '{"commit_id":"h9","event":"COMMENT","body":"This pass.","comments":[{"path":"a","line":1,"side":"RIGHT","body":"x"},{"path":"b","line":2,"side":"RIGHT","body":"y"}]}'
 
 # --- the skills' own intake blocks, on failed reads -----------------------------------------------
-# block <skill> <pattern>: the skill's bash block that holds <pattern>.
+# block <skill> <pattern>: the skill's bash block that holds <pattern>. /tmp first: $HERE may be under it.
 block() { awk -v p="$2" '/^```bash/ { b = ""; on = 1; next } /^```/ { if (on && index(b, p)) { printf "%s", b; exit } on = 0 } on { b = b $0 "\n" }' \
-  "$HERE/../skills/$1/SKILL.md" | sed "s#{plugin}#$HERE/..#g; s#/tmp/#$WORK/#g; s#<the dedup nouns[^>]*>#dark mode#"; }
+  "$HERE/../skills/$1/SKILL.md" | sed "s#/tmp/#$WORK/#g; s#{plugin}#$HERE/..#g; s#<the dedup nouns[^>]*>#dark mode#"; }
 export ARGUMENTS=7; echo '[{"number": 1}]' > "$WORK/triage-7-dups.json"
 broken "GET search/issues" "502 Bad Gateway"; bash -c "$(block triage-issue issue_search)" >/dev/null 2>&1
 assert_eq "triage stops when its duplicate search fails, and leaves no stale result" "$?:$(ls "$WORK" | grep -c dups)" "1:0"

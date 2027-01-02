@@ -208,8 +208,8 @@ TRD=$(read_file "$HERE/README.md")
 for t in "$HERE"/*.test.sh; do
   n=$(basename "$t")
   assert_match "tests/README describes $n" "$TRD" "[\`$n\`]($n)"
-  assert_match "tests/README runs $n" "$TRD" "bash plugins/stenswf/tests/$n"
 done
+assert_eq "run.sh runs every suite" "$(bash "$HERE/run.sh" --list | sort)" "$(cd "$HERE" && ls ./*.test.sh | sed 's|^\./||; s|\.test\.sh$||' | sort)"
 
 # --- footer (append new sections above this line) --------------------------
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"

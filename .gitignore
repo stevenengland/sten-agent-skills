@@ -3,3 +3,6 @@
 # exception can re-include a single file)
 .stenswf/*
 !.stenswf/README.md
+
+# the harness's fake gh logs here when it is run in the source tree
+plugins/stenswf/tests/harness/results/

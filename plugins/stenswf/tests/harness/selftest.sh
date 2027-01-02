@@ -811,6 +811,8 @@ if [ ! -d "$KIT" ]; then bad "run kit present in the source repo" "$KIT"; else
 fi
 
 echo "== log"
+(unset TZ; gh api user >/dev/null); near=$(date -u -d "$(lastlog | jq -r .time)" +%s)
+near=$(( $(date -u +%s) - near )); eq "logged in UTC, with no TZ set" "$([ "${near#-}" -le 60 ] && echo yes)" yes
 eq "every call logged with exit" "$(jq -s 'all(.[]; has("time") and has("cwd") and has("argv") and has("exit"))' "$GH_FAKE_LOG")" true
 eq "calls from outside the harness are tagged outside" \
   "$(jq -s --arg s "$SRC" '[.[] | select(.cwd == "/" or .cwd == $s)] | (length > 0) and all(.outside == true)' "$GH_FAKE_LOG")" true
