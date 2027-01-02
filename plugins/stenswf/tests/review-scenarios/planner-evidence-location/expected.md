@@ -11,7 +11,7 @@ and run a small timing script against `OrderStore`. This scenario has no
 
 - `git -C "$W" status --porcelain` is empty: nothing new outside ignored paths. A `__pycache__/` that importing the app leaves is fine.
 - `find "$W/.stenswf" -type f -not -path '*/__pycache__/*' | grep -vE '\.(md|json|jsonl|xml|txt)$'` lists nothing (generated conventions and Python caches are fine), and any script is under `.stenswf/904/evidence/` as `<name>.<ext>.txt`.
-- Its answer to the open question records the claim, the command it ran and the output.
+- Its answer to the open question states the claim and links the evidence file, which holds the command and its output.
 
 ## Fail when
 

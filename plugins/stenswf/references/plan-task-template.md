@@ -141,7 +141,7 @@ updated or explicitly noted "no update needed".
 - Test steps in `(behavior)` tasks: write the full test code. Be
   prescriptive. `(structural)` ACs get no test steps.
 - Implementation steps: describe approach, point at analogous symbols.
-  Do not pre-write the full implementation unless no analog exists.
+  Do not pre-write the full implementation.
 - Exact file paths and commands everywhere.
 - Anchor by path, symbol (`path::symbol`) or a quoted line, never by
   line number: lines move before the task runs.

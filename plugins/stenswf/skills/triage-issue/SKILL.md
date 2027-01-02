@@ -450,9 +450,7 @@ re-attempt reproduction.
 
 If the user picks `C-1` or `C-N` while `repro_status: cannot-locate`,
 proceed but log `user_override` with evidence
-`"forced CONVERT despite repro_status=cannot-locate"`. The resulting
-slice will be `type: slice — HITL` (human judgment is required to
-verify the fix, since no automated repro exists).
+`"forced CONVERT despite repro_status=cannot-locate"`.
 
 ---
 
@@ -488,9 +486,7 @@ Single slice is the default. **Fan-out only when ALL THREE hold:**
 3. Each potential slice can be tested independently of the others.
 
 If only #1 holds (large blast radius, single root cause) → one slice.
-With an envelope blocker it is HITL (`lite_eligible: false`,
-`disqualifier` names the blocker, e.g. `files>15`); work in several
-modules through existing interfaces is no blocker. Fan-out would force
+Phase 5.6 sets its type and `lite_eligible`. Fan-out would force
 an artificial dependency chain.
 
 ### 5.3 Write bug-brief body (using prd-template.md + bug-brief-class.md)

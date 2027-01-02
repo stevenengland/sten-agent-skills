@@ -246,17 +246,13 @@ per the lens pass's changed-premises rule:
   GitHub, AWS, Shopify) whenever one informs an option in play — not only when
   it breaks a tie.
 
-No code in this phase beyond the [seam prototype](#seam-prototype)'s stubs. A script you run to check a claim goes in
+No code in this phase beyond the [seam prototype](#seam-prototype)'s stubs and
+small probes, without an implementation: when a task rests on how a real server, library or tool behaves, or to check
+another claim, ask it with a script. Keep the script, its command and its output in
 `.stenswf/$ARGUMENTS/evidence/<name>.<ext>.txt`
 ([why `.txt`](../../references/review-proof.md#where-proofs-live-and-run)):
 run it as is (`python x.py.txt`), or from a `mktemp -d` copy under its real
-name when the language needs one. Record the claim, the command and the
-output in the plan.
-
-Small probes against a real server, library or tool are wanted evidence, and
-separate from the prototype: when a task rests on how one behaves, ask it with a
-script and keep the script plus its output in `evidence/`, without an
-implementation.
+name when the language needs one. In the plan, state the claim and link the file.
 
 ### Interface and behavior interview
 
