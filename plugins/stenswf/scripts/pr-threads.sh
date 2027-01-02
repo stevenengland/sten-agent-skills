@@ -501,6 +501,18 @@ list_threads() { _thread_rows "$1" true; }
 # The same TSV restricted to open (unresolved) threads.
 list_open_threads() { _thread_rows "$1" '.resolved == false'; }
 
+# The open threads in short, for a hand-back: no bodies, which can hold whole
+# diffs, but the reason a thread was left open. The subject is the first line
+# of text of its first comment, cut at 120 characters.
+#   <thread-id>\t<author>\t<disposition>\t<reason>\t<subject>
+open_thread_summary() {
+  local j; j=$(_threads_json "$1") || return 1
+  printf '%s\n' "$j" | jq -r 'select(.resolved == false)
+    | [.id, .author, .disposition, .reason,
+       ([.body | split("\n")[] | select(test("[^\\s]") and (test("^\\s*<!--") | not))] | first // "" | .[:120])]
+    | @tsv'
+}
+
 # Open threads with no disposition marker (`none`) — the implementer's
 # first-pass work list. Disputed threads are not in it.
 list_unmarked_threads() { _thread_rows "$1" '.disposition == "none"'; }

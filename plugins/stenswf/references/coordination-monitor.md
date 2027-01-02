@@ -25,11 +25,12 @@ The file reports progress, not life:
 ## A report that does not arrive
 
 When a driver's worker has ended and its report is missing, cut off or refused
-(the harness may refuse one after the permission mode changed), read the
-envelope file its brief named before you ask the worker again. A file there is
-its complete [final output](coordination.md#final-output): route it. This holds
-for a worker that died, too: with the file there it had finished, so it needs
-no replacement.
+(the harness may refuse one after the permission mode changed), look for the
+envelope file its brief named before you ask the worker again. With the file
+there it had finished, also when it died: it needs no replacement. Go on as
+after any worker that ended
+([Driver](../skills/coordinate/SKILL.md#driver), step 2): one loop's file still
+waits for the other loop.
 
 ## Caps
 

@@ -362,6 +362,14 @@ jq '. + [{"id":"1800","isResolved":false,"author":"human-dev","body":"no marker"
   "$WORK/threads.saved" > "$THREADS"
 assert_nomatch "list_left_open_threads skips a thread without a fingerprint" \
   "$(list_left_open_threads 77)" "1800"
+jq --arg b $'<!-- a marker -->\n\n**High** — subject line\n```diff\n-long\n+diff\n```' '. + [{"id":"1801","isResolved":false,"author":"human-dev","body":$b,
+  "replies":["checked\n\n<!-- stenswf-left-open: by design, D4 -->","thanks"]},
+  {"id":"1802","isResolved":false,"author":"human-dev","body":("x" * 300),"replies":[]}]' "$WORK/threads.saved" > "$THREADS"
+assert_eq "open_thread_summary gives the disposition, its reason and the subject, no body" \
+  "$(open_thread_summary 77 | grep '^1801')" $'1801\thuman-dev\tleft-open\tby design, D4\t**High** — subject line'
+assert_eq "a long subject is cut, and no reason is an empty column" "$(open_thread_summary 77 | grep '^1802')" \
+  $'1802\thuman-dev\tnone\t\t'"$(printf 'x%.0s' $(seq 120))"
+assert_eq "it lists the open threads, all and only" "$(open_thread_summary 77 | cut -f1)" "$(list_open_threads 77 | cut -f1)"
 cp "$WORK/threads.saved" "$THREADS"
 
 # --- a body with a literal quote does not corrupt the listing (#17) --------

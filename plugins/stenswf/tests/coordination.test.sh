@@ -428,15 +428,23 @@ assert_eq "an earlier worker's file is gone before the new one is briefed" "$(ls
 pair() { local b; b=$(block "$DRIVER" envelope-apply-loop-); b=${b//<driver run ID>/R1}; b=${b//<issue>/7}; ( cd "$ENVW/repo" && bash -c "$b" 2>/dev/null ); }
 printf 'applied\nLOOP_CONVERGED u a' > "$ENVD/envelope-apply-loop-7.txt"   # no final newline
 echo "an earlier pair's" > "$ENVD/envelope-review-loop+apply-loop-7.txt"
-pair; RC=$?
-assert_eq "one loop's file missing: no pair envelope, and the step fails" \
+OUT=$(pair); RC=$?
+assert_eq "one loop's file missing: it is named" "$OUT" "MISSING: review-loop"
+assert_eq "…no pair envelope, and the step fails" \
   "$([ "$RC" -ne 0 ] && [ ! -e "$ENVD/envelope-review-loop+apply-loop-7.txt" ] && echo refused)" "refused"
 printf 'reviewed\nLOOP_CONVERGED u b\n' > "$ENVD/envelope-review-loop-7.txt"
+mkdir "$ENVD/envelope-review-loop+apply-loop-7.txt.tmp"; OUT=$(pair); RC=$?; rmdir "$ENVD/envelope-review-loop+apply-loop-7.txt.tmp"
+assert_eq "a join that fails with both files there names none missing and leaves them alone" \
+  "$([ "$RC" -ne 0 ] && echo failed):$OUT:$(tail -n1 "$ENVD/envelope-review-loop-7.txt")" "failed::LOOP_CONVERGED u b"
 pair
 assert_eq "the pair's envelope: apply-loop's output, then review-loop's" "$(grep . "$ENVD/envelope-review-loop+apply-loop-7.txt" | paste -sd'|' -)" \
   "applied|LOOP_CONVERGED u a|reviewed|LOOP_CONVERGED u b"
 rm -rf "$ENVW"
-has "the loop outcome is read from the PR, not from a past pass" "$HB3" 'read_convergence "$PR"' 'needs_a_human "$PR"' 'list_open_threads "$PR"'
+has "the loop outcome is read from the PR, not from a past pass" "$HB3" 'read_convergence "$PR"' 'needs_a_human "$PR"' 'open_thread_summary "$PR"'
+assert_match "a merge is handed back only when the route, asked last, says so again" \
+  "$(block "$HB3" 'open_thread_summary' | tail -n1)" "route_next <issue>"
+has "the resume advice names the run's scope and the unattended switch" "$(between '^## 6[.] The coordinator' "$ROOT/references/context-hygiene.md" '^## ')" \
+  'STENSWF_PR_SCOPE=' 'without `STENSWF_UNATTENDED`'
 
 # --- ship's batches (#111): the envelope, and ship-light unchanged (AC5) ------
 has "NEXT_STEP section" "$(between '^## NEXT_STEP' "$COORD" '^## ')" "\`BATCH_DONE\`"

@@ -62,11 +62,12 @@ the cache lives stores all of it again.
   nothing yet keeps two drivers off one run. When the run stops for the owner
   anyway (a hand-back that leaves the run open, or an open question with
   nothing else to route), record the question first, then end with one line of
-  advice: continue in a fresh session with the same `/stenswf:coordinate
-  <issue>`, in the same checkout, because its `.stenswf/` holds the run
-  ([re-entry](coordination-recovery.md#re-entry)).
+  advice: continue in a fresh session in this checkout, whose `.stenswf/` holds
+  the run ([re-entry](coordination-recovery.md#re-entry)), with
+  `STENSWF_PR_SCOPE=<this run's scope>` set, since another scope can find
+  another run, and the same `/stenswf:coordinate <issue>`. After a parked
+  question, add: without `STENSWF_UNATTENDED`, or it is parked again.
 - **Do not read worker output that the route reads for you.** Pass the
-  envelope file to `route_next` and act on the line it prints. Two exceptions:
-  what the hand-back summary takes from it, and, after a `ROUTE_HEAVY`, its
-  last non-empty line, whose reason the
-  [re-route](coordination-route.md#re-route) records.
+  envelope file to `route_next` and act on the line it prints. The driver's
+  steps name the two exceptions: the reason of a `ROUTE_HEAVY`, and the
+  hand-back summary.

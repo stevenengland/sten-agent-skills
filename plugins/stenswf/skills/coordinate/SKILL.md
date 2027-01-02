@@ -23,11 +23,11 @@ $ARGUMENTS
 </arguments>
 
 The first word is the issue number (drop a leading `#`), the `<issue>` of the
-[Driver](#driver). The rest, if any, is owner context for this run: pass it on,
-word for word, joined into one line, on the `Owner context:` line of each
-[brief](#brief). When the
-first word is no issue number, drive nothing: the text says what guidance the
-owner wants.
+[Driver](#driver). The rest is owner context for this run: put it, word for
+word, joined into one line, on the `Owner context:` line of each
+[brief](#brief). With nothing typed, take it from the run's notes; with
+neither, leave the line out. When the first word is no issue number, drive
+nothing: the text says what guidance the owner wants.
 
 ## Live copy
 
@@ -62,9 +62,6 @@ Trace: <run-id>
 `Model policy:` is optional: the owner's tier choices, resolved into entries
 per [Overrides](../../references/subagent-tiers.md#overrides); add none of
 your own. Dispatch each worker at its role's resolved tier and announce it.
-
-`Owner context:` is optional too, on one line: the owner's words from
-[Arguments](#arguments), unchanged, or from the run's note of them. Leave the line out when there are none.
 
 `Plan review: required` is optional too. Only the driver (`coordinate
 <issue>`) adds it, to every `plan`, `plan-light` and `prd-to-issues` brief;
@@ -264,14 +261,19 @@ does when the owner sets it on a PRD already under way. The actions and what eac
      PR's branch as above, then dispatch both loops, each with its own
      `Envelope:` line. Once both have ended, join their files, `apply-loop`'s
      first, and route the joined file with the skill `review-loop+apply-loop`.
-     When it fails, a loop's file is missing: write it as above, then join again.
+     A `MISSING:` line names a loop without a file: write that one as above,
+     then join again. Any other failure is not the reports': leave both as they
+     are and hand back `HANDBACK blocked <pr-url>` with the error.
 
      ```bash
      RUN=<driver run ID>
+     A=.stenswf/_runs/$RUN/envelope-apply-loop-<issue>.txt
+     R=.stenswf/_runs/$RUN/envelope-review-loop-<issue>.txt
      E=.stenswf/_runs/$RUN/envelope-review-loop+apply-loop-<issue>.txt
      rm -f "$E"
-     { cat ".stenswf/_runs/$RUN/envelope-apply-loop-<issue>.txt" && echo \
-         && cat ".stenswf/_runs/$RUN/envelope-review-loop-<issue>.txt"; } > "$E.tmp" && mv "$E.tmp" "$E"
+     if [ ! -e "$A" ]; then echo "MISSING: apply-loop"; false
+     elif [ ! -e "$R" ]; then echo "MISSING: review-loop"; false
+     else { cat "$A" && echo && cat "$R"; } > "$E.tmp" && mv "$E.tmp" "$E"; fi
      ```
    - `WAIT checks <pr-url>` — run `bash "{plugin}/scripts/forge.sh" pr_checks_wait <pr-url>`, then
      route the same envelope again, also when the wait failed. Hand back
@@ -350,15 +352,27 @@ does when the owner sets it on a PRD already under way. The actions and what eac
    `HANDBACK <merge|parked|blocked|capped|stopped|done> <issue-or-pr-url>`: the
    `HANDBACK` line without its reason. The routed issues are those
    `bash "{plugin}/scripts/run-record.sh" run_issues "$RUN"` prints: each issue the
-   run entered or dispatched, with its PRD. For `merge`, the summary gives,
+   run entered or dispatched, with its PRD.
+
+   For `merge`, first read each PR as it is now, then route once more, last:
+
+   ```bash
+   <the exports and the source line of step 1's later shells>
+   for PR in <pr-url>...; do
+     echo "$PR"; read_convergence "$PR" && needs_a_human "$PR" && open_thread_summary "$PR" || echo "FAILED: $PR"
+   done
+   route_next <issue>
+   ```
+
+   Write the summary only when the route prints `HANDBACK merge` with the same
+   URL again. Act on any other line (step 2): the PR has changed. A `FAILED:`
+   line is `HANDBACK blocked <pr-url>`, naming the read. The summary gives,
    per PR (for a PRD driven in slice scope, one block per slice PR):
    - the PR and head: its URL and the converged SHA;
-   - the loop outcome: approved or converged, with each `Needs a human` claim
-     and each open thread, read from the PR now (`read_convergence "$PR"`,
-     `needs_a_human "$PR"`, `list_open_threads "$PR"` of
-     [pr-threads.sh](../../scripts/pr-threads.sh)): the loops may have run in an
-     earlier driver run. Take only details of that pass from `review-loop`'s
-     envelope file, when there is one;
+   - the loop outcome, from these reads: approved or converged, each
+     `Needs a human` claim, and each open thread with the reason it was left
+     open. `review-loop`'s envelope file, when there is one, adds only what
+     never reaches the PR: the rubric note and pre-existing security lines;
    - CI at that head, with the reason when it was not checked;
    - mergeability: conflict-free at the reviewed SHA, and no more. Branch
      protection (required reviews, an up-to-date rule) is the owner's to
