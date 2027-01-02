@@ -118,7 +118,9 @@ route_next() {
   local STENSWF_PR_SCOPE=$scope   # one scope for the whole call
   local _ROUTE_E=${STENSWF_ROUTE_ENTRY:-$n}   # the issue the driver was started on
   _ROUTE_OPEN_PARKS=$(_route_open_parks) || { _route_handback blocked "$n" "cannot read the driver's parks"; return 0; }
-  if [ -z "$env" ]; then _route_entry "$n"; else _route_terminal "$n" "$env"; fi
+  if [ -z "$env" ]; then _route_entry "$n"; return; fi
+  _route_terminal "$n" "$env"
+  [ ! -e "$env" ] || : > "$env.routed"   # run_unrouted
 }
 
 # Whether <skill> is one the driver dispatches: an end of an edge, or the

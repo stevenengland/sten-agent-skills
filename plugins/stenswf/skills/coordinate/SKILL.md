@@ -190,8 +190,11 @@ does when the owner sets it on a PRD already under way. The actions and what eac
    echo "RUN=$RUN STENSWF_PR_SCOPE=$SCOPE"
    NOTES=$(bash "{plugin}/scripts/run-record.sh" run_note "$RUN") || exit 1
    [ -z "$NOTES" ] || printf 'Notes of this run:\n%s\n' "$NOTES"
-   route_next <issue>
+   bash "{plugin}/scripts/run-record.sh" run_unrouted "$RUN" | grep . || route_next <issue>
    ```
+
+   An `UNROUTED: <issue> <file> <skill>` line is a report an earlier session
+   never routed: route each, one at a time, as step 2 does.
 
    Use the notes earlier sessions of this run kept as if you had just learned
    them. Keep a fact the moment you learn that a later brief needs it: the

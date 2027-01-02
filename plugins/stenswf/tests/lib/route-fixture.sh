@@ -63,11 +63,12 @@ converged() { local n=$1 h=$2 c; shift 2
 mkrun() { mkdir -p ".stenswf/_runs/$1"; printf '# Run x\n\nphase: %s\nissue: %s\n' "$2" "$3" > ".stenswf/_runs/$1/state.md"; }
 # The driver's first step, run as written: it finds its run or starts one and
 # records the route's issues, so a restart on any of them keeps the run.
-driver_entry() { local b
+driver_entry() { driver_step1 "$1" | tail -n1; }
+driver_step1() { local b
   b=$(awk '/^## Driver/ { d = 1 } d && $0 == "   ```bash" { on = 1; next } on && $0 == "   ```" { exit } on { print substr($0, 4) }' \
     "$ROOT/skills/coordinate/SKILL.md")
   b=${b//<issue>/$1}; b=${b//\{plugin\}\/scripts\//$ROOT/scripts/}
-  bash -c "$b"$'\n''echo "$RUN"' 2>/dev/null | tail -n1; }
+  bash -c "$b"$'\n''echo "$RUN"' 2>/dev/null; }
 # The driver parks a worker's human-tier checkpoint with the block
 # coordination-route.md#unattended gives, replayed; $DRUN is the driver's run.
 PARK_BLOCK=$(given "$(fenced_bash "comment to a file and post it on the checkpoint's issue, keyed by its ID:" "$ROOT/references/coordination-route.md")" RUN)
