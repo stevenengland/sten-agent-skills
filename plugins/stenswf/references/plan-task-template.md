@@ -32,6 +32,7 @@ Commit subjects follow the canonical Conventional Commits spec at
 - Create: `exact/path/to/new_file.py` — <responsibility>
 - Modify: `exact/path/to/existing.py` — <what changes>
 - Test:   `tests/exact/path/to/test_file.py`   ← only with a (behavior) AC
+- Recorded: `<snapshots, goldens, baselines the change can touch>` — run: `<exactly their tests>`   ← only if any
 **Pre-reading (read before editing):**
 - `path/to/analogous_code.py::symbol` — existing pattern to mirror
 - `tdd` skill — for every `(behavior)` AC
