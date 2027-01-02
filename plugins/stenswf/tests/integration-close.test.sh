@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# A slice's close on a PRD's feature branch (#165), interrupted at every point and
+# after the owner reopened it, and a loop's question parked on the PRD.
+#
+# Run: bash plugins/stenswf/tests/integration-close.test.sh
+set -uo pipefail
+
+HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+. "$HERE/lib/sandbox.sh"
+. "$HERE/lib/assert.sh"
+ROOT=$(CDPATH= cd -- "$HERE/.." && pwd)
+WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
+. "$HERE/lib/feature-fixture.sh"
+
+# --- a close interrupted at every point ---------------------------------------------------
+# left <n>: what a slice's issue says: its state, and how often the merge is recorded on it.
+left() { echo "$(istate "$1"):$(get ".issues[\"$1\"].comments | length")"; }
+# failing <forge operation> <command>...: that write fails, as after a crash before it.
+failing() { ( OP=$1; shift; forge() { [ "$1" != "$OP" ] || return 1; bash "$ROOT/scripts/forge.sh" "$@"; }; "$@" ) >/dev/null; }
+prd 30; slice 31 30; slice 32 30; slice 33 30; ig feature_start 30 >/dev/null; planned 32 33
+P31=$(ship 31); merge_api "$P31"
+failing comment feature_close 31 "$P31"
+assert_eq "stopped before the record: still open, so the route finds it" "$(left 31):$(go 30)" "open::0:CLOSE_SLICE 31 $P31"
+failing issue_close feature_close 31 "$P31"
+assert_eq "stopped before the close: recorded, open, found again" "$(left 31):$(go 30)" "open::1:CLOSE_SLICE 31 $P31"
+assert_eq "the next call closes it and records it no second time" "$(ig feature_close 31 "$P31"):$(left 31)" "closed #31: integrated by $P31:closed:completed:1"
+assert_eq "so a closed slice always has its record, and nothing is left to do" "$(go 30)" "DISPATCH ship-light 32 @prd/30-integration"
+forge issue_reopen 31
+go 30 >/dev/null; STENSWF_UNATTENDED=1 go 31 > "$WORK/out"
+assert_match "reopened by the owner: held" "$(cat "$WORK/out")" "HANDBACK blocked $P31 — #31 was reopened after that PR merged"
+assert_match "…and not closed again" "$(ig feature_close 31 "$P31"):$(istate 31)" "BLOCKED: #31 was reopened after $P31 merged; it stays open:open:reopened"
+setst '.issues["31"].comments = []'
+assert_match "…nor when the record is missing" "$(ig feature_close 31 "$P31")" "BLOCKED: #31 was reopened"
+setst '.fail_rules = [{argv_regex: "issues/31/events", stderr: "gh: Bad Gateway (HTTP 502)"}]'
+assert_match "a history that cannot be read: held" "$(go 31):$(ig feature_close 31 "$P31")" "HANDBACK blocked $P31 — cannot read when #31 was reopened:BLOCKED: cannot read when #31 was reopened"
+setst '.fail_rules = []'; forge issue_close 31 completed
+# Reopened before its PR merged: no word of the owner on that merge.
+forge issue_close 32 completed; forge issue_reopen 32; setst '.issues["32"].events[].created_at = "2026-01-01T00:00:00Z"'
+P32=$(ship 32); merge_api "$P32"
+assert_eq "reopened before the merge: to be closed" "$(istate 32):$(go 30)" "open:reopened:CLOSE_SLICE 32 $P32"
+failing issue_close feature_close 32 "$P32"
+assert_eq "…also when the close was interrupted after the record" "$(left 32):$(go 30):$(ig feature_close 32 "$P32"):$(left 32)" \
+  "open:reopened:1:CLOSE_SLICE 32 $P32:closed #32: integrated by $P32:closed:completed:1"
+forge issue_reopen 32
+assert_match "reopened again after it: held" "$(go 32)" "HANDBACK blocked $P32 — #32 was reopened after that PR merged"
+forge issue_close 32 completed
+
+# --- a loop's question parked on the PRD ------------------------------------------------------
+# parked <issue> <skill>: a worker's question on it, which the driver posted.
+parked() {
+  local r d; r=$(bash "$RR" run_start "$2"); C=$(bash "$RR" checkpoint_open "$r" "Drop the clause?" "$1")
+  d=$(bash "$RR" run_start coordinate); echo Parked > "$WORK/c"; bash "$RR" run_effect "$d" issue_comment "park-$C" "$1" "$WORK/c" >/dev/null 2>&1
+  bash "$RR" run_phase "$d" done >/dev/null
+}
+setst '.issues["33"] |= (.state = "closed" | .state_reason = "not_planned")'
+git fetch -q origin; F30=$(ig feature_final 30 | cut -d' ' -f1)
+for k in review-loop apply-loop; do
+  parked 30 "$k"
+  assert_eq "a question of $k on the final PR: the pair resumes there, on its branch" "$(go 30)" "DISPATCH review-loop+apply-loop $F30 @prd/30-integration"
+  answered
+done
+prd 40; slice 41 40; U=$(opened prd/40-cleanup 40); parked 40 apply-loop
+assert_eq "the same on a cleanup PR" "$(go 40)" "DISPATCH review-loop+apply-loop $U @prd/40-cleanup"; answered
+prd 50; slice 51 50; slice 52 50; U=$(opened impl/50-x 51); parked 50 review-loop
+assert_eq "…and on a PRD-scope PR" "$(STENSWF_PR_SCOPE=prd go 50)" "DISPATCH review-loop+apply-loop $U @impl/50-x"; answered
+parked 51 review-loop
+assert_eq "a slice's question still finds the slice's PR" "$(STENSWF_PR_SCOPE=prd go 50)" "DISPATCH review-loop+apply-loop $U @impl/50-x"; answered
+
+printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ]

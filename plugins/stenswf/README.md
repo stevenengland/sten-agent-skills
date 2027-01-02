@@ -522,6 +522,7 @@ STEN-AGENT-SKILLS/                       ← Repo root
 │       │   ├── open-html.sh
 │       │   └── wayfinder.sh
 │       ├── tests/                       ← Behavior suites + fixtures
+│       │   ├── run.sh                  ← Runs them all, in parallel
 │       │   ├── pr-threads.test.sh
 │       │   ├── route.test.sh
 │       │   ├── deliberation.test.sh

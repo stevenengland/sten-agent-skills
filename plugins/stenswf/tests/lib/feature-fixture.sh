@@ -1,6 +1,7 @@
 # A repository with a real origin and the harness's stateful fake GitHub
 # (harness/bin/gh), for the suites that follow a PRD's feature branch. Source it
-# after HERE, WORK and assert.sh; it changes into the clone.
+# after HERE, ROOT, WORK and assert.sh; it changes into the clone and sources
+# scripts/integration.sh, the code under test.
 #
 # The helpers play the people and workers around the code under test: `prd` and
 # `slice` create issues, `ship` is a shipper, `converge` the loop pair, `owner`
@@ -68,4 +69,65 @@ owner_merges() {
 land() {
   git fetch -q origin; git checkout -q --detach origin/master && echo "${2:-other}" > "src/$1" && git add -A && git commit -qm "chore: $1" \
     && git push -q origin HEAD:master 2>/dev/null; git checkout -q master
+}
+
+# --- the code under test, and what several suites do with it ---------------------------
+source "$ROOT/scripts/integration.sh"
+RR="$ROOT/scripts/run-record.sh"
+ig() { bash "$ROOT/scripts/integration.sh" "$@"; }
+# go <issue> [...]: the route's next action, its report in $WORK/report; E names another entry.
+go() { STENSWF_ROUTE_ENTRY=${E:-$1} STENSWF_ROUTE_REPORT="$WORK/report" route_next "$@"; }
+merge_api() { gh api -X PUT "repos/{owner}/{repo}/pulls/${1##*/}/merge" -f sha="$(head_of "$1")" >/dev/null; }
+# integrated <slice>...: each ships, merges into the feature branch and is closed there.
+integrated() { local s p; for s; do p=$(ship "$s"); merge_api "$p"; ig feature_close "$s" "$p" >/dev/null; done; git fetch -q origin; }
+# opened <branch> <issue>: an open PR into the default branch that closes it.
+opened() { git checkout -q -b "$1" origin/master; git commit -q --allow-empty -m x; git push -q origin "$1" 2>/dev/null; git checkout -q master
+  echo "Closes #$2" | forge pr_create "$1" master "T" -; }
+# merged <pr-url>: the owner merged it into the default branch.
+merged() { setst --arg n "${1##*/}" '.pulls[$n] |= (.state = "merged" | .merged_at = "2026-06-01T00:00:00Z" | .merge_commit_sha = .head_sha)'; }
+issue_closed() { setst --arg n "$1" '.issues[$n] |= (.state = "closed" | .state_reason = "completed")'; }
+# front <issue> <jq>: changes the issue's body.
+front() { setst --arg n "$1" ".issues[\$n].body |= ($2)"; }
+# asks <issue> <skill>: that worker stopped right after it opened a question there,
+# $C, in run $ASKS; answered: the owner answers $C.
+asks() { ASKS=$(bash "$RR" run_start "$2"); C=$(bash "$RR" checkpoint_open "$ASKS" "Drop the clause?" "$1"); }
+answered() { bash "$RR" checkpoint_answer "$C" yes >/dev/null; }
+# holds <name> <entry> <pr-url> <head-branch> <asked-on> <hand-back's issue>: such a
+# question, until its answer, stops the merge hand-back.
+holds() {
+  local m="HANDBACK merge $3 — no checks reported at $(head_of "$3")"
+  assert_eq "$1: converged" "$(go "$2")" "$m"
+  asks "$5" apply-loop
+  assert_eq "$1: a question still open, the pair resumes there" "$(go "$2")" "DISPATCH review-loop+apply-loop $3 @$4"
+  assert_eq "$1: …unattended, it holds" "$(STENSWF_UNATTENDED=1 go "$2")" "HANDBACK parked $W/issues/$6 — waiting on the owner: $C open on $W/issues/$5"
+  mv ".stenswf/_runs/$ASKS/state.md" "$WORK/state.md"
+  assert_match "$1: …a run record that cannot be read holds" "$(go "$2")" "HANDBACK blocked $3 — cannot read the workers' runs"
+  mv "$WORK/state.md" ".stenswf/_runs/$ASKS/state.md"
+  answered; assert_eq "$1: …answered, the owner's to merge" "$(go "$2")" "$m"
+}
+# redone <n>: a tree of <n> whose review is applied, its issue closed; sweep <n>: what
+# the archive sweep says about it.
+redone() { mkdir -p ".stenswf/$1/review"; echo x > ".stenswf/$1/review/slice.md"; touch -d 2026-01-01 ".stenswf/$1/review/slice.md"; echo '{"entries": [{"status": "applied"}]}' > ".stenswf/$1/apply-state.json"
+  [ "$(istate "$1")" = closed:completed ] || forge issue_close "$1" completed; }
+sweep() { bash "$ROOT/scripts/archive-closed.sh" 2>&1 | grep "#$1\b"; }
+
+# ready_pr: PRD 10 with its feature branch FB; #11 has a reviewed PR, P11 at H11, that
+# the driver may merge, #12 is planned and independent, #13 waits for #11.
+ready_pr() {
+  FB=prd/10-integration
+  prd 10; slice 11 10; slice 12 10; slice 13 10 11; ig feature_start 10 >/dev/null; planned 11 12
+  P11=$(ship 11); converge "$P11"; H11=$(head_of "$P11")
+}
+# held <name> <verdict>: #11 is not merged, #12 goes on; the function refuses too.
+held() {
+  assert_eq "$1: the slice is held, independent work goes on" "$(go 10)" "DISPATCH ship-light 12 @$FB"
+  local out; out=$(ig feature_merge "$P11" "$H11" "$FB"); assert_match "$1: feature_merge refuses, saying why" "$out" "BLOCKED: $2"
+  assert_eq "$1: nothing was merged" "$(forge pr_get state "$P11"):$(istate 11)" "OPEN:open:"
+}
+# old_pr <i> [<check>...]: a PR that the owner merged into the default branch, which
+# did not move meanwhile; its URL is O.
+old_pr() {
+  local i=$1; shift
+  git checkout -q -b "old/$i" origin/master; echo "$i" > "src/old$i"; git add -A; git commit -qm "old $i"; git push -q origin "old/$i" 2>/dev/null; git checkout -q master
+  O=$(echo old | forge pr_create "old/$i" master "old $i" -); checks "$O" "$@"; owner_merges "$O"; git fetch -q origin
 }

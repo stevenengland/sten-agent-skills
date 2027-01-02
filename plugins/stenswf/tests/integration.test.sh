@@ -12,9 +12,6 @@ HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(CDPATH= cd -- "$HERE/.." && pwd)
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 . "$HERE/lib/feature-fixture.sh"
-source "$ROOT/scripts/integration.sh"
-ig() { bash "$ROOT/scripts/integration.sh" "$@"; }
-go() { STENSWF_ROUTE_ENTRY=${E:-$1} route_next "$@"; }
 fstate() { feature_state "$1" 2>&1 | jq -r .state 2>/dev/null; }
 
 # --- the branch: started once, known on origin, never guessed -----------------------

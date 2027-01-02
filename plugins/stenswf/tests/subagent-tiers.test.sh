@@ -336,7 +336,6 @@ assert_match "the README routing section points subagents at the reference" \
   "$ROUTING" "(references/subagent-tiers.md)"
 TRD=$(read_file "$HERE/README.md")
 assert_match "tests/README describes this suite" "$TRD" "[\`subagent-tiers.test.sh\`](subagent-tiers.test.sh)"
-assert_match "tests/README runs this suite" "$TRD" "bash plugins/stenswf/tests/subagent-tiers.test.sh"
 assert_file "the decision record exists" "$ADR"
 OADR="$REPO/docs/stenswf/decisions/2026-12-15-tier-overrides.md"
 assert_match "the override record cites #52" "$(read_file "$OADR")" "#52"

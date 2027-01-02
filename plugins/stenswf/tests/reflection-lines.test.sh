@@ -112,10 +112,9 @@ assert_eq "the verdicts cover exactly the indexed prefixes" \
   "$(printf '%s\n' "$VER" | awk -F'|' '{ p = $5; gsub(/^ *`|` *$/, "", p); print p }' | sort)" \
   "$(printf '%s\n' "$INDEX" | cut -f2 | sort)"
 
-# --- 7. This suite is described and run in tests/README -------------------------
+# --- 7. This suite is described in tests/README -------------------------
 TRD=$(read_file "$HERE/README.md")
 assert_match "tests/README describes this suite" "$TRD" "[\`reflection-lines.test.sh\`](reflection-lines.test.sh)"
-assert_match "tests/README runs this suite" "$TRD" "bash plugins/stenswf/tests/reflection-lines.test.sh"
 
 # --- footer (append new sections above this line) --------------------------
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"

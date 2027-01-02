@@ -59,7 +59,6 @@ assert_match "the lenses are dispatched in parallel" "$DISPATCH" "in parallel"
 assert_match "each lens is dispatched at most once per run" "$DISPATCH" "at most once per run"
 TRD=$(read_file "$HERE/README.md")
 assert_match "tests/README describes this suite" "$TRD" "[\`interview-lenses.test.sh\`](interview-lenses.test.sh)"
-assert_match "tests/README runs this suite" "$TRD" "bash plugins/stenswf/tests/interview-lenses.test.sh"
 
 # --- 2. The three dispatch templates (AC2) -----------------------------------
 for lens in Design Strategy Precedent; do
