@@ -643,6 +643,8 @@ RS=$(fr run_start plan); S1=$(fr checkpoint_open "$RS" "first"); S2=$(fr checkpo
 fr checkpoint_answer "$S1" "yes" "because" >/dev/null
 assert_eq "checkpoint_status: a pending checkpoint" "$(fr checkpoint_status "$S2")" "pending"
 assert_eq "checkpoint_status: an answered one" "$(fr checkpoint_status "$S1")" "answered"
+fr run_note "$RS" "$S2 uses the full planner"
+assert_eq "checkpoint_status: a note that starts with the ID is no state" "$(fr checkpoint_status "$S2")" "pending"
 assert_eq "checkpoint_status: an ID the record does not hold prints nothing" "$(fr checkpoint_status "$RS/C9"; echo "rc=$?")" "rc=0"
 assert_eq "checkpoint_status: a run with no record fails" "$(fr checkpoint_status "plan-20990101T000000Z/C1" 2>/dev/null; echo "rc=$?")" "rc=1"
 assert_eq "checkpoint_status needs an ID" "$(fr checkpoint_status 2>/dev/null; echo "rc=$?")" "rc=2"

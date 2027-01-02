@@ -344,7 +344,7 @@ checkpoint_status() {
   local f
   [ $# -eq 1 ] && [ -n "$1" ] || { echo "usage: checkpoint_status <id>" >&2; return 2; }
   f=$(_rr_file "${1%/*}") || return 1
-  awk -v id="$1" '$2 == id && $1 ~ /^[a-z]+:$/ { s = substr($1, 1, length($1) - 1) } END { if (s != "") print s }' "$f"
+  awk -v id="$1" '$2 == id && $1 ~ /^(pending|answered|applied|parked):$/ { s = substr($1, 1, length($1) - 1) } END { if (s != "") print s }' "$f"
 }
 
 run_close() {

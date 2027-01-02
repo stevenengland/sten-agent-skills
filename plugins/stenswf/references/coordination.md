@@ -18,7 +18,9 @@ A coordinated skill never prompts. At intake,
 the run ID and opens `.stenswf/_runs/<run>/state.md`; a replacement worker
 takes `Run ID:` from its prompt and [recovers](coordination-recovery.md)
 first. `ARGUMENTS=<args>` in the brief is the value of `$ARGUMENTS` in the
-SKILL.md it names and in every file that skill reads. An `Owner context:` line
+SKILL.md it names. Where that skill sets `$ARGUMENTS` anew for a file it hands
+over to, as `review-loop` does for its review engine, the new value holds
+there. An `Owner context:` line
 is what the owner said for this run: read it like a comment of the owner's on
 the issue. At each phase boundary: `run_phase <run> <phase> [<issue>]`, where
 `<phase>` is the same token the [heartbeat](#heartbeat) carries (`phase4`,

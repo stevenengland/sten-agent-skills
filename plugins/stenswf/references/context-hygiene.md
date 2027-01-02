@@ -56,22 +56,17 @@ the cache lives stores all of it again.
 
 - **Nothing lives only in the session.** Record what a later brief needs with
   `run_note`, and each answer with its checkpoint, before you go on.
-- **Never stop for a fresh session alone.** While the route has a next step, go
+- **Never stop only for a fresh session.** While the route has a next step, go
   on in this session: the notes, the envelope files and the harness's own
-  compaction carry it. Start fresh in two cases only; the new session runs the
-  same `/stenswf:coordinate <issue>` and finds the run and its notes
-  ([re-entry](coordination-recovery.md#re-entry)):
-  - **The harness lets you start or schedule a session yourself,** without a
-    person. Do it after a slice or two or before a long pause, only while no
-    worker runs and `run_settled <run>` prints no `capped` or `blocked` line (a
-    new entry clears them and runs those loops again). Give it your
-    environment, `STENSWF_UNATTENDED` included. Starting it is your last act:
-    two drivers never run at once. Print no `HANDBACK` line and leave the run
-    open.
-  - **The run stops for the owner anyway:** a hand-back that leaves the run
-    open, or an open question with nothing else to route. Record the question
-    first, then end with one line that advises the owner to continue in a fresh
-    session with the same command.
+  compaction carry it. Never start or schedule another driver session yourself:
+  nothing yet keeps two drivers off one run. When the run stops for the owner
+  anyway (a hand-back that leaves the run open, or an open question with
+  nothing else to route), record the question first, then end with one line of
+  advice: continue in a fresh session with the same `/stenswf:coordinate
+  <issue>`, in the same checkout, because its `.stenswf/` holds the run
+  ([re-entry](coordination-recovery.md#re-entry)).
 - **Do not read worker output that the route reads for you.** Pass the
-  envelope file to `route_next` and act on the line it prints. Open the file
-  only for what the hand-back summary takes from it.
+  envelope file to `route_next` and act on the line it prints. Two exceptions:
+  what the hand-back summary takes from it, and, after a `ROUTE_HEAVY`, its
+  last non-empty line, whose reason the
+  [re-route](coordination-route.md#re-route) records.

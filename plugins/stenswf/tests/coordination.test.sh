@@ -436,6 +436,7 @@ pair
 assert_eq "the pair's envelope: apply-loop's output, then review-loop's" "$(grep . "$ENVD/envelope-review-loop+apply-loop-7.txt" | paste -sd'|' -)" \
   "applied|LOOP_CONVERGED u a|reviewed|LOOP_CONVERGED u b"
 rm -rf "$ENVW"
+has "the loop outcome is read from the PR, not from a past pass" "$HB3" 'read_convergence "$PR"' 'needs_a_human "$PR"' 'list_open_threads "$PR"'
 
 # --- ship's batches (#111): the envelope, and ship-light unchanged (AC5) ------
 has "NEXT_STEP section" "$(between '^## NEXT_STEP' "$COORD" '^## ')" "\`BATCH_DONE\`"

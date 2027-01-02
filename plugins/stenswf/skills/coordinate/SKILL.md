@@ -230,7 +230,8 @@ does when the owner sets it on a PRD already under way. The actions and what eac
 2. Act on the line it prints, then route again as above, with
    `route_next <the worker's issue> <its envelope file> <the worker's skill>`,
    the skill as its `DISPATCH` step names it. The envelope file is the one its
-   brief's `Envelope:` line named; pass it on without reading it. Only when it
+   brief's `Envelope:` line named; pass it on
+   [unread](../../references/context-hygiene.md#6-the-coordinator). Only when it
    is missing once the worker has ended, write the worker's final message there
    yourself, whole:
    - `DISPATCH <skill> <args>` — brief a worker per [Brief](#brief), with
@@ -239,8 +240,8 @@ does when the owner sets it on a PRD already under way. The actions and what eac
      its `Envelope:` line, and answer its envelopes per [Envelopes](#envelopes). First record its route's issues with
      `run_issues "$RUN" $(route_issues <issue>)`, and resume its worker's
      open run ([re-entry](../../references/coordination-recovery.md#re-entry)).
-     Record a `DISPATCH plan`
-     after `ROUTE_HEAVY` first ([re-route](../../references/coordination-route.md#re-route)).
+     Record a `DISPATCH plan` after `ROUTE_HEAVY` first, with the reason from
+     the envelope file's last non-empty line ([re-route](../../references/coordination-route.md#re-route)).
 
      A git writer's step (`ship`, `ship-light`, `apply`, the loop pair) ends
      ` @<branch>`: the branch it starts on, not one of its args. Once the
@@ -353,7 +354,11 @@ does when the owner sets it on a PRD already under way. The actions and what eac
    per PR (for a PRD driven in slice scope, one block per slice PR):
    - the PR and head: its URL and the converged SHA;
    - the loop outcome: approved or converged, with each `Needs a human` claim
-     and each thread left open, from `review-loop`'s envelope file;
+     and each open thread, read from the PR now (`read_convergence "$PR"`,
+     `needs_a_human "$PR"`, `list_open_threads "$PR"` of
+     [pr-threads.sh](../../scripts/pr-threads.sh)): the loops may have run in an
+     earlier driver run. Take only details of that pass from `review-loop`'s
+     envelope file, when there is one;
    - CI at that head, with the reason when it was not checked;
    - mergeability: conflict-free at the reviewed SHA, and no more. Branch
      protection (required reviews, an up-to-date rule) is the owner's to
