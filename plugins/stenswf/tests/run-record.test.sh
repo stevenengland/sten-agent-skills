@@ -643,7 +643,7 @@ RS=$(fr run_start plan); S1=$(fr checkpoint_open "$RS" "first"); S2=$(fr checkpo
 fr checkpoint_answer "$S1" "yes" "because" >/dev/null
 assert_eq "checkpoint_status: a pending checkpoint" "$(fr checkpoint_status "$S2")" "pending"
 assert_eq "checkpoint_status: an answered one" "$(fr checkpoint_status "$S1")" "answered"
-fr run_note "$RS" "$S2 uses the full planner"
+fr run_note "$RS" "$S2 planner: the full one"
 assert_eq "checkpoint_status: a note that starts with the ID is no state" "$(fr checkpoint_status "$S2")" "pending"
 assert_eq "checkpoint_status: an ID the record does not hold prints nothing" "$(fr checkpoint_status "$RS/C9"; echo "rc=$?")" "rc=0"
 assert_eq "checkpoint_status: a run with no record fails" "$(fr checkpoint_status "plan-20990101T000000Z/C1" 2>/dev/null; echo "rc=$?")" "rc=1"
@@ -746,17 +746,15 @@ assert_eq "sourcing defines run_phase" \
 # --- run_note: what a later brief needs, kept for a fresh session (#164) ------
 N=$(rr run_start coordinate); NREC="$WORK/repo/.stenswf/_runs/$N/state.md"
 assert_eq "a run with no note prints nothing" "$(rr run_note "$N"; echo "rc=$?")" "rc=0"
-NOTE='The suite needs "PORT=8081", `a & b` and C:\new\1'
-rr run_note "$N" "$NOTE"; rr run_note "$N" "phase: done"
-assert_eq "a fresh session reads every note, in order and verbatim" "$(rr run_note "$N")" "$NOTE"$'\n'"phase: done"
+NOTE='suite: needs "PORT=8081", `a & b` and C:\new\1'
+rr run_note "$N" "suite: needs nothing"; rr run_note "$N" "suite x: other"; rr run_note "$N" "$NOTE"; rr run_note "$N" "phase: done"
+assert_eq "a fresh session reads the last note of each key, verbatim" "$(rr run_note "$N")" "suite x: other"$'\n'"$NOTE"$'\n'"phase: done"
 assert_eq "a note never changes the record's own fields" "$(rr run_phase "$N")" "intake"
-rr run_note "$N" "$NOTE"
-assert_eq "a repeated note is kept once, as the latest: of two that differ, the later holds" \
-  "$(rr run_note "$N")" "phase: done"$'\n'"$NOTE"
 BEFORE=$(cat "$NREC")
 ERR=$(rr run_note "$N" $'two\nlines' 2>&1); RC=$?
 assert_eq "a note holding a newline is refused" "$RC" "2"
 assert_match "the refusal says what to do" "$ERR" "one line per note"
+assert_eq "a note without a key is refused" "$(rr run_note "$N" "see http://x" 2>/dev/null; echo $?)" "2"
 assert_eq "an empty note is a usage error" "$(rr run_note "$N" "" 2>/dev/null; echo $?)" "2"
 assert_eq "an unquoted note is a usage error, never cut short" "$(rr run_note "$N" two words 2>/dev/null; echo $?)" "2"
 assert_eq "a refused note changes nothing" "$(cat "$NREC")" "$BEFORE"

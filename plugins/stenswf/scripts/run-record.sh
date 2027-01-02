@@ -95,10 +95,10 @@
 #                                        with its prefix, up to the first `:`, in
 #                                        place); `-` records and prints nothing; exit 2
 #                                        for a line holding a newline or no `:`
-#   run_note <run> [<text>]              print the run's notes, one per line, in order,
-#                                        or record one (a repeated note moves to the
-#                                        end); exit 2 for an empty note or one holding
-#                                        a newline
+#   run_note <run> [<key>: <text>]       print the run's notes, one per line, in order,
+#                                        or record one in place of the last of its key;
+#                                        exit 2 for one without a key or holding a
+#                                        newline
 #   run_envelope <run> <skill> <issue>   remove that worker's old envelope file and
 #                                        print its brief's `Envelope: <path>` line
 #   run_envelope_pair <run> <issue>      join the loop pair's files, apply-loop's
@@ -704,14 +704,14 @@ run_evidence() {
 # What a later brief needs, so that a fresh driver session loses nothing
 # (context-hygiene.md#6-the-coordinator).
 run_note() {
-  local f u="usage: run_note <run> [<text>]"
+  local f u="usage: run_note <run> [<key>: <text>]"
   [ $# -ge 1 ] && [ $# -le 2 ] && [ -n "$1" ] || { echo "$u" >&2; return 2; }
   case ${2:-} in *$'\n'*) echo "run-record: a note holds a newline; record one line per note" >&2; return 2 ;; esac
   f=$(_rr_file "$1") || return 1
   if [ $# -eq 1 ]; then sed -n 's/^note: //p' "$f"; return; fi
-  [ -n "$2" ] || { echo "$u" >&2; return 2; }
-  _rr_locked "$f" _rr_edit "$f" '$0 != ("note: " ENVIRON["V1"]) { print }
-    END { print "note: " ENVIRON["V1"] }' "$2" ""
+  [[ $2 == ?*": "* ]] || { echo "$u" >&2; return 2; }
+  _rr_locked "$f" _rr_edit "$f" 'index($0, "note: " ENVIRON["V2"]) != 1 { print }
+    END { print "note: " ENVIRON["V1"] }' "$2" "${2%%: *}: "
 }
 
 # One envelope file per worker (coordination.md#final-output).

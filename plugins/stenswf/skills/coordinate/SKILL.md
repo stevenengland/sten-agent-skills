@@ -193,16 +193,15 @@ does when the owner sets it on a PRD already under way. The actions and what eac
    route_next <issue>
    ```
 
-   The notes are what earlier sessions of this run kept for its briefs: use
-   them as if you had just learned them; of two that differ, the later holds.
-   Keep a fact the moment you learn that a later brief needs it, one line per
-   note: the [owner context](#arguments), the owner's model policy, how to run
-   the suite here. Decisions stay in `decisions.md`.
+   Use the notes earlier sessions of this run kept as if you had just learned
+   them. Keep a fact the moment you learn that a later brief needs it: the
+   [owner context](#arguments), the owner's model policy, how to run the suite
+   here. A note replaces the one with the same key. Decisions stay in `decisions.md`.
 
    ```bash
    RUN=<driver run ID>
    NOTE=$(cat <<'EOF'
-   <one line>
+   <key>: <one line>
    EOF
    )
    bash "{plugin}/scripts/run-record.sh" run_note "$RUN" "$NOTE"
