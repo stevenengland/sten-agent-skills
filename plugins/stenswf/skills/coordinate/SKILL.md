@@ -82,16 +82,10 @@ step names, which the driver checked out before it dispatched the writer.
 The worker checks it at [intake](../../references/coordination.md#intake).
 
 `Envelope:` is the driver's only too: the file this worker writes its
-[final output](../../references/coordination.md#final-output) to. This prints
-the line, one file per skill and issue, and first removes what an earlier
-worker left there. Run it once per worker, right before you dispatch it, a
-replacement included, and dispatch only when it prints the line:
-
-```bash
-RUN=<driver run ID>
-E=$(git rev-parse --show-toplevel)/.stenswf/_runs/$RUN/envelope-<skill>-<issue>.txt
-rm -f "$E" "$E.tmp" && echo "Envelope: $E"
-```
+[final output](../../references/coordination.md#final-output) to. Right before
+each dispatch, a replacement's included, this clears the file and prints the
+line; no line, no dispatch:
+`bash "{plugin}/scripts/run-record.sh" run_envelope <driver run ID> <skill> <issue>`.
 
 `Trace:` is the driver's only too: its run ID. Every worker exports it as
 `STENSWF_TRACE` in every shell call that logs
@@ -120,6 +114,8 @@ worker's brief adds `Run ID: <run>`.
   context. Retrieve missing evidence from the worker before asking or
   parking. Include the explanation and side effects in the visible question,
   even in a standalone dialog or when reopening a checkpoint.
+  While another worker is still working, hold independent questions until the
+  next one returns, then ask all at once.
   Keep the checkpoint ID to record the answer. You may raise a tier, never lower it.
   With `STENSWF_UNATTENDED` set when the owner started you, PARK it instead
   ([decision-escalation](../../references/decision-escalation.md#park--heavy-decision-no-answer-obtainable));
@@ -196,19 +192,23 @@ does when the owner sets it on a PRD already under way. The actions and what eac
    echo "RUN=$RUN STENSWF_PR_SCOPE=$SCOPE"
    NOTES=$(bash "{plugin}/scripts/run-record.sh" run_note "$RUN") || exit 1
    [ -z "$NOTES" ] || printf 'Notes of this run:\n%s\n' "$NOTES"
-   route_next <issue>
+   PENDING=$(route_unrouted "$RUN") || exit 1
+   if [ -n "$PENDING" ]; then echo "$PENDING"; else route_next <issue>; fi
    ```
 
-   The notes are what earlier sessions of this run kept for its briefs: use
-   them as if you had just learned them; of two that differ, the later holds.
-   Keep a fact the moment you learn that a later brief needs it, one line per
-   note: the [owner context](#arguments), the owner's model policy, how to run
-   the suite here. Decisions stay in `decisions.md`.
+   An `UNROUTED: <issue> <file> <skill>` line is a report an earlier session
+   left pending. Route them in order as step 2 does, recording each re-route
+   before the next report; then act on the action lines, a `HANDBACK` last.
+
+   Use the notes as if you had just learned them. Keep a fact the moment you
+   learn that a later brief needs it: the [owner context](#arguments), the
+   owner's model policy, how to run the suite here. A note replaces the one with
+   the same key; of two that differ, the later holds. Decisions stay in `decisions.md`.
 
    ```bash
    RUN=<driver run ID>
    NOTE=$(cat <<'EOF'
-   <one line>
+   <key>: <one line>
    EOF
    )
    bash "{plugin}/scripts/run-record.sh" run_note "$RUN" "$NOTE"
@@ -259,22 +259,12 @@ does when the owner sets it on a PRD already under way. The actions and what eac
      dropped: the route gives it again once the running writer ends.
    - `DISPATCH review-loop+apply-loop <pr-url> @<branch>` — check out the
      PR's branch as above, then dispatch both loops, each with its own
-     `Envelope:` line. Once both have ended, join their files, `apply-loop`'s
-     first, and route the joined file with the skill `review-loop+apply-loop`.
-     A `MISSING:` line names a loop without a file: write that one as above,
-     then join again. Any other failure is not the reports': leave both as they
-     are and hand back `HANDBACK blocked <pr-url>` with the error.
-
-     ```bash
-     RUN=<driver run ID>
-     A=.stenswf/_runs/$RUN/envelope-apply-loop-<issue>.txt
-     R=.stenswf/_runs/$RUN/envelope-review-loop-<issue>.txt
-     E=.stenswf/_runs/$RUN/envelope-review-loop+apply-loop-<issue>.txt
-     rm -f "$E"
-     if [ ! -e "$A" ]; then echo "MISSING: apply-loop"; false
-     elif [ ! -e "$R" ]; then echo "MISSING: review-loop"; false
-     else { cat "$A" && echo && cat "$R"; } > "$E.tmp" && mv "$E.tmp" "$E"; fi
-     ```
+     `Envelope:` line. Once both have ended, join their files with
+     `bash "{plugin}/scripts/run-record.sh" run_envelope_pair <driver run ID> <issue>` and
+     route the file it prints with the skill `review-loop+apply-loop`. A
+     `MISSING:` line names a loop without a file: write that one as above,
+     then join again. On any other failure hand back
+     `HANDBACK blocked <pr-url>` with the error.
    - `WAIT checks <pr-url>` — run `bash "{plugin}/scripts/forge.sh" pr_checks_wait <pr-url>`, then
      route the same envelope again, also when the wait failed. Hand back
      `HANDBACK blocked <pr-url>` with the reason it prints after its exit 3, a
@@ -345,6 +335,7 @@ does when the owner sets it on a PRD already under way. The actions and what eac
    bash "{plugin}/scripts/heartbeat.sh" <issue> driver "$RUN" coordinate <skill-or-checks>
    ```
 
+   End a turn at once when a message brings nothing new.
    Keep your own session small, and never stop only to get a fresh one, per
    [the coordinator's context hygiene](../../references/context-hygiene.md#6-the-coordinator).
 

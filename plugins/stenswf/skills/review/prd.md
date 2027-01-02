@@ -50,7 +50,7 @@ findings otherwise run as written.
   `prd-review.xml`, which neither loop reads.
 - **Decisions.** Axis 1 reads the anchors of
   `jq -r '.slices[] | select(.status == "delivered" or .status == "proposed") | .number'`.
-- **Specialists.** The thermo, deepening and security passes and the review
+- **Specialists.** The thermo, deepening and security passes and the full
   rubric run only for the names in the loop's `DUE`: a PRD-scope PR gets all
   four once, the cleanup PR security alone, a PRD's
   [final PR](../../references/coordination-route.md#the-final-pr) security and
@@ -251,8 +251,8 @@ rules.
 
 ### Review rubric
 
-Only in [PR scope](#pr-scope-review-loop), when the loop's `DUE` lists
-`rubric`; the capstone skips it: slice PRs ask it in their review loop. Ask the
+Only in [PR scope](#pr-scope-review-loop), when `DUE` lists `rubric`, else
+question 5 alone on a later pass; the capstone skips it: slice PRs ask it in their review loop. Ask the
 [review rubric](../../references/review-proof.md#review-rubric) of the diff. Its findings join the axis they bear on, proven like
 any other; a note goes in `<rubric-note>`.
 

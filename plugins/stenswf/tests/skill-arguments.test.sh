@@ -38,5 +38,11 @@ INTAKE=$(awk '/^## / { on = ($0 == "## Intake") } on' plugins/stenswf/references
 assert_match "the contract tells the worker what ARGUMENTS= sets" "$INTAKE" '`$ARGUMENTS`'
 assert_match "the contract tells the worker what the owner context is" "$INTAKE" '`Owner context:`'
 
+# --- the other skills that take an issue number (#173) ------------------------
+for s in plan plan-light ship ship-light review apply triage-issue; do
+  assert_match "$s keeps free text out of its paths, and says so before the first one" \
+    "$(grep -F '$ARGUMENTS' "plugins/stenswf/skills/$s/SKILL.md" | head -n1)" '**Issue:** write only the first word of `$ARGUMENTS`'
+done
+
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

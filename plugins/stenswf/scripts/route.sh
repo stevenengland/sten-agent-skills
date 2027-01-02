@@ -29,6 +29,11 @@
 #                          `slice <issue>`
 #   route_run <issue>      print the open driver run with that goal, or
 #                          nothing; exit 1 when the issue or a run cannot be read
+#   route_unrouted <run>   print `UNROUTED: <issue> <file> <skill>` per report of
+#                          the run that still has to be routed, where nothing else
+#                          shows its result: BLOCKED until route_next has read it,
+#                          ROUTE_HEAVY, listed first, until its re-route is
+#                          applied; exit 1 when the run or a report cannot be read
 #   route_edges            print the edge table, one `<from> <to>` per line
 #   route_owed <from> <to> print the evidence-line prefixes that edge owes, one
 #                          per line
@@ -96,6 +101,23 @@ route_run() {
   bash "$ROUTE_HOME/run-record.sh" run_find_goal coordinate $g
 }
 
+route_unrouted() {
+  local d="$STENSWF_TOP/.stenswf/_runs/${1:?usage: route_unrouted <run>}" e n last blocked="" _ROUTE_REROUTES
+  [ -f "$d/state.md" ] && _ROUTE_REROUTES=$(_route_reroutes) || { echo "route: cannot read run $1" >&2; return 1; }
+  for e in "$d"/envelope-*.txt; do
+    case $e in */envelope-apply-loop-*|*/envelope-review-loop-*) continue ;; esac   # routed joined
+    [ -e "$e" ] && [ ! -e "$e.routed" ] || continue
+    last=$(_route_last "$e") || { echo "route: cannot read $e" >&2; return 1; }
+    n=${e##*/envelope-} n=${n%.txt}
+    case $last in
+      "ROUTE_HEAVY:"*) ! _route_rerouted "${n##*-}" || continue
+        echo "UNROUTED: ${n##*-} $e ${n%-*}" ;;
+      "BLOCKED:"*) blocked+="UNROUTED: ${n##*-} $e ${n%-*}"$'\n' ;;
+    esac
+  done
+  printf '%s' "$blocked"
+}
+
 route_edges() { awk 'NF { print $1, $2 }' <<<"$ROUTE_EDGES"; }
 
 route_owed() {
@@ -108,7 +130,7 @@ route_owed() {
 # line is the terminal line.
 route_next() {
   local usage='usage: route_next <issue> [<envelope-file> <skill>]'
-  local n=${1:?$usage} env=${2:-} _ROUTE_OPEN_PARKS scope _ROUTE_S="" _ROUTE_ERR=""
+  local n=${1:?$usage} env=${2:-} _ROUTE_OPEN_PARKS _ROUTE_REROUTES scope last _ROUTE_S="" _ROUTE_ERR="" _ROUTE_PENDING=""
   if [ -n "$env" ]; then
     _route_knows "${3:-}" || { echo "$usage: '${3:-}' is no skill of the route; name the one whose worker wrote the envelope" >&2; return 2; }
     _route_evidence "$n" "$env" "$3" >&2 || :   # reporting never changes the route
@@ -118,7 +140,11 @@ route_next() {
   local STENSWF_PR_SCOPE=$scope   # one scope for the whole call
   local _ROUTE_E=${STENSWF_ROUTE_ENTRY:-$n}   # the issue the driver was started on
   _ROUTE_OPEN_PARKS=$(_route_open_parks) || { _route_handback blocked "$n" "cannot read the driver's parks"; return 0; }
-  if [ -z "$env" ]; then _route_entry "$n"; else _route_terminal "$n" "$env"; fi
+  _ROUTE_REROUTES=$(_route_reroutes) || _ROUTE_REROUTES=""
+  if [ -z "$env" ]; then _route_entry "$n"; return; fi
+  last=$(_route_last "$env") || [ ! -e "$env" ] || { _route_handback blocked "$n" "cannot read the report $env"; return 0; }
+  _route_terminal "$n" "$env" "$last"
+  [ -n "$_ROUTE_PENDING" ] || [ ! -e "$env" ] || : > "$env.routed"   # route_unrouted
 }
 
 # Whether <skill> is one the driver dispatches: an end of an edge, or the
@@ -131,7 +157,7 @@ _route_knows() { { route_edges | tr ' ' '\n'; echo review-loop+apply-loop; } | g
 #   _route_evidence <issue> <envelope-file> <skill>
 _route_evidence() {
   local last to p m
-  last=$(_route_last "$2")
+  last=$(_route_last "$2") || :
   [[ $last == "NEXT_STEP: /stenswf:"* ]] || return 0
   read -r to _ <<<"${last#NEXT_STEP: /stenswf:}"
   route_owed "$3" "$to" | while IFS= read -r p; do
@@ -146,7 +172,7 @@ _route_evidence() {
 # An envelope's terminal line, or nothing.
 _route_last() {
   local last
-  last=$(awk 'NF { l = $0 } END { print l }' "$1" 2>/dev/null) || last=""
+  last=$(awk 'NF { l = $0 } END { print l }' "$1" 2>/dev/null) || return 1
   printf '%s\n' "${last#"${last%%[![:space:]]*}"}"
 }
 
@@ -1028,17 +1054,21 @@ _route_plans() {
 # checkpoint whose question starts `Re-route #<slice> to plan and ship`
 # (coordination-route.md#re-route). Runs that cannot be read hold none: the
 # slice then stops with both plans.
-_route_rerouted() {
+_route_rerouted() { grep -xF "Re-route #$1 to plan and ship" <<<"$_ROUTE_REROUTES" >/dev/null; }
+
+# Read once per call, into _ROUTE_REROUTES.
+_route_reroutes() {
   local a
   a=$(bash "$ROUTE_HOME/run-record.sh" run_applied coordinate 2>/dev/null) || return 1
-  cut -f2 <<<"$a" | grep -xF "Re-route #$1 to plan and ship" >/dev/null
+  cut -f2 <<<"$a"
 }
 
 _route_both() {
   _route_handback stopped "$1" "slice #$1 has both a lite and a heavy plan; keep the one that applies"
 }
 
-# The step that comes next for a ready slice: its planner, by lite_eligible,
+# The step that comes next for a ready slice: its planner, by lite_eligible
+# and an applied re-route,
 # or the shipper its plan names, on its branch. A plan whose planner's run is
 # still open is a draft (its plan review may not have run): the planner
 # resumes. Fails, printing why, when the runs or the shipper's branch cannot
@@ -1046,6 +1076,7 @@ _route_both() {
 #   _route_step <slice> <plans> <lite_eligible>
 _route_step() {
   local r p s at
+  if [ "$2" != heavy ] && _route_rerouted "$1"; then echo "plan $1"; return 0; fi
   case $2 in
     lite)  p=plan-light s=ship-light ;;
     heavy) p=plan s=ship ;;
@@ -1058,9 +1089,9 @@ _route_step() {
 }
 
 # What a worker's terminal line means: the terminal mapping.
+#   _route_terminal <issue> <envelope-file> <terminal-line>
 _route_terminal() {
-  local n=$1 last skill args url sha prd _
-  last=$(_route_last "$2")
+  local n=$1 last=$3 skill args url sha prd _
   case $last in
     "NEXT_STEP: /stenswf:"*)
       read -r skill args <<<"${last#NEXT_STEP: /stenswf:}"
@@ -1135,6 +1166,7 @@ _route_held() {
 _route_heavy() {
   local n=$1 hitl=""
   ! _route_load "$n" || hitl=$(_route_s --argjson n "$n" '.slices[] | select(.number == $n) | .hitl')
+  [ "$hitl" = open ] || _ROUTE_PENDING=1   # route_unrouted names it until the re-route is applied
   case $hitl in
     open) _route_hitl_open "$n" ;;
     not-hitl|cleared) printf 'DISPATCH plan %s\n' "$n" ;;

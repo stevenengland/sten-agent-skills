@@ -62,6 +62,49 @@ assert_eq "a NEXT_STEP to a shipper names its branch too" \
   "$(STENSWF_ROUTE_ENTRY=108 route_next 108 "$(env_file "NEXT_STEP: /stenswf:ship-light 108")" plan-light)" "DISPATCH ship-light 108 @master"
 dropr 731
 
+# --- a report nobody routed (#173) ---------------------------------------------
+prd 760; issue 761 "slice — AFK" true 760; issue 762 "slice — AFK" true 760 "blocked_by: 761"; set_issue 760 '.sub_issues = [761, 762]'
+E761="$PWD/.stenswf/_runs/$(driver_entry 760)/envelope-plan-light-761.txt"
+steps() { driver_step1 760 | grep -E '^(UNROUTED|DISPATCH|HANDBACK)'; }
+report() { rm -f "$E761.routed"; printf 'done\n%s\n\n' "$1" > "$E761"; }
+route761() { STENSWF_ROUTE_ENTRY=760 route_next 761 "$E761" plan-light; }
+for l in "ROUTE_HEAVY: cross-module" "  BLOCKED: no network"; do
+  report "$l"
+  assert_eq "'$l' never routed: re-entry names it, and pays for no second worker" "$(steps)" "UNROUTED: 761 $E761 plan-light"
+done
+assert_eq "a report that cannot be read hands back" "$(_route_last() { return 1; }; route761)" \
+  "HANDBACK blocked $U/761 — cannot read the report $E761"
+assert_eq "…and stays pending" "$(steps)" "UNROUTED: 761 $E761 plan-light"
+assert_eq "its route hands the reason back" "$(route761)" "HANDBACK blocked $U/761 — no network"
+assert_eq "once routed, re-entry goes on" "$(steps)" "DISPATCH plan-light 761"
+chmod 000 "$E761"; rm "$E761.routed"
+[ -r "$E761" ] || assert_eq "a report that cannot be read: nothing is dispatched over it" "$(steps)" ""
+chmod 644 "$E761"
+report "ROUTE_HEAVY: cross-module"
+assert_eq "a HITL status that cannot be read hands back" "$(_route_load() { return 1; }; route761)" \
+  "HANDBACK blocked $U/761 — cannot read or validate the HITL status of #761"
+assert_eq "…and keeps the report" "$(steps)" "UNROUTED: 761 $E761 plan-light"
+assert_eq "ROUTE_HEAVY dispatches the full planner" "$(route761)" "DISPATCH plan 761"
+assert_eq "…and stays pending until the re-route is applied" "$(steps)" "UNROUTED: 761 $E761 plan-light"
+bash "$RR" run_reroute "$(driver_entry 760)" 761 "cross-module" "x" >/dev/null
+assert_eq "…then re-entry plans it heavy" "$(steps)" "DISPATCH plan 761"
+printf 'BLOCKED: x\n' > "${E761/plan-light/review-loop}"
+assert_eq "one loop's own file is never routed alone" "$(steps)" "DISPATCH plan 761"
+PAIR761="${E761/plan-light/review-loop+apply-loop}"; printf 'BLOCKED: x\n' > "$PAIR761"
+assert_eq "the pair's joined file is" "$(steps)" "UNROUTED: 761 $PAIR761 review-loop+apply-loop"
+# replayed <prd> <blocked> <heavy>: what the two reports, routed in the printed order, dispatch for <heavy>.
+replayed() { local run i f s
+  prd "$1"; issue "$2" "slice — AFK" true "$1" "blocked_by: $3"; issue "$3" "slice — AFK" true "$1"; set_issue "$1" ".sub_issues = [$2, $3]"
+  run=$(driver_entry "$1")
+  echo "BLOCKED: blocked by #$3" > ".stenswf/_runs/$run/envelope-plan-light-$2.txt"
+  echo "ROUTE_HEAVY: cross-module" > ".stenswf/_runs/$run/envelope-plan-light-$3.txt"
+  route_unrouted "$run" | while read -r _ i f s; do
+    STENSWF_ROUTE_ENTRY=$1 route_next "$i" "$f" "$s"
+    [ "$i" != "$3" ] || bash "$RR" run_reroute "$run" "$i" "cross-module" "x" >/dev/null
+  done | grep -oE "plan(-light)? $3" | sort -u; }
+assert_eq "a blocked report never dispatches plan-light over a heavy one" "$(replayed 770 771 772)" "plan 772"
+assert_eq "…in either issue order" "$(replayed 780 782 781)" "plan 781"
+
 # --- dependencies and recovery (#126 review, finding 2) -----------------------------
 # The driver's first step fetches the default branch, so GitHub's view and the
 # clone's origin/<default> agree before it routes; each new planner then pins

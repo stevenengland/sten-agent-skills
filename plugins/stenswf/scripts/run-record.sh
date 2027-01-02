@@ -47,6 +47,9 @@
 #                                        and keep its question and context; given the
 #                                        issue, also write its pending anchor there,
 #                                        titled with the question's first line
+#   run_reroute <run> <slice> <reason> <rationale>
+#                                        record a re-route to the full planner, or
+#                                        finish the one an interrupted call left
 #   checkpoint_question <id>             print that question and context
 #   checkpoint_status <id>               print its state (pending, answered,
 #                                        applied, parked), or nothing for an ID
@@ -95,10 +98,15 @@
 #                                        with its prefix, up to the first `:`, in
 #                                        place); `-` records and prints nothing; exit 2
 #                                        for a line holding a newline or no `:`
-#   run_note <run> [<text>]              print the run's notes, one per line, in order,
-#                                        or record one (a repeated note moves to the
-#                                        end); exit 2 for an empty note or one holding
-#                                        a newline
+#   run_note <run> [<key>: <text>]       print the run's notes, one per line, in order,
+#                                        or record one in place of the last of its key;
+#                                        exit 2 for one without a key or holding a
+#                                        newline
+#   run_envelope <run> <skill> <issue>   remove that worker's old envelope file and
+#                                        print its brief's `Envelope: <path>` line
+#   run_envelope_pair <run> <issue>      join the loop pair's files, apply-loop's
+#                                        first, and print the joined one's path;
+#                                        exit 1, a missing one as `MISSING: <loop>`
 #
 # The record is .stenswf/_runs/<run>/state.md at the repo root of the working
 # directory: `phase:`, `issue:`, `issues:` once a route names more, `restart: <step>`
@@ -402,6 +410,16 @@ _rr_open() {
     && printf '%s\n' "$id"
 }
 
+run_reroute() {
+  local f id s q="Re-route #${2:?usage: run_reroute <run> <slice> <reason> <rationale>} to plan and ship"
+  f=$(_rr_file "$1") || return 1
+  id=$(grep -lxF -- "$q" "${f%/*}"/C*.md 2>/dev/null | head -n1); id=${id##*/} id=$1/${id%.md}
+  s=$(checkpoint_status "$id") || return 1
+  [ -n "$s" ] || id=$(checkpoint_open "$1" "$q"$'\n'"$3" "$2") || return 1
+  [[ -n $s && $s != pending ]] || checkpoint_answer "$id" "plan and ship" "$4" || return 1
+  checkpoint_applied "$id"
+}
+
 checkpoint_question() {
   local id=${1:?usage: checkpoint_question <id>} f
   f=$(_rr_file "${id%/C*}") || return 1
@@ -699,19 +717,36 @@ run_evidence() {
 # What a later brief needs, so that a fresh driver session loses nothing
 # (context-hygiene.md#6-the-coordinator).
 run_note() {
-  local f u="usage: run_note <run> [<text>]"
+  local f u="usage: run_note <run> [<key>: <text>]"
   [ $# -ge 1 ] && [ $# -le 2 ] && [ -n "$1" ] || { echo "$u" >&2; return 2; }
   case ${2:-} in *$'\n'*) echo "run-record: a note holds a newline; record one line per note" >&2; return 2 ;; esac
   f=$(_rr_file "$1") || return 1
   if [ $# -eq 1 ]; then sed -n 's/^note: //p' "$f"; return; fi
-  [ -n "$2" ] || { echo "$u" >&2; return 2; }
-  _rr_locked "$f" _rr_edit "$f" '$0 != ("note: " ENVIRON["V1"]) { print }
-    END { print "note: " ENVIRON["V1"] }' "$2" ""
+  [[ $2 == ?*": "* ]] || { echo "$u" >&2; return 2; }
+  _rr_locked "$f" _rr_edit "$f" 'index($0, "note: " ENVIRON["V2"]) != 1 { print }
+    END { print "note: " ENVIRON["V1"] }' "$2" "${2%%: *}: "
+}
+
+# One envelope file per worker (coordination.md#final-output).
+run_envelope() {
+  local f e u="usage: run_envelope <run> <skill> <issue>"
+  f=$(_rr_file "${1:?$u}") || return 1
+  e="${f%/*}/envelope-${2:?$u}-${3:?$u}.txt"
+  rm -f "$e" "$e.tmp" "$e.routed" && echo "Envelope: $e"
+}
+
+run_envelope_pair() {
+  local f e l u="usage: run_envelope_pair <run> <issue>"
+  f=$(_rr_file "${1:?$u}") || return 1
+  f="${f%/*}/envelope-" e="${f}review-loop+apply-loop-${2:?$u}.txt"
+  rm -f "$e" "$e.routed" || return 1
+  for l in apply-loop review-loop; do [ -e "$f$l-$2.txt" ] || { echo "MISSING: $l"; return 1; }; done
+  { cat "${f}apply-loop-$2.txt" && echo && cat "${f}review-loop-$2.txt"; } > "$e.tmp" && mv "$e.tmp" "$e" && echo "$e"
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    run_start|run_phase|run_issues|run_find|run_goal|run_find_goal|run_applied|run_asked|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled|run_evidence|run_note) "$@" ;;
-    *) echo "usage: run-record.sh run_start|run_phase|run_issues|run_find|run_goal|run_find_goal|run_applied|run_asked|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled|run_evidence|run_note <args>" >&2; exit 2 ;;
+    run_start|run_phase|run_issues|run_find|run_goal|run_find_goal|run_applied|run_asked|run_restart|run_close|checkpoint_open|run_reroute|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled|run_evidence|run_note|run_envelope|run_envelope_pair) "$@" ;;
+    *) echo "usage: run-record.sh run_start|run_phase|run_issues|run_find|run_goal|run_find_goal|run_applied|run_asked|run_restart|run_close|checkpoint_open|run_reroute|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled|run_evidence|run_note|run_envelope|run_envelope_pair <args>" >&2; exit 2 ;;
   esac
 fi

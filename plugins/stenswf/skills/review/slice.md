@@ -205,7 +205,7 @@ Severity: implementation-coupled tests → **Medium** by default,
 ### Review rubric
 
 Ask the [review rubric](../../references/review-proof.md#review-rubric) of
-the diff; in `review-loop`, only when the loop's `DUE` lists `rubric`. Its findings are proven below like any other; a note goes under
+the diff; in `review-loop`, only when `DUE` lists `rubric`, else question 5 alone on a later pass. Its findings are proven below like any other; a note goes under
 `## Rubric note (not counted)`.
 
 ### Thermo subagent pass (aggressive maintainability)

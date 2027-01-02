@@ -95,8 +95,8 @@ one below it is not fixed, per
 ## Review rubric
 
 A slice review and a PRD-scope PR ask these, `review-loop` once per PR
-like deepening (retried when the record is unread or unposted); the
-capstone does not, since each slice asked them. The
+like deepening (retried when the record is unread or unposted), then question 5
+alone on each later pass; the capstone does not, since each slice asked them. The
 [plan review](plan-review.md) asks the first three.
 
 1. Are the analysis and root cause right and sufficient?

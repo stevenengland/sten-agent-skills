@@ -159,7 +159,7 @@ DUE=$(specialists_due "$CTX" "$SCOPE") || exit 1
 echo "DUE=$(echo $DUE)"   # write these names into the later steps; empty: none
 ```
 
-The engine's thermo, deepening, security and rubric steps run only for the
+The engine's thermo, deepening, security and full rubric steps run only for the
 names in `DUE`; in slice mode deepening also needs `DEEPEN_HIT`, and in both
 modes security needs `SECURE_HIT`. A rubric note and the security pass's
 pre-existing lines go in the end-of-session summary, never on the PR. When

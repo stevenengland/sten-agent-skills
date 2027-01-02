@@ -559,6 +559,16 @@ assert_eq "run_applied: a record that cannot be read fails" "$(fr run_applied co
 assert_eq "run_applied --all: the same" "$(fr run_applied coordinate --all 2>/dev/null; echo "rc=$?")" "rc=1"
 rmdir "$F/.stenswf/_runs/coordinate-20991231T000000Z"
 
+# run_reroute, interrupted before <step>: a retry goes on with the same checkpoint.
+for step in checkpoint_answer checkpoint_applied; do
+  AR=$(fr run_start coordinate); N=9${#step}
+  ( cd "$F" && . "$SCRIPT" && eval "$step() { return 1; }"; run_reroute "$AR" "$N" "too big" "fits" ) >/dev/null 2>&1
+  fr run_reroute "$AR" "$N" "too big" "fits" >/dev/null 2>&1
+  assert_eq "run_reroute, interrupted before $step: one applied checkpoint, one anchor, and the run closes" \
+    "$(grep -E '^(pending|answered|applied):' "$F/.stenswf/_runs/$AR/state.md"; grep -c '^### ' "$F/.stenswf/$N/decisions.md"; fr run_close "$AR" 2>&1)" \
+    "applied: $AR/C1 plan and ship"$'\n1\n'"closed: $AR"
+done
+
 # run_asked: what workers still wait for on an issue, parked or not.
 AW=$(fr run_start ship-light); fr run_phase "$AW" step-1 5; A1=$(fr checkpoint_open "$AW" "Which colour?")
 AX=$(fr run_start plan); fr run_phase "$AX" phase1 6; A2=$(fr checkpoint_open "$AX" "Which period?" 7)
@@ -643,7 +653,7 @@ RS=$(fr run_start plan); S1=$(fr checkpoint_open "$RS" "first"); S2=$(fr checkpo
 fr checkpoint_answer "$S1" "yes" "because" >/dev/null
 assert_eq "checkpoint_status: a pending checkpoint" "$(fr checkpoint_status "$S2")" "pending"
 assert_eq "checkpoint_status: an answered one" "$(fr checkpoint_status "$S1")" "answered"
-fr run_note "$RS" "$S2 uses the full planner"
+fr run_note "$RS" "$S2 planner: the full one"
 assert_eq "checkpoint_status: a note that starts with the ID is no state" "$(fr checkpoint_status "$S2")" "pending"
 assert_eq "checkpoint_status: an ID the record does not hold prints nothing" "$(fr checkpoint_status "$RS/C9"; echo "rc=$?")" "rc=0"
 assert_eq "checkpoint_status: a run with no record fails" "$(fr checkpoint_status "plan-20990101T000000Z/C1" 2>/dev/null; echo "rc=$?")" "rc=1"
@@ -746,21 +756,41 @@ assert_eq "sourcing defines run_phase" \
 # --- run_note: what a later brief needs, kept for a fresh session (#164) ------
 N=$(rr run_start coordinate); NREC="$WORK/repo/.stenswf/_runs/$N/state.md"
 assert_eq "a run with no note prints nothing" "$(rr run_note "$N"; echo "rc=$?")" "rc=0"
-NOTE='The suite needs "PORT=8081", `a & b` and C:\new\1'
-rr run_note "$N" "$NOTE"; rr run_note "$N" "phase: done"
-assert_eq "a fresh session reads every note, in order and verbatim" "$(rr run_note "$N")" "$NOTE"$'\n'"phase: done"
+NOTE='suite: needs "PORT=8081", `a & b` and C:\new\1'
+rr run_note "$N" "suite: needs nothing"; rr run_note "$N" "suite x: other"; rr run_note "$N" "$NOTE"; rr run_note "$N" "phase: done"
+assert_eq "a fresh session reads the last note of each key, verbatim" "$(rr run_note "$N")" "suite x: other"$'\n'"$NOTE"$'\n'"phase: done"
 assert_eq "a note never changes the record's own fields" "$(rr run_phase "$N")" "intake"
-rr run_note "$N" "$NOTE"
-assert_eq "a repeated note is kept once, as the latest: of two that differ, the later holds" \
-  "$(rr run_note "$N")" "phase: done"$'\n'"$NOTE"
 BEFORE=$(cat "$NREC")
 ERR=$(rr run_note "$N" $'two\nlines' 2>&1); RC=$?
 assert_eq "a note holding a newline is refused" "$RC" "2"
 assert_match "the refusal says what to do" "$ERR" "one line per note"
+assert_eq "a note without a key is refused" "$(rr run_note "$N" "see http://x" 2>/dev/null; echo $?)" "2"
 assert_eq "an empty note is a usage error" "$(rr run_note "$N" "" 2>/dev/null; echo $?)" "2"
 assert_eq "an unquoted note is a usage error, never cut short" "$(rr run_note "$N" two words 2>/dev/null; echo $?)" "2"
 assert_eq "a refused note changes nothing" "$(cat "$NREC")" "$BEFORE"
 assert_eq "an unknown run fails, never prints no notes" "$(rr run_note coordinate-20000101T000000Z 2>/dev/null; echo "rc=$?")" "rc=1"
+
+# --- run_envelope, run_envelope_pair: each worker's own file (#163, #164) -----
+V=$(rr run_start coordinate); VD="$(git -C "$WORK/repo" rev-parse --show-toplevel)/.stenswf/_runs/$V"; mkdir -p "$WORK/repo/sub"
+echo "NEXT_STEP: /stenswf:ship 7" > "$VD/envelope-plan-7.txt"; touch "$VD/envelope-plan-7.txt.tmp" "$VD/envelope-plan-7.txt.routed"
+echo "the parallel planner's" > "$VD/envelope-plan-8.txt"
+assert_eq "run_envelope prints the brief's line, absolute, one file per skill and issue" \
+  "$( cd "$WORK/repo/sub" && bash "$SCRIPT" run_envelope "$V" plan 7 )" "Envelope: $VD/envelope-plan-7.txt"
+assert_eq "an earlier worker's file is gone, another worker's stays" "$(cd "$VD" && echo envelope-*)" "envelope-plan-8.txt"
+mkdir "$VD/envelope-plan-9.txt"
+assert_eq "a file it cannot remove: no line, and it fails" "$(rr run_envelope "$V" plan 9 2>/dev/null; echo "rc=$?")" "rc=1"
+rmdir "$VD/envelope-plan-9.txt"
+printf 'applied\nLOOP_CONVERGED u a' > "$VD/envelope-apply-loop-7.txt"   # no final newline
+PAIR="$VD/envelope-review-loop+apply-loop-7.txt"; echo "an earlier pair's" > "$PAIR"; touch "$PAIR.routed"
+assert_eq "one loop's file missing: it is named, and it fails" "$(rr run_envelope_pair "$V" 7; echo "rc=$?")" "MISSING: review-loop"$'\n'"rc=1"
+assert_eq "and no earlier pair's file or mark is left" "$(ls "$VD" | grep -F "review-loop+")" ""
+printf 'reviewed\nLOOP_CONVERGED u b\n' > "$VD/envelope-review-loop-7.txt"
+mkdir "$PAIR.tmp"
+assert_eq "a join that fails with both files there names none missing" "$(rr run_envelope_pair "$V" 7 2>/dev/null; echo "rc=$?")" "rc=1"
+rmdir "$PAIR.tmp"
+assert_eq "run_envelope_pair prints the joined file" "$(rr run_envelope_pair "$V" 7)" "$PAIR"
+assert_eq "apply-loop's output, then review-loop's" "$(grep . "$PAIR" | paste -sd'|' -)" \
+  "applied|LOOP_CONVERGED u a|reviewed|LOOP_CONVERGED u b"
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
