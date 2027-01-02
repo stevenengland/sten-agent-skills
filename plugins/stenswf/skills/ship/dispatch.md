@@ -142,7 +142,7 @@ FETCH YOUR TASK FRAGMENT (do this first):
 Execute the extracted task block as written, adapted per the LIVE TAG
 RULE and the DRIFT RULE: the live tag where a fragment's steps disagree
 with it, the code at HEAD where the fragment's anchors moved. It is
-fully self-contained: test code, paths, commands, Done-when, commit
+fully self-contained: test cases, paths, commands, Done-when, commit
 message.
 
 At the end, commit with a `$REFS` trailer (full

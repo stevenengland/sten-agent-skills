@@ -41,15 +41,8 @@ Commit subjects follow the canonical Conventional Commits spec at
 For the (behavior) ACs, per test, repeat steps 1–4:
 
 - [ ] Step 1 — Write failing test `test_<name>` in `<test file>`:
-  ```python
-  def test_<name>():
-      # given
-      ...
-      # when
-      ...
-      # then
-      assert ...
-  ```
+  Input: <public call with concrete values, and the state they meet>
+  Expected: <exact result, error or side effect>
 - [ ] Step 2 — Run test, confirm it fails:
   Run: `<exact command>`
   Expected: FAIL with `<expected error substring>`
@@ -140,16 +133,15 @@ updated or explicitly noted "no update needed".
 
 ## Prescriptiveness rules
 
-- Test steps in `(behavior)` tasks: write the full test code. Be
-  prescriptive. `(structural)` ACs get no test steps.
+- The shipper writes the test code. `(structural)` ACs get no test steps.
 - Implementation steps: describe approach, point at analogous symbols.
   Do not pre-write the full implementation.
 - Exact file paths and commands everywhere.
 - Anchor by path, symbol (`path::symbol`) or a quoted line, never by
   line number: lines move before the task runs.
-- `Expected: FAIL with` names a failure you can read off the test code:
+- `Expected: FAIL with` names a failure you can read off the test case:
   the assertion, error or missing symbol. Never build or run the
   implementation at plan time to make it exact; counts such as
   `# pass 6 fail 10` are not needed.
 - Never: `TBD`, `TODO`, `implement later`, `similar to Task N`, test
-  steps without code, references to undefined symbols.
+  steps without input or expected result, references to undefined symbols.
