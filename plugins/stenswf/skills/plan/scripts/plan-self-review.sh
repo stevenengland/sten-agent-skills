@@ -34,8 +34,8 @@ for f in $FILES; do [ -s "$D/$f" ] || fail "$f missing or empty"; done
 
 if [ "$F" = plan-light.md ]; then
   # What ship-light reads; without the signature it ignores the plan.
-  jq -e '(.source_signature | strings | test("^[0-9a-f]{64}$")) and (.behavior_change_acs | type == "array")' \
-    "$D/plan-light.json" >/dev/null 2>&1 || fail "plan-light.json has no source_signature or behavior_change_acs"
+  jq -e '(.source_signature | strings | test("^[0-9a-f]{64}$")) and (.behavior_change_acs | type == "array" and all(.[]; type == "string" and test("^AC[1-9][0-9]*$")))' \
+    "$D/plan-light.json" >/dev/null 2>&1 || fail "plan-light.json has no valid source_signature or behavior_change_acs"
 else
   # 2. manifest.json parses and every listed task file exists.
   if [ -s "$D/manifest.json" ]; then

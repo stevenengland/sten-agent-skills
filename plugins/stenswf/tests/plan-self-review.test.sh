@@ -287,7 +287,7 @@ EOL
 # plan-light: its own files, the same Prototype: and evidence rules.
 light() {
   rm -rf "$D"; mkdir -p "$D"
-  jq -n '{issue: 1, kind: "slice-light", plan_created_at: "t", source_signature: ("a" * 64), behavior_change_acs: []}' > "$D/plan-light.json"; printf 'x\n' > "$D/lite-notes.md"
+  jq -n '{issue: 1, kind: "slice-light", plan_created_at: "t", source_signature: ("a" * 64), behavior_change_acs: ["AC1"]}' > "$D/plan-light.json"; printf 'x\n' > "$D/lite-notes.md"
   printf '## Assumptions\n- %s\n' "$1" > "$D/plan-light.md"
 }
 review() { ( cd "$REPO" && bash "$SELF_REVIEW" 1 light 2>&1 ); }
@@ -300,6 +300,8 @@ light 'x'; mkdir "$D/tasks"; echo stale > "$D/tasks/T10.md"
 assert_eq "a heavy plan's leftover task is no part of a light plan" "$(review)" "plan self-review: OK"
 light 'x'; printf '{}\n' > "$D/plan-light.json"
 fails_naming "a light plan without the signature ship-light compares" "plan-light.json"
+light 'x'; sed -i.bak 's/"AC1"/""/' "$D/plan-light.json"
+fails_naming "a light plan with an empty AC ID" "plan-light.json"
 light 'x'; rm "$D/lite-notes.md"
 fails_naming "a light plan with a missing file" "lite-notes.md"
 light 'Prototype: run (parse_order; 12 passed)'
