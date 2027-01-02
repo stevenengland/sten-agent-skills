@@ -72,6 +72,9 @@ for l in "ROUTE_HEAVY: cross-module" "  BLOCKED: no network"; do
   report "$l"
   assert_eq "'$l' never routed: re-entry names it, and pays for no second worker" "$(steps)" "UNROUTED: 761 $E761 plan-light"
 done
+assert_eq "a report that cannot be read hands back" "$(_route_last() { return 1; }; route761)" \
+  "HANDBACK blocked $U/761 — cannot read the report $E761"
+assert_eq "…and stays pending" "$(steps)" "UNROUTED: 761 $E761 plan-light"
 assert_eq "its route hands the reason back" "$(route761)" "HANDBACK blocked $U/761 — no network"
 assert_eq "once routed, re-entry goes on" "$(steps)" "DISPATCH plan-light 761"
 chmod 000 "$E761"; rm "$E761.routed"

@@ -130,7 +130,7 @@ route_owed() {
 # line is the terminal line.
 route_next() {
   local usage='usage: route_next <issue> [<envelope-file> <skill>]'
-  local n=${1:?$usage} env=${2:-} _ROUTE_OPEN_PARKS _ROUTE_REROUTES scope _ROUTE_S="" _ROUTE_ERR="" _ROUTE_PENDING=""
+  local n=${1:?$usage} env=${2:-} _ROUTE_OPEN_PARKS _ROUTE_REROUTES scope last _ROUTE_S="" _ROUTE_ERR="" _ROUTE_PENDING=""
   if [ -n "$env" ]; then
     _route_knows "${3:-}" || { echo "$usage: '${3:-}' is no skill of the route; name the one whose worker wrote the envelope" >&2; return 2; }
     _route_evidence "$n" "$env" "$3" >&2 || :   # reporting never changes the route
@@ -142,7 +142,8 @@ route_next() {
   _ROUTE_OPEN_PARKS=$(_route_open_parks) || { _route_handback blocked "$n" "cannot read the driver's parks"; return 0; }
   _ROUTE_REROUTES=$(_route_reroutes) || _ROUTE_REROUTES=""
   if [ -z "$env" ]; then _route_entry "$n"; return; fi
-  _route_terminal "$n" "$env"
+  last=$(_route_last "$env") || [ ! -e "$env" ] || { _route_handback blocked "$n" "cannot read the report $env"; return 0; }
+  _route_terminal "$n" "$env" "$last"
   [ -n "$_ROUTE_PENDING" ] || [ ! -e "$env" ] || : > "$env.routed"   # route_unrouted
 }
 
@@ -1088,9 +1089,9 @@ _route_step() {
 }
 
 # What a worker's terminal line means: the terminal mapping.
+#   _route_terminal <issue> <envelope-file> <terminal-line>
 _route_terminal() {
-  local n=$1 last skill args url sha prd _
-  last=$(_route_last "$2") || :
+  local n=$1 last=$3 skill args url sha prd _
   case $last in
     "NEXT_STEP: /stenswf:"*)
       read -r skill args <<<"${last#NEXT_STEP: /stenswf:}"
