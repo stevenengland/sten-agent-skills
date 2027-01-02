@@ -125,10 +125,11 @@ assert_eq "no site keeps a module or file limit of its own" "$(grep -rnE --inclu
 # Triage counts twice: 12 source files and 5 tests are wide, yet light; 16
 # source files are heavy although the path list is capped at 15.
 TRI=$(cat "$ROOT/skills/triage-issue/SKILL.md")
-for want in "affected_total: <" "affected_source: <" "1. \`affected_total\` >15" \
-            "\`files>15\` reads \`affected_source\`" "Does \`affected_source\` put the slice over \`files>15\`"; do
-  assert_match "triage counts total and source files: $want" "$TRI" "$want"
-done
+assert_match "triage reports the total" "$TRI" "affected_total: <"
+assert_match "triage reports the source files" "$TRI" "affected_source: <"
+assert_eq "the total decides fan-out" "$(grep -cE '`affected_total` >15' <<<"$TRI")" "1"
+assert_eq "the source count decides files>15, in the envelope and the reflection" \
+  "$(grep -E '`affected_source`' <<<"$TRI" | grep -cF '`files>15`')" "2"
 
 # ---------------------------------------------------------------------------
 # 2. source_signature parity across all four computation sites

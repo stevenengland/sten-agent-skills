@@ -234,6 +234,13 @@ seed; evidence seam.txt "$SHORT
 The final state, proven."
 fails_naming "a renamed patch above a note" "evidence/seam.txt"
 
+seed; evidence seam.md.txt "The final state:
+
+\`\`\`diff
+$PATCH
+\`\`\`"
+fails_naming "a patch in a Markdown fence" "evidence/seam.md.txt"
+
 while IFS= read -r line; do
   seed; printf 'x\nPrototype: %s\n' "$line" > "$D/design-summary.md"
   assert_match "'$line' reports test results and fails" "$(review)" "Prototype: line reports test results"
@@ -244,6 +251,10 @@ run (parse_order; pytest: 12 passed in 3.1s)
 run (parse_order; pytest -q: 1196 passed in 3.1s)
 run (parse_order; 1196 tests, 0 failures)
 run (parse_order; 1196 unit tests green and mypy clean)
+run (parse_order; 1196 tests failed)
+run (parse_order; 1 test passes)
+run (parse_order; 1196 tests green with mypy clean)
+run (checkout -> OrderRepo.save, checkout tests: 12 passed)
 run (parse_order; passes all 12 tests)
 run (parse_order; 34/34 tests pass)
 run (parse_order; all tests pass)
@@ -264,6 +275,7 @@ run (parse_order; mypy and ruff pass, 0 errors)
 run (parse_order passes 2 ids to OrderRepo.save)
 not run (provisioning failed after 3 attempts)
 not needed (only 3 tests change)
+not needed (existing tests pass and no seam changes)
 not run (the tests and mypy need a private index)
 EOL
 

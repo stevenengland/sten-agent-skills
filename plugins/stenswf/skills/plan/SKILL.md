@@ -307,9 +307,8 @@ complex logic, not every possible edge case.
 Prove the seam against the repo's real checkers before plan approval, so a
 lint or type conflict surfaces here and not in a `ship` task. Run it when the
 design adds or changes a signature, a type or an exported symbol used across
-a module boundary, or when you predict a conflict. It proves signatures, types
-and one call site with the repo's checkers and never runs the slice's tests.
-The throwaway copy is not saved, also not as a patch. Record the outcome as the
+a module boundary, or when you predict a conflict. Never run the slice's tests
+on it, and save no copy or patch of it. Record the outcome as the
 last line of `design-summary.md`: `Prototype: run (<seams>)`,
 `Prototype: not needed (<reason>)` or `Prototype: not run (<reason>)`. The validator checks the line, and refuses test
 results in it and a patch in `evidence/`.
