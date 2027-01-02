@@ -111,6 +111,36 @@ if [ -s "$D/design-summary.md" ]; then
   grep -v '^[[:space:]]*$' "$D/design-summary.md" | tail -n 1 \
     | grep -qE '^Prototype: (run|not needed|not run) \(.+\)$' \
     || fail "design-summary.md has no Prototype: line (run|not needed|not run (<reason>))"
+  # The prototype is a stub (#164): checker results are its outcome, test
+  # results mean the slice was built. Read the line clause by clause, and skip
+  # a clause that names a checker. This is a wording check: it misses an odd
+  # phrasing rather than refuse an honest plan.
+  grep -v '^[[:space:]]*$' "$D/design-summary.md" | tail -n 1 | grep '^Prototype: run ' \
+    | tr '[:upper:]' '[:lower:]' | sed -E 's/tests, ([0-9])/tests \1/g; s/ (and|with) /;/g' | tr ';,()' '\n\n\n\n' \
+    | grep -vE '(^|[^a-z])(mypy|pyright|ruff|[a-z]*lint|flake8|tsc|clippy|shellcheck|types?|typing|checks?)([^a-z]|$)' \
+    | grep -qE -e '(^|[^0-9.])[0-9]+ passed' -e 'tests [0-9]+ fail' -e 'pass:? [0-9]+ fail:? [0-9]+' \
+      -e '(tests?|suite) ((is|are|all|now|still) )*(green|ok|pass(ed|es|ing)?|fail(ed|s|ing)?)( (in|on) .*)?[. ]*$' \
+      -e '(pass(ed|es)?|ran) (all )?(the )?[0-9]+ ([a-z-]+ )?tests' \
+    && fail "Prototype: line reports test results: the prototype is a stub that only the repo's lint and type checks run on; build no slice and run no tests of it, and report the seams and the checker results instead"
+fi
+# The throwaway copy is not saved (#164). A patch is found by its name, or by
+# its content: diff hunks make up most of the file. A script that feeds a patch
+# to a tool, known by its shebang or heredoc, is a probe.
+if [ -d "$D/evidence" ]; then
+  while IFS= read -r f; do
+    if ! grep -qiE '\.(patch|diff)(\.[a-z0-9]+)?$' <<<"$f"; then
+      awk '{ sub(/\r$/, "") }
+        /^[[:space:]]*$/ { next }
+        { n++ }
+        !d && (/^#!/ || /<</) { script = 1 }
+        /^diff --git / || /^--- / { inside = 1; d++; next }
+        inside && /^@@ -[0-9,]+ \+[0-9,]+ @@/ { hunk = 1; d++; next }
+        inside && /^([-+ \\]|index |new file |deleted file |old mode |new mode |similarity |rename )/ { d++; next }
+        { inside = 0 }
+        END { exit !(hunk && !script && 2 * d > n) }' "$f" || continue
+    fi
+    fail "${f#"$D/"} is a patch: do not save the prototype or an implementation; delete it, and keep a claim's proof as a small probe script plus its output"
+  done < <(find "$D/evidence" -type f | sort)
 fi
 for r in $(grep -ohE 'evidence/lint-[A-Za-z0-9._-]+\.txt' "$D/decisions.md" 2>/dev/null | sort -u); do
   f="$D/$r"

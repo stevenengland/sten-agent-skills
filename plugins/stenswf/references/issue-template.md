@@ -113,6 +113,8 @@ reference.
   ```
   disqualifier: files>15   # or: cross-module | schema-migration | arch-unknown | hitl-cat3
   ```
+  `files>15` and `cross-module` are
+  [defined in the schema](front-matter-schema.md#blast-radius-disqualifiers).
 - `conventions_source` — `prd#<N>` if inherited, `none` if slice-local only
 - `prd_ref` — parent PRD issue number (int)
 - `blocked_by` (optional) — space-separated issue numbers

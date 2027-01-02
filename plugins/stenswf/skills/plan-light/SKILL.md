@@ -169,8 +169,8 @@ Lite envelope check — emit `ROUTE_HEAVY` as FINAL line and exit if any:
 
 - `LITE == "false"` → `ROUTE_HEAVY: lite-ineligible — $DISQ`.
 - Scope plausibly exceeds the Lite envelope:
-  - > 15 files likely changed.
-  - Crosses >1 top-level module directory.
+  - `files>15` or `cross-module` likely applies, as
+    [defined in the schema](../../references/front-matter-schema.md#blast-radius-disqualifiers).
   - Schema migration implied.
   - Architectural decision not resolved in `## Conventions (from PRD)`.
 
@@ -178,7 +178,7 @@ Exception: `TYPE == "slice — spike"` ignores `arch-unknown` —
 spikes exist to resolve unknowns.
 
 Exception: when `lite_override` was honored above, the blast-radius
-sub-bullets (>15 files, multi-module) are also waived for this run —
+sub-bullet (`files>15`, `cross-module`) is also waived for this run —
 the override IS the attestation that those signals are acceptable.
 The schema-migration and architectural-decision sub-bullets remain
 in force regardless of override.

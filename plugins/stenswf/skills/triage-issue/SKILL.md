@@ -295,7 +295,9 @@ root cause gates every fix:
 >   confirmed_root_cause: <≤3 sentences, falsifiable>
 >   origin: <file:line>
 >   symptom: <file:line>
->   affected_files: <≤15 file paths, one per line>
+>   affected_files: <≤15 file paths, most relevant first, one per line>
+>   affected_total: <number of files the fix touches, docs and tests included>
+>   affected_source: <how many of them are source files, not docs or tests>
 >   fix_shape_summary: <≤3 sentences, no code>
 >   candidate_judgment_calls: <one block per call, or "none">
 >
@@ -304,6 +306,7 @@ root cause gates every fix:
 >   - decision: <what the fix must decide, one sentence>
 >     evidence: <grounding citations as file:line, or "none found">
 >
+> The two counts cover every affected file, also those the path list leaves out.
 > Do not write code. Do not paste file contents beyond cited line numbers.
 > Thoroughness: thorough.
 
@@ -375,7 +378,7 @@ Repro status:         <confirmed | likely | cannot-locate | inconclusive>
 Root cause:           <one-line summary | n/a>
 Root-cause view:      <shown below the panel | n/a>
 Affected modules:     <comma list>
-Affected files:       <count> (<≤15 ideal>)
+Affected files:       <affected_total> (<affected_source> source)
 Judgment calls:       <N open (M resolved from evidence) | none>
 
 Available outcomes:
@@ -476,15 +479,19 @@ PRD_BASE=$(bash "{plugin}/scripts/base-ref.sh" integration_base)
 
 Single slice is the default. **Fan-out only when ALL THREE hold:**
 
-1. Affected files >15 OR cross-module OR schema migration implied.
+1. `affected_total` >15 OR work in several modules, also through existing
+   interfaces, OR schema migration implied. This measures spread; it is
+   wider than the `cross-module` disqualifier.
 2. Genuine **chain** of root causes (not one cause manifesting in
    many places — a chain means each cause is independently
    falsifiable).
 3. Each potential slice can be tested independently of the others.
 
-If only #1 holds (large blast radius, single root cause) → one HITL
-slice (`lite_eligible: false`, `disqualifier: files>15`). Fan-out
-would force an artificial dependency chain.
+If only #1 holds (large blast radius, single root cause) → one slice.
+With an envelope blocker it is HITL (`lite_eligible: false`,
+`disqualifier` names the blocker, e.g. `files>15`); work in several
+modules through existing interfaces is no blocker. Fan-out would force
+an artificial dependency chain.
 
 ### 5.3 Write bug-brief body (using prd-template.md + bug-brief-class.md)
 
@@ -600,8 +607,10 @@ bug_ref: <ARGUMENTS>
 - `slice — AFK` otherwise.
 
 `lite_eligible` follows the existing envelope from
-`prd-to-issues` step 4: ≤15 files, single top-level module, no schema
-migration, no unresolved arch decisions.
+`prd-to-issues` step 4: neither `files>15` nor `cross-module`
+([definitions](../../references/front-matter-schema.md#blast-radius-disqualifiers)),
+no schema migration, no unresolved arch decisions. `files>15` reads `affected_source`
+from Phase 3, never the capped path list.
 
 **HITL does not route to lite on its own.** When
 `type == "slice — HITL"`, force `lite_eligible: false`. The
@@ -780,8 +789,8 @@ Per
 > - Is every surviving open call genuinely heavy per
 >   `decision-escalation.md`, and did each resolved call cite its
 >   evidence?
-> - Did Phase 3's `affected_files` exceed 15 silently, which should
->   force `lite_eligible: false`?
+> - Does `affected_source` put the slice over `files>15`, which forces
+>   `lite_eligible: false`? A high `affected_total` alone does not.
 > - Have I conflated symptom with root cause? (Look for "X happens
 >   because Y is unhandled" — if `Y` is itself unexplained, the root
 >   cause is incomplete.)
@@ -791,9 +800,9 @@ Per
 Print this required
 [evidence line](../../references/reasoning-effects.md#evidence-line)
 directly above the Phase 4.1 panel, outside its fence:
-`Reflection triage: missed duplicates <n>; open calls not heavy <n>; uncited resolutions <n>; files over 15 <yes|no>; symptom as root cause <n>`.
+`Reflection triage: missed duplicates <n>; open calls not heavy <n>; uncited resolutions <n>; source files over 15 <yes|no>; symptom as root cause <n>`.
 For example:
-`Reflection triage: missed duplicates 0; open calls not heavy 1 (config default); uncited resolutions 0; files over 15 no; symptom as root cause 0`.
+`Reflection triage: missed duplicates 0; open calls not heavy 1 (config default); uncited resolutions 0; source files over 15 no; symptom as root cause 0`.
 
 ---
 

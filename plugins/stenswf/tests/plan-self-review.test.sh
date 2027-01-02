@@ -7,6 +7,8 @@
 # Plus plan-time lint conflicts (#140): `design-summary.md` carries a
 # `Prototype:` line, and each `evidence/lint-<conflict>.txt` record a decision
 # names holds one conflict with three failed checks or a structural reason.
+# And the stub prototype (#164): no patch in `evidence/`, no test results in
+# the `Prototype:` line.
 #
 # Run: bash plugins/stenswf/tests/plan-self-review.test.sh
 set -uo pipefail
@@ -149,6 +151,133 @@ LINT_CONFLICT | invoices.py | ANN401 | Dynamically typed expressions (Any) are d
 $FAILED3"
 escalate lint-ANN401.txt
 fails_naming "two conflicts under one rule sharing a record" "evidence/lint-ANN401.txt"
+
+# Cheaper planning (#164): a prototype is a stub, so no saved patch and no test
+# results; probes, conflict records and checker results stay allowed.
+PATCH='diff --git a/orders.py b/orders.py
+index 1111111..2222222 100644
+--- a/orders.py
++++ b/orders.py
+@@ -1,2 +1,3 @@
+ def parse(raw):
+-    return raw
++    order = Order(raw)
++    return order'
+evidence() { mkdir -p "$D/evidence/$(dirname "$1")"; printf '%s\n' "$2" > "$D/evidence/$1"; }
+
+for name in seam-prototype.patch.txt seam.patch seam.diff SEAM.DIFF.txt sub/seam.patch.txt; do
+  seed; evidence "$name" 'anything'
+  fails_naming "a patch by name, $name" "evidence/$name"
+done
+
+seed; evidence seam.txt "$PATCH"
+fails_naming "a renamed git patch" "evidence/seam.txt"
+assert_match "the message says what to keep instead" "$(review)" "probe script"
+
+seed; evidence seam.py.txt "${PATCH#*100644$'\n'}"
+fails_naming "a renamed plain unified diff" "evidence/seam.py.txt"
+
+seed; evidence seam.txt "The final state, proven.
+
+$PATCH"
+fails_naming "a renamed patch under a note" "evidence/seam.txt"
+
+seed
+evidence probe-auth.sh.txt '#!/usr/bin/env bash
+# --- does the server check the token? ---
+curl -s -o /dev/null -w "%{http_code}\n" "$URL/orders"'
+evidence probe-auth.out.txt '$ bash probe-auth.sh.txt
+200
+12 passed'
+assert_eq "a probe script and its output pass" "$(review)" "plan self-review: OK"
+
+seed; evidence probe-apply.sh.txt "#!/usr/bin/env bash
+# Claim: git apply refuses a patch whose context moved.
+set -eu
+T=\$(mktemp -d)
+trap 'rm -rf \"\$T\"' EXIT
+git init -q \"\$T\"
+cd \"\$T\"
+echo moved > orders.py
+git add orders.py
+cat > in.patch <<'P'
+$PATCH
+P
+if git apply in.patch; then
+  echo applied
+else
+  echo refused
+fi"
+assert_eq "a probe script that embeds a small patch passes" "$(review)" "plan self-review: OK"
+
+SHORT='--- a/f
++++ b/f
+@@ -1 +1 @@
+-a
++b'
+seed; evidence probe-apply.sh.txt "#!/bin/sh
+git apply --check <<'PATCH'
+$SHORT
+PATCH"
+assert_eq "a probe script shorter than the patch it embeds passes" "$(review)" "plan self-review: OK"
+
+seed; evidence seam.txt "From 1111111111111111111111111111111111111111 Mon Sep 17 00:00:00 2001
+Subject: [PATCH] seam
+
+$PATCH
+-- 
+2.43.0"
+fails_naming "a renamed git format-patch file" "evidence/seam.txt"
+
+seed; evidence seam.txt "$SHORT
+
+The final state, proven."
+fails_naming "a renamed patch above a note" "evidence/seam.txt"
+
+seed; evidence seam.md.txt "The final state:
+
+\`\`\`diff
+$PATCH
+\`\`\`"
+fails_naming "a patch in a Markdown fence" "evidence/seam.md.txt"
+
+while IFS= read -r line; do
+  seed; printf 'x\nPrototype: %s\n' "$line" > "$D/design-summary.md"
+  assert_match "'$line' reports test results and fails" "$(review)" "Prototype: line reports test results"
+done <<'EOL'
+run (full slice; 1196 unit tests green)
+run (parse_order -> OrderRepo.save; ruff clean, 12 passed)
+run (parse_order; pytest: 12 passed in 3.1s)
+run (parse_order; pytest -q: 1196 passed in 3.1s)
+run (parse_order; 1196 tests, 0 failures)
+run (parse_order; 1196 unit tests green and mypy clean)
+run (parse_order; 1196 tests failed)
+run (parse_order; 1 test passes)
+run (parse_order; 1196 tests green with mypy clean)
+run (checkout -> OrderRepo.save, checkout tests: 12 passed)
+run (parse_order; passes all 12 tests)
+run (parse_order; 34/34 tests pass)
+run (parse_order; all tests pass)
+run (parse_order; test suite is green, mypy clean)
+run (archive-closed.sh; # pass 16 fail 0)
+EOL
+
+while IFS= read -r line; do
+  seed; printf 'x\nPrototype: %s\n' "$line" > "$D/design-summary.md"
+  assert_eq "'$line' passes" "$(review)" "plan self-review: OK"
+done <<'EOL'
+run (parse_order -> OrderRepo.save; mypy and ruff pass)
+run (parse_order; ruff: All checks passed; mypy: no issues found in 14 source files)
+run (parse_order; mypy 1.11 passed, eslint 9 passed)
+run (parse_order; 3 test files pass mypy)
+run (parse_order; 3 tests pass mypy)
+run (parse_order; mypy and ruff pass, 0 errors)
+run (parse_order passes 2 ids to OrderRepo.save)
+not run (provisioning failed after 3 attempts)
+not needed (only 3 tests change)
+not needed (existing tests pass and no seam changes)
+not run (the tests and mypy need a private index)
+EOL
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

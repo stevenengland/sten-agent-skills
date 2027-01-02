@@ -111,6 +111,26 @@ assert_match "…and states its open calls for the hatch to read" \
 assert_eq "a resolved slice no longer carries an open section" \
   "$(extract_section 'Open judgment calls' "$FIX/issue-slice-hitl-resolved.md")" ""
 
+# The blast-radius disqualifiers are defined once (#164): a second definition
+# is how small slices on existing seams got marked heavy.
+DEF='front-matter-schema.md#blast-radius-disqualifiers'
+assert_eq "the schema defines files>15 and cross-module" \
+  "$(grep -cE '^- `(files>15|cross-module)`: ' "$ROOT/references/front-matter-schema.md")" "2"
+for site in references/issue-template.md skills/prd-to-issues/SKILL.md skills/triage-issue/SKILL.md \
+            skills/plan-light/SKILL.md skills/ship-light/SKILL.md README.md; do
+  assert_match "$site links the blast-radius definitions" "$(cat "$ROOT/$site")" "$DEF"
+done
+assert_eq "no site keeps a module or file limit of its own" "$(grep -rnE --include='*.md' \
+  'src \+ test combined|top-level module director|[sS]ingle top-level module|multi-module,|> ?15 files|exceed(s|ed)? 15' "$ROOT/skills" "$ROOT/references" "$ROOT/README.md")" ""
+# Triage counts twice: 12 source files and 5 tests are wide, yet light; 16
+# source files are heavy although the path list is capped at 15.
+TRI=$(cat "$ROOT/skills/triage-issue/SKILL.md")
+assert_match "triage reports the total" "$TRI" "affected_total: <"
+assert_match "triage reports the source files" "$TRI" "affected_source: <"
+assert_eq "the total decides fan-out" "$(grep -cE '`affected_total` >15' <<<"$TRI")" "1"
+assert_eq "the source count decides files>15, in the envelope and the reflection" \
+  "$(grep -E '`affected_source`' <<<"$TRI" | grep -cF '`files>15`')" "2"
+
 # ---------------------------------------------------------------------------
 # 2. source_signature parity across all four computation sites
 # ---------------------------------------------------------------------------
