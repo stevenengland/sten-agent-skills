@@ -9,6 +9,7 @@
 # names holds one conflict with three failed checks or a structural reason.
 # And the stub prototype (#164): no patch in `evidence/`, and a `Prototype:`
 # line of fixed form, without test results. Evidence and task files are short.
+# `plan-light` gets the checks that fit its files.
 #
 # Run: bash plugins/stenswf/tests/plan-self-review.test.sh
 set -uo pipefail
@@ -80,6 +81,10 @@ seed
 printf 'x\n' > "$D/design-summary.md"
 assert_match "a design summary without its Prototype: line fails" \
   "$(review)" "Prototype: line must be"
+
+seed
+printf '\n' > "$D/design-summary.md"
+assert_match "a blank design summary fails" "$(review)" "Prototype: line must be"
 
 seed
 printf 'x\nPrototype: maybe\n' > "$D/design-summary.md"
@@ -269,6 +274,25 @@ run (parse_order; 3 tests pass mypy)
 not needed (existing tests pass and no seam changes)
 not run (the tests and mypy need a private index)
 EOL
+
+# plan-light: its own files, the same Prototype: and evidence rules.
+light() {
+  rm -rf "$D"; mkdir -p "$D"
+  printf '{}\n' > "$D/plan-light.json"; printf 'x\n' > "$D/lite-notes.md"
+  printf '## Assumptions\n- %s\n' "$1" > "$D/plan-light.md"
+}
+review() { ( cd "$REPO" && bash "$SELF_REVIEW" 1 light 2>&1 ); }
+
+light 'Prototype: run (parse_order; pass mypy)'
+assert_eq "a light plan passes" "$(review)" "plan self-review: OK"
+light 'no seam'
+assert_eq "a light plan without a prototype passes" "$(review)" "plan self-review: OK"
+light 'x'; rm "$D/lite-notes.md"
+fails_naming "a light plan with a missing file" "lite-notes.md"
+light 'Prototype: run (parse_order; 12 passed)'
+fails_naming "a light plan with a malformed Prototype: line" "plan-light.md: the Prototype: line"
+light 'x'; evidence seam.patch 'anything'
+fails_naming "a light plan with a saved patch" "evidence/seam.patch"
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
