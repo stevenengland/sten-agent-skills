@@ -32,8 +32,8 @@
 #   route_unrouted <run>   print `UNROUTED: <issue> <file> <skill>` per report of
 #                          the run that still has to be routed, where nothing else
 #                          shows its result: BLOCKED until route_next has read it,
-#                          ROUTE_HEAVY until its re-route is applied; exit 1 when
-#                          the run or a report cannot be read
+#                          ROUTE_HEAVY, listed first, until its re-route is
+#                          applied; exit 1 when the run or a report cannot be read
 #   route_edges            print the edge table, one `<from> <to>` per line
 #   route_owed <from> <to> print the evidence-line prefixes that edge owes, one
 #                          per line
@@ -102,7 +102,7 @@ route_run() {
 }
 
 route_unrouted() {
-  local d="$STENSWF_TOP/.stenswf/_runs/${1:?usage: route_unrouted <run>}" e n last _ROUTE_REROUTES
+  local d="$STENSWF_TOP/.stenswf/_runs/${1:?usage: route_unrouted <run>}" e n last blocked="" _ROUTE_REROUTES
   [ -f "$d/state.md" ] && _ROUTE_REROUTES=$(_route_reroutes) || { echo "route: cannot read run $1" >&2; return 1; }
   for e in "$d"/envelope-*.txt; do
     case $e in */envelope-apply-loop-*|*/envelope-review-loop-*) continue ;; esac   # routed joined
@@ -110,12 +110,12 @@ route_unrouted() {
     last=$(_route_last "$e") || { echo "route: cannot read $e" >&2; return 1; }
     n=${e##*/envelope-} n=${n%.txt}
     case $last in
-      "ROUTE_HEAVY:"*) ! _route_rerouted "${n##*-}" || continue ;;
-      "BLOCKED:"*) ;;
-      *) continue ;;
+      "ROUTE_HEAVY:"*) ! _route_rerouted "${n##*-}" || continue
+        echo "UNROUTED: ${n##*-} $e ${n%-*}" ;;
+      "BLOCKED:"*) blocked+="UNROUTED: ${n##*-} $e ${n%-*}"$'\n' ;;
     esac
-    echo "UNROUTED: ${n##*-} $e ${n%-*}"
   done
+  printf '%s' "$blocked"
 }
 
 route_edges() { awk 'NF { print $1, $2 }' <<<"$ROUTE_EDGES"; }

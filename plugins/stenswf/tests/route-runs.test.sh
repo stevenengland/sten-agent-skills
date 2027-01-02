@@ -92,6 +92,18 @@ printf 'BLOCKED: x\n' > "${E761/plan-light/review-loop}"
 assert_eq "one loop's own file is never routed alone" "$(steps)" "DISPATCH plan 761"
 PAIR761="${E761/plan-light/review-loop+apply-loop}"; printf 'BLOCKED: x\n' > "$PAIR761"
 assert_eq "the pair's joined file is" "$(steps)" "UNROUTED: 761 $PAIR761 review-loop+apply-loop"
+# replayed <prd> <blocked> <heavy>: what the two reports, routed in the printed order, dispatch for <heavy>.
+replayed() { local run i f s
+  prd "$1"; issue "$2" "slice — AFK" true "$1" "blocked_by: $3"; issue "$3" "slice — AFK" true "$1"; set_issue "$1" ".sub_issues = [$2, $3]"
+  run=$(driver_entry "$1")
+  echo "BLOCKED: blocked by #$3" > ".stenswf/_runs/$run/envelope-plan-light-$2.txt"
+  echo "ROUTE_HEAVY: cross-module" > ".stenswf/_runs/$run/envelope-plan-light-$3.txt"
+  route_unrouted "$run" | while read -r _ i f s; do
+    STENSWF_ROUTE_ENTRY=$1 route_next "$i" "$f" "$s"
+    [ "$i" != "$3" ] || bash "$RR" run_reroute "$run" "$i" "cross-module" "x" >/dev/null
+  done | grep -oE "plan(-light)? $3" | sort -u; }
+assert_eq "a blocked report never dispatches plan-light over a heavy one" "$(replayed 770 771 772)" "plan 772"
+assert_eq "…in either issue order" "$(replayed 780 782 781)" "plan 781"
 
 # --- dependencies and recovery (#126 review, finding 2) -----------------------------
 # The driver's first step fetches the default branch, so GitHub's view and the

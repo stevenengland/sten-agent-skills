@@ -197,8 +197,8 @@ does when the owner sets it on a PRD already under way. The actions and what eac
    ```
 
    An `UNROUTED: <issue> <file> <skill>` line is a report an earlier session
-   left pending. Route all of them as step 2 does before you act on any action
-   line, a `HANDBACK` last.
+   left pending. Route them in order as step 2 does, recording each re-route
+   before the next report; then act on the action lines, a `HANDBACK` last.
 
    Use the notes as if you had just learned them. Keep a fact the moment you
    learn that a later brief needs it: the [owner context](#arguments), the
