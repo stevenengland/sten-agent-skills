@@ -449,7 +449,9 @@ re-attempt reproduction.
 
 If the user picks `C-1` or `C-N` while `repro_status: cannot-locate`,
 proceed but log `user_override` with evidence
-`"forced CONVERT despite repro_status=cannot-locate"`.
+`"forced CONVERT despite repro_status=cannot-locate"`. In the bug brief's
+`## Testing Decisions`, name "how to verify the fix without a repro" as an
+open judgment call.
 
 ---
 
@@ -621,7 +623,7 @@ blocker, and `hitl-cat3` means "HITL is the only one":
 **HITL slices only — emit `## Open judgment calls` (required).** One
 entry per surviving call, from Phase 3.1's `open_judgment_calls`
 (resolved calls went into the bug-brief and do not appear here); after a
-forced CONVERT, also how to verify the fix without a repro. On an
+forced CONVERT, one also for how to verify the fix. On an
 AFK slice this section is omitted:
 
 ```markdown

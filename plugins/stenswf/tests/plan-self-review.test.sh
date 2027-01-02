@@ -251,6 +251,10 @@ seed; evidence orders.py.txt "$CODE"
 fails_naming "an implementation saved as evidence" "evidence/orders.py.txt"
 seed; printf '%s\n' "$CODE" >> "$D/tasks/T10.md"
 fails_naming "an implementation pasted into a task file" "tasks/T10.md"
+jq '.tasks[0].status = "done"' "$D/manifest.json" > "$D/m" && mv "$D/m" "$D/manifest.json"
+assert_eq "a done task's long file passes: a resume leaves it in place" "$(review)" "plan self-review: OK"
+seed; evidence probe.txt x; printf '%s' "$CODE" > "$D/evidence/probe.txt"
+fails_naming "a 201st line without a newline" "evidence/probe.txt"
 
 while IFS= read -r line; do
   seed; printf 'x\nPrototype: %s\n' "$line" > "$D/design-summary.md"
@@ -272,7 +276,7 @@ while IFS= read -r line; do
 done <<'EOL'
 run (parse_order -> OrderRepo.save, Order; pass mypy; fail ruff)
 run (parse_order; 3 tests pass mypy)
-run (parse_order; pass eslint@latest; pass compileTestKotlin)
+run (parse_order; pass eslint@latest; pass compileTestKotlin; pass ./node_modules/.bin/tsc)
 not needed (existing tests pass and no seam changes)
 not run (the tests and mypy need a private index)
 EOL

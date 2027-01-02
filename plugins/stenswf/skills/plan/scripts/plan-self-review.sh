@@ -116,7 +116,7 @@ fi
 # or a structural reason with its tool constraint.
 if [ -n "$P" ]; then
   SEAM='[^ ,;]+( -> [^ ,;]+)*'
-  RESULT='; ([0-9]+ [a-z]+ )?(pass|fail) [A-Za-z][^ ;]*'
+  RESULT='; ([0-9]+ [a-z]+ )?(pass|fail) [A-Za-z./][^ ;]*'
   if grep -qvE "^Prototype: (run \($SEAM(, $SEAM)*($RESULT)+\)|(not needed|not run) \(.+\))\$" <<<"$P" \
     || grep -qiE "^Prototype: run .*; ([0-9]+ [a-z]+ )?(pass|fail) ([a-z-]*tests?|jest|rspec|phpunit)[;)]" <<<"$P"; then
     fail "$F: the Prototype: line must be 'run (<seam>[, <seam>]; pass|fail <one-word checker>[; ...])', 'not needed (<reason>)' or 'not run (<reason>)'; run no tests on the prototype"
@@ -141,8 +141,10 @@ if [ -d "$D/evidence" ]; then
     fail "${f#"$D/"} is a patch: do not save the prototype or an implementation; delete it, and keep a claim's proof as a small probe script plus its output"
   done < <(find "$D/evidence" -type f | sort)
 fi
+# A resume leaves the files of done tasks in place.
+DONE=$(jq -r '.tasks[] | select(.status == "done") | .file' "$D/manifest.json" 2>/dev/null) || true
 while IFS= read -r f; do
-  [ "$(wc -l < "$f")" -le 200 ] \
+  [ "$(grep -c '' "$f")" -le 200 ] || grep -qxF "${f#"$D/"}" <<<"$DONE" \
     || fail "${f#"$D/"} is over 200 lines: keep no implementation; cut output to the lines that prove the claim, or split the task"
 done < <(find "$D/tasks" "$D/evidence" -type f 2>/dev/null)
 for r in $(grep -ohE 'evidence/lint-[A-Za-z0-9._-]+\.txt' "$D/decisions.md" 2>/dev/null | sort -u); do
