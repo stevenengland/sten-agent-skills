@@ -7,8 +7,9 @@
 # Plus plan-time lint conflicts (#140): `design-summary.md` carries a
 # `Prototype:` line, and each `evidence/lint-<conflict>.txt` record a decision
 # names holds one conflict with three failed checks or a structural reason.
-# And the stub prototype (#164): no patch in `evidence/`, no test results in
-# the `Prototype:` line.
+# And the stub prototype (#164): no patch in `evidence/`, and a `Prototype:`
+# line of fixed form, without test results. Evidence and task files are short.
+# `plan-light` gets the checks that fit its files.
 #
 # Run: bash plugins/stenswf/tests/plan-self-review.test.sh
 set -uo pipefail
@@ -79,19 +80,23 @@ assert_match "a documentation task without its unnumbered Done-when line fails" 
 seed
 printf 'x\n' > "$D/design-summary.md"
 assert_match "a design summary without its Prototype: line fails" \
-  "$(review)" "design-summary.md has no Prototype: line"
+  "$(review)" "Prototype: line must be"
+
+seed
+printf '\n' > "$D/design-summary.md"
+assert_match "a blank design summary fails" "$(review)" "Prototype: line must be"
 
 seed
 printf 'x\nPrototype: maybe\n' > "$D/design-summary.md"
 assert_match "a Prototype: line with no outcome and reason fails" \
-  "$(review)" "design-summary.md has no Prototype: line"
+  "$(review)" "Prototype: line must be"
 
 seed
-printf 'x\nPrototype: run (parse_order -> OrderRepo.save)\nPrototype: maybe\n' > "$D/design-summary.md"
+printf 'x\nPrototype: run (parse_order -> OrderRepo.save; pass mypy)\nPrototype: maybe\n' > "$D/design-summary.md"
 assert_match "an earlier valid Prototype: line does not mask an invalid last line" \
-  "$(review)" "design-summary.md has no Prototype: line"
+  "$(review)" "Prototype: line must be"
 
-for line in 'Prototype: run (parse_order -> OrderRepo.save)' 'Prototype: not run (mypy needs a private index)'; do
+for line in 'Prototype: run (parse_order -> OrderRepo.save; pass mypy)' 'Prototype: not run (mypy needs a private index)'; do
   seed
   printf 'x\n%s\n' "$line" > "$D/design-summary.md"
   assert_eq "a design summary with '${line%% (*}' passes" "$(review)" "plan self-review: OK"
@@ -241,43 +246,68 @@ $PATCH
 \`\`\`"
 fails_naming "a patch in a Markdown fence" "evidence/seam.md.txt"
 
+CODE=$(yes 'x = 1' | head -n 201)
+seed; evidence orders.py.txt "$CODE"
+fails_naming "an implementation saved as evidence" "evidence/orders.py.txt"
+seed; printf '%s\n' "$CODE" >> "$D/tasks/T10.md"
+fails_naming "an implementation pasted into a task file" "tasks/T10.md"
+jq '.tasks[0].status = "done"' "$D/manifest.json" > "$D/m" && mv "$D/m" "$D/manifest.json"
+assert_eq "a done task's long file passes: a resume leaves it in place" "$(review)" "plan self-review: OK"
+seed; evidence probe.txt x; printf '%s' "$CODE" > "$D/evidence/probe.txt"
+fails_naming "a 201st line without a newline" "evidence/probe.txt"
+
 while IFS= read -r line; do
   seed; printf 'x\nPrototype: %s\n' "$line" > "$D/design-summary.md"
-  assert_match "'$line' reports test results and fails" "$(review)" "Prototype: line reports test results"
+  assert_match "'$line' is not the fixed form and fails" "$(review)" "Prototype: line must be"
 done <<'EOL'
-run (full slice; 1196 unit tests green)
-run (parse_order -> OrderRepo.save; ruff clean, 12 passed)
-run (parse_order; pytest: 12 passed in 3.1s)
+run (parse_order)
 run (parse_order; pytest -q: 1196 passed in 3.1s)
 run (parse_order; 1196 tests, 0 failures)
-run (parse_order; 1196 unit tests green and mypy clean)
-run (parse_order; 1196 tests failed)
-run (parse_order; 1 test passes)
-run (parse_order; 1196 tests green with mypy clean)
-run (checkout -> OrderRepo.save, checkout tests: 12 passed)
-run (parse_order; passes all 12 tests)
-run (parse_order; 34/34 tests pass)
-run (parse_order; all tests pass)
-run (parse_order; test suite is green, mypy clean)
-run (archive-closed.sh; # pass 16 fail 0)
+run (whole slice built and verified)
+run (whole slice built and verified; pass mypy)
+run (parse_order; pass mypy; all tests pass)
+run (parse_order; pass pytest)
+run (parse_order; 12 tests pass jest)
+run (parse_order; pass jest@latest)
+run (parse_order; pass pytest@8)
+run (parse_order; pass ./node_modules/.bin/mocha)
 EOL
 
 while IFS= read -r line; do
   seed; printf 'x\nPrototype: %s\n' "$line" > "$D/design-summary.md"
   assert_eq "'$line' passes" "$(review)" "plan self-review: OK"
 done <<'EOL'
-run (parse_order -> OrderRepo.save; mypy and ruff pass)
-run (parse_order; ruff: All checks passed; mypy: no issues found in 14 source files)
-run (parse_order; mypy 1.11 passed, eslint 9 passed)
-run (parse_order; 3 test files pass mypy)
+run (parse_order -> OrderRepo.save, Order; pass mypy; fail ruff)
 run (parse_order; 3 tests pass mypy)
-run (parse_order; mypy and ruff pass, 0 errors)
-run (parse_order passes 2 ids to OrderRepo.save)
-not run (provisioning failed after 3 attempts)
-not needed (only 3 tests change)
+run (parse_order; pass eslint@latest; pass compileTestKotlin; pass ./node_modules/.bin/tsc)
 not needed (existing tests pass and no seam changes)
 not run (the tests and mypy need a private index)
 EOL
+
+# plan-light: its own files, the same Prototype: and evidence rules.
+light() {
+  rm -rf "$D"; mkdir -p "$D"
+  jq -n '{issue: 1, kind: "slice-light", plan_created_at: "t", source_signature: ("a" * 64), behavior_change_acs: ["AC1"]}' > "$D/plan-light.json"; printf 'x\n' > "$D/lite-notes.md"
+  printf '## Assumptions\n- %s\n' "$1" > "$D/plan-light.md"
+}
+review() { ( cd "$REPO" && bash "$SELF_REVIEW" 1 light 2>&1 ); }
+
+light 'Prototype: run (parse_order; pass mypy)'
+assert_eq "a light plan passes" "$(review)" "plan self-review: OK"
+light 'no seam'
+assert_eq "a light plan without a prototype passes" "$(review)" "plan self-review: OK"
+light 'x'; mkdir "$D/tasks"; echo stale > "$D/tasks/T10.md"
+assert_eq "a heavy plan's leftover task is no part of a light plan" "$(review)" "plan self-review: OK"
+light 'x'; printf '{}\n' > "$D/plan-light.json"
+fails_naming "a light plan without the signature ship-light compares" "plan-light.json"
+light 'x'; sed -i.bak 's/"AC1"/""/' "$D/plan-light.json"
+fails_naming "a light plan with an empty AC ID" "plan-light.json"
+light 'x'; rm "$D/lite-notes.md"
+fails_naming "a light plan with a missing file" "lite-notes.md"
+light 'Prototype: run (parse_order; 12 passed)'
+fails_naming "a light plan with a malformed Prototype: line" "plan-light.md: the Prototype: line"
+light 'x'; evidence seam.patch 'anything'
+fails_naming "a light plan with a saved patch" "evidence/seam.patch"
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

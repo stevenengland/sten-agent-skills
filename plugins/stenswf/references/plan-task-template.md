@@ -2,7 +2,7 @@
 
 Used by `plan` Phase 2 when materialising `.stenswf/$ARGUMENTS/tasks/T<id>.md`.
 
-Tasks are **vertical slices**. Soft cap: >5 test cases or >4 files → split.
+Tasks are **vertical slices**. Soft cap: >5 test cases or >4 files → split. Hard cap: 200 lines per file.
 
 IDs are gap-numbered from `T10` stepping by 10. The final task is
 always a documentation task (T<last>).
@@ -31,6 +31,7 @@ Commit subjects follow the canonical Conventional Commits spec at
 - Create: `exact/path/to/new_file.py` — <responsibility>
 - Modify: `exact/path/to/existing.py` — <what changes>
 - Test:   `tests/exact/path/to/test_file.py`   ← only with a (behavior) AC
+- Recorded: `<snapshots, goldens, baselines the change can touch>` — run: `<exactly their tests>`   ← only if any
 **Pre-reading (read before editing):**
 - `path/to/analogous_code.py::symbol` — existing pattern to mirror
 - `tdd` skill — for every `(behavior)` AC
@@ -39,15 +40,8 @@ Commit subjects follow the canonical Conventional Commits spec at
 For the (behavior) ACs, per test, repeat steps 1–4:
 
 - [ ] Step 1 — Write failing test `test_<name>` in `<test file>`:
-  ```python
-  def test_<name>():
-      # given
-      ...
-      # when
-      ...
-      # then
-      assert ...
-  ```
+  Input: <public call with concrete values, and the state they meet>
+  Expected: <exact result, error or side effect>
 - [ ] Step 2 — Run test, confirm it fails:
   Run: `<exact command>`
   Expected: FAIL with `<expected error substring>`
@@ -65,7 +59,7 @@ For the (structural) ACs, implement directly — no RED step:
 After all steps are done:
 
 - [ ] Refactor within the slice. Tests stay green.
-- [ ] Verify: `<targeted test command: this task's tests>` and
+- [ ] Verify: `<targeted test command: this task's tests, Recorded ones included>` and
       `<each applicable validator for the changed files>` — all PASS.
       Never the full suite: ship runs it once, at the
       [clean-tree gate](pr-ci-merge.md#clean-tree-gate).
@@ -138,16 +132,15 @@ updated or explicitly noted "no update needed".
 
 ## Prescriptiveness rules
 
-- Test steps in `(behavior)` tasks: write the full test code. Be
-  prescriptive. `(structural)` ACs get no test steps.
+- The shipper writes the test code. `(structural)` ACs get no test steps.
 - Implementation steps: describe approach, point at analogous symbols.
-  Do not pre-write the full implementation unless no analog exists.
+  Do not pre-write the full implementation.
 - Exact file paths and commands everywhere.
 - Anchor by path, symbol (`path::symbol`) or a quoted line, never by
   line number: lines move before the task runs.
-- `Expected: FAIL with` names a failure you can read off the test code:
+- `Expected: FAIL with` names a failure you can read off the test case:
   the assertion, error or missing symbol. Never build or run the
   implementation at plan time to make it exact; counts such as
   `# pass 6 fail 10` are not needed.
 - Never: `TBD`, `TODO`, `implement later`, `similar to Task N`, test
-  steps without code, references to undefined symbols.
+  steps without input or expected result, references to undefined symbols.

@@ -392,38 +392,28 @@ If >6 tasks required, abort with
 
 ## Phase 4 — Self-check and final line
 
-**Artifact-existence gate (FIRST — before any other check).** A `READY`
-contract is a lie unless all three artifacts are on disk. Verify, and
-self-heal up to twice:
+If a Phase 2 heavy fork was answered and rejected a concrete alternative,
+append one `decision` entry (source `plan-light`) to
+`.stenswf/$ARGUMENTS/decisions.md` per
+[../../references/decision-anchor-link.md](../../references/decision-anchor-link.md).
+An easy call — a convention or analog picked the answer (tiers 1–2) — is a
+non-decision even when it rejected an alternative: it stays in
+`## Assumptions`. Otherwise skip.
+
+Run the validator:
 
 ```bash
-D=".stenswf/$ARGUMENTS"
-for attempt in 1 2 3; do
-  MISSING=""
-  for f in plan-light.md plan-light.json lite-notes.md; do
-    [ -s "$D/$f" ] || MISSING="$MISSING $f"
-  done
-  [ -z "$MISSING" ] && break
-  echo "attempt $attempt: missing/empty:$MISSING"
-  # If $attempt <= 2: write the missing file(s) NOW (Write tool for
-  # plan-light.md; heredocs per artifacts.md for the others), then loop.
-done
+bash "{plugin}/skills/plan/scripts/plan-self-review.sh" "$ARGUMENTS" light
 ```
 
-- All three present and non-empty → continue to the checks below.
-- Still missing after the loop (3rd pass) → do NOT print `READY`. Print
-  `BLOCKED: plan-light artifact write failed — <which files>` as the
-  FINAL line and log `tool_failure`:
+Fix each failure and re-run until `OK`; write a missing file with a real tool
+call. If one is still missing after two retries, log `tool_failure` and end with
+`BLOCKED: plan-light artifact write failed — <which files>`, never `READY`:
 
-  ```bash
-  STENSWF_SKILL=plan-light STENSWF_ISSUE=$ARGUMENTS \
-    bash "{plugin}/scripts/log-issue.sh" tool_failure "plan-light artifact write failed" "<which files>"
-  ```
-
-The loop body is an instruction to *you*: on each iteration where a file is
-reported missing, issue the actual write tool call for that file before the
-next pass. Never satisfy the gate by editing the check — only by writing the
-files.
+```bash
+STENSWF_SKILL=plan-light STENSWF_ISSUE=$ARGUMENTS \
+  bash "{plugin}/scripts/log-issue.sh" tool_failure "plan-light artifact write failed" "<which files>"
+```
 
 - [ ] **AC ↔ task coverage.** Every AC maps to exactly one task's `Done when`.
 - [ ] **No placeholders.** No `TODO`, `FIXME`, unreplaced `<...>`.
@@ -434,15 +424,7 @@ files.
   template stays a placeholder, `<type>(<scope>)` included.
 - [ ] **Task count ≤ 6.** >6 → `ROUTE_HEAVY`.
 
-If a Phase 2 heavy fork was answered and rejected a concrete alternative,
-append one `decision` entry (source `plan-light`) to
-`.stenswf/$ARGUMENTS/decisions.md` per
-[../../references/decision-anchor-link.md](../../references/decision-anchor-link.md).
-An easy call — a convention or analog picked the answer (tiers 1–2) — is a
-non-decision even when it rejected an alternative: it stays in
-`## Assumptions`. Otherwise skip.
-
-Then publish, whether or not an entry was added:
+Then publish, whether or not a decision was added:
 
 ```bash
 RUN=<run ID, empty when uncoordinated>
@@ -474,7 +456,7 @@ back:
   prints the reflection line below, with its `parked` count; `PARKED:`
   stays last.
 
-If the answer changes the plan, revise.
+If the answer changes the plan, revise and re-run the validator.
 
 Print this required
 [evidence line](../../references/reasoning-effects.md#evidence-line)

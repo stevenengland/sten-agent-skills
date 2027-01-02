@@ -332,8 +332,7 @@ The subagent gathered evidence; **you classify.** Per
   `decisions.md` anchor (Phase 5.5). Not HITL.
 - **heavy** → it **survives** as an open judgment call.
 
-**Goal: zero HITL slices except heavy calls.** A slice is HITL **iff
-≥1 call survives.** Write to `/tmp/triage-$ARGUMENTS-rca.md`:
+**Goal: only heavy calls survive.** Write to `/tmp/triage-$ARGUMENTS-rca.md`:
 
 ```
 open_judgment_calls: <survivors, or "none">
@@ -450,9 +449,9 @@ re-attempt reproduction.
 
 If the user picks `C-1` or `C-N` while `repro_status: cannot-locate`,
 proceed but log `user_override` with evidence
-`"forced CONVERT despite repro_status=cannot-locate"`. The resulting
-slice will be `type: slice — HITL` (human judgment is required to
-verify the fix, since no automated repro exists).
+`"forced CONVERT despite repro_status=cannot-locate"`. In the bug brief's
+`## Testing Decisions`, name "how to verify the fix without a repro" as an
+open judgment call.
 
 ---
 
@@ -488,10 +487,7 @@ Single slice is the default. **Fan-out only when ALL THREE hold:**
 3. Each potential slice can be tested independently of the others.
 
 If only #1 holds (large blast radius, single root cause) → one slice.
-With an envelope blocker it is HITL (`lite_eligible: false`,
-`disqualifier` names the blocker, e.g. `files>15`); work in several
-modules through existing interfaces is no blocker. Fan-out would force
-an artificial dependency chain.
+Fan-out would force an artificial dependency chain.
 
 ### 5.3 Write bug-brief body (using prd-template.md + bug-brief-class.md)
 
@@ -626,7 +622,8 @@ blocker, and `hitl-cat3` means "HITL is the only one":
 
 **HITL slices only — emit `## Open judgment calls` (required).** One
 entry per surviving call, from Phase 3.1's `open_judgment_calls`
-(resolved calls went into the bug-brief and do not appear here). On an
+(resolved calls went into the bug-brief and do not appear here); after a
+forced CONVERT, one also for how to verify the fix. On an
 AFK slice this section is omitted:
 
 ```markdown

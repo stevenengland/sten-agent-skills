@@ -246,17 +246,15 @@ per the lens pass's changed-premises rule:
   GitHub, AWS, Shopify) whenever one informs an option in play — not only when
   it breaks a tie.
 
-No code in this phase beyond the [seam prototype](#seam-prototype)'s stubs. A script you run to check a claim goes in
+No code in this phase beyond the [seam prototype](#seam-prototype)'s stubs and
+small probes, never an implementation. When a task rests on how a real server,
+library or tool behaves, or on another checkable claim, probe it with a script.
+Keep script, command and output in
 `.stenswf/$ARGUMENTS/evidence/<name>.<ext>.txt`
 ([why `.txt`](../../references/review-proof.md#where-proofs-live-and-run)):
 run it as is (`python x.py.txt`), or from a `mktemp -d` copy under its real
-name when the language needs one. Record the claim, the command and the
-output in the plan.
-
-Small probes against a real server, library or tool are wanted evidence, and
-separate from the prototype: when a task rests on how one behaves, ask it with a
-script and keep the script plus its output in `evidence/`, without an
-implementation.
+name when the language needs one. The plan states the claim and links the file.
+At most 200 lines per file: keep only the output that proves the claim.
 
 ### Interface and behavior interview
 
@@ -309,9 +307,12 @@ lint or type conflict surfaces here and not in a `ship` task. Run it when the
 design adds or changes a signature, a type or an exported symbol used across
 a module boundary, or when you predict a conflict. Never run the slice's tests
 on it, and save no copy or patch of it. Record the outcome as the
-last line of `design-summary.md`: `Prototype: run (<seams>)`,
-`Prototype: not needed (<reason>)` or `Prototype: not run (<reason>)`. The validator checks the line, and refuses test
-results in it and a patch in `evidence/`.
+last line of `design-summary.md`, in one of these forms:
+
+- `Prototype: run (<seam>[, <seam>]; [<n> files] pass|fail <checker>[; ...])`:
+  a seam is a symbol or `a -> b`, a checker one word.
+- `Prototype: not needed (<reason>)`
+- `Prototype: not run (<reason>)`
 
 1. Export the code to a throwaway copy. Not under `.stenswf/`: files stored
    there end in `.txt` so linters skip them (#96). It holds the read SHA, or

@@ -80,7 +80,7 @@ assert_eq "plan-light: invalid HITL front-matter ends BLOCKED" \
   "BLOCKED: invalid HITL front-matter — see log"
 assert_match "plan-light: a failed artifact write ends BLOCKED" \
   "$(tr -s '[:space:]' ' ' < "$PL")" \
-  'Print `BLOCKED: plan-light artifact write failed — <which files>`'
+  'end with `BLOCKED: plan-light artifact write failed — <which files>`, never `READY`'
 
 # --- a heavy re-route reaches review without a merge wait ---------------------------
 # ROUTE_HEAVY → plan → ship, each step's documented coordinated end replayed;
