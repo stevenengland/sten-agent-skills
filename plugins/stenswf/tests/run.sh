@@ -28,21 +28,25 @@ die() { echo "run.sh: $1" >&2; exit 2; }
 # --- one suite: run.sh --one <suite>, called by xargs below -----------------------
 
 one() {
-  local s=$1 log="$RUN_LOGS/$1.log" t0=$SECONDS pid rc ok bad why="" left="" i
+  local s=$1 log="$RUN_LOGS/$1.log" t0=$SECONDS pid rc ok bad why="" left="" i dog
   mkdir -p "$RUN_LOGS/tmp/$s"
-  set -m   # the suite gets a process group of its own, so all of it can be stopped
+  # From jobs, not from $pid and $dog: the signal may come before they are set.
+  trap 'for i in $(jobs -p); do kill -KILL -- "-$i" 2>/dev/null; done; exit 130' INT TERM HUP
+  set -m   # the suite and its watchdog get process groups of their own, to be stopped whole
   # Nothing of the caller's environment but what a login needs: an exported
   # variable is inherited by a function's local one of the same name.
   env -i HOME="$HOME" PATH="$PATH" TMPDIR="$RUN_LOGS/tmp/$s" USER="${USER:-}" LANG="${LANG:-C.UTF-8}" \
     ${LC_ALL:+LC_ALL="$LC_ALL"} bash "$HERE/$s.test.sh" > "$log" 2>&1 < /dev/null &
   pid=$!
-  trap 'kill -KILL -- "-$pid" 2>/dev/null; exit 130' INT TERM HUP
+  # TERM first: a runner inside the suite then stops its own suites. Its output goes
+  # nowhere, so that it never keeps the caller's pipe open.
+  ( sleep "$RUN_TIMEOUT"; : > "$RUN_LOGS/$s.late"
+    kill -TERM -- "-$pid"; sleep 1; kill -KILL -- "-$pid" ) > /dev/null 2>&1 < /dev/null &
+  dog=$!
   set +m
-  ( trap 'kill "$z" 2>/dev/null; exit' TERM; sleep "$RUN_TIMEOUT" & z=$!; wait "$z"
-    : > "$RUN_LOGS/$s.late"; kill -KILL -- "-$pid" ) 2>/dev/null &
-  i=$!
   wait "$pid" 2>/dev/null; rc=$?
-  kill "$i" 2>/dev/null; wait "$i" 2>/dev/null
+  [ -e "$RUN_LOGS/$s.late" ] || kill -KILL -- "-$dog" 2>/dev/null   # late: it finishes the suite off
+  wait "$dog" 2>/dev/null
   # A child that is just ending gets a second.
   for i in 1 2 3 4 5; do kill -0 -- "-$pid" 2>/dev/null || break; sleep 0.2; done
   if kill -0 -- "-$pid" 2>/dev/null; then
@@ -100,7 +104,7 @@ reached() {
     ! -path 'tests/scenarios/*' ! -path 'tests/run.sh')
   while IFS= read -r f; do
     f=${f#plugins/stenswf/}
-    case $f in ''|tests/README.md|tests/scenarios/*|tests/run.sh) ;; *) queue+=("$f") ;; esac
+    case $f in ''|tests/README.md|tests/scenarios/*) ;; *) queue+=("$f") ;; esac
   done <<<"$files"
   while [ ${#queue[@]} -gt 0 ]; do
     f=${queue[0]}; queue=("${queue[@]:1}")
@@ -157,8 +161,20 @@ echo "$n suites, $jobs at once, $ver, commit $at"
 SECONDS=0
 xargs -n 1 -P "$jobs" bash "$HERE/run.sh" --one <<<"$ordered" &
 x=$!
-# Ctrl-C reaches xargs and its workers, which stop their suites' groups.
-trap 'kill "$x" 2>/dev/null; pkill -TERM -P "$x" 2>/dev/null; wait; echo "stopped; logs: $RUN_LOGS" >&2; exit 130' INT TERM
+# Ctrl-C reaches this shell only: what a script starts in the background ignores it.
+# xargs is frozen first, so that it starts no other suite and keeps its workers, which
+# stop their suites; they are gone before this ends.
+stop() {
+  local w i
+  trap '' INT TERM
+  kill -STOP "$x" 2>/dev/null; w=$(pgrep -P "$x")
+  [ -z "$w" ] || kill -TERM $w 2>/dev/null
+  kill -KILL "$x" 2>/dev/null; wait "$x" 2>/dev/null
+  for i in $(seq 30); do [ -n "$w" ] && kill -0 $w 2>/dev/null || break; sleep 0.1; done
+  rm -rf "$RUN_LOGS/tmp"
+  echo "stopped; logs: $RUN_LOGS" >&2; exit 130
+}
+trap stop INT TERM
 wait "$x"
 took=$SECONDS
 rm -rf "$RUN_LOGS/tmp"

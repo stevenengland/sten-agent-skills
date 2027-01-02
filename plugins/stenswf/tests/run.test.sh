@@ -43,15 +43,40 @@ assert_match "the summary counts them" "$OUT" "6 suites, 5 checks, 4 failed"
 log=$(sed -n 's/^  red: 1 failed  //p' <<<"$OUT")
 assert_match "and names the log" "$(read_file "$log")" "not ok - two"
 
-# Each hanging process sleeps for a time of its own, to be found by.
-suite hangs <<<'echo "ok - one"; sleep 7171 & sleep 7172'
+# Each hanging process sleeps for a time of its own, to be found by: $Z and a digit,
+# which another run of this suite does not share.
+Z=7$$
+trap 'pkill -f "^sleep $Z[0-9]$"; rm -rf "$WORK"' EXIT
+suite hangs <<<"echo 'ok - one'; sleep ${Z}1 & sleep ${Z}2"
 run --timeout 1 hangs
 assert_match "a suite that hangs is stopped" "$RC $(line hangs)" "stopped after 1 s"
-assert_eq "with all it started" "$(pgrep -f '^sleep 717[12]$')" ""
-suite leaves <<<'echo "ok - one"; sleep 7173 & exit 0'
+assert_eq "with all it started" "$(pgrep -f "^sleep $Z[12]$")" ""
+# A runner inside a suite has process groups of its own; a stopped suite takes them along.
+suite nested <<<"bash '$P/tests/run.sh' hangs"
+run --timeout 2 nested
+assert_match "a runner inside a suite that hangs is stopped" "$(line nested)" "stopped after 2 s"
+assert_eq "…with the suites it runs" "$(pgrep -f "^sleep $Z[12]$")" ""
+# A suite that ends at once: its watchdog goes with it, however early it is.
+for i in $(seq 20); do suite "quick$i" <<<'echo "ok - one"'; done
+run --timeout "${Z}5" 'quick*'
+assert_eq "no watchdog outlives its suite" "$RC:$(pgrep -f "^sleep ${Z}5$")" "0:"
+rm "$P/tests/"quick*.test.sh
+# A run that is stopped: no suite, worker or watchdog goes on, and none starts.
+# -j 1 leaves one suite to come; the watchdog's sleep is told by the limit.
+suite later <<<': > "$HOME/later-ran"; echo "ok - one"'
+for sig in TERM INT; do
+  # Under run.sh this suite ignores INT, which bash cannot undo for what it starts.
+  set -m; HOME="$WORK" perl -e '$SIG{INT} = "DEFAULT"; exec @ARGV' bash "$P/tests/run.sh" -j 1 --timeout "${Z}4" hangs later > "$WORK/out" 2>&1 & pid=$!; set +m
+  for i in $(seq 50); do [ "$(pgrep -fc "^sleep $Z[124]$")" -lt 3 ] || break; sleep 0.1; done
+  assert_eq "$sig: a run under way" "$(pgrep -fc "^sleep $Z[124]$")" "3"
+  kill -"$sig" "$pid"; wait "$pid"
+  assert_eq "$sig: exit 130, and nothing of it goes on" "$?:$(pgrep -f "^sleep $Z[124]$|^bash $P/tests/run.sh --one"):$(ls "$WORK/later-ran" 2>/dev/null)" "130::"
+  pkill -f "^sleep $Z[124]$"
+done
+suite leaves <<<"echo 'ok - one'; sleep ${Z}3 & exit 0"
 run leaves
-assert_match "a process left behind is named" "$(line leaves)" "left running: sleep 7173"
-assert_eq "and stopped" "$(pgrep -f '^sleep 7173$')" ""
+assert_match "a process left behind is named" "$(line leaves)" "left running: sleep ${Z}3"
+assert_eq "and stopped" "$(pgrep -f "^sleep ${Z}3$")" ""
 assert_eq "the suite itself passed" "$RC" "0"
 
 suite env <<<'[ -z "${o:-}${STENSWF_PR_SCOPE:-}" ] && echo "ok - clean" || echo "not ok - o=${o:-}"; : > "$(mktemp)"'
@@ -76,7 +101,7 @@ run --list 'qu*' good.test.sh; assert_eq "suites by glob and by file" "$(sort <<
 rm "$P/tests/"*.test.sh
 echo 'x' > "$P/scripts/deep.sh"; echo '. deep.sh' > "$P/scripts/upper.sh"; echo 'x' > "$P/scripts/alone.sh"
 echo 'x' > "$P/skills/a/SKILL.md"; echo 'x' > "$P/tests/README.md"
-suite upper <<<'echo "ok - upper.sh"'; suite skill <<<'echo "ok - skills/a/SKILL.md"'; suite other <<<'echo "ok - 1"'
+suite upper <<<'echo "ok - upper.sh"'; suite skill <<<'echo "ok - skills/a/SKILL.md"'; suite other <<<'echo "ok - 1"'; suite runner <<<'echo "ok - run.sh"'
 suite shell-state <<<'echo "ok - reads everything"'
 git -C "$R" add -A; git -C "$R" commit -qm base; git -C "$R" branch base
 picked() { run --list --changed base; git -C "$R" checkout -q .; git -C "$R" clean -fdq; sort <<<"$OUT" | paste -sd' ' -; }
@@ -85,7 +110,8 @@ echo y > "$P/scripts/deep.sh"; assert_eq "a script: the suites that reach it, th
 echo y > "$P/skills/a/SKILL.md"; assert_eq "a skill: the suites that name it" "$(picked)" "shell-state skill"
 echo '#' >> "$P/tests/other.test.sh"; assert_eq "a suite: itself" "$(picked)" "other shell-state"
 echo 'echo "ok - 1"' > "$P/tests/new.test.sh"; assert_eq "a new suite counts before it is committed" "$(picked)" "new shell-state"
-echo y > "$P/scripts/alone.sh"; assert_eq "a file no suite reaches: all of them" "$(picked)" "other shell-state skill upper"
+echo "# y" >> "$P/tests/run.sh"; assert_eq "the runner: the suite that tests it" "$(picked)" "runner shell-state"
+echo y > "$P/scripts/alone.sh"; assert_eq "a file no suite reaches: all of them" "$(picked)" "other runner shell-state skill upper"
 run --changed nowhere; assert_eq "a ref that does not exist: exit 2" "$RC" "2"
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"

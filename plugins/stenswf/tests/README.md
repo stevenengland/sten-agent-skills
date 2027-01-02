@@ -28,7 +28,7 @@ one, get a build from <https://github.com/jqlang/jq/releases> and name it once p
 clone:
 
 ```bash
-git config stenswf.testJq ~/.local/bin/jq-1.7.1     # or STENSWF_TEST_JQ for one run
+git config stenswf.testJq ~/.local/bin/jq-1.8.2     # or STENSWF_TEST_JQ for one run
 ```
 
 Users have jq 1.6 too, which is what the run before a release is for.
