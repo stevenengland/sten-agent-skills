@@ -203,7 +203,7 @@ interruption the same route and the same call finish it:
 
 | Action | Function | When |
 |---|---|---|
-| `START_FEATURE <prd>` | `feature_start <prd>` | The driver was started on an open PRD in slice scope, two or more of its slices count, `ownerReview` is `capstone`, and no slice is closed as completed or has a PR into the default branch. Before any planner, so that planners and shippers read one starting commit: `stenswf.baseRef` when set, else the fetched default branch. `feature_start` asks the same again before it pushes, and says `RETRY` when it no longer holds |
+| `START_FEATURE <prd>` | `feature_start <prd>` | The driver was started on an open PRD in slice scope, two or more of its slices count, `ownerReview` is `capstone`, and no slice is closed as completed, has a PR into the default branch, or has a branch, local or on origin. Before any planner, so that planners and shippers read one starting commit: `stenswf.baseRef` when set, else the fetched default branch. `feature_start` asks the same again before it pushes, and says `RETRY` when it no longer holds |
 | `CLOSE_SLICE <slice> <pr-url>` | `feature_close <slice> <pr-url>` | A slice PR has merged into the branch and its issue is still open: after a crash, or a merge by hand. Before anything else, so the slice never ships twice |
 | `MERGE_SLICE <pr-url> <sha> <feature-branch>` | `feature_merge <pr-url> <sha> <feature-branch>` | A slice PR is [ready to integrate](#ready-to-integrate). It merges at that head and closes its slice |
 | `SYNC_FEATURE <prd>` | `feature_sync <prd> "<checks>"` | Every slice is closed and the branch lacks commits of the default branch: also when that one moves again after the final review. `<checks>` is the repo's lint, checks and full suite; the merge is pushed only when they pass |
@@ -234,7 +234,7 @@ after one of them changed merges nothing:
 |---|---|
 | Dropped since (the slice closed or its PRD closed), or no longer the slice's one open PR into the feature branch | No merge: for a closed PRD the slice is held, else `feature_merge` says `RETRY` |
 | CI red or unconfirmed, a conflict, a settled verdict (capped or blocked), or changes requested by a reviewer | The slice is held; independent slices go on |
-| A question still open: a checkpoint of a worker on the slice or its PRD that is pending, parked or not. The driver's own do not count, nor an effect `run_effect` opened and marked as one; any other does, whatever its title, or its tier, which the record does not hold | Attended, its worker resumes; unattended, the slice is held. Independent slices go on |
+| A question still open: a checkpoint of a worker on the slice or its PRD that is pending, parked or not. The driver's own do not count, nor an effect `run_effect` opened and marked as one, or one an older version left unmarked in that form; any other does, whatever its title, or its tier, which the record does not hold | Attended, its worker resumes; unattended, the slice is held. Independent slices go on |
 | A blocker that is not done as it stands now: added to the slice after its PR was opened, or reopened | The slice is held, naming the blocker; independent slices go on |
 | An unhandled thread, or a check still running | The pair, or `WAIT checks`; then again |
 | A thread left open on purpose, or an unverified claim, a [pending check](behavior-change-signal.md#a-check-still-to-be-run) included | No reason to hold: the final PR lists it, with its source |

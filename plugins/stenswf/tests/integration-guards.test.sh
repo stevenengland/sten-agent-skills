@@ -94,6 +94,15 @@ STENSWF_PR_SCOPE=prd refused "the scope is the PRD by now"
 assert_match "a setting that cannot be read" "$(STENSWF_OWNER_REVIEW=both ig feature_start 40)" "BLOCKED: stenswf_config: invalid ownerReview 'both'"
 issue_set 42 closed not_planned; refused "one slice is left"; issue_set 42 open ""
 P41=$(direct impl/41-x "Closes #41"); refused "a slice has a PR into the default branch"; pr_set "$P41" '.state = "closed"'
+# A slice branch without a PR: the PRD is under way.
+unpr() { assert_eq "$1: under way" "$(go 40 | cut -d' ' -f1)" "DISPATCH"; refused "$1"; }
+unpr "a slice branch here and on origin"
+git branch -qD impl/41-x; git update-ref -d refs/remotes/origin/impl/41-x; unpr "a slice branch on origin only"
+mv "$WORK/origin.git" "$WORK/away.git"
+assert_eq "an origin that cannot be read is not 'no branch'" "$(_ROUTE_S=$(jq -nc '{parent: {type: "prd", state: "open", html_url: "u"}, slices: [41, 42 | {number: ., member: true, state: "open"}]}'); _route_start 40)" \
+  "HANDBACK blocked $W/issues/40 — cannot read whether origin has a branch of a slice of #40"
+mv "$WORK/away.git" "$WORK/origin.git"
+git push -q origin :refs/heads/impl/41-x; git branch -q impl/41-x master; unpr "a local slice branch"; git branch -qD impl/41-x
 P40=$(direct impl/40-x "Closes #40"); refused "a PR delivers the whole PRD"; pr_set "$P40" '.state = "closed"'
 assert_match "all as it was: started" "$(ig feature_start 40)" "prd/40-integration "
 assert_match "resumed, whatever the setting says by now: the same branch" "$(STENSWF_OWNER_REVIEW=slice ig feature_start 40)" "prd/40-integration "

@@ -346,20 +346,26 @@ _route_prd() {
 # A new PRD of two or more slices starts its feature branch before anything is
 # planned, so planners and shippers read one commit (ownerReview=capstone).
 # One whose delivery has begun without it goes on as it began: a slice that is
-# closed as completed or has a PR into the default branch. So does one whose
-# feature branch was abandoned. Prints that action, or the hand-back of a
-# setting that cannot be read, and fails; else succeeds. feature_start asks it again
+# closed as completed, has a PR into the default branch, or has a branch, here or
+# on origin. So does one whose feature branch was abandoned. Prints that action, or the
+# hand-back of a setting or an origin that cannot be read, and fails; else succeeds. feature_start asks it again
 # before it pushes.
 _route_start() {
-  local r
+  local r n refs=()
   [ "$(_route_scope)" = slice ] || return 0
   _route_s "if .parent.type == \"prd\" and .parent.state == \"open\" and .parent.feature == null and .parent.cleanup_pr == null
       and .parent.prd_scope_pr == null and .parent.several_prd_scope_prs == null
       and ([.slices[] | select(.member) | select($_DL_COUNTS)] | length >= 2
-           and all(.[]; .state == \"open\" and .pr == null and .several_prs == null and .unlinked_pr == null))
+           and all(.[]; .state == \"open\" and .pr == null and .several_prs == null and .unlinked_pr == null and .branch == null))
     then \"new\" else \"\" end" | grep -x new >/dev/null || return 0
   r=$(stenswf_config ownerReview 2>&1) || { _route_handback blocked "$1" "$r"; return 1; }
   [ "$r" = capstone ] || return 0
+  if git remote get-url origin >/dev/null 2>&1; then
+    for n in $(_route_s ".slices[] | select(.member) | select($_DL_COUNTS) | .number"); do refs+=("refs/heads/impl/$n-*"); done
+    r=$(git ls-remote --heads origin "${refs[@]}" 2>/dev/null) \
+      || { _route_handback blocked "$1" "cannot read whether origin has a branch of a slice of #$1"; return 1; }
+    [ -z "$r" ] || return 0
+  fi
   printf 'START_FEATURE %s\n' "$1"; return 1
 }
 

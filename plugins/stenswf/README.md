@@ -805,7 +805,7 @@ default branch, let it run for `prd/**` too, or the driver holds the slices
 up by telling the driver so. A manual `ship` or `ship-light` joins a feature
 branch that exists, and its merge is yours; it never starts one.
 
-Everything else, `ownerReview=slice`, a PRD already on its way, a single slice
+Everything else, `ownerReview=slice`, a PRD already on its way (a slice has a branch or PR, or is done), a single slice
 and a bug brief, ships into the default branch, and you merge each PR. One
 run ships every slice that can start, then hands back once for the PRD,
 listing each PR's verdict and what waits; a slice whose blocker is not
