@@ -246,7 +246,7 @@ $PATCH
 \`\`\`"
 fails_naming "a patch in a Markdown fence" "evidence/seam.md.txt"
 
-CODE=$(yes 'x = 1' | head -n 3000)
+CODE=$(yes 'x = 1' | head -n 201)
 seed; evidence orders.py.txt "$CODE"
 fails_naming "an implementation saved as evidence" "evidence/orders.py.txt"
 seed; printf '%s\n' "$CODE" >> "$D/tasks/T10.md"
@@ -263,6 +263,7 @@ run (whole slice built and verified)
 run (whole slice built and verified; pass mypy)
 run (parse_order; pass mypy; all tests pass)
 run (parse_order; pass pytest)
+run (parse_order; 12 tests pass jest)
 EOL
 
 while IFS= read -r line; do
@@ -271,6 +272,7 @@ while IFS= read -r line; do
 done <<'EOL'
 run (parse_order -> OrderRepo.save, Order; pass mypy; fail ruff)
 run (parse_order; 3 tests pass mypy)
+run (parse_order; pass eslint@latest; pass compileTestKotlin)
 not needed (existing tests pass and no seam changes)
 not run (the tests and mypy need a private index)
 EOL

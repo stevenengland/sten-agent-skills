@@ -332,8 +332,7 @@ The subagent gathered evidence; **you classify.** Per
   `decisions.md` anchor (Phase 5.5). Not HITL.
 - **heavy** → it **survives** as an open judgment call.
 
-**Goal: zero HITL slices except heavy calls.** A slice is HITL **iff
-≥1 call survives.** Write to `/tmp/triage-$ARGUMENTS-rca.md`:
+**Goal: only heavy calls survive.** Write to `/tmp/triage-$ARGUMENTS-rca.md`:
 
 ```
 open_judgment_calls: <survivors, or "none">
@@ -486,8 +485,7 @@ Single slice is the default. **Fan-out only when ALL THREE hold:**
 3. Each potential slice can be tested independently of the others.
 
 If only #1 holds (large blast radius, single root cause) → one slice.
-Phase 5.6 sets its type and `lite_eligible`. Fan-out would force
-an artificial dependency chain.
+Fan-out would force an artificial dependency chain.
 
 ### 5.3 Write bug-brief body (using prd-template.md + bug-brief-class.md)
 
@@ -622,7 +620,8 @@ blocker, and `hitl-cat3` means "HITL is the only one":
 
 **HITL slices only — emit `## Open judgment calls` (required).** One
 entry per surviving call, from Phase 3.1's `open_judgment_calls`
-(resolved calls went into the bug-brief and do not appear here). On an
+(resolved calls went into the bug-brief and do not appear here); after a
+forced CONVERT, also how to verify the fix without a repro. On an
 AFK slice this section is omitted:
 
 ```markdown

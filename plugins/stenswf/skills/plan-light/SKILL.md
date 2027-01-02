@@ -392,16 +392,23 @@ If >6 tasks required, abort with
 
 ## Phase 4 — Self-check and final line
 
-Run the validator first:
+If a Phase 2 heavy fork was answered and rejected a concrete alternative,
+append one `decision` entry (source `plan-light`) to
+`.stenswf/$ARGUMENTS/decisions.md` per
+[../../references/decision-anchor-link.md](../../references/decision-anchor-link.md).
+An easy call — a convention or analog picked the answer (tiers 1–2) — is a
+non-decision even when it rejected an alternative: it stays in
+`## Assumptions`. Otherwise skip.
+
+Run the validator:
 
 ```bash
 bash "{plugin}/skills/plan/scripts/plan-self-review.sh" "$ARGUMENTS" light
 ```
 
-Fix each failure, a missing file with a real write tool call, and re-run
-until `OK`. If a file is still missing after two retries, do NOT print `READY`. Print
-`BLOCKED: plan-light artifact write failed — <which files>` as the
-FINAL line and log `tool_failure`:
+Fix each failure and re-run until `OK`; write a missing file with a real tool
+call. If one is still missing after two retries, log `tool_failure` and end with
+`BLOCKED: plan-light artifact write failed — <which files>`, never `READY`:
 
 ```bash
 STENSWF_SKILL=plan-light STENSWF_ISSUE=$ARGUMENTS \
@@ -417,15 +424,7 @@ STENSWF_SKILL=plan-light STENSWF_ISSUE=$ARGUMENTS \
   template stays a placeholder, `<type>(<scope>)` included.
 - [ ] **Task count ≤ 6.** >6 → `ROUTE_HEAVY`.
 
-If a Phase 2 heavy fork was answered and rejected a concrete alternative,
-append one `decision` entry (source `plan-light`) to
-`.stenswf/$ARGUMENTS/decisions.md` per
-[../../references/decision-anchor-link.md](../../references/decision-anchor-link.md).
-An easy call — a convention or analog picked the answer (tiers 1–2) — is a
-non-decision even when it rejected an alternative: it stays in
-`## Assumptions`. Otherwise skip.
-
-Then publish, whether or not an entry was added:
+Then publish, whether or not a decision was added:
 
 ```bash
 RUN=<run ID, empty when uncoordinated>

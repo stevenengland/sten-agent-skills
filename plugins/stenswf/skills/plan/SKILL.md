@@ -247,13 +247,14 @@ per the lens pass's changed-premises rule:
   it breaks a tie.
 
 No code in this phase beyond the [seam prototype](#seam-prototype)'s stubs and
-small probes, without an implementation: when a task rests on how a real server, library or tool behaves, or to check
-another claim, ask it with a script. Keep the script, its command and its output in
+small probes, never an implementation. When a task rests on how a real server,
+library or tool behaves, or on another checkable claim, probe it with a script.
+Keep script, command and output in
 `.stenswf/$ARGUMENTS/evidence/<name>.<ext>.txt`
 ([why `.txt`](../../references/review-proof.md#where-proofs-live-and-run)):
 run it as is (`python x.py.txt`), or from a `mktemp -d` copy under its real
-name when the language needs one. In the plan, state the claim and link the file.
-At most 200 lines per file: of longer output, keep only the lines that prove the claim.
+name when the language needs one. The plan states the claim and links the file.
+At most 200 lines per file: keep only the output that proves the claim.
 
 ### Interface and behavior interview
 

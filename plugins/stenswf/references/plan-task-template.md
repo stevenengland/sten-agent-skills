@@ -2,8 +2,7 @@
 
 Used by `plan` Phase 2 when materialising `.stenswf/$ARGUMENTS/tasks/T<id>.md`.
 
-Tasks are **vertical slices**. Soft cap: >5 test cases or >4 files → split.
-A task file has at most 200 lines.
+Tasks are **vertical slices**. >5 test cases or >4 files → split. Hard cap: 200 lines per file.
 
 IDs are gap-numbered from `T10` stepping by 10. The final task is
 always a documentation task (T<last>).
@@ -60,7 +59,7 @@ For the (structural) ACs, implement directly — no RED step:
 After all steps are done:
 
 - [ ] Refactor within the slice. Tests stay green.
-- [ ] Verify: `<targeted test command: this task's tests>` and
+- [ ] Verify: `<targeted test command: this task's tests, Recorded ones included>` and
       `<each applicable validator for the changed files>` — all PASS.
       Never the full suite: ship runs it once, at the
       [clean-tree gate](pr-ci-merge.md#clean-tree-gate).

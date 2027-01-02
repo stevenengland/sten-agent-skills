@@ -21,7 +21,7 @@ conventions, and why this is the best solution for the underlying problem, the a
 
 ## Tasks
 - **T1. <short imperative name>**
-  Files: `path/to/impl.py`, `tests/path/to/test_impl.py`
+  Files: `path/to/impl.py`, `tests/path/to/test_impl.py`, <snapshots or baselines it can touch, if any>
   Done when: <AC wording verbatim or crisp mapped criterion>
   Commit: `<type>(<scope>): <imperative subject, ≤72 chars>`
 
