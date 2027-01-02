@@ -2,6 +2,48 @@
 
 Dev-only. Not packaged for end users.
 
+## Running the suites
+
+```bash
+bash plugins/stenswf/tests/run.sh                      # all of them
+bash plugins/stenswf/tests/run.sh 'route*' forge       # some, by name or glob
+bash plugins/stenswf/tests/run.sh --changed            # those that reach a changed file
+bash plugins/stenswf/tests/route.test.sh               # one, by itself
+```
+
+[`run.sh`](run.sh) runs them in parallel, each in a clean environment and with a
+time limit, stops what a suite leaves running, and prints one line per suite.
+`run.sh --help` has the options.
+
+| When | What to run |
+|---|---|
+| while working | the suite you change, or `--changed` |
+| before a push | all of them, on jq 1.7 or later |
+| before a release | all of them, on jq 1.6 too: `run.sh --jq <path of a jq 1.6>` |
+
+**Use jq 1.7 or later.** jq 1.6 takes about 23 ms to start and 1.7 about 2 ms, and
+the suites start it tens of thousands of times: on 1.6 a run takes several times as
+long. Ubuntu 22.04 and Debian 12 install 1.6. To keep that one and test with a newer
+one, get a build from <https://github.com/jqlang/jq/releases> and name it once per
+clone:
+
+```bash
+git config stenswf.testJq ~/.local/bin/jq-1.8.2     # or STENSWF_TEST_JQ for one run
+```
+
+Users have jq 1.6 too, which is what the run before a release is for.
+
+**Keep suites short.** A run can't be shorter than its slowest suite. Aim for a
+minute and a half on jq 1.7, and let a suite build the state it needs itself, so
+that it runs alone: [lib/feature-fixture.sh](lib/feature-fixture.sh) and
+[lib/route-fixture.sh](lib/route-fixture.sh) have what the long ones share.
+
+## The suites
+
+- [`run.test.sh`](run.test.sh) — the runner itself, on made-up suites: what counts
+  as a failure, the clean environment, the time limit, processes left behind, and
+  the choice of jq and of suites.
+
 - [`forge.test.sh`](forge.test.sh) — the forge's operations
   (`scripts/forge.sh`) over canned REST answers: closing keywords, checks,
   review decision, pages, failed reads, both routes to a review thread's
@@ -70,7 +112,7 @@ Dev-only. Not packaged for end users.
   failed`, owner questions before any edit, and a changed slice set re-quizzed.
 - [`delivery-state.test.sh`](delivery-state.test.sh) — delivery discovery (`scripts/delivery.sh`), on a fake `gh`: a parent's members (sub-issues and manifest slices, open or closed), one observation of each slice's state, blockers, plans and HITL, the one definition of a slice PR (no stacked PR counts), the PRD-scope PR, the cleanup PR and the merged PR that closed a slice; a read that fails fails the whole call; and the capstone gates read members here, never by searching issue bodies.
 - [`writer-checkout.test.sh`](writer-checkout.test.sh) — branch transitions between coordinated git writers (`scripts/writer-checkout.sh`), with real git and a local remote: two independent heavy slices end to end — ship A on its own branch, then the driver's checkout for B, after which `ship`'s own adopt-or-create step (read from its SKILL.md) succeeds where without it it refuses A's branch — then PR-A's branch for the loop pair, fast-forwarded; a dirty tree and a diverged branch refused, the checkout untouched; an interrupted writer's unpushed commits kept; and the worker's `Branch:` intake check.
-- [`route.test.sh`](route.test.sh) — the driver's routing (`scripts/route.sh`) on real git with a fake `gh`, from any entry point and on re-entry, plus replays of real worker output to the hand-back, every terminal line also under `bash -e`. A PR GitHub reports as conflicting never gets the merge hand-back, whatever its checks; mergeability not computed yet is read again. Also #126's review: one delivery read per call, a failed read blocked and reported nowhere, the PRD-scope guard on slice entry, each writer's `@<branch>`, run goals (a slice-only run never takes the PRD's run, and a park outlives the run that posted it), the driver's fetch, budgets settled at the reported SHA, missing final-only evidence regenerated (`VERIFY`), the capstone applied only while fresh, and a one-slice bug brief closed only on merged PRs. #130: a bug brief whose delivered slice PRs' markers lack thermo routes the capstone as a PRD. #139: an evidence line the ended skill owes and did not repeat is printed and logged on the worker's issue, and never changes the route.
+- The driver's routing (`scripts/route.sh`) on real git with a fake `gh` ([lib/route-fixture.sh](lib/route-fixture.sh)): [`route.test.sh`](route.test.sh), one slice from entry to its loop pair's outcome; [`route-prd.test.sh`](route-prd.test.sh), a PRD in PRD scope, re-routes and blockers; [`route-parks.test.sh`](route-parks.test.sh), parked questions, unfinished planners and the PR scope; [`route-slices.test.sh`](route-slices.test.sh), one PR per slice; [`route-runs.test.sh`](route-runs.test.sh), run goals, writers' branches and recovery; [`route-capstone.test.sh`](route-capstone.test.sh), once every slice is closed; [`route-workers.test.sh`](route-workers.test.sh), the lite workers' own blocks. They go from any entry point and on re-entry, plus replays of real worker output to the hand-back, every terminal line also under `bash -e`. A PR GitHub reports as conflicting never gets the merge hand-back, whatever its checks; mergeability not computed yet is read again. Also #126's review: one delivery read per call, a failed read blocked and reported nowhere, the PRD-scope guard on slice entry, each writer's `@<branch>`, run goals (a slice-only run never takes the PRD's run, and a park outlives the run that posted it), the driver's fetch, budgets settled at the reported SHA, missing final-only evidence regenerated (`VERIFY`), the capstone applied only while fresh, and a one-slice bug brief closed only on merged PRs. #130: a bug brief whose delivered slice PRs' markers lack thermo routes the capstone as a PRD. #139: an evidence line the ended skill owes and did not repeat is printed and logged on the worker's issue, and never changes the route.
 - Read-only skills under a coordinator — checked by [`scenarios/coordinated-runs.md`](scenarios/coordinated-runs.md), not a shell test.
 - Full PRD dry runs through every workflow skill, attended and coordinated (#86) — recorded in [`scenarios/full-prd-runs.md`](scenarios/full-prd-runs.md), with the evidence in [`scenarios/full-prd-runs/`](scenarios/full-prd-runs/).
 - A coordinated driver run from one request to the merge hand-back (#107, before #119 merged) — recorded in [`scenarios/coordinated-driver-run/report.md`](scenarios/coordinated-driver-run/report.md), with its evidence beside it.
@@ -251,25 +293,38 @@ Dev-only. Not packaged for end users.
 
   Use the [blind reading evaluation](harness/owner-questions.md) to check
   what an owner can understand from a rendered question alone.
-- [`integration.test.sh`](integration.test.sh),
-  [`integration-merge.test.sh`](integration-merge.test.sh),
-  [`integration-edges.test.sh`](integration-edges.test.sh),
-  [`integration-guards.test.sh`](integration-guards.test.sh) and
-  [`integration-run.test.sh`](integration-run.test.sh) — a PRD's feature branch
-  (#165), on a real git origin and the harness's fake GitHub
-  ([lib/feature-fixture.sh](lib/feature-fixture.sh)): how it is started, found
-  again and abandoned; what holds a slice PR back from the driver's merge, the
-  five CI cases and the refusals of the merge itself; and the whole run, A → B →
-  C to one owner merge with a crash, late comments and a moving default branch,
-  then eleven slices with a manual start and a real conflict. `integration-edges`
-  has one small scene each: bodies saved with CRLF, a branch abandoned while
-  empty and deleted, a close interrupted at every point, a loop's question parked
-  on the PRD, a check only the default branch requires, a reopened slice, bodies and
-  feedback too long for an argument or a PR body, the archive sweep, also after an
-  abandoned branch, and a slice reopened while its tree is kept. `integration-guards` replays the driver's lines after
-  something changed, and has what must not count: a PR that names two slices, another
-  app's check, an unrelated PR from a branch of that name, and a quoted marker. It also
-  follows a check that was still to be run from the slice PR to the final PR.
+- `integration*.test.sh` — a PRD's feature branch (#165), on a real git origin and
+  the harness's fake GitHub ([lib/feature-fixture.sh](lib/feature-fixture.sh)):
+  - [`integration.test.sh`](integration.test.sh): how it is started, found again and abandoned.
+  - [`integration-ci.test.sh`](integration-ci.test.sh): the five CI cases before the driver's
+    merge of a slice PR.
+  - [`integration-holds.test.sh`](integration-holds.test.sh): what holds that merge back:
+    threads, people, open questions.
+  - [`integration-refusals.test.sh`](integration-refusals.test.sh): settled verdicts, and what the
+    host and `feature_merge` refuse.
+  - [`integration-merge.test.sh`](integration-merge.test.sh): `ciMode=skip`, an owner who merges
+    the slices, and the merge itself.
+  - [`integration-blockers.test.sh`](integration-blockers.test.sh): a blocker that is open again,
+    and a loop's question on a slice.
+  - [`integration-questions.test.sh`](integration-questions.test.sh): such a question before the
+    owner gets the final, cleanup or PRD-scope PR.
+  - [`integration-close.test.sh`](integration-close.test.sh): a close interrupted at every point,
+    a reopened slice, and a question parked on the PRD.
+  - [`integration-final.test.sh`](integration-final.test.sh): what the final PR closes, and a
+    merged slice PR whose closing line changed.
+  - [`integration-feedback.test.sh`](integration-feedback.test.sh): what it carries over from the
+    slice PRs, bodies too long for an argument or a PR body, and the archive sweep.
+  - [`integration-guards.test.sh`](integration-guards.test.sh): lines replayed after something
+    changed, a PR that names two slices, another app's check.
+  - [`integration-lookalikes.test.sh`](integration-lookalikes.test.sh): an unrelated PR from a branch
+    of that name, a quoted marker, and a check still to be run.
+  - [`integration-edges.test.sh`](integration-edges.test.sh): CRLF bodies, a branch abandoned while
+    empty, a check only the default branch requires, a tree kept for a reopened slice.
+  - [`integration-run.test.sh`](integration-run.test.sh): A → B → C to one owner merge, with a
+    crash, late comments and a moving default branch
+    ([lib/feature-drive.sh](lib/feature-drive.sh) plays the workers).
+  - [`integration-takeover.test.sh`](integration-takeover.test.sh): eleven slices, one started by
+    hand, and a real conflict.
 
   **Not covered:** that an agent follows `coordinate`'s instructions for these
   actions, or GitHub's own answers to a merge.
@@ -338,58 +393,7 @@ Dev-only. Not packaged for end users.
   `review`, `apply`. See [fixtures/README.md](fixtures/README.md) for
   re-run instructions.
 
-```bash
-bash plugins/stenswf/tests/forge.test.sh
-bash plugins/stenswf/tests/pr-threads.test.sh
-bash plugins/stenswf/tests/pr-threads-no-graphql.test.sh
-bash plugins/stenswf/tests/apply-loop-restart.test.sh
-bash plugins/stenswf/tests/wayfinder.test.sh
-bash plugins/stenswf/tests/inherit-decisions.test.sh
-bash plugins/stenswf/tests/apply-verification.test.sh
-bash plugins/stenswf/tests/review-proof.test.sh
-bash plugins/stenswf/tests/extra-reviews.test.sh
-bash plugins/stenswf/tests/code-drift.test.sh
-bash plugins/stenswf/tests/hitl-escape-hatch.test.sh
-bash plugins/stenswf/tests/publish-decisions.test.sh
-bash plugins/stenswf/tests/capstone-summary.test.sh
-bash plugins/stenswf/tests/config.test.sh
-bash plugins/stenswf/tests/ci-mode.test.sh
-bash plugins/stenswf/tests/run-record.test.sh
-bash plugins/stenswf/tests/base-ref.test.sh
-bash plugins/stenswf/tests/dispatch.test.sh
-bash plugins/stenswf/tests/heartbeat.test.sh
-bash plugins/stenswf/tests/repo-root.test.sh
-bash plugins/stenswf/tests/plan-self-review.test.sh
-bash plugins/stenswf/tests/coordination.test.sh
-bash plugins/stenswf/tests/route.test.sh
-bash plugins/stenswf/tests/delivery-state.test.sh
-bash plugins/stenswf/tests/integration.test.sh
-bash plugins/stenswf/tests/integration-merge.test.sh
-bash plugins/stenswf/tests/integration-run.test.sh
-bash plugins/stenswf/tests/integration-edges.test.sh
-bash plugins/stenswf/tests/integration-guards.test.sh
-bash plugins/stenswf/tests/writer-checkout.test.sh
-bash plugins/stenswf/tests/skill-arguments.test.sh
-bash plugins/stenswf/tests/plugin-paths.test.sh
-bash plugins/stenswf/tests/show-me.test.sh
-bash plugins/stenswf/tests/visual-pr.test.sh
-bash plugins/stenswf/tests/park.test.sh
-bash plugins/stenswf/tests/strategic-programming.test.sh
-bash plugins/stenswf/tests/deliberation.test.sh
-bash plugins/stenswf/tests/owner-questions.test.sh
-bash plugins/stenswf/tests/live-check.test.sh
-bash plugins/stenswf/tests/issue-comments.test.sh
-bash plugins/stenswf/tests/deepening-trigger.test.sh
-bash plugins/stenswf/tests/codebase-design.test.sh
-bash plugins/stenswf/tests/interview-lenses.test.sh
-bash plugins/stenswf/tests/subagent-prompt.test.sh
-bash plugins/stenswf/tests/subagent-tiers.test.sh
-bash plugins/stenswf/tests/shell-state.test.sh
-bash plugins/stenswf/tests/feedback-isolation.test.sh
-bash plugins/stenswf/tests/delivery.test.sh
-bash plugins/stenswf/tests/log-issue.test.sh
-bash plugins/stenswf/tests/reflection-lines.test.sh
-```
+A new suite needs no entry anywhere to be run: `run.sh` takes every `*.test.sh`.
 
 The GitHub-facing suites inject a fake `gh` on `PATH` rather than calling
 GitHub; the driver's suites share one, [`lib/fake-gh.sh`](lib/fake-gh.sh),

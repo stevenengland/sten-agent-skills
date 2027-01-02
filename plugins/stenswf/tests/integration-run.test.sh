@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# The acceptance run of #165: a driver takes a PRD from its slices to the one
-# pull request the owner merges. The driver, its workers and the owner are
-# played here; every decision is route_next's and every driver action
-# integration.sh's.
+# A whole run on a PRD's feature branch (#165): A → B → C to one owner merge, with a
+# crash, late comments and a default branch that moves. One story, so one suite.
 #
 # Run: bash plugins/stenswf/tests/integration-run.test.sh
 set -uo pipefail
@@ -13,51 +11,8 @@ HERE=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(CDPATH= cd -- "$HERE/.." && pwd)
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 . "$HERE/lib/feature-fixture.sh"
-source "$ROOT/scripts/integration.sh"
-ig() { bash "$ROOT/scripts/integration.sh" "$@"; }
-go() { STENSWF_ROUTE_ENTRY=$1 route_next "$1"; }
-merges() { git log --merges --format=%s "$1" | grep -c "$2"; }
 
-# The loop pair on <pr-url>: the specialists due, each thread and each piece of
-# feedback handled, then convergence.
-pair() {
-  local n=${1##*/} ctx due k v rest
-  ctx=$(pr_context "$n") || { echo "pair: no context" >&2; return 1; }
-  due=$(specialists_due "$ctx" full); [ -z "$due" ] || note_specialists "$n" "$(head_of "$1")" "ran" $due >/dev/null
-  echo "$n $(echo $due)" >> "$WORK/specialists"
-  resolve_all "$1"
-  while IFS=$'\t' read -r k v rest; do [ -z "$k" ] || { echo "$rest" >> "$WORK/fed"; feedback_handled "$n" "$k" "$v" applied "Done." >/dev/null; }; done < <(feedback_open "$n")
-  converge_or_hold "$n" "$(head_of "$1")" >/dev/null
-}
-# drive <prd> [<stop-at-action>]: route and act until a hand-back, or until an
-# action that starts with the second argument, which is not carried out. Each
-# action goes to $LOG; on_<word> functions play what happens around it.
-drive() {
-  local act s i; : > "$LOG"
-  for i in $(seq 80); do
-    act=$(go "$1"); echo "$act" >> "$LOG"
-    [ -z "${2:-}" ] || [[ $act != "$2"* ]] || { echo "$act"; return; }
-    set -- "$1" "${2:-}" $act
-    case $3 in
-      START_FEATURE) ig feature_start "$4" >/dev/null ;;
-      MERGE_SLICE) ig feature_merge "$4" "$5" "$6" > "$WORK/out" || cat "$WORK/out" >&2 ;;
-      CLOSE_SLICE) ig feature_close "$4" "$5" >/dev/null ;;
-      SYNC_FEATURE) ig feature_sync "$4" "${VERIFY:-true}" > "$WORK/out" 2>/dev/null || { cat "$WORK/out"; return; } ;;
-      FINAL_PR) ig feature_final "$4" > "$WORK/out" || { cat "$WORK/out"; return; } ;;
-      CLOSE) forge issue_close "$4" completed ;;
-      DISPATCH)
-        case $4 in
-          review-loop+apply-loop) pair "$5" ;;
-          ship-light) ship "$5" "$(file_of "$5")" >/dev/null; on_shipped "$5" ;;
-        esac
-        for s in $(grep -oE 'plan-light [0-9]+' <<<"$act" | cut -d' ' -f2); do planned "$s"; done ;;
-      *) echo "$act"; return ;;
-    esac
-    set -- "$1" "$2"
-  done; echo "no end after 80 actions"
-}
-LOG="$WORK/log"; file_of() { echo "s$1"; }; on_shipped() { :; }
-did() { grep -c "^$1" "$WORK"/log*; }
+. "$HERE/lib/feature-drive.sh"
 
 # --- A → B → C ---------------------------------------------------------------------------------
 raw 5; prd 10 "request_ref: 5"; slice 11 10; slice 12 10 11; slice 13 10 12
@@ -166,38 +121,6 @@ assert_eq "a slice's landing is found for the archive sweep" "$(delivery_landed_
 # --- another PRD waited for that merge -----------------------------------------------------------
 prd 40; slice 41 40 13; slice 42 40
 assert_eq "a slice of another PRD blocked by C may start now" "$(blockers_unmet 41 13)" ""
-
-# --- eleven slices, one of them started by hand, a real conflict -----------------------------------
-prd 60; for i in $(seq 61 71); do slice "$i" 60; done
-ig feature_start 60 >/dev/null
-# The manual start: ship-light joins, its owner merges by hand, and the driver takes over.
-PM=$(ship 61); assert_eq "a manual shipper joins the feature branch" "$(forge pr_get baseRefName "$PM")" "prd/60-integration"
-forge pr_merge "$PM" "$(head_of "$PM")" >/dev/null
-# 62 to 70 are integrated already, as the driver leaves them.
-git fetch -q origin; git checkout -q --detach origin/prd/60-integration
-for i in $(seq 62 70); do echo "slice $i" > "src/s$i"; git add -A; git commit -qm "slice $i"; done; git push -q origin HEAD:prd/60-integration 2>/dev/null
-setst --arg m "$(git rev-parse HEAD)" 'reduce range(62; 71) as $i (.; .issues[$i | tostring] |= (.state = "closed" | .state_reason = "completed")
-  | .pulls[$i + 800 | tostring] = (.pulls[.pulls | to_entries | map(select(.value.base_ref == "prd/60-integration")) | first.key]
-    | .number = $i + 800 | .title = "Slice \($i)" | .body = "Closes #\($i)" | .head_ref = "impl/\($i)-x" | .merge_commit_sha = $m | .threads = [] | .comments = []))'
-git checkout -q master
-file_of() { [ "$1" != 71 ] && echo "s$1" || echo clash; }
-on_shipped() { [ "$1" != 71 ] || land clash theirs; }
-VERIFY='test -f src/s70'
-OUT=$(drive 60)
-assert_eq "the driver closes what was merged by hand first" "$(head -1 "$LOG")" "CLOSE_SLICE 61 $PM"
-assert_eq "a conflict with the default branch: handed back, naming the file, nothing guessed" "$OUT" \
-  "BLOCKED: origin/master does not merge into prd/60-integration; in conflict: src/clash. Merge it there by hand and commit, then re-run the driver"
-assert_eq "nothing half-merged is left" "$(git status --porcelain | wc -l):$(git rev-parse HEAD)" "0:$(git rev-parse origin/prd/60-integration)"
-git merge -q origin/master >/dev/null 2>&1; echo both > src/clash; git add -A; git commit -qm "merge master"
-VERIFY='test ! -f src/s70'
-assert_match "checks that fail on the merge: not pushed" "$(drive 60)" "BLOCKED: the checks fail on prd/60-integration with master merged in"
-assert_eq "…the feature branch is as it was" "$(git log -1 --format=%s origin/prd/60-integration)" "Merge pull request #$(forge pr_get number impl/71-x)"
-VERIFY='test -f src/s70'
-assert_match "repaired by hand: the driver goes on from there" "$(drive 60)" "HANDBACK merge $W/pull/"
-F60=$(get '.pulls[] | select(.head_ref == "prd/60-integration") | .number')
-assert_eq "more than ten slices: each listed, only the PRD closed by it" "$(forge pr_get body "$F60" | grep -cE '^- #(6[1-9]|7[01]): \[PR '):$(forge pr_closes "$F60")" "11:60"
-setst --arg n "$F60" '.pulls[$n].state = "closed"'
-assert_match "the owner closes the final PR: no new one is opened over their head" "$(go 60)" "HANDBACK blocked $W/pull/$F60 — the final PR was closed without merging"
 
 printf '\n1..%d\n# pass %d fail %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

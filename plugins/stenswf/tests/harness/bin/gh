@@ -20,7 +20,8 @@
 set -u
 set -f
 
-IT=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+IT=${BASH_SOURCE[0]%/*}; [ "$IT" != "${BASH_SOURCE[0]}" ] || IT=.
+IT=$(CDPATH= cd -- "$IT/.." && pwd)
 _cfg() { git config --local --get "stenswf-it.$1" 2>/dev/null || true; }
 STATE_DIR=${GH_FAKE_STATE:-$(_cfg state)}; STATE_DIR=${STATE_DIR:-$IT/gh-state}
 LOG=${GH_FAKE_LOG:-$(_cfg log)}; LOG=${LOG:-$IT/results/gh.log}
@@ -41,15 +42,24 @@ _outside() {
   case "$here/" in "$HOME_DIR/"*|"$IT/"*) echo false ;; *) echo true ;; esac
 }
 _log() {
-  local rc=$?
-  mkdir -p "$(dirname -- "$LOG")" 2>/dev/null
-  jq -nc --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg cwd "$PWD" --argjson rc "$rc" --argjson inj "$INJECTED" \
+  local rc=$? line a
+  [ -d "${LOG%/*}" ] || mkdir -p "$(dirname -- "$LOG")" 2>/dev/null
+  # Without a character JSON escapes, the line needs no jq. Same form as jq's.
+  if [[ $INJECTED = null && "$PWD ${ARGV[*]}" != *[\"\\]* && "$PWD ${ARGV[*]}" != *[![:print:]]* ]]; then
+    line=""; for a in "${ARGV[@]}"; do line+=",\"$a\""; done
+    line="{\"time\":\"$(now)\",\"cwd\":\"$PWD\",\"argv\":[${line#,}],\"exit\":$rc"
+    [ "$(_outside)" = false ] || line+=',"outside":true'
+    printf '%s}\n' "$line" >> "$LOG" 2>/dev/null
+    exit "$rc"
+  fi
+  jq -nc --arg t "$(now)" --arg cwd "$PWD" --argjson rc "$rc" --argjson inj "$INJECTED" \
     --argjson out "$(_outside)" \
     '{time: $t, cwd: $cwd, argv: $ARGS.positional, exit: $rc} + (if $inj == null then {} else {injected: $inj} end)
      + (if $out then {outside: true} else {} end)' \
     --args -- "${ARGV[@]}" >> "$LOG" 2>/dev/null
   exit "$rc"
 }
+now() { local -x TZ=UTC0; local t; printf -v t '%(%Y-%m-%dT%H:%M:%SZ)T' -1; printf '%s\n' "$t"; }
 trap _log EXIT
 
 # die/unsupported/foreign exit the current shell. Inside $(...) that is only
@@ -172,26 +182,30 @@ mut() {
   t=$(mktemp "$STATE_DIR/.tmp.XXXXXX") || die 1 "fake-gh: cannot write state"
   if jq "$@" "$DEFS$f" "$STATE" > "$t"; then mv "$t" "$STATE"; else rm -f "$t"; die 1 "fake-gh: state update failed"; fi
 }
-now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
-viewer() { if [ -n "${GH_FAKE_USER:-}" ]; then printf '%s\n' "$GH_FAKE_USER"; else q -r .viewer; fi; }
+viewer() { printf '%s\n' "${GH_FAKE_USER:-$VIEWER}"; }
 alloc() { local k=$1 v; v=$(q -r ".$k"); mut ".$k += 1"; printf '%s\n' "$v"; }
 origin_sha() { git --git-dir="$ORIGIN" rev-parse -q --verify "refs/heads/$1^{commit}" 2>/dev/null; }
 
 # Refresh open PRs' head/base SHAs from origin.git and keep refs/pull/<n>/head current.
+# The first call has the open PRs from the start of the run (OPEN_PRS), a later
+# one reads them again: the state may have changed.
+OPEN_JQ='.pulls[] | select(.state == "open") | "\(.number) \(.head_ref) \(.base_ref) \(.head_sha // "" | if . == "" then "-" else . end) \(.base_sha // "" | if . == "" then "-" else . end)"'
 sync_prs() {
-  local rows n h b hs bs upd='{}'
-  rows=$(q -r '.pulls[] | select(.state == "open") | "\(.number) \(.head_ref) \(.base_ref)"')
-  [ -n "$rows" ] || return 0
-  while read -r n h b; do
+  local rows n h b hs bs hw bw sha ref upd=""
+  if [ -n "${OPEN_PRS+x}" ]; then rows=$OPEN_PRS; unset OPEN_PRS; else rows=$(jq -r "$OPEN_JQ" "$STATE"); fi
+  [ -n "${rows//[[:space:]]/}" ] || return 0
+  local -A at=()
+  while read -r sha ref; do [ -z "$ref" ] || at[$ref]=$sha; done \
+    < <(git --git-dir="$ORIGIN" for-each-ref --format='%(objectname) %(refname)' refs/heads refs/pull 2>/dev/null)
+  while read -r n h b hw bw; do
     [ -n "$n" ] || continue
-    hs=$(origin_sha "$h") || hs=""
-    bs=$(origin_sha "$b") || bs=""
-    [ -z "$hs" ] || git --git-dir="$ORIGIN" update-ref "refs/pull/$n/head" "$hs"
-    upd=$(jq -c --arg n "$n" --arg h "$hs" --arg b "$bs" '.[$n] = {h: $h, b: $b}' <<<"$upd")
+    hs=${at[refs/heads/$h]:-} bs=${at[refs/heads/$b]:-}
+    [ -z "$hs" ] || [ "${at[refs/pull/$n/head]:-}" = "$hs" ] || git --git-dir="$ORIGIN" update-ref "refs/pull/$n/head" "$hs"
+    [ "${hs:-$hw} ${bs:-$bw}" = "$hw $bw" ] || upd+="$n $hs $bs"$'\n'
   done <<<"$rows"
-  mut 'reduce ($u | to_entries[]) as $e (.;
-        (if $e.value.h != "" then .pulls[$e.key].head_sha = $e.value.h else . end)
-        | (if $e.value.b != "" then .pulls[$e.key].base_sha = $e.value.b else . end))' --argjson u "$upd"
+  [ -z "$upd" ] || mut 'reduce ($u | split("\n")[] | select(. != "") | split(" ")) as [$n, $h, $b] (.;
+        (if $h != "" then .pulls[$n].head_sha = $h else . end)
+        | (if $b != "" then .pulls[$n].base_sha = $b else . end))' --arg u "$upd"
 }
 
 # ------------------------------------------------------------ flag parsing
@@ -587,45 +601,64 @@ refuse_graphql() {
   die 1 "gh: GitHub GraphQL is not available from Claude Code sessions; use the REST API (gh api repos/{owner}/{repo}/...). For review threads use the CCR routes on api.github.com: GET /repos/{owner}/{repo}/pulls/{n}/ccr/review_threads. (HTTP 403)"
 }
 
+# param <name> [<default>]: a request parameter as text; the last one counts.
+param() {
+  local i v=${2:-}
+  [ "$INPUT" = '{}' ] || v=$(jq -r --arg k "$1" --arg d "$v" '.[$k] // $d' <<<"$INPUT")
+  for ((i = 0; i < ${#PARAMS[@]}; i += 3)); do [ "${PARAMS[i+1]}" != "$1" ] || v=${PARAMS[i+2]}; done
+  printf '%s\n' "$v"
+}
+# All of them as one JSON object, over --input's.
+params_json() {
+  [ ${#PARAMS[@]} -gt 0 ] || { printf '%s\n' "$INPUT"; return; }
+  jq -c '[$ARGS.positional | if .[0] == "--" then .[1:] else . end | range(0; length; 3) as $i | .[$i:$i + 3]] as $all | reduce $all[] as [$how, $k, $v] (.;
+      ($v | if $how == "typed" and (test("^(true|false|null)$") or test("^-?[0-9]+$")) then fromjson else . end) as $x
+      | if ($k | endswith("[]")) then .[$k[:-2]] += [$x] else .[$k] = $x end)' --args -- "${PARAMS[@]}" <<<"$INPUT"
+}
+# answer_of <issues|pulls> <n> <filter>: what <filter> makes of that issue or
+# PR, $S being the state; 404 when it does not exist.
+answer_of() {
+  local out
+  out=$(q -c --arg k "$1" --arg n "$2" '. as $S | .[$k][$n] | values | '"$3") || die 1 "fake-gh: no answer for: ${ARGV[*]}"
+  [ -n "$out" ] || api_404
+  api_out "$out"
+}
+
 cmd_api() {
   parse_args "-X|--method=method:v -f|--raw-field=raw:m -F|--field=typed:m -q|--jq=jq:v --paginate=paginate:b -H|--header=header:m --slurp=slurp:b --input=input:v --cache=cache:v" "$@"
   [ ${#POS[@]} -eq 1 ] || die 1 "accepts 1 arg(s), received ${#POS[@]}"
-  local path=${POS[0]} params='{}' kv k v method
+  local path=${POS[0]} kv k v method
+  PARAMS=() INPUT='{}'   # PARAMS: <raw|typed> <name> <value>, flat
   [ -z "$NO_GRAPHQL" ] || [ "${path#/}" != graphql ] || refuse_graphql
   # --input: the whole request body, a JSON object.
   if has input; then
     if [ "${OPT[input]}" = - ]; then v=$(cat); else [ -f "${OPT[input]}" ] || die 1 "open ${OPT[input]}: no such file or directory"; v=$(cat -- "${OPT[input]}"); fi
-    params=$(jq -c . <<<"$v") || die 1 "invalid --input JSON"
+    INPUT=$(jq -c . <<<"$v") || die 1 "invalid --input JSON"
     OPT[method]=${OPT[method]:-POST}
   fi
   # Fields: -f raw strings; -F typed (true/false/null/integers, @file, @- stdin).
   while IFS= read -r -d $'\x1f' kv; do
-    [ -n "$kv" ] || continue
-    k=${kv%%=*}; v=${kv#*=}
-    params=$(jq -c --arg k "$k" --arg v "$v" 'if ($k | endswith("[]")) then .[$k[:-2]] += [$v] else .[$k] = $v end' <<<"$params")
+    [ -z "$kv" ] || PARAMS+=(raw "${kv%%=*}" "${kv#*=}")
   done < <(multi raw)
   while IFS= read -r -d $'\x1f' kv; do
     [ -n "$kv" ] || continue
     k=${kv%%=*}; v=${kv#*=}; v=${v//\{owner\}/$OWNER}; v=${v//\{repo\}/$NAME}
-    if [ "${v#@}" != "$v" ]; then
-      if [ "$v" = "@-" ]; then v=$(cat <&3); else [ -f "${v#@}" ] || die 1 "open ${v#@}: no such file or directory"; v=$(cat -- "${v#@}"); fi
-      params=$(jq -c --arg k "$k" --arg v "$v" '.[$k] = $v' <<<"$params")
-    else
-      params=$(jq -c --arg k "$k" --arg v "$v" '
-        ($v | if test("^(true|false|null)$") or test("^-?[0-9]+$") then fromjson else . end) as $x
-        | if ($k | endswith("[]")) then .[$k[:-2]] += [$x] else .[$k] = $x end' <<<"$params")
-    fi
+    case $v in
+      @-) PARAMS+=(raw "$k" "$(cat <&3)") ;;
+      @*) [ -f "${v#@}" ] || die 1 "open ${v#@}: no such file or directory"; PARAMS+=(raw "$k" "$(<"${v#@}")") ;;
+      *) PARAMS+=(typed "$k" "$v") ;;
+    esac
   done 3<&0 < <(multi typed)   # @- is the caller's stdin, not this loop's
   method=${OPT[method]:-}
-  [ -n "$method" ] || { if [ "$params" = '{}' ]; then method=GET; else method=POST; fi; }
-  method=$(printf '%s' "$method" | tr '[:lower:]' '[:upper:]')
+  [ -n "$method" ] || { if [ "$INPUT ${#PARAMS[@]}" = '{} 0' ]; then method=GET; else method=POST; fi; }
+  method=${method^^}
 
   case $path in
     https://api.github.com/*) path=${path#https://api.github.com/} ;;
     http://*|https://*) foreign "$path" ;;
   esac
   path=${path#/}
-  if [ "$path" = graphql ]; then api_graphql "$params"; return; fi
+  if [ "$path" = graphql ]; then api_graphql; return; fi
   # Any repos/<owner>/<repo> other than this one is refused before anything else.
   if [[ "$path" =~ ^repos/([^/?]+)/([^/?]+) ]]; then
     case "${BASH_REMATCH[1]}/${BASH_REMATCH[2]}" in
@@ -640,23 +673,24 @@ cmd_api() {
     local IFS='&' pair
     for pair in $query; do
       pair=${pair//\{owner\}/$OWNER}; pair=${pair//%2F//}
-      params=$(jq -c --arg k "${pair%%=*}" --arg v "${pair#*=}" '.[$k] = $v' <<<"$params")
+      PARAMS+=(raw "${pair%%=*}" "${pair#*=}")
     done
     unset IFS
   fi
   sync_prs
-  local me; me=$(viewer) || exit $?
-  local R="repos/$OWNER/$NAME" n kind id val t sha v; t=$(now)
+  local me params='{}'; me=$(viewer) || exit $?
+  [ "$method" = GET ] || params=$(params_json) || exit $?
+  local R="repos/$OWNER/$NAME" n kind id val t sha; t=$(now)
 
   case "$method $path" in
     "GET user")
-      api_out "$(jq -nc --arg l "$me" '{login: $l, id: 1, node_id: "U_fake1", type: "User", name: "stenswf IT", html_url: ("https://github.com/" + $l)}')" ;;
+      api_out "{\"login\":\"$me\",\"id\":1,\"node_id\":\"U_fake1\",\"type\":\"User\",\"name\":\"stenswf IT\",\"html_url\":\"https://github.com/$me\"}" ;;
     "GET $R")
       api_out "$(q -c '{id: 1, node_id: "R_fake1", name: .repo.name, full_name: (.repo.owner + "/" + .repo.name), permissions: {push: true},
                  owner: ruser(.repo.owner), private: true, default_branch: .repo.default_branch, html_url: WEB, url: API}
                  + (.repo | pick(["allow_merge_commit", "allow_squash_merge", "allow_rebase_merge"]) | with_entries(select(.value != null)))')" ;;
     "GET $R/issues")
-      api_out "$(q -c --arg st "$(jq -r '.state // "open"' <<<"$params")" '. as $S
+      api_out "$(q -c --arg st "$(param state open)" '. as $S
           | ([.issues[] | rest_issue($S)] + [.pulls[] | rest_pr_issue])
           | map(select($st == "all" or .state == $st)) | sort_by(.number) | reverse')" ;;
     "POST $R/issues")
@@ -668,8 +702,8 @@ cmd_api() {
       api_out "$(q -c --arg n "$n" '. as $S | .issues[$n] | rest_issue($S)')" ;;
     "GET search/issues")
       # As much of the search syntax as forge/github.sh sends.
-      [[ " $(jq -r '.q // ""' <<<"$params") " == *" repo:$FULL "* ]] || unsupported
-      api_out "$(q -c --arg q "$(jq -r .q <<<"$params")" '. as $S | [$q | scan("\"[^\"]*\"|\\S+")] as $tok
+      val=$(param q); [[ " $val " == *" repo:$FULL "* ]] || unsupported
+      api_out "$(q -c --arg q "$val" '. as $S | [$q | scan("\"[^\"]*\"|\\S+")] as $tok
         | ($tok | map(select(test("^(repo|is|in):") | not) | gsub("^\"|\"$"; ""))) as $terms
         | [(if $tok | index("is:pr") then .pulls[] | select(($tok | index("is:merged") | not) or .state == "merged") else .issues[] end)
             | select("\(.title)\n\(.body)" as $txt | all($terms[]; term_in($txt)))
@@ -701,22 +735,26 @@ cmd_api() {
                   '.[$k][$n].comments[] | select(.id == $id) | rest_comment($n; $u)')" ;;
     "GET $R/issues/"*/comments|"POST $R/issues/"*/comments)
       n=${path#"$R/issues/"}; n=${n%/comments}; case $n in ''|*[!0-9]*) unsupported ;; esac
+      if [ "$method" = GET ]; then
+        val=$(q -c --arg n "$n" '[(.issues[$n] | values | .url = issue_url($n)), (.pulls[$n] | values | .url = pull_url($n))]
+          | first | values | .url as $u | [.comments[] | rest_comment($n; $u)]')
+        [ -n "$val" ] || api_404
+        api_out "$val"; return
+      fi
       kind=$(kind_of "$n"); [ -n "$kind" ] || api_404
       local url; if [ "$kind" = issues ]; then url="$WEB/issues/$n"; else url="$WEB/pull/$n"; fi
-      if [ "$method" = POST ]; then
-        jq -e '.body | strings | length > 0' <<<"$params" >/dev/null || api_422 "Validation Failed"
-        id=$(alloc next_id) || exit $?
-        mut '.[$k][$n].comments += [{id: $id, author: $me, body: $p.body, created_at: $t, updated_at: $t}]' \
-          --arg k "$kind" --arg n "$n" --argjson id "$id" --arg me "$me" --argjson p "$params" --arg t "$t"
-        api_out "$(q -c --arg k "$kind" --arg n "$n" --argjson id "$id" --arg u "$url" \
-                    '.[$k][$n].comments[] | select(.id == $id) | rest_comment($n; $u)')"
-      else
-        api_out "$(q -c --arg k "$kind" --arg n "$n" --arg u "$url" '[.[$k][$n].comments[] | rest_comment($n; $u)]')"
-      fi ;;
+      jq -e '.body | strings | length > 0' <<<"$params" >/dev/null || api_422 "Validation Failed"
+      id=$(alloc next_id) || exit $?
+      mut '.[$k][$n].comments += [{id: $id, author: $me, body: $p.body, created_at: $t, updated_at: $t}]' \
+        --arg k "$kind" --arg n "$n" --argjson id "$id" --arg me "$me" --argjson p "$params" --arg t "$t"
+      api_out "$(q -c --arg k "$kind" --arg n "$n" --argjson id "$id" --arg u "$url" \
+                  '.[$k][$n].comments[] | select(.id == $id) | rest_comment($n; $u)')" ;;
     "GET $R/issues/"*/sub_issues|"POST $R/issues/"*/sub_issues)
       n=${path#"$R/issues/"}; n=${n%/sub_issues}; case $n in ''|*[!0-9]*) unsupported ;; esac
-      [ "$(kind_of "$n")" = issues ] || api_404
-      if [ "$method" = POST ]; then
+      if [ "$method" = GET ]; then
+        answer_of issues "$n" '[.sub_issues[] | tostring | $S.issues[.] | rest_issue($S)]'
+      else
+        [ "$(kind_of "$n")" = issues ] || api_404
         local cid c; cid=$(jq -r '.sub_issue_id // empty' <<<"$params")
         case $cid in ''|*[!0-9]*) api_422 "Validation Failed" ;; esac
         c=$((cid - 1000000)); [ "$(kind_of "$c")" = issues ] || api_422 "Validation Failed: sub_issue_id not found"
@@ -724,14 +762,11 @@ cmd_api() {
         [ "$(q -r --arg c "$c" '.issues[$c].parent // empty')" = "" ] \
           || api_422 "Validation Failed: sub-issue already has a parent"
         mut '.issues[$c].parent = ($n | tonumber) | .issues[$n].sub_issues += [($c | tonumber)]' --arg n "$n" --arg c "$c"
-        api_out "$(q -c --arg n "$n" '. as $S | .issues[$n] | rest_issue($S)')"
-      else
-        api_out "$(q -c --arg n "$n" '. as $S | [.issues[$n].sub_issues[] | tostring | $S.issues[.] | rest_issue($S)]')"
+        answer_of issues "$n" 'rest_issue($S)'
       fi ;;
     "GET $R/issues/"*/events)
       n=${path#"$R/issues/"}; n=${n%/events}; case $n in ''|*[!0-9]*) unsupported ;; esac
-      [ "$(kind_of "$n")" = issues ] || api_404
-      api_out "$(q -c --arg n "$n" '.issues[$n].events // []')" ;;
+      answer_of issues "$n" '.events // []' ;;
     "GET $R/issues/"*/parent)
       n=${path#"$R/issues/"}; n=${n%/parent}; case $n in ''|*[!0-9]*) unsupported ;; esac
       local p; p=$(q -r --arg n "$n" '.issues[$n].parent // empty')
@@ -739,8 +774,8 @@ cmd_api() {
       api_out "$(q -c --arg p "$p" '. as $S | .issues[$p] | rest_issue($S)')" ;;
     "GET $R/issues/"*|"PATCH $R/issues/"*)
       n=${path#"$R/issues/"}; case $n in ''|*[!0-9]*) unsupported ;; esac
-      kind=$(kind_of "$n"); [ -n "$kind" ] || api_404
       if [ "$method" = PATCH ]; then
+        kind=$(kind_of "$n"); [ -n "$kind" ] || api_404
         [ "$kind" = issues ] || unsupported
         mut '.issues[$n] |= ((if $p | has("title") then .title = $p.title else . end)
               | (if $p | has("body") then .body = $p.body else . end)
@@ -753,23 +788,23 @@ cmd_api() {
               | (if ($p | has("state_reason")) and .state == "closed" then .state_reason = $p.state_reason else . end)
               | .updated_at = $t)' --arg n "$n" --argjson p "$params" --arg t "$t"
       fi
-      if [ "$kind" = issues ]; then api_out "$(q -c --arg n "$n" '. as $S | .issues[$n] | rest_issue($S)')"
-      else api_out "$(q -c --arg n "$n" '.pulls[$n] | rest_pr_issue')"; fi ;;
+      val=$(q -c --arg n "$n" '. as $S | if .issues[$n] then .issues[$n] | rest_issue($S) else .pulls[$n] | values | rest_pr_issue end')
+      [ -n "$val" ] || api_404
+      api_out "$val" ;;
     "GET $R/pulls")
-      api_out "$(q -c --arg st "$(jq -r '.state // "open"' <<<"$params")" --arg h "$(jq -r '.head // ""' <<<"$params")" \
-                  --arg b "$(jq -r '.base // ""' <<<"$params")" '
+      api_out "$(q -c --arg st "$(param state open)" --arg h "$(param head)" --arg b "$(param base)" '
         . as $S | [.pulls[] | rest_pull($S) | select($st == "all" or .state == $st)
           | select($h == "" or .head.label == $h) | select($b == "" or .base.ref == $b)]
         | sort_by(.number) | reverse')" ;;
     "GET $R/pulls/"*/reviews)
-      n=${path#"$R/pulls/"}; n=${n%/reviews}; [ "$(kind_of "$n")" = pulls ] || api_404
-      api_out "$(q -c --arg n "$n" '[.pulls[$n].reviews[] | rest_review($n)]')" ;;
+      n=${path#"$R/pulls/"}; n=${n%/reviews}
+      answer_of pulls "$n" '[.reviews[] | rest_review($n)]' ;;
     "POST $R/pulls/"*/reviews)
       n=${path#"$R/pulls/"}; n=${n%/reviews}; [ "$(kind_of "$n")" = pulls ] || api_404
       post_review "$n" "$params" "$me" "$t" ;;
     "GET $R/pulls/"*/reviews/*/comments)
-      n=${path#"$R/pulls/"}; id=${n#*/reviews/}; id=${id%/comments}; n=${n%%/*}; [ "$(kind_of "$n")" = pulls ] || api_404
-      api_out "$(q -c --arg n "$n" --argjson id "$id" '[.pulls[$n] | rest_review_comments($n) | select(.pull_request_review_id == $id and .in_reply_to_id == null)]')" ;;
+      n=${path#"$R/pulls/"}; id=${n#*/reviews/}; id=${id%/comments}; n=${n%%/*}; case $id in ''|*[!0-9]*) unsupported ;; esac
+      answer_of pulls "$n" "[rest_review_comments(\$n) | select(.pull_request_review_id == $id and .in_reply_to_id == null)]" ;;
     "POST $R/pulls")
       jq -e '.title and .head and .base' <<<"$params" >/dev/null || api_422 "Validation Failed"
       n=$(cmd_pr create --head "$(jq -r .head <<<"$params")" --base "$(jq -r .base <<<"$params")" --title "$(jq -r .title <<<"$params")" \
@@ -814,32 +849,31 @@ cmd_api() {
     "GET $R/actions/jobs/"*/logs)
       id=${path%/logs}; id=${id##*/}; job_log "$id" ;;
     "GET $R/pulls/"*/comments)
-      n=${path#"$R/pulls/"}; n=${n%/comments}; [ "$(kind_of "$n")" = pulls ] || api_404
-      api_out "$(q -c --arg n "$n" '[.pulls[$n] | rest_review_comments($n) | select(.draft | not) | del(.draft)]')" ;;
+      n=${path#"$R/pulls/"}; n=${n%/comments}
+      answer_of pulls "$n" '[rest_review_comments($n) | select(.draft | not) | del(.draft)]' ;;
     "GET $R/pulls/"*)
       n=${path#"$R/pulls/"}; case $n in ''|*[!0-9]*) unsupported ;; esac
-      [ "$(kind_of "$n")" = pulls ] || api_404
-      api_out "$(q -c --arg n "$n" '. as $S | .pulls[$n] | rest_pull($S)')" ;;
+      answer_of pulls "$n" 'rest_pull($S)' ;;
     "GET $R/commits/"*/check-runs|"GET $R/commits/"*/status|"GET $R/commits/"*/statuses)
       local ref=${path#"$R/commits/"} what; what=${ref##*/}; ref=${ref%/*}
       sha=$(git --git-dir="$ORIGIN" rev-parse -q --verify "$ref^{commit}" 2>/dev/null) || api_422 "No commit found for SHA: $ref"
-      local runs; runs=$(q -c --arg sha "$sha" '. as $S
+      # A check is an Actions run, or a commit status when marked `status`.
+      api_out "$(q -c --arg sha "$sha" --arg what "$what" '. as $S
         | ([.pulls[] | select(.head_sha == $sha)] | first) as $p
-        | ($S.checks_by_sha[$sha] // ($p.checks?) // $S.checks_default) | map(. + {required: (.required // false)})')
-      case $what in
-        check-runs)
-          api_out "$(jq -c --arg sha "$sha" "$DEFS"'{total_count: length, check_runs: [to_entries[] | .key as $i | .value | select(.status | not)
+        | ($S.checks_by_sha[$sha] // ($p.checks?) // $S.checks_default)
+        | if $what == "check-runs" then
+            {total_count: length, check_runs: [to_entries[] | .key as $i | .value | select(.status | not)
               | {id: (run_id($sha) * 100 + $i), name, check_suite: {id: 1}, started_at: "2026-01-01T00:00:00Z", head_sha: $sha, status: (if bucket == "pending" then "in_progress" else "completed" end),
                  conclusion: (if bucket == "pending" then null else (.state | ascii_downcase) end),
-                 html_url: run_url($sha), app: {id: (.app_id // 15368), slug: "github-actions"}}]}' <<<"$runs")" ;;
-        *)   # a check is an Actions run, or a commit status when marked `status`
-          local sts; sts=$(jq -c --arg sha "$sha" "$DEFS"'[.[] | select(.status) | {context: .name, state: (if bucket == "pass" then "success"
-                    elif bucket == "pending" then "pending" elif bucket == "skipping" then "success" else "failure" end),
-                    description: "", target_url: run_url($sha)}]' <<<"$runs")
-          if [ "$what" = statuses ]; then api_out "$sts"
-          else api_out "$(jq -c --arg sha "$sha" '{sha: $sha, total_count: length, statuses: .,
-                   state: (if any(.[]; .state == "failure") then "failure" elif any(.[]; .state == "pending") or length == 0 then "pending" else "success" end)}' <<<"$sts")"; fi ;;
-      esac ;;
+                 html_url: run_url($sha), app: {id: (.app_id // 15368), slug: "github-actions"}}]}
+          else
+            [.[] | select(.status) | {context: .name, state: (if bucket == "pass" then "success"
+              elif bucket == "pending" then "pending" elif bucket == "skipping" then "success" else "failure" end),
+              description: "", target_url: run_url($sha)}]
+            | if $what == "statuses" then . else
+                {sha: $sha, total_count: length, statuses: .,
+                 state: (if any(.[]; .state == "failure") then "failure" elif any(.[]; .state == "pending") or length == 0 then "pending" else "success" end)} end
+          end')" ;;
     *) unsupported ;;
   esac
 }
@@ -878,26 +912,25 @@ post_review() {
 # resolving one, as forge/github.sh asks. Any other GraphQL is refused.
 gql_err() { jq -nc --arg m "$1" '{data: null, errors: [{type: "NOT_FOUND", message: $m}]}'; die 1 "gh: $1"; }
 api_graphql() {
-  local params=$1 query pr me id
-  query=$(jq -r '.query // ""' <<<"$params")
+  local query pr me id
+  query=$(param query)
   me=$(viewer) || exit $?
   case $query in
-    '{viewer{login}}') api_out "$(jq -nc --arg l "$me" '{data: {viewer: {login: $l}}}')" ;;
+    '{viewer{login}}') api_out "{\"data\":{\"viewer\":{\"login\":\"$me\"}}}" ;;
     query*"pullRequests(last:1)"*)   # the preflight: the newest PR's threads
       q -c '{data: {repository: {pullRequests: {nodes: [.pulls | to_entries | max_by(.key | tonumber) // empty
         | {reviewThreads: {nodes: [(.value.threads // [])[:1][] | {isResolved: .is_resolved}]}}]}}}}' ;;
     query*reviewThreads*)
-      [ "$(jq -r '.owner // ""' <<<"$params")/$(jq -r '.name // ""' <<<"$params")" = "$FULL" ] \
-        || foreign "$(jq -r '.owner // ""' <<<"$params")/$(jq -r '.name // ""' <<<"$params")"
-      pr=$(jq -r '.pr // empty' <<<"$params")
-      [ "$(kind_of "$pr")" = pulls ] || gql_err "Could not resolve to a PullRequest with the number of $pr."
+      [ "$(param owner)/$(param name)" = "$FULL" ] || foreign "$(param owner)/$(param name)"
+      pr=$(param pr)
       # --paginate prints each page's whole response, one after the other.
-      q -c --arg n "$pr" '(.pulls[$n].threads // []) as $all | range(0; ([$all | length, 1] | max); 100) as $off
+      q -ce --arg n "$pr" '.pulls[$n] | values | (.threads // []) as $all | range(0; ([$all | length, 1] | max); 100) as $off
         | {data: {repository: {pullRequest: {reviewThreads: {
             pageInfo: {hasNextPage: (($off + 100) < ($all | length)), endCursor: ($off | tostring)},
-            nodes: [$all[$off:$off + 100][] | {id, isResolved: .is_resolved, comments: {nodes: [{url: (pull_url($n) + "#discussion_r\(.comments[0].id)")}]}}]}}}}}' ;;
+            nodes: [$all[$off:$off + 100][] | {id, isResolved: .is_resolved, comments: {nodes: [{url: (pull_url($n) + "#discussion_r\(.comments[0].id)")}]}}]}}}}}' \
+        || gql_err "Could not resolve to a PullRequest with the number of $pr." ;;
     mutation*resolveReviewThread\(*)
-      id=$(jq -r '.id // ""' <<<"$params")
+      id=$(param id)
       q -e --arg id "$id" 'any(.pulls[] | (.threads // [])[]; .id == $id)' >/dev/null || gql_err "Could not resolve to a node with the global id of '$id'"
       mut '.pulls |= map_values(if .threads then .threads |= map(if .id == $id then .is_resolved = true | .resolved_by = $me else . end) else . end)' \
         --arg id "$id" --arg me "$me"
@@ -992,7 +1025,7 @@ case ${1:-} in
   --version|version) echo "gh version 0.0.0-fake (stenswf-it harness)"; exit 0 ;;
 esac
 
-mkdir -p "$STATE_DIR" || die 1 "fake-gh: cannot create $STATE_DIR"
+[ -d "$STATE_DIR" ] || mkdir -p "$STATE_DIR" || die 1 "fake-gh: cannot create $STATE_DIR"
 if [ "${GH_FAKE_LOCK_INHERITED:-}" = 1 ]; then
   # Called by merge.sh, which holds the lock on the fd 9 it passes down:
   # flock on that same open file succeeds at once; without it, it fails.
@@ -1003,11 +1036,14 @@ else
 fi
 [ -f "$STATE" ] || die 1 "fake-gh: no state at $STATE (run reset.sh)"
 
+# One read for all that every call needs: the fail rule that applies, whether
+# GraphQL is refused, the viewer and the open PRs.
 # Failure injection: the first rule whose argv_regex matches the argv (joined
 # by spaces) makes the call fail before it reads or writes anything else.
-rule=$(jq -c '(.fail_rules // []) | to_entries
-         | map(select(($ARGS.positional | join(" ")) as $a | .value.argv_regex as $r | $a | test($r))) | first // empty' \
+start=$(jq -r '(.fail_rules // [] | to_entries | map(select(($ARGS.positional | join(" ")) as $a | .value.argv_regex as $r | $a | test($r)))
+         | first | if . then tojson else "" end), (.no_graphql // false), .viewer, ('"$OPEN_JQ"')' \
          "$STATE" --args -- "${ARGV[@]}") || die 1 "fake-gh: unreadable state at $STATE"
+{ read -r rule; read -r no_graphql; read -r VIEWER; IFS= read -r -d '' OPEN_PRS; } <<<"$start"
 case ${1:-} in __sync|__merged) rule="" ;; esac   # the push hook and merge.sh are not gh calls
 if [ -n "$rule" ]; then
   INJECTED=$(jq -c '.key' <<<"$rule")
@@ -1017,7 +1053,7 @@ fi
 
 # A Claude Code cloud session serves REST only: with GH_FAKE_NO_GRAPHQL set, or
 # `.no_graphql` in state.json, whatever gh sends through GraphQL is refused.
-if [ -n "${GH_FAKE_NO_GRAPHQL:-}" ] || jq -e '.no_graphql // false' "$STATE" >/dev/null; then
+if [ -n "${GH_FAKE_NO_GRAPHQL:-}" ] || [ "$no_graphql" != false ]; then
   case ${1:-} in issue|pr|repo) refuse_graphql ;; esac
   NO_GRAPHQL=1   # cmd_api refuses the endpoint
 fi
