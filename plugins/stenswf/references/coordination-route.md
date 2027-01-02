@@ -570,10 +570,7 @@ re-route in its own run as a confirmation it answers itself (`Kind: confirm`,
 
 ```bash
 RUN=<driver run ID>
-C=$(bash "{plugin}/scripts/run-record.sh" checkpoint_open "$RUN" "Re-route #<N> to plan and ship
-<the ROUTE_HEAVY reason>" <N>)
-bash "{plugin}/scripts/run-record.sh" checkpoint_answer "$C" "plan and ship" "Coordinator: <why a full re-plan fits>"
-bash "{plugin}/scripts/run-record.sh" checkpoint_applied "$C"
+bash "{plugin}/scripts/run-record.sh" run_reroute "$RUN" <N> "<the ROUTE_HEAVY reason>" "Coordinator: <why a full re-plan fits>"
 ```
 
 ## Friction report

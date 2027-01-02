@@ -47,6 +47,9 @@
 #                                        and keep its question and context; given the
 #                                        issue, also write its pending anchor there,
 #                                        titled with the question's first line
+#   run_reroute <run> <slice> <reason> <rationale>
+#                                        record a re-route to the full planner, or
+#                                        finish the one an interrupted call left
 #   checkpoint_question <id>             print that question and context
 #   checkpoint_status <id>               print its state (pending, answered,
 #                                        applied, parked), or nothing for an ID
@@ -407,6 +410,16 @@ _rr_open() {
     && printf '%s\n' "$id"
 }
 
+run_reroute() {
+  local f id s q="Re-route #${2:?usage: run_reroute <run> <slice> <reason> <rationale>} to plan and ship"
+  f=$(_rr_file "$1") || return 1
+  id=$(grep -lxF -- "$q" "${f%/*}"/C*.md 2>/dev/null | head -n1); id=${id##*/} id=$1/${id%.md}
+  s=$(checkpoint_status "$id") || return 1
+  [ -n "$s" ] || id=$(checkpoint_open "$1" "$q"$'\n'"$3" "$2") || return 1
+  [[ -n $s && $s != pending ]] || checkpoint_answer "$id" "plan and ship" "$4" || return 1
+  checkpoint_applied "$id"
+}
+
 checkpoint_question() {
   local id=${1:?usage: checkpoint_question <id>} f
   f=$(_rr_file "${id%/C*}") || return 1
@@ -733,7 +746,7 @@ run_envelope_pair() {
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    run_start|run_phase|run_issues|run_find|run_goal|run_find_goal|run_applied|run_asked|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled|run_evidence|run_note|run_envelope|run_envelope_pair) "$@" ;;
-    *) echo "usage: run-record.sh run_start|run_phase|run_issues|run_find|run_goal|run_find_goal|run_applied|run_asked|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled|run_evidence|run_note|run_envelope|run_envelope_pair <args>" >&2; exit 2 ;;
+    run_start|run_phase|run_issues|run_find|run_goal|run_find_goal|run_applied|run_asked|run_restart|run_close|checkpoint_open|run_reroute|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled|run_evidence|run_note|run_envelope|run_envelope_pair) "$@" ;;
+    *) echo "usage: run-record.sh run_start|run_phase|run_issues|run_find|run_goal|run_find_goal|run_applied|run_asked|run_restart|run_close|checkpoint_open|run_reroute|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled|run_evidence|run_note|run_envelope|run_envelope_pair <args>" >&2; exit 2 ;;
   esac
 fi

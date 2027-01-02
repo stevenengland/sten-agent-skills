@@ -559,6 +559,16 @@ assert_eq "run_applied: a record that cannot be read fails" "$(fr run_applied co
 assert_eq "run_applied --all: the same" "$(fr run_applied coordinate --all 2>/dev/null; echo "rc=$?")" "rc=1"
 rmdir "$F/.stenswf/_runs/coordinate-20991231T000000Z"
 
+# run_reroute, interrupted before <step>: a retry goes on with the same checkpoint.
+for step in checkpoint_answer checkpoint_applied; do
+  AR=$(fr run_start coordinate); N=9${#step}
+  ( cd "$F" && . "$SCRIPT" && eval "$step() { return 1; }"; run_reroute "$AR" "$N" "too big" "fits" ) >/dev/null 2>&1
+  fr run_reroute "$AR" "$N" "too big" "fits" >/dev/null 2>&1
+  assert_eq "run_reroute, interrupted before $step: one applied checkpoint, one anchor, and the run closes" \
+    "$(grep -E '^(pending|answered|applied):' "$F/.stenswf/_runs/$AR/state.md"; grep -c '^### ' "$F/.stenswf/$N/decisions.md"; fr run_close "$AR" 2>&1)" \
+    "applied: $AR/C1 plan and ship"$'\n1\n'"closed: $AR"
+done
+
 # run_asked: what workers still wait for on an issue, parked or not.
 AW=$(fr run_start ship-light); fr run_phase "$AW" step-1 5; A1=$(fr checkpoint_open "$AW" "Which colour?")
 AX=$(fr run_start plan); fr run_phase "$AX" phase1 6; A2=$(fr checkpoint_open "$AX" "Which period?" 7)

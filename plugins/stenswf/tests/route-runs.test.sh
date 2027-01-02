@@ -83,8 +83,7 @@ assert_eq "a HITL status that cannot be read hands back" "$(_route_load() { retu
 assert_eq "…and keeps the report" "$(steps)" "UNROUTED: 761 $E761 plan-light"
 assert_eq "ROUTE_HEAVY dispatches the full planner" "$(route761)" "DISPATCH plan 761"
 assert_eq "…and stays pending until the re-route is applied" "$(steps)" "UNROUTED: 761 $E761 plan-light"
-C761=$(bash "$RR" checkpoint_open "$(driver_entry 760)" "Re-route #761 to plan and ship" 761)
-bash "$RR" checkpoint_answer "$C761" "plan and ship" "x" >/dev/null; bash "$RR" checkpoint_applied "$C761" >/dev/null
+bash "$RR" run_reroute "$(driver_entry 760)" 761 "cross-module" "x" >/dev/null
 assert_eq "…then re-entry plans it heavy" "$(steps)" "DISPATCH plan 761"
 printf 'BLOCKED: x\n' > "${E761/plan-light/review-loop}"
 assert_eq "one loop's own file is never routed alone" "$(steps)" "DISPATCH plan 761"
