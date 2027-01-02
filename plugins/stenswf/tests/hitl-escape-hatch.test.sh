@@ -121,7 +121,14 @@ for site in references/issue-template.md skills/prd-to-issues/SKILL.md skills/tr
   assert_match "$site links the blast-radius definitions" "$(cat "$ROOT/$site")" "$DEF"
 done
 assert_eq "no site keeps a module or file limit of its own" "$(grep -rnE --include='*.md' \
-  'src \+ test combined|top-level module director|[sS]ingle top-level module|multi-module,|> 15 files' "$ROOT/skills" "$ROOT/references" "$ROOT/README.md")" ""
+  'src \+ test combined|top-level module director|[sS]ingle top-level module|multi-module,|> ?15 files|exceed(s|ed)? 15' "$ROOT/skills" "$ROOT/references" "$ROOT/README.md")" ""
+# Triage counts twice: 12 source files and 5 tests are wide, yet light; 16
+# source files are heavy although the path list is capped at 15.
+TRI=$(cat "$ROOT/skills/triage-issue/SKILL.md")
+for want in "affected_total: <" "affected_source: <" "1. \`affected_total\` >15" \
+            "\`files>15\` reads \`affected_source\`" "Does \`affected_source\` put the slice over \`files>15\`"; do
+  assert_match "triage counts total and source files: $want" "$TRI" "$want"
+done
 
 # ---------------------------------------------------------------------------
 # 2. source_signature parity across all four computation sites
