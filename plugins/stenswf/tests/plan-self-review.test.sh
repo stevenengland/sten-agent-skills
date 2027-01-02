@@ -210,6 +210,30 @@ else
 fi"
 assert_eq "a probe script that embeds a small patch passes" "$(review)" "plan self-review: OK"
 
+SHORT='--- a/f
++++ b/f
+@@ -1 +1 @@
+-a
++b'
+seed; evidence probe-apply.sh.txt "#!/bin/sh
+git apply --check <<'PATCH'
+$SHORT
+PATCH"
+assert_eq "a probe script shorter than the patch it embeds passes" "$(review)" "plan self-review: OK"
+
+seed; evidence seam.txt "From 1111111111111111111111111111111111111111 Mon Sep 17 00:00:00 2001
+Subject: [PATCH] seam
+
+$PATCH
+-- 
+2.43.0"
+fails_naming "a renamed git format-patch file" "evidence/seam.txt"
+
+seed; evidence seam.txt "$SHORT
+
+The final state, proven."
+fails_naming "a renamed patch above a note" "evidence/seam.txt"
+
 while IFS= read -r line; do
   seed; printf 'x\nPrototype: %s\n' "$line" > "$D/design-summary.md"
   assert_match "'$line' reports test results and fails" "$(review)" "Prototype: line reports test results"
@@ -217,6 +241,9 @@ done <<'EOL'
 run (full slice; 1196 unit tests green)
 run (parse_order -> OrderRepo.save; ruff clean, 12 passed)
 run (parse_order; pytest: 12 passed in 3.1s)
+run (parse_order; pytest -q: 1196 passed in 3.1s)
+run (parse_order; 1196 tests, 0 failures)
+run (parse_order; 1196 unit tests green and mypy clean)
 run (parse_order; passes all 12 tests)
 run (parse_order; 34/34 tests pass)
 run (parse_order; all tests pass)
@@ -232,6 +259,10 @@ run (parse_order -> OrderRepo.save; mypy and ruff pass)
 run (parse_order; ruff: All checks passed; mypy: no issues found in 14 source files)
 run (parse_order; mypy 1.11 passed, eslint 9 passed)
 run (parse_order; 3 test files pass mypy)
+run (parse_order; 3 tests pass mypy)
+run (parse_order; mypy and ruff pass, 0 errors)
+run (parse_order passes 2 ids to OrderRepo.save)
+not run (provisioning failed after 3 attempts)
 not needed (only 3 tests change)
 not run (the tests and mypy need a private index)
 EOL

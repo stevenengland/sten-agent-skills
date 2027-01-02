@@ -112,33 +112,32 @@ if [ -s "$D/design-summary.md" ]; then
     | grep -qE '^Prototype: (run|not needed|not run) \(.+\)$' \
     || fail "design-summary.md has no Prototype: line (run|not needed|not run (<reason>))"
   # The prototype is a stub (#164): checker results are its outcome, test
-  # results mean the slice was built. A bare "<n> passed" counts only where a
-  # test runner prints it, so "mypy 1.11 passed" stays allowed.
-  OKAY='(green|pass|passed|passing|passes|ok|succeed|succeeded|failed|failing)'
-  RUNNER='(tests?|suite|pytest|unittest|jest|vitest|rspec|junit)'
+  # results mean the slice was built. Read the line clause by clause, and skip
+  # a clause that names a checker. This is a wording check: it misses an odd
+  # phrasing rather than refuse an honest plan.
   grep -v '^[[:space:]]*$' "$D/design-summary.md" | tail -n 1 | grep '^Prototype:' \
-    | grep -qiE -e "(^|[^a-z0-9.])[0-9]+ ([a-z-]+ ){0,2}tests?,?( (are|all|now|still|run))* $OKAY([^a-z]|\$)" \
-      -e "(^|[^a-z])(pass|passed|passes|passing|ran|runs)( all| the)* [0-9]+ ([a-z-]+ ){0,2}tests?([^a-z]|\$)" \
-      -e "(^|[^a-z])(tests|test suite|suite)( (is|are|all|now|still))* $OKAY *([^a-z ]|\$|(and|in|on|with) )" \
-      -e "(^|[^a-z])$RUNNER[ :=-]+[0-9]+(/[0-9]+)? $OKAY([^a-z]|\$)" \
-      -e "([(,;]|and) *[0-9]+ passed([^a-z]|\$)" \
-      -e "(^|[^a-z])pass:? [0-9]+,? +#? *fail:? [0-9]+" \
+    | tr '[:upper:]' '[:lower:]' | sed -E 's/tests, ([0-9])/tests \1/g; s/ and /;/g' | tr ';,()' '\n\n\n\n' \
+    | grep -vE 'mypy|pyright|ruff|lint|flake8|tsc|clippy|shellcheck|typ(e|ing)|check' \
+    | grep -qE -e '(^|[^0-9.])[0-9]+ passed' -e 'tests [0-9]+ fail' -e 'pass:? [0-9]+ fail:? [0-9]+' \
+      -e '(tests|suite) ((is|are|all|now|still) )*(green|ok|pass(ed|es|ing)?)( (in|on|with) .*)?[. ]*$' \
+      -e '(pass(ed|es)?|ran) (all )?(the )?[0-9]+ ([a-z-]+ )?tests' \
     && fail "Prototype: line reports test results: the prototype is a stub that only the repo's lint and type checks run on; build no slice and run no tests of it, and report the seams and the checker results instead"
 fi
 # The throwaway copy is not saved (#164). A patch is found by its name, or by
-# its content when diff hunks make up most of the file; a probe script that
-# embeds a small patch passes.
+# its content: diff hunks make up most of the file and it starts or ends with
+# them. A probe script that embeds a patch has lines of its own on both sides.
 if [ -d "$D/evidence" ]; then
   while IFS= read -r f; do
     if ! grep -qiE '\.(patch|diff)(\.[a-z0-9]+)?$' <<<"$f"; then
       awk '{ sub(/\r$/, "") }
         /^[[:space:]]*$/ { next }
-        { n++ }
-        /^diff --git / || /^--- / { inside = 1; d++; next }
-        /^@@ -[0-9,]+ \+[0-9,]+ @@/ { if (inside) hunk = 1; d++; next }
-        inside && /^([-+ \\]|index |new file |deleted file |old mode |new mode |similarity |rename )/ { d++; next }
-        { inside = 0 }
-        END { exit !(hunk && 2 * d > n) }' "$f" || continue
+        sig && /^[0-9]+\.[0-9]/ { next }   # the git version that ends a format-patch file
+        { n++; in_diff = 0; sig = /^-- ?$/ }
+        /^diff --git / || /^--- / { inside = 1; in_diff = 1 }
+        inside && /^@@ -[0-9,]+ \+[0-9,]+ @@/ { hunk = 1; in_diff = 1 }
+        inside && /^([-+ \\]|index |new file |deleted file |old mode |new mode |similarity |rename )/ { in_diff = 1 }
+        { inside = in_diff; d += in_diff; if (n == 1) starts = in_diff }
+        END { exit !(hunk && 2 * d > n && (starts || in_diff)) }' "$f" || continue
     fi
     fail "${f#"$D/"} is a patch: do not save the prototype or an implementation; delete it, and keep a claim's proof as a small probe script plus its output"
   done < <(find "$D/evidence" -type f | sort)
