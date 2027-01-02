@@ -586,9 +586,15 @@ rm -rf "$F/.stenswf/_runs/$AY"; cp "$WORK/anchor" "$F/.stenswf/_runs/$AX/C1.anch
 : > "$F/.stenswf/_runs/$AW/C4.effect"
 A3=$(fr checkpoint_open "$AW" "effect of removing the old endpoint"); A4=$(fr checkpoint_open "$AW" "effect: push now or later?")
 assert_eq "run_asked: a question that starts like an effect is a question" "$(fr run_asked 5)" "$A1${TAB}5"$'\n'"$A3${TAB}5"$'\n'"$A4${TAB}5"
-rm "$F/.stenswf/_runs/$AW/C2.effect"
-assert_eq "run_asked: an entry of an older version, which says nothing of its kind, counts as a question" "$(fr run_asked 5 | grep -cF "$AW/C2${TAB}")" "1"
-: > "$F/.stenswf/_runs/$AW/C2.effect"; fr checkpoint_answer "$A3" yes >/dev/null; fr checkpoint_answer "$A4" later >/dev/null
+# old <text>...: how run_asked takes an unmarked entry, as older versions left them.
+old() { local t c; for t; do c=$(fr checkpoint_open "$AW" "$t"); rm -f "$F/.stenswf/_runs/$AW/${c##*/}".{effect,question}
+  if fr run_asked 5 | grep -qF "$c$TAB"; then echo question; else echo effect; fi; fr checkpoint_answer "$c" x >/dev/null; done | paste -sd' ' -; }
+assert_eq "run_asked: an older version's interrupted effect is no question" \
+  "$(old "effect: push impl/5-x" "effect of $AW/C2: issue_close 5 completed" "effect: pr_open impl/5-x master A title /tmp/b.md")" "effect effect effect"
+assert_eq "run_asked: any other entry of an older version is one" \
+  "$(old "Which colour?" "effect: push now or later?" "effect of removing the old endpoint" "effect: rename x" "effect: push" $'effect: push x\nor wait')" \
+  "question question question question question question"
+fr checkpoint_answer "$A3" yes >/dev/null; fr checkpoint_answer "$A4" later >/dev/null
 fr checkpoint_answer "$A1" blue >/dev/null; assert_eq "run_asked: an answered one is none" "$(fr run_asked 5; echo "rc=$?")" "rc=0"
 mkdir -p "$F/.stenswf/_runs/ship-20991231T000000Z"
 assert_eq "run_asked: a record that cannot be read fails" "$(fr run_asked 5 2>/dev/null; echo "rc=$?")" "rc=1"

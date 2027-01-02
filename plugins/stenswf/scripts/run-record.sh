@@ -107,8 +107,8 @@
 # (reasoning-effects.md#evidence-line); a `parked: <id> <answer>` line
 # replaces `answered:` when recovery refuses to replay. C<n>.md beside it holds
 # a checkpoint's question, C<n>.why its rationale, C<n>.action its external
-# action: type, key and arguments, one per line; C<n>.effect, an empty file, marks
-# one that run_effect opened; C<n>.anchor `<issue> D<n>`, its
+# action: type, key and arguments, one per line; an empty file beside it says what
+# opened it, C<n>.effect run_effect, C<n>.question checkpoint_open; C<n>.anchor `<issue> D<n>`, its
 # pending anchor. An anchored checkpoint is finalized once the digest of the
 # decisions.md holding it, live or archived, lists it; never while it is lost.
 # Every write holds the run's lock and fails loudly.
@@ -302,9 +302,9 @@ run_applied() {
 
 # Pending is what counts, posted to the owner or not. The record does not hold a
 # checkpoint's tier: the worker waits for its answer whoever gives it. An
-# effect that was opened and never run is no decision. Only run_effect's mark
-# says so, never the title, which a worker may have worded alike: an entry without
-# it, as older versions left them, counts as a question. Its anchor names the
+# effect that was opened and never run is no decision. The mark says which it is,
+# never the title, which a worker may have worded alike; only an older version's
+# unmarked entry is told by its text (_rr_old_effect). Its anchor names the
 # issue; without one, or when a crash left it empty, the run's issues count. An
 # empty one in a run without an issue hides what is asked about, so the call fails:
 # nobody may go on as if nothing were open.
@@ -316,12 +316,23 @@ run_asked() {
     [ -n "$d" ] && [[ ${d##*/} != coordinate-* ]] || continue
     for id in $(sed -n 's/^pending: \([^ ]*\).*/\1/p' "$d/state.md"); do
       [ ! -e "$d/${id##*/}.effect" ] || continue
+      [ -e "$d/${id##*/}.question" ] || ! _rr_old_effect "$d/${id##*/}.md" || continue
       a="$d/${id##*/}.anchor"
       at=$(awk '{ print $1 }' "$a" 2>/dev/null); [ -n "$at" ] || at=$(_rr_issues "$d/state.md")
       [ -n "$at" ] || [ ! -e "$a" ] || { echo "run-record: cannot tell which issue $id asks about: name it with run_issues ${d##*/} <issue>" >&2; return 1; }
       for n in $at; do [[ " $* " != *" $n "* ]] || printf '%s\t%s\n' "$id" "$n"; done
     done
   done <<<"$dirs"
+}
+
+# Whether an unmarked entry's text is exactly what an older run_effect wrote. In
+# doubt it is a question, which holds a merge.
+#   _rr_old_effect <file>
+_rr_old_effect() {
+  local q
+  q=$(cat "$1" 2>/dev/null) || return 1
+  [[ $q != *$'\n'* && $q != *\? && $q =~ ^effect(\ of\ [a-z-]+-[0-9]{8}T[0-9]{6}Z/C[0-9]+)?:\ ([a-z_]+)\ [^\ ] ]] \
+    && [ -n "$(_rr_kind "${BASH_REMATCH[2]}")" ]
 }
 
 checkpoint_status() {
@@ -371,14 +382,16 @@ _rr_anchor() {
     && printf '%s D%s\n' "$3" "$n" > "${f%/*}/${id##*/}.anchor"
 }
 
-# <effect>, when given, marks the checkpoint as run_effect's. The mark comes before
-# the entry, and an ID that a crash left unrecorded loses an old one.
+# <effect>, when given, marks the checkpoint as run_effect's, else it is marked as a
+# question. The mark comes before the entry, and an ID that a crash left unrecorded
+# loses an old one.
 #   _rr_open <state-file> <run> <question> [<effect>]
 _rr_open() {
-  local id m
+  local id m is=question not=effect
   id="$2/C$(( $(grep -cE '^(pending|answered|applied|parked): ' "$1") + 1 ))"
-  m="${1%/*}/${id##*/}.effect"
-  if [ -n "${4:-}" ]; then : > "$m"; else rm -f "$m"; fi \
+  m="${1%/*}/${id##*/}"
+  [ -z "${4:-}" ] || { is=effect; not=question; }
+  rm -f "$m.$not" && : > "$m.$is" \
     && printf '%s\n' "$3" > "${1%/*}/${id##*/}.md" \
     && _rr_edit "$1" '{ print } END { print "pending: " ENVIRON["V1"] }' "$id" "" \
     && printf '%s\n' "$id"
