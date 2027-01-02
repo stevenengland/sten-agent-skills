@@ -96,7 +96,8 @@ one below it is not fixed, per
 
 A slice review and a PRD-scope PR ask these, `review-loop` once per PR
 like deepening (retried when the record is unread or unposted); the
-capstone does not, since each slice asked them. The
+capstone does not, since each slice asked them. A delta pass asks only question
+5, about the claims and logged values its diff adds or changes. The
 [plan review](plan-review.md) asks the first three.
 
 1. Are the analysis and root cause right and sufficient?
