@@ -3,6 +3,7 @@
 Used by `plan` Phase 2 when materialising `.stenswf/$ARGUMENTS/tasks/T<id>.md`.
 
 Tasks are **vertical slices**. Soft cap: >5 test cases or >4 files → split.
+A task file has at most 200 lines.
 
 IDs are gap-numbered from `T10` stepping by 10. The final task is
 always a documentation task (T<last>).

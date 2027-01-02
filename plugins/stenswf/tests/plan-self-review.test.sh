@@ -8,7 +8,7 @@
 # `Prototype:` line, and each `evidence/lint-<conflict>.txt` record a decision
 # names holds one conflict with three failed checks or a structural reason.
 # And the stub prototype (#164): no patch in `evidence/`, and a `Prototype:`
-# line of fixed form, without test results.
+# line of fixed form, without test results. Evidence and task files are short.
 #
 # Run: bash plugins/stenswf/tests/plan-self-review.test.sh
 set -uo pipefail
@@ -240,6 +240,12 @@ seed; evidence seam.md.txt "The final state:
 $PATCH
 \`\`\`"
 fails_naming "a patch in a Markdown fence" "evidence/seam.md.txt"
+
+CODE=$(yes 'x = 1' | head -n 3000)
+seed; evidence orders.py.txt "$CODE"
+fails_naming "an implementation saved as evidence" "evidence/orders.py.txt"
+seed; printf '%s\n' "$CODE" >> "$D/tasks/T10.md"
+fails_naming "an implementation pasted into a task file" "tasks/T10.md"
 
 while IFS= read -r line; do
   seed; printf 'x\nPrototype: %s\n' "$line" > "$D/design-summary.md"

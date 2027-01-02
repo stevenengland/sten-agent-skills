@@ -253,6 +253,7 @@ another claim, ask it with a script. Keep the script, its command and its output
 ([why `.txt`](../../references/review-proof.md#where-proofs-live-and-run)):
 run it as is (`python x.py.txt`), or from a `mktemp -d` copy under its real
 name when the language needs one. In the plan, state the claim and link the file.
+At most 200 lines per file: of longer output, keep only the lines that prove the claim.
 
 ### Interface and behavior interview
 

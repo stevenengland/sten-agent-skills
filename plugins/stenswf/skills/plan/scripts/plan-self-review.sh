@@ -135,6 +135,10 @@ if [ -d "$D/evidence" ]; then
     fail "${f#"$D/"} is a patch: do not save the prototype or an implementation; delete it, and keep a claim's proof as a small probe script plus its output"
   done < <(find "$D/evidence" -type f | sort)
 fi
+while IFS= read -r f; do
+  [ "$(wc -l < "$f")" -le 200 ] \
+    || fail "${f#"$D/"} is over 200 lines: keep no implementation; cut output to the lines that prove the claim, or split the task"
+done < <(find "$D/tasks" "$D/evidence" -type f 2>/dev/null)
 for r in $(grep -ohE 'evidence/lint-[A-Za-z0-9._-]+\.txt' "$D/decisions.md" 2>/dev/null | sort -u); do
   f="$D/$r"
   [ "$(grep -c '^LINT_CONFLICT |' "$f" 2>/dev/null)" = 1 ] || { fail "$r is missing or does not hold exactly one conflict"; continue; }
