@@ -265,7 +265,8 @@ Every ASK — without exception — presents:
 3. **A recommendation**, with its rationale.
 4. **The rejected-alternative rationale** when the answer is taken.
 
-Use the harness question facility (e.g. `AskUserQuestion`) where available.
+Use the harness question facility (e.g. `AskUserQuestion`) where available,
+except [while workers run](owner-questions.md#dialogs-parked-decisions-and-relays).
 After the answer, record a `decision` anchor per
 [decision-anchor-link.md](decision-anchor-link.md) capturing the chosen path
 **and** the rejected alternative. Never ask a bare "what should I do?" — a

@@ -244,7 +244,7 @@ has "ship's coordinated line" "$(awk '/^[*][*]Coordinated:[*][*]/ { on = 1 } on 
 assert_eq "the driver path holds no merge command" "$(grep -nE 'gh pr merge|git merge|merge[.]sh' "$CO" "$ROUTE" "$ROOT/scripts/route.sh")" ""
 # Without an argument the brief-and-answer role is as before.
 has "coordinate brief" "$(between '^## Brief' "$CO" '^## ')" "You are running coordinated per {plugin}/references/coordination.md." \
-  "READ AND FOLLOW: {plugin}/skills/<skill>/SKILL.md with \$ARGUMENTS=<args>"
+  "READ AND FOLLOW: {plugin}/skills/<skill>/SKILL.md with ARGUMENTS=<args>"
 has "coordinate envelopes" "$(between '^## Envelopes' "$CO" '^## ')" "**\`DECISION_NEEDED\`**" \
   "**\`SUBAGENT_REQUEST\`**" "**\`NEXT_STEP\`** — dispatch that skill next, or stop." "**Overdue or dead worker**"
 in_file "$ROUTE" "(coordination.md" "route_next <issue> [<envelope-file> <skill>]" "DISPATCH review-loop+apply-loop <pr-url>" \
@@ -406,6 +406,45 @@ has "availability names the driver as the unattended entry" \
 has "the README's unattended slice row" "$(grep -E '^[|] Unattended slice [|]' "$ROOT/README.md")" "${UNATTENDED_SLICE[@]}"
 has "the README's coordinated runs section scopes one slice" \
   "$(between '^## Coordinated runs' "$ROOT/README.md" '^## ')" "${UNATTENDED_SLICE[@]}" "sibling slices"
+
+# --- each worker writes its own envelope file (#163, #164) ---------------------
+# block <text> <token>: the first ```bash block of the text holding the token.
+block() { printf '%s\n' "$1" | sed 's/^ *//' | T=$2 awk '/^```bash$/ { on = 1; b = ""; next }
+  on && /^```$/ { on = 0; if (index(b, ENVIRON["T"])) { printf "%s", b; exit } next } on { b = b $0 "\n" }'; }
+BRIEF=$(between '^## Brief' "$CO" '^## ')
+has "the brief names the worker's envelope file" "$BRIEF" "Envelope: <absolute path>" "(../../references/coordination.md#final-output)"
+has "the worker's side of the envelope file" "$(between '^### Final output' "$COORD" '^## ')" \
+  '`Envelope: <path>`' '`<path>.tmp`' '`DECISION_NEEDED`' '`SUBAGENT_REQUEST`' "NEXT_STEP"
+has "a missing report is read from the file first" "$(read_file "$ROOT/references/coordination-monitor.md")" "## A report that does not arrive" "envelope file"
+assert_nomatch "no envelope file is shared by every worker" "$(read_file "$CO")" '$RUN/envelope.txt'
+ENVW=$(mktemp -d); git init -q "$ENVW/repo"; mkdir -p "$ENVW/repo/.stenswf/_runs/R1" "$ENVW/repo/sub"
+ENVD="$(git -C "$ENVW/repo" rev-parse --show-toplevel)/.stenswf/_runs/R1"
+env_line() { local b; b=$(block "$BRIEF" 'echo "Envelope:'); b=${b//<driver run ID>/R1}; b=${b//<skill>/$1}; b=${b//<issue>/$2}
+  ( cd "$ENVW/repo/sub" && bash -c "$b" ); }
+echo "NEXT_STEP: /stenswf:ship 7" > "$ENVD/envelope-plan-7.txt"; echo half > "$ENVD/envelope-plan-7.txt.tmp"
+echo "the parallel planner's" > "$ENVD/envelope-plan-8.txt"
+assert_eq "the brief's Envelope line is absolute, one per skill and issue" "$(env_line plan 7)" "Envelope: $ENVD/envelope-plan-7.txt"
+assert_eq "an earlier worker's file is gone before the new one is briefed" "$(ls "$ENVD")" "envelope-plan-8.txt"
+pair() { local b; b=$(block "$DRIVER" envelope-apply-loop-); b=${b//<driver run ID>/R1}; b=${b//<issue>/7}; ( cd "$ENVW/repo" && bash -c "$b" 2>/dev/null ); }
+printf 'applied\nLOOP_CONVERGED u a' > "$ENVD/envelope-apply-loop-7.txt"   # no final newline
+echo "an earlier pair's" > "$ENVD/envelope-review-loop+apply-loop-7.txt"
+OUT=$(pair); RC=$?
+assert_eq "one loop's file missing: it is named" "$OUT" "MISSING: review-loop"
+assert_eq "…no pair envelope, and the step fails" \
+  "$([ "$RC" -ne 0 ] && [ ! -e "$ENVD/envelope-review-loop+apply-loop-7.txt" ] && echo refused)" "refused"
+printf 'reviewed\nLOOP_CONVERGED u b\n' > "$ENVD/envelope-review-loop-7.txt"
+mkdir "$ENVD/envelope-review-loop+apply-loop-7.txt.tmp"; OUT=$(pair); RC=$?; rmdir "$ENVD/envelope-review-loop+apply-loop-7.txt.tmp"
+assert_eq "a join that fails with both files there names none missing and leaves them alone" \
+  "$([ "$RC" -ne 0 ] && echo failed):$OUT:$(tail -n1 "$ENVD/envelope-review-loop-7.txt")" "failed::LOOP_CONVERGED u b"
+pair
+assert_eq "the pair's envelope: apply-loop's output, then review-loop's" "$(grep . "$ENVD/envelope-review-loop+apply-loop-7.txt" | paste -sd'|' -)" \
+  "applied|LOOP_CONVERGED u a|reviewed|LOOP_CONVERGED u b"
+rm -rf "$ENVW"
+has "the loop outcome is read from the PR, not from a past pass" "$HB3" 'read_convergence "$PR"' 'needs_a_human "$PR"' 'open_thread_summary "$PR"'
+assert_match "a merge is handed back only when the route, asked last, says so again" \
+  "$(block "$HB3" 'open_thread_summary' | tail -n1)" "route_next <issue>"
+has "the resume advice names the run's scope and the unattended switch" "$(between '^## 6[.] The coordinator' "$ROOT/references/context-hygiene.md" '^## ')" \
+  'STENSWF_PR_SCOPE=' 'without `STENSWF_UNATTENDED`'
 
 # --- ship's batches (#111): the envelope, and ship-light unchanged (AC5) ------
 has "NEXT_STEP section" "$(between '^## NEXT_STEP' "$COORD" '^## ')" "\`BATCH_DONE\`"

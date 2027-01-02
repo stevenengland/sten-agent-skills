@@ -72,6 +72,11 @@ described list, one line can be enough. "Which issue number holds the PRD?"
   the context in the question text and keep the labels short; each option's
   "you would …" goes in its description, where the facility has one.
   Otherwise include consequences in the question itself.
+- While workers run, ask in a normal message, never in a dialog: a worker's
+  report or a restart closes the dialog, and the question is lost. Number the
+  questions and letter their options, so that one line answers them all
+  ("1a, 2b"). Each question still follows the four-part rule. A dialog is fine
+  in a run without workers.
 - A parked decision is read later, on the issue or PR, with only that page:
   write it per
   [PARK step 1](decision-escalation.md#park--heavy-decision-no-answer-obtainable),

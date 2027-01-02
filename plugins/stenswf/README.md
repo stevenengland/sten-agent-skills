@@ -789,7 +789,8 @@ Branch protection (required reviews, an up-to-date rule) is still the
 owner's to check, and a PR GitHub reports as conflicting comes back blocked. N may be a raw request, a PRD, a bug brief
 or a slice at any step. The driver reads `prScope` like every other skill
 (env, git config, then the default) and names it in every brief
-([Brief](skills/coordinate/SKILL.md#brief)).
+([Brief](skills/coordinate/SKILL.md#brief)). Text after N
+(`/stenswf:coordinate N Also look into …`) goes to every worker as your context.
 
 In slice scope, the default, each slice of a PRD ships on its own PR, and
 each PR goes through the review loops, the checks and the merge check. A new

@@ -500,7 +500,9 @@ What the functions of `pr-threads.sh` do and print.
 **List threads** — `list_threads <pr>` (all), `list_open_threads <pr>`
 (unresolved only), `list_unmarked_threads <pr>` (disposition `none`),
 `list_left_open_threads <pr>` (disposition `left-open`, with a
-fingerprint) and `list_fingerprints <pr>` (the dedup set) all read the
+fingerprint), `list_fingerprints <pr>` (the dedup set) and
+`open_thread_summary <pr>` (unresolved, with the left-open reason and no
+bodies) all read the
 same list. Callers use these filters instead of indexing the TSV columns.
 
 Two things that list gets right, both of which a simpler one gets wrong:

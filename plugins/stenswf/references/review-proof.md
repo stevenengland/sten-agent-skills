@@ -83,7 +83,8 @@ Raise only **Critical**, **High** and **Medium** findings. Nits, style and
 other low findings are dropped, not listed.
 
 The one exception is the `docs` class: prose accuracy in any file — docs,
-READMEs, code comments, help and usage text, agent instruction files — and a
+READMEs, code comments, help and usage text, log and status messages, agent
+instruction files — and a
 redundant or misplaced ADR. There precision is the point, so a `docs`
 finding may be **Low**. No other class may be Low.
 
@@ -102,12 +103,16 @@ capstone does not, since each slice asked them. The
 2. Is the solution sound, and the best one for the architecture and the business rules?
 3. Is it strategic or tactical programming, by [strategic over tactical](decision-weighting.md#strategic-over-tactical)?
 4. Is each ADR the change adds or edits worth having, or better documented elsewhere, or not at all?
+5. Does each log, status or documentation claim the change adds say only what the code knows at that point? Where it rests on a library's return value or error code, read the library: "sent" is not "delivered", and one code can have several causes. Can a logged value hold a credential?
 
 Answers land on the [severity floor](#severity-floor), proven per
 [the proof table](#what-the-proof-holds):
 
 - An ADR not worth having, or in the wrong place, is a **Low** `docs`
   finding. A fix that moves it keeps the decision it records.
+- A claim that says more than the code knows is a `docs` finding: quote the
+  claim, and the code or the library's source or documentation that shows what
+  is known. A credential in a log is a `security` finding.
 - A tactical shortcut in code is **Medium** or **High**, by its cost; one the
   user accepted as a tactical compromise is not a finding.
 - Nothing else is a finding. At most one short note, with its evidence, when

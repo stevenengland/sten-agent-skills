@@ -34,6 +34,9 @@ assert_match "the guide links the ASK contract" "$GT" "(decision-escalation.md#t
 assert_match "the guide links PARK step 1" "$GT" \
   "(decision-escalation.md#park--heavy-decision-no-answer-obtainable)"
 
+assert_match "while workers run, questions are numbered text, not a dialog" \
+  "$(between '^## Dialogs, parked' "$GUIDE" '^## ' | tr -s '[:space:]' ' ')" 'While workers run, ask in a normal message, never in a dialog'
+
 CHECK=$(between '^## Before sending' "$GUIDE" '^## ')
 for phrase in 'text the owner will see' 'what is happening' 'why it matters' \
   'what they must decide' 'what their answer changes' 'necessary fact is unknown'; do

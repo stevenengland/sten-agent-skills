@@ -14,6 +14,21 @@ to run is the
 argument this skill does not drive the pipeline (#50); with an issue argument
 it drives that issue ([Driver](#driver)).
 
+## Arguments
+
+Typed after the skill's name, inserted here by the loader:
+
+<arguments>
+$ARGUMENTS
+</arguments>
+
+The first word is the issue number (drop a leading `#`), the `<issue>` of the
+[Driver](#driver). The rest is owner context for this run: put it, word for
+word, joined into one line, on the `Owner context:` line of each
+[brief](#brief). With nothing typed, take it from the run's notes; with
+neither, leave the line out. When the first word is no issue number, drive
+nothing: the text says what guidance the owner wants.
+
 ## Live copy
 
 The skill loader's base directory for this skill names the live plugin copy,
@@ -34,11 +49,13 @@ guidance alone needs none.
 ```
 You are running coordinated per {plugin}/references/coordination.md.
 Working directory: <absolute repo root>
-READ AND FOLLOW: {plugin}/skills/<skill>/SKILL.md with $ARGUMENTS=<args>
+READ AND FOLLOW: {plugin}/skills/<skill>/SKILL.md with ARGUMENTS=<args>
 SKILLS TO LOAD: {plugin}/skills/tdd/SKILL.md, {plugin}/skills/brevity/SKILL.md
 Model policy: <owner entries>
+Owner context: <what the owner typed after the issue number>
 Environment: STENSWF_PR_SCOPE=<scope> (export it at the top of every shell call)
 Branch: <branch>
+Envelope: <absolute path>
 Trace: <run-id>
 ```
 
@@ -63,6 +80,18 @@ S=$(bash "{plugin}/scripts/config.sh" prScope) && echo "Environment: STENSWF_PR_
 `Branch:` is the driver's only, for a git writer: the branch its `DISPATCH`
 step names, which the driver checked out before it dispatched the writer.
 The worker checks it at [intake](../../references/coordination.md#intake).
+
+`Envelope:` is the driver's only too: the file this worker writes its
+[final output](../../references/coordination.md#final-output) to. This prints
+the line, one file per skill and issue, and first removes what an earlier
+worker left there. Run it once per worker, right before you dispatch it, a
+replacement included, and dispatch only when it prints the line:
+
+```bash
+RUN=<driver run ID>
+E=$(git rev-parse --show-toplevel)/.stenswf/_runs/$RUN/envelope-<skill>-<issue>.txt
+rm -f "$E" "$E.tmp" && echo "Envelope: $E"
+```
 
 `Trace:` is the driver's only too: its run ID. Every worker exports it as
 `STENSWF_TRACE` in every shell call that logs
@@ -133,7 +162,7 @@ Log your own friction per
 
 ## Driver
 
-With an issue argument, `$ARGUMENTS` names the issue you drive to a merge
+With an issue argument ([Arguments](#arguments)), you drive that issue to a merge
 hand-back: a request, a PRD, a bug brief, a slice, or an issue whose PRD's PR
 is open. Without one, skip this section. You stay the coordinator
 above. In slice scope, the default, a PRD of several slices is delivered by
@@ -165,7 +194,24 @@ does when the owner sets it on a PRD already under way. The actions and what eac
    export STENSWF_ROUTE_ENTRY=<issue> STENSWF_ROUTE_REPORT=.stenswf/_runs/$RUN/report.txt
    bash "{plugin}/scripts/run-record.sh" run_issues "$RUN" $(route_issues <issue>)
    echo "RUN=$RUN STENSWF_PR_SCOPE=$SCOPE"
+   NOTES=$(bash "{plugin}/scripts/run-record.sh" run_note "$RUN") || exit 1
+   [ -z "$NOTES" ] || printf 'Notes of this run:\n%s\n' "$NOTES"
    route_next <issue>
+   ```
+
+   The notes are what earlier sessions of this run kept for its briefs: use
+   them as if you had just learned them; of two that differ, the later holds.
+   Keep a fact the moment you learn that a later brief needs it, one line per
+   note: the [owner context](#arguments), the owner's model policy, how to run
+   the suite here. Decisions stay in `decisions.md`.
+
+   ```bash
+   RUN=<driver run ID>
+   NOTE=$(cat <<'EOF'
+   <one line>
+   EOF
+   )
+   bash "{plugin}/scripts/run-record.sh" run_note "$RUN" "$NOTE"
    ```
 
    Every later shell that routes sets the same values again:
@@ -175,20 +221,24 @@ does when the owner sets it on a PRD already under way. The actions and what eac
    export STENSWF_TRACE=$RUN STENSWF_SKILL=coordinate STENSWF_ISSUE=<issue> STENSWF_PR_SCOPE=<the scope printed in step 1>
    export STENSWF_ROUTE_ENTRY=<issue> STENSWF_ROUTE_REPORT=.stenswf/_runs/$RUN/report.txt
    source "{plugin}/scripts/route.sh"
-   route_next <the worker's issue> .stenswf/_runs/$RUN/envelope.txt <the worker's skill>   # no envelope: route_next <issue>
+   route_next <the worker's issue> .stenswf/_runs/$RUN/envelope-<skill>-<issue>.txt <the worker's skill>   # no envelope: route_next <issue>
    ```
 
 2. Act on the line it prints, then route again as above, with
-   `route_next <the worker's issue> .stenswf/_runs/$RUN/envelope.txt <the worker's skill>`,
-   the skill as its `DISPATCH` step names it:
+   `route_next <the worker's issue> <its envelope file> <the worker's skill>`,
+   the skill as its `DISPATCH` step names it. The envelope file is the one its
+   brief's `Envelope:` line named; pass it on
+   [unread](../../references/context-hygiene.md#6-the-coordinator). Only when it
+   is missing once the worker has ended, write the worker's final message there
+   yourself, whole:
    - `DISPATCH <skill> <args>` — brief a worker per [Brief](#brief), with
      `Trace: $RUN`, its `Environment:` line, for `plan`,
      `plan-light` and `prd-to-issues` with [`Plan review: required`](#brief),
-     and answer its envelopes per [Envelopes](#envelopes). First record its route's issues with
+     its `Envelope:` line, and answer its envelopes per [Envelopes](#envelopes). First record its route's issues with
      `run_issues "$RUN" $(route_issues <issue>)`, and resume its worker's
      open run ([re-entry](../../references/coordination-recovery.md#re-entry)).
-     Write its final output to the envelope file. Record a `DISPATCH plan`
-     after `ROUTE_HEAVY` first ([re-route](../../references/coordination-route.md#re-route)).
+     Record a `DISPATCH plan` after `ROUTE_HEAVY` first, with the reason from
+     the envelope file's last non-empty line ([re-route](../../references/coordination-route.md#re-route)).
 
      A git writer's step (`ship`, `ship-light`, `apply`, the loop pair) ends
      ` @<branch>`: the branch it starts on, not one of its args. Once the
@@ -208,8 +258,23 @@ does when the owner sets it on a PRD already under way. The actions and what eac
      that [Single git writer](#single-git-writer) does not let start yet is
      dropped: the route gives it again once the running writer ends.
    - `DISPATCH review-loop+apply-loop <pr-url> @<branch>` — check out the
-     PR's branch as above, then dispatch both loops; write `apply-loop`'s
-     final output, then `review-loop`'s, to the envelope file.
+     PR's branch as above, then dispatch both loops, each with its own
+     `Envelope:` line. Once both have ended, join their files, `apply-loop`'s
+     first, and route the joined file with the skill `review-loop+apply-loop`.
+     A `MISSING:` line names a loop without a file: write that one as above,
+     then join again. Any other failure is not the reports': leave both as they
+     are and hand back `HANDBACK blocked <pr-url>` with the error.
+
+     ```bash
+     RUN=<driver run ID>
+     A=.stenswf/_runs/$RUN/envelope-apply-loop-<issue>.txt
+     R=.stenswf/_runs/$RUN/envelope-review-loop-<issue>.txt
+     E=.stenswf/_runs/$RUN/envelope-review-loop+apply-loop-<issue>.txt
+     rm -f "$E"
+     if [ ! -e "$A" ]; then echo "MISSING: apply-loop"; false
+     elif [ ! -e "$R" ]; then echo "MISSING: review-loop"; false
+     else { cat "$A" && echo && cat "$R"; } > "$E.tmp" && mv "$E.tmp" "$E"; fi
+     ```
    - `WAIT checks <pr-url>` — run `bash "{plugin}/scripts/forge.sh" pr_checks_wait <pr-url>`, then
      route the same envelope again, also when the wait failed. Hand back
      `HANDBACK blocked <pr-url>` with the reason it prints after its exit 3, a
@@ -280,15 +345,34 @@ does when the owner sets it on a PRD already under way. The actions and what eac
    bash "{plugin}/scripts/heartbeat.sh" <issue> driver "$RUN" coordinate <skill-or-checks>
    ```
 
+   Keep your own session small, and never stop only to get a fresh one, per
+   [the coordinator's context hygiene](../../references/context-hygiene.md#6-the-coordinator).
+
 3. Hand back. The first line is
    `HANDBACK <merge|parked|blocked|capped|stopped|done> <issue-or-pr-url>`: the
    `HANDBACK` line without its reason. The routed issues are those
    `bash "{plugin}/scripts/run-record.sh" run_issues "$RUN"` prints: each issue the
-   run entered or dispatched, with its PRD. For `merge`, the summary gives,
+   run entered or dispatched, with its PRD.
+
+   For `merge`, first read each PR as it is now, then route once more, last:
+
+   ```bash
+   <the exports and the source line of step 1's later shells>
+   for PR in <pr-url>...; do
+     echo "$PR"; read_convergence "$PR" && needs_a_human "$PR" && open_thread_summary "$PR" || echo "FAILED: $PR"
+   done
+   route_next <issue>
+   ```
+
+   Write the summary only when the route prints `HANDBACK merge` with the same
+   URL again. Act on any other line (step 2): the PR has changed. A `FAILED:`
+   line is `HANDBACK blocked <pr-url>`, naming the read. The summary gives,
    per PR (for a PRD driven in slice scope, one block per slice PR):
    - the PR and head: its URL and the converged SHA;
-   - the loop outcome: approved or converged, with each `Needs a human` claim
-     and each thread left open, from `review-loop`'s final output;
+   - the loop outcome, from these reads: approved or converged, each
+     `Needs a human` claim, and each open thread with the reason it was left
+     open. `review-loop`'s envelope file, when there is one, adds only what
+     never reaches the PR: the rubric note and pre-existing security lines;
    - CI at that head, with the reason when it was not checked;
    - mergeability: conflict-free at the reviewed SHA, and no more. Branch
      protection (required reviews, an up-to-date rule) is the owner's to

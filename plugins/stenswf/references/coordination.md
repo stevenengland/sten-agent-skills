@@ -17,7 +17,12 @@ A coordinated skill never prompts. At intake,
 [scripts/run-record.sh](../scripts/run-record.sh) `run_start <skill>` prints
 the run ID and opens `.stenswf/_runs/<run>/state.md`; a replacement worker
 takes `Run ID:` from its prompt and [recovers](coordination-recovery.md)
-first. At each phase boundary: `run_phase <run> <phase> [<issue>]`, where
+first. `ARGUMENTS=<args>` in the brief is the value of `$ARGUMENTS` in the
+SKILL.md it names. Where that skill sets `$ARGUMENTS` anew for a file it hands
+over to, as `review-loop` does for its review engine, the new value holds
+there. An `Owner context:` line
+is what the owner said for this run: read it like a comment of the owner's on
+the issue. At each phase boundary: `run_phase <run> <phase> [<issue>]`, where
 `<phase>` is the same token the [heartbeat](#heartbeat) carries (`phase4`,
 `step-3`). Each external effect (a push, a PR, a PR body edit, an issue, and
 every issue comment or close a skill names) runs at its phase
@@ -187,6 +192,17 @@ with no `NEXT_STEP`: what merges, and who does it, is the route's.
 
 Each HARD STOP, y/N handover and approval site carries one coordinated line
 that links this file.
+
+### Final output
+
+A driver's brief carries `Envelope: <path>`. As its last step, after
+`run_close`, the worker writes its complete final output there, every evidence
+line and the terminal line (`NEXT_STEP`, `BLOCKED: <reason>`, …) included: to
+`<path>.tmp` first, then renamed to `<path>`, so a partial file never counts.
+Then it ends with a short message whose last line is the same terminal line.
+If the file cannot be written, it ends with the complete output as its message,
+as a worker without an `Envelope:` line does. `DECISION_NEEDED` and
+`SUBAGENT_REQUEST` are never written there: they stay messages.
 
 ## SUBAGENT_REQUEST
 

@@ -95,6 +95,10 @@
 #                                        with its prefix, up to the first `:`, in
 #                                        place); `-` records and prints nothing; exit 2
 #                                        for a line holding a newline or no `:`
+#   run_note <run> [<text>]              print the run's notes, one per line, in order,
+#                                        or record one (a repeated note moves to the
+#                                        end); exit 2 for an empty note or one holding
+#                                        a newline
 #
 # The record is .stenswf/_runs/<run>/state.md at the repo root of the working
 # directory: `phase:`, `issue:`, `issues:` once a route names more, `restart: <step>`
@@ -104,7 +108,8 @@
 # run (coordination-route.md#run-goal), and a `settled: <pr-url> <sha> <kind>`
 # line per PR a driver settled (coordination-route.md#settled), an
 # `evidence: <line>` line per evidence line a worker printed
-# (reasoning-effects.md#evidence-line); a `parked: <id> <answer>` line
+# (reasoning-effects.md#evidence-line), a `note: <text>` line per note a driver
+# keeps for later briefs; a `parked: <id> <answer>` line
 # replaces `answered:` when recovery refuses to replay. C<n>.md beside it holds
 # a checkpoint's question, C<n>.why its rationale, C<n>.action its external
 # action: type, key and arguments, one per line; an empty file beside it says what
@@ -339,7 +344,7 @@ checkpoint_status() {
   local f
   [ $# -eq 1 ] && [ -n "$1" ] || { echo "usage: checkpoint_status <id>" >&2; return 2; }
   f=$(_rr_file "${1%/*}") || return 1
-  awk -v id="$1" '$2 == id && $1 ~ /^[a-z]+:$/ { s = substr($1, 1, length($1) - 1) } END { if (s != "") print s }' "$f"
+  awk -v id="$1" '$2 == id && $1 ~ /^(pending|answered|applied|parked):$/ { s = substr($1, 1, length($1) - 1) } END { if (s != "") print s }' "$f"
 }
 
 run_close() {
@@ -691,9 +696,22 @@ run_evidence() {
     END { if (!seen) print "evidence: " ENVIRON["V1"] }' "$2" "${2%%:*}:"
 }
 
+# What a later brief needs, so that a fresh driver session loses nothing
+# (context-hygiene.md#6-the-coordinator).
+run_note() {
+  local f u="usage: run_note <run> [<text>]"
+  [ $# -ge 1 ] && [ $# -le 2 ] && [ -n "$1" ] || { echo "$u" >&2; return 2; }
+  case ${2:-} in *$'\n'*) echo "run-record: a note holds a newline; record one line per note" >&2; return 2 ;; esac
+  f=$(_rr_file "$1") || return 1
+  if [ $# -eq 1 ]; then sed -n 's/^note: //p' "$f"; return; fi
+  [ -n "$2" ] || { echo "$u" >&2; return 2; }
+  _rr_locked "$f" _rr_edit "$f" '$0 != ("note: " ENVIRON["V1"]) { print }
+    END { print "note: " ENVIRON["V1"] }' "$2" ""
+}
+
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    run_start|run_phase|run_issues|run_find|run_goal|run_find_goal|run_applied|run_asked|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled|run_evidence) "$@" ;;
-    *) echo "usage: run-record.sh run_start|run_phase|run_issues|run_find|run_goal|run_find_goal|run_applied|run_asked|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled|run_evidence <args>" >&2; exit 2 ;;
+    run_start|run_phase|run_issues|run_find|run_goal|run_find_goal|run_applied|run_asked|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled|run_evidence|run_note) "$@" ;;
+    *) echo "usage: run-record.sh run_start|run_phase|run_issues|run_find|run_goal|run_find_goal|run_applied|run_asked|run_restart|run_close|checkpoint_open|checkpoint_question|checkpoint_status|checkpoint_answer|checkpoint_act|checkpoint_applied|checkpoint_unapplied|checkpoint_replay|run_effect|run_dispatch|run_read_sha|run_settled|run_evidence|run_note <args>" >&2; exit 2 ;;
   esac
 fi

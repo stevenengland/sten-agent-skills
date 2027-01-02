@@ -47,3 +47,27 @@ already open.
 `ship`'s Phase 1 dispatch pastes `stable-prefix.md` verbatim. Caching
 hits on dispatches 2..N only if the prefix is byte-identical — never
 inject per-task content above the prefix boundary.
+
+## 6. The coordinator
+
+For a [driver](../skills/coordinate/SKILL.md#driver), whose session outlives
+every worker's. Each call re-reads the whole session, and a pause longer than
+the cache lives stores all of it again.
+
+- **Nothing lives only in the session.** Record what a later brief needs with
+  `run_note`, and each answer with its checkpoint, before you go on.
+- **Never stop only for a fresh session.** While the route has a next step, go
+  on in this session: the notes, the envelope files and the harness's own
+  compaction carry it. Never start or schedule another driver session yourself:
+  nothing yet keeps two drivers off one run. When the run stops for the owner
+  anyway (a hand-back that leaves the run open, or an open question with
+  nothing else to route), record the question first, then end with one line of
+  advice: continue in a fresh session in this checkout, whose `.stenswf/` holds
+  the run ([re-entry](coordination-recovery.md#re-entry)), with
+  `STENSWF_PR_SCOPE=<this run's scope>` set, since another scope can find
+  another run, and the same `/stenswf:coordinate <issue>`. After a parked
+  question, add: without `STENSWF_UNATTENDED`, or it is parked again.
+- **Do not read worker output that the route reads for you.** Pass the
+  envelope file to `route_next` and act on the line it prints. The driver's
+  steps name the two exceptions: the reason of a `ROUTE_HEAVY`, and the
+  hand-back summary.

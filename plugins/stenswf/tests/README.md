@@ -88,7 +88,7 @@ that it runs alone: [lib/feature-fixture.sh](lib/feature-fixture.sh) and
   through the script, not the raw XML.
 - [`config.test.sh`](config.test.sh) — the policy reader: precedence, defaults, refusals.
 - [`ci-mode.test.sh`](ci-mode.test.sh) — `final_checks` outcomes and `ciMode` wiring.
-- [`run-record.test.sh`](run-record.test.sh) — run record: IDs, resume, answer once, default-deny replay of external actions, finding a skill's open run by issue (`run_find`), and a driver run's goal (`run_goal`, `run_find_goal`).
+- [`run-record.test.sh`](run-record.test.sh) — run record: IDs, resume, answer once, default-deny replay of external actions, finding a skill's open run by issue (`run_find`), a driver's notes for later sessions (`run_note`), and a driver run's goal (`run_goal`, `run_find_goal`).
 - [`base-ref.test.sh`](base-ref.test.sh) — pinned reads: read ref, snapshot, integration base.
 - [`heartbeat.test.sh`](heartbeat.test.sh) — the per-role heartbeat line.
 - [`repo-root.test.sh`](repo-root.test.sh) — scripts called from anywhere in the repo, or outside git; every state-writing script refuses, writing nothing, inside the plugin root (installed, inside a git checkout, or through a symlink), while a checkout that holds the plugin stays a target repo from its root (#127).
@@ -104,7 +104,7 @@ that it runs alone: [lib/feature-fixture.sh](lib/feature-fixture.sh) and
   exists, every SKILL.md that runs a script, itself or through a reference it
   links, opens with the identical Paths header, and briefs spell the root
   `{plugin}`.
-- [`skill-arguments.test.sh`](skill-arguments.test.sh) — no SKILL.md in the repo holds `$<digit>` or `${<digit>`, which the skill loader replaces with arguments (#30).
+- [`skill-arguments.test.sh`](skill-arguments.test.sh) — no SKILL.md in the repo holds `$<digit>` or `${<digit>`, which the skill loader replaces with arguments (#30); text typed after `coordinate`'s issue number leaves its brief and driver steps intact (#163).
 - [`coordination.test.sh`](coordination.test.sh) — structural guards for coordinated runs; that
   `scripts/route.sh`'s edge table agrees with every `NEXT_STEP` line in the skills; and the
   plan review: gated on the driver's `Plan review: required` brief line, run
