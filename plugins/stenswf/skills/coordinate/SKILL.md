@@ -114,6 +114,8 @@ worker's brief adds `Run ID: <run>`.
   context. Retrieve missing evidence from the worker before asking or
   parking. Include the explanation and side effects in the visible question,
   even in a standalone dialog or when reopening a checkpoint.
+  While other work goes on, hold independent questions until the next worker
+  returns, then ask them all at once.
   Keep the checkpoint ID to record the answer. You may raise a tier, never lower it.
   With `STENSWF_UNATTENDED` set when the owner started you, PARK it instead
   ([decision-escalation](../../references/decision-escalation.md#park--heavy-decision-no-answer-obtainable));
