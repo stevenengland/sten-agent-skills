@@ -762,7 +762,7 @@ assert_eq "an unknown run fails, never prints no notes" "$(rr run_note coordinat
 
 # --- run_envelope, run_envelope_pair: each worker's own file (#163, #164) -----
 V=$(rr run_start coordinate); VD="$(git -C "$WORK/repo" rev-parse --show-toplevel)/.stenswf/_runs/$V"; mkdir -p "$WORK/repo/sub"
-echo "NEXT_STEP: /stenswf:ship 7" > "$VD/envelope-plan-7.txt"; echo half > "$VD/envelope-plan-7.txt.tmp"
+echo "NEXT_STEP: /stenswf:ship 7" > "$VD/envelope-plan-7.txt"; touch "$VD/envelope-plan-7.txt.tmp" "$VD/envelope-plan-7.txt.routed"
 echo "the parallel planner's" > "$VD/envelope-plan-8.txt"
 assert_eq "run_envelope prints the brief's line, absolute, one file per skill and issue" \
   "$( cd "$WORK/repo/sub" && bash "$SCRIPT" run_envelope "$V" plan 7 )" "Envelope: $VD/envelope-plan-7.txt"

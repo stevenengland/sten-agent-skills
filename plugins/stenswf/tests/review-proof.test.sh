@@ -279,7 +279,7 @@ for f in review/slice.md review/prd.md review-loop/SKILL.md; do
 done
 assert_match "the rubric's timing is once per PR" "$(flat "$RUB")" "\`review-loop\` once per PR like deepening"
 assert_match "…and the capstone leaves it to the slice PRs" "$(flat "$RUB")" "the capstone does not, since each slice asked them"
-assert_match "a delta pass asks about the claims a fix adds" "$(flat "$RUB")" "A delta pass asks only question 5"
+assert_match "a delta pass asks about the claims a fix adds" "$(flat "$RUB")" "then question 5 alone on each delta pass"
 # Only review-proof.md asks the rubric questions; everyone else links them.
 assert_eq "no file but review-proof.md restates the rubric" "$(grep -rlE --include='*.md' \
   'root cause right and sufficient|documented elsewhere, or not at all' "$ROOT" | grep -vxF "$REF")" ""

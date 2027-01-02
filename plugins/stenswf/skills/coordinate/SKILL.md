@@ -114,8 +114,8 @@ worker's brief adds `Run ID: <run>`.
   context. Retrieve missing evidence from the worker before asking or
   parking. Include the explanation and side effects in the visible question,
   even in a standalone dialog or when reopening a checkpoint.
-  While other work goes on, hold independent questions until the next worker
-  returns, then ask them all at once.
+  While a worker runs, hold independent questions until the next one returns,
+  then ask all at once.
   Keep the checkpoint ID to record the answer. You may raise a tier, never lower it.
   With `STENSWF_UNATTENDED` set when the owner started you, PARK it instead
   ([decision-escalation](../../references/decision-escalation.md#park--heavy-decision-no-answer-obtainable));
@@ -196,12 +196,13 @@ does when the owner sets it on a PRD already under way. The actions and what eac
    ```
 
    An `UNROUTED: <issue> <file> <skill>` line is a report an earlier session
-   never routed: route each, one at a time, as step 2 does.
+   never routed: route each as step 2 does, one at a time, and act on any
+   `HANDBACK` last.
 
-   Use the notes earlier sessions of this run kept as if you had just learned
-   them. Keep a fact the moment you learn that a later brief needs it: the
-   [owner context](#arguments), the owner's model policy, how to run the suite
-   here. A note replaces the one with the same key. Decisions stay in `decisions.md`.
+   Use the notes as if you had just learned them. Keep a fact the moment you
+   learn that a later brief needs it: the [owner context](#arguments), the
+   owner's model policy, how to run the suite here. A note replaces the one with
+   the same key; of two that differ, the later holds. Decisions stay in `decisions.md`.
 
    ```bash
    RUN=<driver run ID>

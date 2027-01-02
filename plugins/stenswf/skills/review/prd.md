@@ -251,8 +251,8 @@ rules.
 
 ### Review rubric
 
-Only in [PR scope](#pr-scope-review-loop), in full when the loop's `DUE` lists
-`rubric`, else by its delta-pass rule; the capstone skips it: slice PRs ask it in their review loop. Ask the
+Only in [PR scope](#pr-scope-review-loop), when `DUE` lists `rubric`, else
+question 5 alone on a delta pass; the capstone skips it: slice PRs ask it in their review loop. Ask the
 [review rubric](../../references/review-proof.md#review-rubric) of the diff. Its findings join the axis they bear on, proven like
 any other; a note goes in `<rubric-note>`.
 

@@ -1040,7 +1040,8 @@ _route_both() {
   _route_handback stopped "$1" "slice #$1 has both a lite and a heavy plan; keep the one that applies"
 }
 
-# The step that comes next for a ready slice: its planner, by lite_eligible,
+# The step that comes next for a ready slice: its planner, by lite_eligible
+# and an applied re-route,
 # or the shipper its plan names, on its branch. A plan whose planner's run is
 # still open is a draft (its plan review may not have run): the planner
 # resumes. Fails, printing why, when the runs or the shipper's branch cannot
@@ -1048,6 +1049,7 @@ _route_both() {
 #   _route_step <slice> <plans> <lite_eligible>
 _route_step() {
   local r p s at
+  if [ "$2" != heavy ] && _route_rerouted "$1"; then echo "plan $1"; return 0; fi
   case $2 in
     lite)  p=plan-light s=ship-light ;;
     heavy) p=plan s=ship ;;

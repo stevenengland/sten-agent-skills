@@ -75,6 +75,8 @@ done
 assert_eq "its route hands the reason back" "$(cat "$WORK/first")" "HANDBACK blocked $U/761 — no network"
 cp "$E761" "${E761/plan-light/review-loop}"
 assert_eq "one loop's own file is never routed alone" "$(steps)" "DISPATCH plan-light 761"
+PAIR761="${E761/plan-light/review-loop+apply-loop}"; cp "$E761" "$PAIR761"
+assert_eq "the pair's joined file is" "$(steps)" "UNROUTED: 761 $PAIR761 review-loop+apply-loop"
 
 # --- dependencies and recovery (#126 review, finding 2) -----------------------------
 # The driver's first step fetches the default branch, so GitHub's view and the

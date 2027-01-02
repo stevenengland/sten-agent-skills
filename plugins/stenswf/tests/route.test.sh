@@ -63,6 +63,10 @@ assert_eq "a re-route opened, not yet applied: both plans still stop" "$(route_n
 bash "$RR" checkpoint_answer "$C" "plan and ship" "Coordinator: a full re-plan fits" >/dev/null
 bash "$RR" checkpoint_applied "$C" >/dev/null
 assert_eq "after a recorded re-route, re-entry ships the heavy plan" "$(route_next 150)" "DISPATCH ship 150 @master"
+rm .stenswf/150/manifest.json
+assert_eq "…and plans it heavy while only the lite plan is there" "$(route_next 150)" "DISPATCH plan 150"
+rm .stenswf/150/plan-light.*
+assert_eq "…or none" "$(route_next 150)" "DISPATCH plan 150"
 assert_eq "another slice's re-route does not count" "$(route_next 132)" \
   "HANDBACK stopped $U/132 — slice #132 has both a lite and a heavy plan; keep the one that applies"
 rm -rf ".stenswf/_runs/$RRUN"
