@@ -333,6 +333,7 @@ does when the owner sets it on a PRD already under way. The actions and what eac
    bash "{plugin}/scripts/heartbeat.sh" <issue> driver "$RUN" coordinate <skill-or-checks>
    ```
 
+   End a turn at once when a message brings nothing new.
    Keep your own session small, and never stop only to get a fresh one, per
    [the coordinator's context hygiene](../../references/context-hygiene.md#6-the-coordinator).
 
